@@ -554,7 +554,7 @@ final class MyRepModel: ObservableObject {
     }
 
     private func startLookup() -> Int {
-        lookup += 1
+        callOffLookup()
         isLoading = true
         error = nil
         return lookup

@@ -524,6 +524,42 @@ final class DistrictLookupTests: XCTestCase {
         }
     }
 
+    /// Whatever is asked next, the lookup before it asks nothing more.
+    @MainActor
+    func testANewLookupStopsTheOneBefore() async {
+        let keys = ["myrep.address", "savedPlace"]
+        let before = keys.map { UserDefaults.standard.data(forKey: $0) }
+        URLProtocol.registerClass(SlowCensus.self)
+        defer {
+            URLProtocol.unregisterClass(SlowCensus.self)
+            SlowCensus.asked = nil
+            SlowCensus.answer = nil
+            SlowCensus.stopped = nil
+            for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) }
+        }
+        let userData = UserData()
+        let model = MyRepModel()
+        model.reset()
+        model.street = "1 Old St"; model.city = "Houston"; model.state = "TX"
+        let held = DispatchSemaphore(value: 0)
+        var finds: [Task<Bool, Never>] = []
+        for isSecond in [false, true] {
+            let asked = expectation(description: "asked")
+            SlowCensus.asked = asked
+            SlowCensus.answer = held
+            let stopped = expectation(description: "the one before stopped")
+            if isSecond { SlowCensus.stopped = stopped } else { stopped.fulfill() }
+            finds.append(Task { await model.find(into: userData) })
+            await fulfillment(of: [asked, stopped], timeout: 10)
+            SlowCensus.stopped = nil
+        }
+        held.signal(); held.signal()
+        let first = await finds[0].value, second = await finds[1].value
+        XCTAssertFalse(first)
+        XCTAssertTrue(second)
+        XCTAssertFalse(model.isLoading)
+    }
+
     /// The roster keeps people who have left. Only those on the Congress's own
     /// list are named, with the district it gives them.
     func testOnlyListedMembersAreNamed() throws {
