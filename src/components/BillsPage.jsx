@@ -48,7 +48,7 @@ const STATUS_BY_STAGE = {
   enacted: { key: 'law', label: 'Became law', cls: 'st-law' },
   passed_both: { key: 'both', label: 'Passed House and Senate', cls: 'st-both' },
   passed_one: { key: 'passed', label: 'Passed one chamber', cls: 'st-passed' },
-  floor: { key: 'progress', label: 'Awaiting floor vote', cls: 'st-progress' },
+  floor: { key: 'progress', label: 'Reached the floor', cls: 'st-progress' },
   committee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   subcommittee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   referred: { key: 'committee', label: 'In committee', cls: 'st-committee' },

@@ -86,7 +86,7 @@ describe('BillsPage when Congress.gov is unavailable', () => {
       ['enacted', 'Became law'],
       ['passed_both', 'Passed House and Senate'],
       ['passed_one', 'Passed one chamber'],
-      ['floor', 'Awaiting floor vote'],
+      ['floor', 'Reached the floor'],
       ['referred', 'In committee'],
       ['introduced', 'Introduced'],
       ['dead', 'Failed or vetoed'],
