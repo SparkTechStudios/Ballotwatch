@@ -43,7 +43,26 @@ describe('GET /api/explain', () => {
     const res = await get('bill=119-hr-12', '9.9.9.1')
     expect((await res.json()).status).toBe('ok')
     expect(explainBill.mock.calls[0][0]).toMatchObject({ key: { congress: 119, type: 'hr', number: 12 }, title: 'Delivery Times Act' })
-    expect(db.ops('bill_explanations', 'upsert')[0][1]).toEqual({ ...row, generated_by: 'on_demand' })
+    expect(db.ops('bill_explanations', 'upsert')[0][1]).toEqual({ ...row, generated_by: 'on_demand', created_at: expect.any(String) })
+  })
+
+  it('replaces an explanation written before the bill was renamed', async () => {
+    db.responses.bill_explanations = [{ data: row }, { data: row }, { count: 3 }, { data: null, error: null }]
+    db.responses.bills = { data: { id: '119-hr-12', title: 'Mail Fairness Act', crs_summary: null } }
+    const fresh = { ...row, bill_title: 'Mail Fairness Act', explanation: 'This bill would change mail prices.' }
+    explainBill.mockResolvedValue({ status: 'ok', row: fresh, usage: [] })
+    expect((await (await get('bill=119-hr-12', '9.9.9.7')).json()).explanation.summary).toBe('This bill would change mail prices.')
+    // Written with today's date, so it counts towards today's cap.
+    const [[, saved]] = db.ops('bill_explanations', 'upsert')
+    expect(Date.now() - new Date(saved.created_at)).toBeLessThan(60_000)
+  })
+
+  it('never hands out the old one, even when a new one cannot be written', async () => {
+    db.responses.bill_explanations = { data: row }
+    db.responses.bills = { data: { id: '119-hr-12', title: 'Mail Fairness Act', crs_summary: null } }
+    explainBill.mockResolvedValue({ status: 'no_source' })
+    expect(await (await get('bill=119-hr-12', '9.9.9.8')).json()).toEqual({ status: 'no_source', bill: '119-hr-12' })
+    expect(await getOrCreateExplanation('119-hr-12', { allowGenerate: false })).toEqual({ status: 'unavailable', reason: 'not_cached' })
   })
 
   it('stops writing new ones at the site-wide daily cap', async () => {

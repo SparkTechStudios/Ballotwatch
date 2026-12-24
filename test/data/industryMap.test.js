@@ -31,6 +31,34 @@ describe('classifyIndustry', () => {
     expect(classifyIndustry(undefined)).toBe('Not Disclosed')
   })
 
+  it('does not mistake part of a longer name for a short answer', () => {
+    expect(classifyIndustry('NATIONAL GRID')).toBe('Other')
+    expect(classifyIndustry('INTERNATIONAL PAPER')).toBe('Other')
+    expect(classifyIndustry('BANK OF AMERICA NA')).toBe('Finance')
+    expect(classifyIndustry('SELFRIDGES')).toBe('Other')
+    expect(classifyIndustry('SELF REGIONAL HEALTHCARE')).toBe('Healthcare')
+    expect(classifyIndustry('HOMEOWNERS OF AMERICA INSURANCE')).toBe('Finance')
+  })
+
+  it('still reads the short answers people really give', () => {
+    for (const none of ['NA', 'N/A', 'N.A.', 'None', 'NONE ']) expect(classifyIndustry(none)).toBe('Not Disclosed')
+    for (const self of ['SELF', 'Self  Employed', 'SELF EMPLOYEED', 'SELF/ATTORNEY', 'SELF - RANCHER', 'MYSELF', 'BUSINESS OWNER', 'OWNER/OPERATOR']) {
+      expect(classifyIndustry(self)).toBe('Self-Employed')
+    }
+  })
+
+  it('does not read an industry into part of another word', () => {
+    expect(classifyIndustry('LAS VEGAS SANDS')).toBe('Other')
+    expect(classifyIndustry('RAINBOW COALITION')).toBe('Other')
+    expect(classifyIndustry('FRANCHISE GROUP')).toBe('Other')
+    expect(classifyIndustry('NATURAL GAS PARTNERS')).toBe('Energy')
+    for (const energy of ['AMERIGAS', 'SOCALGAS', 'LUKOIL', 'PENNZOIL', 'BIOGAS LLC']) expect(classifyIndustry(energy)).toBe('Energy')
+    expect(classifyIndustry('GASTROENTEROLOGY ASSOCIATES')).toBe('Other')
+    expect(classifyIndustry('KING RANCH')).toBe('Agriculture')
+    expect(classifyIndustry('UPS')).toBe('Transportation')
+    expect(classifyIndustry('INTEL CORP')).toBe('Technology')
+  })
+
   it('uses occupation as fallback for classification', () => {
     expect(classifyIndustry('ACME INC', 'software engineer')).toBe('Technology')
     expect(classifyIndustry('ACME INC', 'attorney')).toBe('Legal')

@@ -42,12 +42,29 @@ function bumpMetric(name) {
 }
 
 // ---- status / chamber derivation (shared by the facet sidebar and bill rows)
+// The database copy has no latest-action text, only the stage the nightly import
+// worked out from it (shared/legislativeStage.ts).
+const STATUS_BY_STAGE = {
+  enacted: { key: 'law', label: 'Became law', cls: 'st-law' },
+  passed_both: { key: 'both', label: 'Passed House and Senate', cls: 'st-both' },
+  passed_one: { key: 'passed', label: 'Passed one chamber', cls: 'st-passed' },
+  floor: { key: 'progress', label: 'Reached the floor', cls: 'st-progress' },
+  committee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
+  subcommittee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
+  referred: { key: 'committee', label: 'In committee', cls: 'st-committee' },
+  introduced: { key: 'introduced', label: 'Introduced', cls: 'st-introduced' },
+  dead: { key: 'progress', label: 'Failed or vetoed', cls: 'st-progress' },
+}
+
 function getBillStatus(bill) {
+  if (!bill.latestAction?.text && STATUS_BY_STAGE[bill.legislative_stage]) {
+    return STATUS_BY_STAGE[bill.legislative_stage]
+  }
   const text = (bill.latestAction?.text || '').toLowerCase()
   if (text.includes('became public law') || text.includes('signed by president')) {
     return { key: 'law', label: 'Became law', cls: 'st-law' }
   }
-  if (text.includes('passed house') && text.includes('passed senate')) {
+  if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
     return { key: 'both', label: 'Passed House and Senate', cls: 'st-both' }
   }
   if (text.includes('passed house')) return { key: 'passed', label: 'Passed House', cls: 'st-passed' }

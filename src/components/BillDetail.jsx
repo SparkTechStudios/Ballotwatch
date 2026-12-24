@@ -175,7 +175,7 @@ function BillDetail() {
     if (text.includes('became public law') || text.includes('signed by president')) {
       return { label: 'Became law', cls: 'status-enacted', term: 'enacted' }
     }
-    if (text.includes('passed house') && text.includes('passed senate')) {
+    if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
       return { label: 'Passed House and Senate · awaiting President', cls: 'status-passed-both', term: 'passed' }
     }
     if (text.includes('passed house')) return { label: 'Passed House · awaiting Senate', cls: 'status-passed', term: 'passed' }

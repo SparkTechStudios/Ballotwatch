@@ -9,3 +9,10 @@ export function getCurrentCongressForDate(date) {
 export function getCurrentCongress(now = new Date()) {
   return getCurrentCongressForDate(now)
 }
+
+// Each Congress has two sessions, one a year. On January 1 and 2 of an odd
+// year the old Congress is still in its second one.
+export function getCurrentSession(now = new Date()) {
+  const startYear = 1789 + (getCurrentCongressForDate(now) - 1) * 2
+  return now.getUTCFullYear() > startYear ? 2 : 1
+}

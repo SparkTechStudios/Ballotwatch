@@ -41,7 +41,9 @@ async function route(req) {
       )
     `, { count: 'exact' })
     .eq('politician_id', bioguideId)
+    // Many rows share a date. The id settles their order, so no row is repeated or missed between pages.
     .order('voted_at', { ascending: false })
+    .order('id')
     .range(offset, offset + limit - 1)
 
   if (error) {

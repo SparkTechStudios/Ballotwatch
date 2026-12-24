@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from './supabase.js'
 import { officialRollCallUrl } from './rollCallResult.js'
 import { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
+import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
 
 export { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 
@@ -186,11 +187,6 @@ function normalizeDistrict(value) {
   return null
 }
 
-function currentCongress() {
-  const now = new Date()
-  return Math.floor((now.getUTCFullYear() - 1789) / 2) + 1
-}
-
 async function congressFetch(path, params = {}) {
   const url = new URL(`${CONGRESS_API_BASE}${path}`)
   url.searchParams.set('format', 'json')
@@ -348,7 +344,7 @@ function clerkVoteUrl(vote, congress) {
 }
 
 async function getHouseVotes(bioguideId, limit = 5) {
-  const congress = currentCongress()
+  const congress = getCurrentCongress()
   const data = await congressFetch(`/house-vote/${congress}`, { limit: 24 })
   const votes = (data.houseRollCallVotes || []).filter((vote) => vote.rollCallNumber && vote.sessionNumber)
   const memberVotes = []
@@ -388,8 +384,8 @@ function escapeRegex(value) {
 }
 
 async function getSenateVotes(member, limit = 5) {
-  const congress = currentCongress()
-  const session = new Date().getUTCFullYear() % 2 === 1 ? 1 : 2
+  const congress = getCurrentCongress()
+  const session = getCurrentSession()
   const lastName = member.lastName || member.name?.split(',')[0] || ''
   const state = member.state || ''
   const listUrl = `https://www.senate.gov/legislative/LIS/roll_call_lists/vote_menu_${congress}_${session}.xml`

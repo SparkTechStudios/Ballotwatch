@@ -51,11 +51,15 @@ async function rest(path: string, init: RequestInit = {}, write = false): Promis
   return res;
 }
 
-/** Page through a table; PostgREST caps a single response at 1000 rows. */
-async function fetchAll<T>(path: string): Promise<T[]> {
+/**
+ * Page through a table; PostgREST caps a single response at 1000 rows.
+ * `order` must name a unique key: without a fixed order the database may repeat
+ * some rows and skip others between pages, and the tallies come out wrong.
+ */
+async function fetchAll<T>(path: string, order: string): Promise<T[]> {
   const out: T[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    const res = await rest(`${path}&limit=${PAGE}&offset=${offset}`);
+    const res = await rest(`${path}&order=${order}&limit=${PAGE}&offset=${offset}`);
     const batch = (await res.json()) as T[];
     out.push(...batch);
     if (batch.length < PAGE) break;
@@ -93,11 +97,11 @@ function partyBucket(politicianId: string, party: string): 'dem' | 'rep' | 'ind'
 async function main() {
   const execute = process.argv.includes('--execute');
 
-  const politicians = await fetchAll<{ id: string; party: string }>('politicians?select=id,party');
+  const politicians = await fetchAll<{ id: string; party: string }>('politicians?select=id,party', 'id');
   const partyById = new Map(politicians.map((p) => [p.id, partyBucket(p.id, p.party)]));
 
   const votes = await fetchAll<{ roll_call_id: string | null; politician_id: string; position: string }>(
-    'votes?select=roll_call_id,politician_id,position&roll_call_id=not.is.null'
+    'votes?select=roll_call_id,politician_id,position&roll_call_id=not.is.null', 'id'
   );
 
   const computed = new Map<string, Tally>();
@@ -116,7 +120,7 @@ async function main() {
   }
 
   const stored = await fetchAll<StatsRow>(
-    'roll_call_stats?select=roll_call_id,dem_yea,dem_nay,rep_yea,rep_nay,ind_yea,ind_nay'
+    'roll_call_stats?select=roll_call_id,dem_yea,dem_nay,rep_yea,rep_nay,ind_yea,ind_nay', 'roll_call_id'
   );
 
   const drifted: Array<{ id: string; from: string; to: string; row: Tally }> = [];

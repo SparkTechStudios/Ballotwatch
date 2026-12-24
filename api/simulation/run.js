@@ -305,7 +305,7 @@ async function route(req) {
 
     // Step 4: House votes
     const billSummaries = insertedBills.map((b, idx) =>
-      `Bill ${idx + 1}: "${b.title}" — Provisions: ${(b.provisions || []).join('; ')}. Cost: ${b.estimated_cost}. Affects: ${b.affected_groups}.`
+      `bill_index ${idx}: "${b.title}" — Provisions: ${(b.provisions || []).join('; ')}. Cost: ${b.estimated_cost}. Affects: ${b.affected_groups}.`
     ).join('\n\n')
 
     const houseResult = await callWithRetry(openaiKey, {
