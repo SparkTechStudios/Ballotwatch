@@ -513,6 +513,7 @@ final class MyRepModel: ObservableObject {
     /// Counts the lookups, also when one is called off. An answer to an older
     /// one changes nothing.
     private var lookup = 0
+    private var asking: Task<DistrictResult, Error>?
     private var restoring = false
     /// The address of the place on the page, while another one is being typed.
     /// Nothing typed is saved until its lookup has replaced that place.
@@ -559,9 +560,17 @@ final class MyRepModel: ObservableObject {
         return lookup
     }
 
+    /// Also stops what is being asked: a lookup can take more than one request.
     private func callOffLookup() {
         lookup += 1
         isLoading = false
+        asking?.cancel()
+    }
+
+    private func ask(_ lookup: @escaping () async throws -> DistrictResult) async throws -> DistrictResult {
+        let task = Task { try await lookup() }
+        asking = task
+        return try await task.value
     }
 
     /// The place on the page now is the one for this address. The form stays
@@ -625,7 +634,7 @@ final class MyRepModel: ObservableObject {
         var info: DistrictResult?
         var failure: DistrictLookupError?
         do {
-            info = try await DistrictLookup.district(forAddress: address)
+            info = try await ask { try await DistrictLookup.district(forAddress: address) }
         } catch {
             failure = error as? DistrictLookupError
         }
@@ -661,7 +670,7 @@ final class MyRepModel: ObservableObject {
             let coordinate = try await location.requestLocation()
             // Called off meanwhile, so the location goes nowhere.
             guard mine == lookup else { return false }
-            let result = try await DistrictLookup.district(for: coordinate)
+            let result = try await ask { try await DistrictLookup.district(for: coordinate) }
             guard mine == lookup else { return false }
             userData.save(place: .init(state: result.state, district: result.district, label: result.city, congress: result.congress))
             // A street typed earlier is somewhere else.

@@ -114,6 +114,7 @@ enum DistrictLookup {
         }
         let needed = vintage(congress: listed, state: found.state)
         if needed != asked {
+            try Task.checkCancellation()
             let again = try await censusLookup(components, vintage: needed)
             guard again.state == found.state else { throw DistrictLookupError.noMatch }
             found = again

@@ -452,6 +452,7 @@ final class DistrictLookupTests: XCTestCase {
     private final class SlowCensus: URLProtocol {
         nonisolated(unsafe) static var asked: XCTestExpectation?
         nonisolated(unsafe) static var answer: DispatchSemaphore?
+        nonisolated(unsafe) static var stopped: XCTestExpectation?
         override class func canInit(with request: URLRequest) -> Bool {
             request.url?.host == "geocoding.geo.census.gov" || request.url?.path.contains("/member/congress/") == true
         }
@@ -471,7 +472,7 @@ final class DistrictLookupTests: XCTestCase {
                 client?.urlProtocolDidFinishLoading(self)
             }
         }
-        override func stopLoading() {}
+        override func stopLoading() { Self.stopped?.fulfill() }
     }
 
     /// Cancel means the place on the page stays, also when the answer to the
@@ -485,6 +486,7 @@ final class DistrictLookupTests: XCTestCase {
             URLProtocol.unregisterClass(SlowCensus.self)
             SlowCensus.asked = nil
             SlowCensus.answer = nil
+            SlowCensus.stopped = nil
             for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) }
         }
         let userData = UserData()
@@ -501,7 +503,16 @@ final class DistrictLookupTests: XCTestCase {
             model.street = "2 New St"; model.city = "Dallas"
             let find = Task { await model.find(into: userData) }
             await fulfillment(of: [asked], timeout: 10)
-            if cancels { model.cancelChange() } else { model.city = "Austin" }
+            if cancels {
+                // The request itself is called off, before there is an answer.
+                let stopped = expectation(description: "stopped")
+                SlowCensus.stopped = stopped
+                model.cancelChange()
+                await fulfillment(of: [stopped], timeout: 10)
+                SlowCensus.stopped = nil
+            } else {
+                model.city = "Austin"
+            }
             SlowCensus.answer?.signal()
             let isDone = await find.value
             XCTAssertEqual(isDone, !cancels)
