@@ -25,7 +25,6 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { fetchCongressApi, loadConfig, logger, retry } from './utils.js';
-import { getCurrentCongress } from '../shared/congressCalendar.js';
 import { deriveLegislativeStage } from '../shared/legislativeStage.js';
 import { lookupCommittee } from './data/committees.js';
 
@@ -121,8 +120,8 @@ async function main(): Promise<void> {
     // --------- Select target bills ---------
     let billsQuery = supabase.from('bills').select('id').order('id', { ascending: true });
     if (opts.phase === 'a') {
-      // Phase A: current Congress only, ONLY rows that haven't been enriched yet.
-      billsQuery = billsQuery.like('id', `${getCurrentCongress()}-%`).is('sponsor_bioguide_id', null);
+      // Phase A: current Congress (119th) only, ONLY rows that haven't been enriched yet.
+      billsQuery = billsQuery.like('id', '119-%').is('sponsor_bioguide_id', null);
     } else {
       // Phase B: 117th + 118th. Use .or() for the two prefixes.
       billsQuery = billsQuery.or('id.like.117-%,id.like.118-%');

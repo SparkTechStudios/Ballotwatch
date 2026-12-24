@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
-import { censusVintage } from '../../shared/censusVintage.js'
+import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
 
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
 
@@ -290,15 +290,18 @@ const getMemberDistrict = (member) => {
 // Shared cache for fetched members to avoid duplicate API calls
 let _membersCachePromise = null
 let _membersCacheTime = 0
+let _membersCacheCongress = 0
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
 const fetchAllMembersWithCache = async () => {
   const now = Date.now()
-  if (_membersCachePromise && (now - _membersCacheTime) < CACHE_TTL) {
+  const congress = seatedCongress(new Date(now))
+  if (_membersCachePromise && congress === _membersCacheCongress && (now - _membersCacheTime) < CACHE_TTL) {
     return _membersCachePromise
   }
 
   _membersCacheTime = now
+  _membersCacheCongress = congress
   const request = (async () => {
     const allMembers = []
     let offset = 0
@@ -525,7 +528,7 @@ const jsonpFetch = (url) => {
 
 // Get congressional district from address using the US Census Geocoder
 // Free, no API key required, uses JSONP to work from the browser
-export const getCongressionalDistrict = async (street, city, state, zip, foundState = null) => {
+export const getCongressionalDistrict = async (street, city, state, zip, foundState = null, corrected = false) => {
   try {
     const vintage = censusVintage(new Date(), foundState)
     const params = new URLSearchParams({
@@ -573,8 +576,9 @@ export const getCongressionalDistrict = async (street, city, state, zip, foundSt
     const stateAbbr = fipsToState[stateFips] || state
 
     // The answer names the state for certain, and that state can need the other set of lines.
+    // One more look settles that; if it does not, there is no district to trust.
     if (censusVintage(new Date(), stateAbbr) !== vintage) {
-      return await getCongressionalDistrict(street, city, state, zip, stateAbbr)
+      return corrected ? null : await getCongressionalDistrict(street, city, state, zip, stateAbbr, true)
     }
 
     return {

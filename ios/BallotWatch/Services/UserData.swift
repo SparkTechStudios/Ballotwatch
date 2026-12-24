@@ -14,6 +14,19 @@ final class UserData: ObservableObject {
         let state: String
         let district: String?
         let label: String?      // "San Francisco, CA" — what the user typed/matched
+        /// The Congress whose lines gave the district. Places saved before
+        /// this was kept have none, and used the 119th's.
+        var congress: Int? = DistrictLookup.congress()
+
+        /// The same place for the Congress that sits now. Where a state has
+        /// redrawn, the old district number can name someone else's member, so
+        /// it goes and the app asks for the address again.
+        func today(now: Date = Date()) -> SavedPlace {
+            let sitting = DistrictLookup.congress(now: now)
+            guard (congress ?? 119) < sitting else { return self }
+            let moved = DistrictLookup.redrawnFor120.contains(state)
+            return SavedPlace(state: state, district: moved ? nil : district, label: label, congress: sitting)
+        }
     }
 
     struct SyncPlan: Equatable {
@@ -83,7 +96,7 @@ final class UserData: ObservableObject {
         }
         if let data = defaults.data(forKey: Keys.savedPlace),
            let decoded = try? JSONDecoder().decode(SavedPlace.self, from: data) {
-            place = decoded
+            place = decoded.today()
         }
         watchedBills = Set(defaults.stringArray(forKey: Keys.watchedBills) ?? [])
         followedMembers = Set(defaults.stringArray(forKey: Keys.followedMembers) ?? [])
@@ -95,6 +108,11 @@ final class UserData: ObservableObject {
     func save(place: SavedPlace) { self.place = place }
 
     func clearPlace() { place = nil }
+
+    /// For an app that was open or asleep while a new Congress was sworn in.
+    func refreshPlace(now: Date = Date()) {
+        if let updated = place?.today(now: now), updated != place { place = updated }
+    }
 
     // MARK: - Watching
 

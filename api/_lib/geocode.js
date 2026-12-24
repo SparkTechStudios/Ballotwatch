@@ -51,14 +51,17 @@ async function getJson(url, timeoutMs = 8000) {
   }
 }
 
-async function censusDistrict(path, query, state = null) {
+async function censusDistrict(path, query, state = null, corrected = false) {
   const vintage = censusVintage(new Date(), state)
   const params = new URLSearchParams({ ...query, benchmark: BENCHMARK, vintage, format: 'json' })
   const data = await getJson(`${CENSUS}/${path}?${params}`)
   const match = data?.result?.addressMatches?.[0] ?? null
   const found = districtFromGeographies((match ?? data?.result)?.geographies)
-  // Only now is the state known, and it can need the other set of lines.
-  if (found && censusVintage(new Date(), found.state) !== vintage) return censusDistrict(path, query, found.state)
+  // Only now is the state known, and it can need the other set of lines. One
+  // more look settles that; if it does not, there is no district to trust.
+  if (found && censusVintage(new Date(), found.state) !== vintage) {
+    return corrected ? { match, found: null } : censusDistrict(path, query, found.state, true)
+  }
   return { match, found }
 }
 

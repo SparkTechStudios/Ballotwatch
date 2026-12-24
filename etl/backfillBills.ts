@@ -31,7 +31,7 @@ import type {
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 import { mergeBillRow } from './load.js';
 import { MAX_CONSECUTIVE_5XX } from './historicalTypes.js';
-import { BILL_CONGRESS_MIN, getCurrentCongress } from '../src/utils/congressUtil.js';
+import { BILL_CONGRESS_MIN } from '../src/utils/congressUtil.js';
 
 const BILL_BACKFILL_NAME = 'historical_bill_backfill';
 const BILL_SOURCE_PREFIX = 'congress_gov_bills';
@@ -104,7 +104,7 @@ function parseArgs(): CliOptions {
 
   return {
     fromCongress: parseInt(get('--from') ?? String(BILL_CONGRESS_MIN), 10),
-    toCongress: parseInt(get('--to') ?? String(getCurrentCongress()), 10),
+    toCongress: parseInt(get('--to') ?? '119', 10),
     congress: get('--congress') ? parseInt(get('--congress')!, 10) : null,
     billType,
     resume: args.includes('--resume'),

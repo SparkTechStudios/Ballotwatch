@@ -404,6 +404,37 @@ final class DistrictLookupTests: XCTestCase {
         XCTAssertEqual(FIPS.state("11"), "DC")
         XCTAssertNil(FIPS.state("99"))
     }
+
+    // January 3, 2027: new members, and new lines in nine states.
+    private let beforeNoon = ISO8601DateFormatter().date(from: "2027-01-03T16:59:59Z")!
+    private let noon = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
+
+    func testLinesChangeAtNoonExceptInMissouri() {
+        XCTAssertEqual(DistrictLookup.vintage(now: beforeNoon), "ACS2025_Current")
+        XCTAssertEqual(DistrictLookup.vintage(now: noon), "Current_Current")
+        XCTAssertEqual(DistrictLookup.vintage(now: noon, state: "MO"), "ACS2025_Current")
+    }
+
+    /// A place saved by an earlier version of the app names no Congress.
+    func testOldDistrictIsDroppedOnlyWhereTheStateRedrew() throws {
+        func saved(_ json: String) throws -> UserData.SavedPlace {
+            try JSONDecoder().decode(UserData.SavedPlace.self, from: Data(json.utf8))
+        }
+        let austin = try saved(#"{"state":"TX","district":"37","label":"Austin"}"#)
+        XCTAssertNil(austin.congress)
+        XCTAssertEqual(austin.today(now: beforeNoon), austin)
+        XCTAssertEqual(austin.today(now: noon), .init(state: "TX", district: nil, label: "Austin", congress: 120))
+
+        let billings = try saved(#"{"state":"MT","district":"2","label":"Billings"}"#)
+        XCTAssertEqual(billings.today(now: noon), .init(state: "MT", district: "2", label: "Billings", congress: 120))
+    }
+
+    func testDistrictFoundOnTheNewLinesStays() throws {
+        let place = UserData.SavedPlace(state: "TX", district: "10", label: "Austin", congress: 120)
+        XCTAssertEqual(place.today(now: noon), place)
+        let stored = try JSONDecoder().decode(UserData.SavedPlace.self, from: JSONEncoder().encode(place))
+        XCTAssertEqual(stored, place)
+    }
 }
 
 // MARK: - Party normalization

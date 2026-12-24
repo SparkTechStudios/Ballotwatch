@@ -55,6 +55,7 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var userData: UserData
     @EnvironmentObject private var router: AppRouter
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $router.tab) {
@@ -80,6 +81,9 @@ struct RootView: View {
         }
         .tint(theme.accent)
         .onAppear(perform: styleUIKitChrome)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { userData.refreshPlace() }
+        }
         .task(id: auth.user?.id) {
             guard let user = await auth.prepareDataAccess() else {
                 userData.disconnectAccount()

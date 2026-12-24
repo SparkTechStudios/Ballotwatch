@@ -24,7 +24,7 @@ export function censusVintage(now = new Date(), state = null) {
   return now < NEXT_CONGRESS_SEATED || KEPT_LINES.has(state) ? 'ACS2025_Current' : 'Current_Current'
 }
 
-/** The Congress whose district lines the map draws (public/cd119.json, public/cd120.json). */
-export function mapCongress(now = new Date()) {
+/** The Congress whose members sit today. Its lines are in public/cd119.json or public/cd120.json. */
+export function seatedCongress(now = new Date()) {
   return now < NEXT_CONGRESS_SEATED ? 119 : 120
 }

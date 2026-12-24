@@ -39,7 +39,8 @@ describe('censusVintage', () => {
   // are seated; mid-decade redraws (Texas) would name the wrong member.
   it('asks for the sitting Congress\'s districts until the 120th is sworn in', () => {
     expect(censusVintage(new Date('2026-10-22T12:00:00Z'))).toBe('ACS2025_Current')
-    expect(censusVintage(new Date('2027-01-03T18:00:00Z'))).toBe('Current_Current')
+    expect(censusVintage(new Date('2027-01-03T16:59:59.999Z'))).toBe('ACS2025_Current')
+    expect(censusVintage(new Date('2027-01-03T17:00:00.000Z'))).toBe('Current_Current')
   })
 })
 
@@ -67,6 +68,15 @@ describe('Missouri after January 3, 2027', () => {
   it('does the same for a ZIP, and asks Census once because the ZIP names the state', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
     expect(await geocodeZip('64106')).toMatchObject({ state: 'MO', district: '5' })
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('names no district when Census puts the address in another state each time', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const GEOID = /vintage=ACS2025_Current/.test(url) ? '2003' : '2905'
+      return { ok: true, status: 200, json: async () => ({ result: { addressMatches: [{ matchedAddress: 'STATE LINE RD', geographies: { 'Congressional Districts': [{ GEOID, STATE: GEOID.slice(0, 2) }] } }] } }) }
+    })
+    expect(await geocodeAddress('1 State Line Rd, Kansas City')).toBeNull()
     expect(f).toHaveBeenCalledTimes(2)
   })
 

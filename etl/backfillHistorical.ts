@@ -31,7 +31,6 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { getCurrentCongress } from '../shared/congressCalendar.js';
 import { logger, setLogLevel, LogLevel } from './utils.js';
 import {
   HISTORICAL_BACKFILL_NAME,
@@ -70,7 +69,7 @@ function parseArgs(): CliOptions {
   };
   return {
     fromCongress: parseInt(get('--from') ?? '93', 10),
-    toCongress: parseInt(get('--to') ?? String(getCurrentCongress()), 10),
+    toCongress: parseInt(get('--to') ?? '119', 10),
     resume: args.includes('--resume'),
     voteviewOnly: args.includes('--voteview-only'),
     dryRun: args.includes('--dry-run'),

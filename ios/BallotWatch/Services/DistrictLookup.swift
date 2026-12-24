@@ -54,9 +54,18 @@ enum DistrictLookup {
     /// shared/censusVintage.js on the web, which also says why Missouri keeps
     /// its lines. `state` is known only once Census has answered.
     static func vintage(now: Date = Date(), state: String? = nil) -> String {
-        let seated = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
-        return now < seated || state == "MO" ? "ACS2025_Current" : "Current_Current"
+        congress(now: now) == 119 || state == "MO" ? "ACS2025_Current" : "Current_Current"
     }
+
+    /// The Congress whose members sit at `now`. The 120th is sworn in at noon
+    /// in Washington on January 3, 2027.
+    static func congress(now: Date = Date()) -> Int {
+        now < ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")! ? 119 : 120
+    }
+
+    /// States that elected the 120th Congress on new lines, so a district
+    /// number saved before then can now mean somewhere else.
+    static let redrawnFor120: Set<String> = ["AL", "CA", "FL", "LA", "NC", "OH", "TN", "TX", "UT"]
 
     // MARK: - Full address → district (most accurate)
 
@@ -94,7 +103,10 @@ enum DistrictLookup {
         var components = components
         components.queryItems?.append(.init(name: "vintage", value: asked))
         let result = try await censusLookup(url: components.url!)
-        guard state == nil, vintage(state: result.state) != asked else { return result }
+        // Only now is the state known, and it can need the other set of lines.
+        // One more look settles that; if it does not, there is no district to trust.
+        guard vintage(state: result.state) != asked else { return result }
+        guard state == nil else { throw DistrictLookupError.noMatch }
         components.queryItems?.removeAll { $0.name == "vintage" }
         return try await censusLookup(components, state: result.state)
     }

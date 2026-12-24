@@ -28,5 +28,18 @@ mapshaper -i cb_2025_us_state_500k/*.shp -dissolve -o land.json format=topojson
 mapshaper -i tl_*/*.shp combine-files -merge-layers force name="cd$congress" \
   -filter "CD${congress}FP !== 'ZZ'" -filter-fields "STATEFP,CD${congress}FP,GEOID,NAMELSAD" \
   -clip land.json remove-slivers -simplify 3% keep-shapes -clean \
-  -o "$out" format=topojson quantization=200000
+  -o map.json format=topojson quantization=200000
+
+# 435 seats, six delegate seats, each once. Anything else keeps the old file.
+node -e '
+  const [file, field] = process.argv.slice(1)
+  const map = JSON.parse(require("fs").readFileSync(file, "utf8"))
+  const seats = Object.values(map.objects)[0].geometries.filter((g) => g.type).map((g) => g.properties)
+  const ids = new Set(seats.filter((p) => p[field]).map((p) => p.GEOID))
+  const states = new Set(seats.map((p) => p.STATEFP))
+  if (seats.length !== 441 || ids.size !== 441 || states.size !== 56) {
+    console.error(`Expected 441 districts in 56 places, got ${ids.size} in ${states.size}. Nothing was replaced.`)
+    process.exit(1)
+  }' map.json "CD${congress}FP"
+mv map.json "$out"
 ls -l "$out"
