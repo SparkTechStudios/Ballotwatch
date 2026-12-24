@@ -25,6 +25,12 @@ enum DistrictLookupError: LocalizedError {
     case network(Error)
     case locationDenied
 
+    /// The service did not answer. Asking again can work.
+    var isTemporary: Bool {
+        if case .network = self { return true }
+        return false
+    }
+
     var errorDescription: String? {
         switch self {
         case .noMatch:

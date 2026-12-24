@@ -572,7 +572,15 @@ final class MyRepModel: ObservableObject {
         var resolvedState = state
         var district: String?
         var congress: Int?
-        if let info = try? await DistrictLookup.district(forAddress: address), info.district != nil {
+        var info: DistrictResult?
+        do {
+            info = try await DistrictLookup.district(forAddress: address)
+        } catch let failure as DistrictLookupError where failure.isTemporary && !DistrictLookup.atLargeStates.contains(state) {
+            // Nothing was learned about the address, so the saved place stays.
+            error = failure.errorDescription
+            return
+        } catch {}
+        if let info, info.district != nil {
             resolvedState = info.state
             district = info.district
             congress = info.congress

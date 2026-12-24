@@ -405,6 +405,13 @@ final class DistrictLookupTests: XCTestCase {
         XCTAssertNil(FIPS.state("99"))
     }
 
+    /// A service that did not answer says nothing about the address, so the
+    /// saved place stays; an address without a district replaces it.
+    func testOnlyAServiceFailureIsTemporary() {
+        XCTAssertTrue(DistrictLookupError.network(URLError(.timedOut)).isTemporary)
+        XCTAssertFalse(DistrictLookupError.noMatch.isTemporary)
+    }
+
     // January 3, 2027: new members, and new lines in nine states.
 
     func testANewCongressSitsAtNoonInWashington() {

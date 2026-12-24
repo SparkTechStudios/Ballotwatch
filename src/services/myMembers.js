@@ -32,7 +32,7 @@ export async function findMembersForAddress(address) {
   }
 
   if (street && state && district == null) {
-    const cd = await getCongressionalDistrict(street, city, state, zip).catch(() => null)
+    const cd = await getCongressionalDistrict(street, city, state, zip)
     if (cd?.district != null) {
       district = String(cd.district)
       if (cd.state) state = cd.state
