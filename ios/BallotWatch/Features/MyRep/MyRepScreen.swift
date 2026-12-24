@@ -101,7 +101,10 @@ struct MyRepScreen: View {
                     .lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Change") { editingAddress = true }
+            Button("Change") {
+                model.startChange()
+                editingAddress = true
+            }
                 .font(Typo.inter(15, 500))
                 .foregroundStyle(theme.accent)
                 .frame(minHeight: 44)
@@ -162,7 +165,10 @@ struct MyRepScreen: View {
 
                 if userData.place != nil {
                     HStack(spacing: 24) {
-                        Button("Cancel") { editingAddress = false }
+                        Button("Cancel") {
+                            model.cancelChange()
+                            editingAddress = false
+                        }
                             .buttonStyle(SecondaryButtonStyle())
                         Button("Clear address") {
                             model.reset()
@@ -507,6 +513,18 @@ final class MyRepModel: ObservableObject {
     /// Counts the loads that were started.
     private var load = 0
     private var restoring = false
+    /// The address of the place on the page, while another one is being typed.
+    /// Nothing typed is saved until its lookup has replaced that place.
+    private var kept: SavedAddress?
+
+    private var typed: SavedAddress {
+        get { SavedAddress(street: street, city: city, state: state, zip: zip) }
+        set {
+            restoring = true
+            street = newValue.street; city = newValue.city; state = newValue.state; zip = newValue.zip
+            restoring = false
+        }
+    }
 
     init() {
         if ProcessInfo.processInfo.arguments.contains("--reset-state") {
@@ -514,18 +532,30 @@ final class MyRepModel: ObservableObject {
         }
         if let data = UserDefaults.standard.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode(SavedAddress.self, from: data) {
-            restoring = true
-            street = saved.street; city = saved.city; state = saved.state; zip = saved.zip
-            restoring = false
+            typed = saved
         }
     }
 
     private func persist() {
-        guard !restoring else { return }
-        let saved = SavedAddress(street: street, city: city, state: state, zip: zip)
-        if let data = try? JSONEncoder().encode(saved) {
+        guard !restoring, kept == nil else { return }
+        if let data = try? JSONEncoder().encode(typed) {
             UserDefaults.standard.set(data, forKey: Self.storageKey)
         }
+    }
+
+    func startChange() { kept = typed }
+
+    func cancelChange() {
+        if let kept { typed = kept }
+        kept = nil
+    }
+
+    /// The place on the page now is the typed one. The form stays open when
+    /// there is an error to read, and closing it then changes nothing.
+    private func confirmTyped() {
+        kept = nil
+        persist()
+        if error != nil { kept = typed }
     }
 
     func apply(_ prefill: MyRepScreen.Prefill) {
@@ -535,6 +565,7 @@ final class MyRepModel: ObservableObject {
     }
 
     func reset() {
+        kept = nil
         street = ""; city = ""; state = ""; zip = ""
         house = []; senate = []; error = nil; repsError = nil; loadedPlace = nil
     }
@@ -595,6 +626,7 @@ final class MyRepModel: ObservableObject {
             label: city.trimmed.isEmpty ? street.trimmed : city.trimmed,
             congress: congress
         ))
+        confirmTyped()
     }
 
     func findByLocation(into userData: UserData) async {
@@ -607,6 +639,7 @@ final class MyRepModel: ObservableObject {
             state = result.state
             if let found = result.city { city = found }
             userData.save(place: .init(state: result.state, district: result.district, label: result.city, congress: result.congress))
+            confirmTyped()
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }

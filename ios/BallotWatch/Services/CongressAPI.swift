@@ -66,32 +66,38 @@ enum CongressAPI {
         }
     }
 
-    private struct MemberListResponse: Decodable { let members: [MemberSummary] }
+    private struct MemberListResponse: Decodable {
+        struct Pagination: Decodable { let count: Int? }
+        let members: [MemberSummary]
+        let pagination: Pagination?
+    }
 
     /// Members currently serving a given state, and the Congress whose list
     /// that is. `currentMember=true` keeps former members out.
     static func members(state: String) async throws -> (congress: Int, members: [MemberSummary]) {
-        try await latestListed(congress: currentCongress) {
-            try await members(state: state, congress: $0)
+        let congress = try await latestListed(congress: currentCongress) {
+            try await memberList("member/congress/\($0)", limit: 1).pagination?.count ?? 0
         }
+        return (congress, try await memberList("member/congress/\(congress)/\(state)", limit: 250).members)
     }
 
-    /// The Congress's list, or the previous Congress's while the new one has
-    /// none: Congress.gov can take a day or more after January 3 to list a
-    /// new Congress's members, and My Reps must not come up empty meanwhile.
-    static func latestListed<T>(congress: Int, _ list: (Int) async throws -> [T]) async throws -> (congress: Int, members: [T]) {
-        let found = try await list(congress)
-        return found.isEmpty ? (congress - 1, try await list(congress - 1)) : (congress, found)
+    /// The Congress, or the previous one while the new list is being filled:
+    /// Congress.gov can take a day or more after January 3 to list a new
+    /// Congress's members, and half a list names the wrong people or nobody.
+    /// 535 seats and six delegates, less a few empty ones, as on the web in
+    /// src/services/memberList.js.
+    static func latestListed(congress: Int, count: (Int) async throws -> Int) async throws -> Int {
+        guard congress > 119 else { return congress }
+        return try await count(congress) < 500 ? congress - 1 : congress
     }
 
-    private static func members(state: String, congress: Int) async throws -> [MemberSummary] {
-        let path = "member/congress/\(congress)/\(state)"
+    private static func memberList(_ path: String, limit: Int) async throws -> MemberListResponse {
         var components = URLComponents(
             url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false
         )!
         components.queryItems = [
             .init(name: "currentMember", value: "true"),
-            .init(name: "limit", value: "250"),
+            .init(name: "limit", value: String(limit)),
         ]
         let (data, response) = try await URLSession.shared.data(from: components.url!)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
@@ -100,7 +106,7 @@ enum CongressAPI {
                 body: String(data: data, encoding: .utf8) ?? ""
             )
         }
-        return try JSONDecoder().decode(MemberListResponse.self, from: data).members
+        return try JSONDecoder().decode(MemberListResponse.self, from: data)
     }
 
     struct MemberDetail: Decodable {

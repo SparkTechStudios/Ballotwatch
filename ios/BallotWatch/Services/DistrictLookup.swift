@@ -122,21 +122,31 @@ enum DistrictLookup {
         return found
     }
 
+    /// Census answers 400 when it cannot use the address. Any other failure, or
+    /// a page instead of data, is an outage and says nothing about the address.
+    static func censusResult(_ data: Data, _ response: URLResponse) throws -> [String: Any] {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 400 { throw DistrictLookupError.noMatch }
+        guard (200..<300).contains(status),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DistrictLookupError.network(URLError(.badServerResponse))
+        }
+        guard let result = root["result"] as? [String: Any] else { throw DistrictLookupError.noMatch }
+        return result
+    }
+
     private static func censusLookup(_ components: URLComponents, vintage: String) async throws -> DistrictResult {
         var components = components
         components.queryItems?.append(.init(name: "vintage", value: vintage))
         let url = components.url!
         let data: Data
+        let response: URLResponse
         do {
-            (data, _) = try await URLSession.shared.data(from: url)
+            (data, response) = try await URLSession.shared.data(from: url)
         } catch {
             throw DistrictLookupError.network(error)
         }
-
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let result = root["result"] as? [String: Any] else {
-            throw DistrictLookupError.noMatch
-        }
+        let result = try censusResult(data, response)
 
         // Address lookups nest under addressMatches; coordinate lookups put
         // geographies at the top level.

@@ -410,6 +410,42 @@ final class DistrictLookupTests: XCTestCase {
     func testOnlyAServiceFailureIsTemporary() {
         XCTAssertTrue(DistrictLookupError.network(URLError(.timedOut)).isTemporary)
         XCTAssertFalse(DistrictLookupError.noMatch.isTemporary)
+
+        func failure(_ status: Int, _ body: String) -> DistrictLookupError? {
+            let response = HTTPURLResponse(url: URL(string: "https://geocoding.geo.census.gov")!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            do {
+                _ = try DistrictLookup.censusResult(Data(body.utf8), response)
+                return nil
+            } catch { return error as? DistrictLookupError }
+        }
+        XCTAssertEqual(failure(503, "<html>Unavailable</html>")?.isTemporary, true)
+        XCTAssertEqual(failure(200, "<html>Maintenance</html>")?.isTemporary, true)
+        XCTAssertEqual(failure(400, #"{"errors":["Address cannot be empty"]}"#)?.isTemporary, false)
+        XCTAssertNil(failure(200, #"{"result":{"addressMatches":[]}}"#))
+    }
+
+    /// A place found for one address must never show under another one.
+    @MainActor
+    func testATypedAddressReplacesTheSavedOneOnlyWithItsPlace() {
+        let key = "myrep.address"
+        let before = UserDefaults.standard.data(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        let place = UserData.SavedPlace(state: "TX", district: "7", label: "Houston", congress: 119)
+
+        let model = MyRepModel()
+        model.reset()
+        model.street = "1 Old St"; model.city = "Houston"; model.state = "TX"; model.zip = "77002"
+        model.startChange()
+        model.street = "2 New St"; model.city = "Dallas"
+        XCTAssertTrue(MyRepModel().representing(place).hasPrefix("1 Old St, Houston"), "opened again before the lookup")
+        model.cancelChange()
+        XCTAssertTrue(model.representing(place).hasPrefix("1 Old St, Houston"))
+        XCTAssertTrue(MyRepModel().representing(place).hasPrefix("1 Old St, Houston"))
+
+        // Before there is a place, what was typed is kept, as before.
+        model.reset()
+        model.street = "3 First St"
+        XCTAssertEqual(MyRepModel().street, "3 First St")
     }
 
     // January 3, 2027: new members, and new lines in nine states.
