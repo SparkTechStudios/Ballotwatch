@@ -64,7 +64,7 @@ function getBillStatus(bill) {
   if (text.includes('became public law') || text.includes('signed by president')) {
     return { key: 'law', label: 'Became law', cls: 'st-law' }
   }
-  if (text.includes('passed house') && text.includes('passed senate')) {
+  if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
     return { key: 'both', label: 'Passed House and Senate', cls: 'st-both' }
   }
   if (text.includes('passed house')) return { key: 'passed', label: 'Passed House', cls: 'st-passed' }

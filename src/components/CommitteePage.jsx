@@ -11,6 +11,7 @@ import {
 } from '../services/billsDb'
 import { getBillDisplayTitle, formatBillId } from '../utils/billTitle'
 import { getCurrentCongress } from '../utils/congressUtil'
+import { ordinalCongress } from '../../shared/memberRecord.js'
 import '../styles/CommitteePage.css'
 
 /**
@@ -58,7 +59,8 @@ function partyAbbrev(party) {
   return 'I'
 }
 
-const CONGRESS_LABEL = { 117: '117th', 118: '118th', 119: '119th' }
+// The current Congress and the two before it.
+const shownCongresses = (current = getCurrentCongress()) => [current - 2, current - 1, current]
 
 export default function CommitteePage() {
   const { code: rawCode } = useParams()
@@ -70,7 +72,7 @@ export default function CommitteePage() {
   const [billsLoading, setBillsLoading] = useState(true)
   const [billsError, setBillsError] = useState(null)
 
-  const [survival, setSurvival] = useState({})  // { 117: row, 118: row, 119: row }
+  const [survival, setSurvival] = useState({})  // one row per Congress shown
   const [methodologyAnchor, setMethodologyAnchor] = useState(null)
 
   useEffect(() => {
@@ -101,7 +103,7 @@ export default function CommitteePage() {
 
     async function loadSurvival() {
       try {
-        const congresses = [117, 118, 119]
+        const congresses = shownCongresses()
         const results = await Promise.all(
           congresses.map((c) => getCommitteeSurvival(code, c))
         )
@@ -143,7 +145,7 @@ export default function CommitteePage() {
   const congress = getCurrentCongress()
 
   const currentSurvival = survival[congress]
-  const billsReferred = currentSurvival?.bills_referred_as_primary || 0
+  const billsReferred = currentSurvival?.bills_referred_as_primary
   const advancePct = currentSurvival?.survival_pct
 
   return (
@@ -159,19 +161,20 @@ export default function CommitteePage() {
         <p className="committee-deck">{deck}</p>
         <p className="committee-meta">
           {chamber === 'house' ? 'House committee' : chamber === 'senate' ? 'Senate committee' : 'Congressional committee'}
-          {' · '}{CONGRESS_LABEL[congress] || `${congress}th`} Congress
+          {' · '}{ordinalCongress(congress)} Congress
         </p>
         <div className="committee-stats">
-          <span>{billsReferred} bills sent here<InfoDot id="referred" /></span>
+          {/* No row means not counted yet, which is not the same as none. */}
+          {billsReferred != null && <span>{billsReferred} bills sent here<InfoDot id="referred" /></span>}
           {advancePct != null && (
             <>
               <span className="committee-stats-sep">·</span>
-              <span>{advancePct}% advance rate<InfoDot def="The share of bills sent to this committee that it approved and sent on to the full House or Senate." label="Advance rate" glossaryLink={false} /> ({CONGRESS_LABEL[congress] || `${congress}th`} Congress, primary referrals only)</span>
+              <span>{advancePct}% advance rate<InfoDot def="The share of bills sent to this committee that it approved and sent on to the full House or Senate." label="Advance rate" glossaryLink={false} /> ({ordinalCongress(congress)} Congress, primary referrals only)</span>
             </>
           )}
           {advancePct == null && (
             <>
-              <span className="committee-stats-sep">·</span>
+              {billsReferred != null && <span className="committee-stats-sep">·</span>}
               <span className="committee-stats-insufficient">
                 Not enough history yet to show how many bills it moves forward
               </span>
@@ -238,9 +241,9 @@ export default function CommitteePage() {
         <h2 className="committee-section-title">Historical Activity</h2>
         <p className="committee-section-subtitle">Last 3 Congresses</p>
         <dl className="committee-historical">
-          {[117, 118, 119].map((c) => {
+          {shownCongresses(congress).map((c) => {
             const row = survival[c]
-            const label = CONGRESS_LABEL[c] || `${c}th`
+            const label = ordinalCongress(c)
             if (!row) {
               return (
                 <div key={c} className="committee-historical-row">

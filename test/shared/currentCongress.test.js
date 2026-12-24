@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getCurrentCongress } from '../../shared/congressCalendar.js'
+import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
 import { currentCongress as openDataCongress } from '../../shared/openData.js'
 import { currentCongress as alertsCongress } from '../../server/alerts/canonical'
 
@@ -24,6 +24,10 @@ describe('the current Congress around New Year', () => {
     expect(openDataCongress(now)).toBe(congress)
     expect(alertsCongress(now)).toBe(congress)
   })
+
+  it.each([
+    ['2025-06-01T00:00:00Z', 1], ['2026-06-01T00:00:00Z', 2], ['2027-01-02T12:00:00Z', 2], ['2027-01-03T12:00:00Z', 1],
+  ])('%s is in session %i', (day, session) => expect(getCurrentSession(new Date(day))).toBe(session))
 
   it('is what callers get when they pass no date', () => {
     vi.useFakeTimers()

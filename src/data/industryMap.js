@@ -37,7 +37,7 @@ const SPECIAL_ANSWERS = {
 // Industry keywords that are also part of unrelated words: "gas" in LAS VEGAS,
 // "coal" in COALITION, "ranch" in FRANCHISE, "ups" in GROUPS.
 const KEYWORD_AS_WORD = {
-  gas: /\bgas/, oil: /\boil/, ranch: /\branch/, crop: /\bcrop/, store: /\bstore/,
+  gas: /\bgas(oline)?\b/, oil: /\boil/, ranch: /\branch/, crop: /\bcrop/, store: /\bstore/,
   coal: /\bcoal\b/, ups: /\bups\b/, meta: /\bmeta\b/, intel: /\bintel\b/,
   shell: /\bshell\b/, apple: /\bapple\b/,
 }
@@ -64,7 +64,8 @@ export const INDUSTRY_MAP = {
   ],
   'Energy': [
     'exxon', 'chevron', 'conocophillips', 'shell', 'bp ',
-    'halliburton', 'schlumberger',
+    'halliburton', 'schlumberger', 'amerigas', 'socalgas', 'lukoil', 'pennzoil',
+    'biogas',
     'oil', 'gas', 'petroleum', 'energy', 'mining', 'coal',
     'solar', 'wind power', 'renewable',
   ],

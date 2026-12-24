@@ -52,6 +52,8 @@ describe('classifyIndustry', () => {
     expect(classifyIndustry('RAINBOW COALITION')).toBe('Other')
     expect(classifyIndustry('FRANCHISE GROUP')).toBe('Other')
     expect(classifyIndustry('NATURAL GAS PARTNERS')).toBe('Energy')
+    for (const energy of ['AMERIGAS', 'SOCALGAS', 'LUKOIL', 'PENNZOIL', 'BIOGAS LLC']) expect(classifyIndustry(energy)).toBe('Energy')
+    expect(classifyIndustry('GASTROENTEROLOGY ASSOCIATES')).toBe('Other')
     expect(classifyIndustry('KING RANCH')).toBe('Agriculture')
     expect(classifyIndustry('UPS')).toBe('Transportation')
     expect(classifyIndustry('INTEL CORP')).toBe('Technology')

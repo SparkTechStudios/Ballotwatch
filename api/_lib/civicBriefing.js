@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from './supabase.js'
 import { officialRollCallUrl } from './rollCallResult.js'
 import { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
-import { getCurrentCongress } from '../../shared/congressCalendar.js'
+import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
 
 export { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 
@@ -385,7 +385,7 @@ function escapeRegex(value) {
 
 async function getSenateVotes(member, limit = 5) {
   const congress = getCurrentCongress()
-  const session = new Date().getUTCFullYear() % 2 === 1 ? 1 : 2
+  const session = getCurrentSession()
   const lastName = member.lastName || member.name?.split(',')[0] || ''
   const state = member.state || ''
   const listUrl = `https://www.senate.gov/legislative/LIS/roll_call_lists/vote_menu_${congress}_${session}.xml`

@@ -103,9 +103,12 @@ export async function getOrCreateExplanation(billKey, { allowGenerate = true } =
     }
     if (out.status !== 'ok') return { status: out.status, reason: out.reason }
 
-    const { error } = await supabaseAdmin.from('bill_explanations').upsert({ ...out.row, generated_by: 'on_demand' })
+    // The date is written out because a replaced row would keep its old one, and then
+    // not count towards today's cap.
+    const written = { ...out.row, created_at: new Date().toISOString() }
+    const { error } = await supabaseAdmin.from('bill_explanations').upsert({ ...written, generated_by: 'on_demand' })
     if (error) console.error(`[explain] ${id} cache write failed:`, error.message)
-    return { status: 'ok', row: { ...out.row, created_at: new Date().toISOString() } }
+    return { status: 'ok', row: written }
   })()
   inFlight.set(id, job)
   try {
