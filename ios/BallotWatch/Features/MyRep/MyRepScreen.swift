@@ -659,6 +659,8 @@ final class MyRepModel: ObservableObject {
         defer { if mine == lookup { isLoading = false } }
         do {
             let coordinate = try await location.requestLocation()
+            // Called off meanwhile, so the location goes nowhere.
+            guard mine == lookup else { return false }
             let result = try await DistrictLookup.district(for: coordinate)
             guard mine == lookup else { return false }
             userData.save(place: .init(state: result.state, district: result.district, label: result.city, congress: result.congress))
