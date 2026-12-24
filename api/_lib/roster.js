@@ -102,7 +102,7 @@ async function seatedIn(chamber, congress) {
 }
 
 // One member's Congress.gov record: whether they sit in Congress now, and
-// their district. Asked only for the few members the roll calls leave open (a
+// their district in each Congress they served in. Asked only for the few members the roll calls leave open (a
 // member sworn in mid-Congress has no term row, so no district; the Speaker
 // is left off every roll call he does not vote on). Remembered per instance,
 // a failure for a shorter time, and capped per load so a Congress with no
@@ -112,7 +112,7 @@ const MEMBER_MEMO_MS = 60 * 60 * 1000
 const MEMBER_RETRY_MS = 10 * 60 * 1000
 const MAX_MEMBER_LOOKUPS = 20
 const MEMBER_LOOKUP_CONCURRENCY = 5
-const UNKNOWN_MEMBER = { current: null, district: null }
+const UNKNOWN_MEMBER = { current: null, districts: {} }
 
 async function lookupMember(bioguideId, budget) {
   const hit = memberMemo.get(bioguideId)
@@ -129,8 +129,10 @@ async function lookupMember(bioguideId, budget) {
     if (res.ok) {
       const member = (await res.json())?.member || {}
       const terms = member.terms || []
-      const raw = terms[terms.length - 1]?.district ?? member.district ?? null
-      value = { current: typeof member.currentMember === 'boolean' ? member.currentMember : null, district: raw == null ? null : String(raw) }
+      value = {
+        current: typeof member.currentMember === 'boolean' ? member.currentMember : null,
+        districts: Object.fromEntries(terms.map((t) => [t.congress, t.district])),
+      }
       ok = true
     }
   } catch {
@@ -174,7 +176,8 @@ async function loadRoster(congress, { fallBack = true } = {}) {
   // call, the Senate has none, and no term rows exist yet. The other chamber
   // (and the delegates, who are on no roll call) are carried from the
   // outgoing Congress and marked as carried, never read as "nobody serves".
-  // Districts are never carried: a new Congress can sit under a new map.
+  // A district belongs to the Congress whose House members are listed: a new
+  // Congress can sit under a new map.
   const carried = { house: false, senate: false, delegates: false }
   let held = terms
   if (fallBack && congress > 1 && !terms.length) {
@@ -184,6 +187,8 @@ async function loadRoster(congress, { fallBack = true } = {}) {
     if (!senate) { senate = await quiet('senate', congress - 1); carried.senate = Boolean(senate || previous.length) }
   }
   const seated = { house, senate }
+  const houseCongress = carried.house ? congress - 1 : congress
+  const carriedDistricts = new Map(carried.house ? held.map((t) => [t.bioguide_id, t.district]) : [])
   const holdsTerm = new Set(held.map((t) => t.bioguide_id))
   const termById = new Map(terms.map((t) => [t.bioguide_id, t]))
   const rows = new Map(politicians.map((p) => [p.id, p]))
@@ -207,7 +212,7 @@ async function loadRoster(congress, { fallBack = true } = {}) {
       name: p.name,
       chamber,
       state,
-      district: seatDistrict(chamber, state, term?.district ?? (held === terms ? p.district : null)),
+      district: seatDistrict(chamber, state, term?.district ?? carriedDistricts.get(p.id)),
       party: partyName(p.party || term?.party),
       serving: !delegate && list ? list.ids.has(p.id) : holdsTerm.has(p.id),
     }
@@ -251,7 +256,7 @@ async function loadRoster(congress, { fallBack = true } = {}) {
   }
 
   const missing = members.filter((m) => m.serving && m.chamber === 'house' && m.district == null)
-  await forEachMemberBatch(missing, async (m) => { m.district = seatDistrict('house', m.state, (await lookupMember(m.id, budget)).district) })
+  await forEachMemberBatch(missing, async (m) => { m.district = seatDistrict('house', m.state, (await lookupMember(m.id, budget)).districts[houseCongress]) })
 
   return {
     congress,
@@ -262,6 +267,8 @@ async function loadRoster(congress, { fallBack = true } = {}) {
     servingAsOf: { house: carried.house ? null : house?.asOf || null, senate: carried.senate ? null : senate?.asOf || null },
     // Which parts were carried from the Congress before this one.
     carried,
+    // The Congress whose House members are listed, and whose district lines go with them.
+    houseCongress,
   }
 }
 

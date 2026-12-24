@@ -14,7 +14,6 @@ const { district, user } = vi.hoisted(() => ({
     getHouseRepForDistrict: vi.fn(),
     getSenatorsForState: vi.fn(),
     getCongressionalDistrict: vi.fn(),
-    getDistrictsByState: vi.fn(),
   },
   user: {
     saveUserAddress: vi.fn(),
@@ -56,10 +55,8 @@ describe('MyPolitician — Montana is not at-large', () => {
 
   it('does not fall back to an at-large seat when the Montana match fails', async () => {
     district.getCongressionalDistrict.mockResolvedValue(null)
-    district.getDistrictsByState.mockResolvedValue(['1', '2'])
     renderWithSaved({ street: '1 Nowhere Rd', city: 'Missoula', state: 'MT', zip: '59801' })
     await waitFor(() => expect(district.getSenatorsForState).toHaveBeenCalledWith('MT'))
-    await waitFor(() => expect(district.getDistrictsByState).toHaveBeenCalledWith('MT'))
     expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
   })
 
@@ -68,6 +65,5 @@ describe('MyPolitician — Montana is not at-large', () => {
     renderWithSaved({ street: '1 Nowhere Rd', city: 'Cheyenne', state: 'WY', zip: '82001' })
     await waitFor(() => expect(district.getHouseRepForDistrict).toHaveBeenCalledWith('WY', '0'))
     expect(district.getSenatorsForState).toHaveBeenCalledWith('WY')
-    expect(district.getDistrictsByState).not.toHaveBeenCalled()
   })
 })

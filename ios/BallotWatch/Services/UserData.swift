@@ -14,6 +14,22 @@ final class UserData: ObservableObject {
         let state: String
         let district: String?
         let label: String?      // "San Francisco, CA" — what the user typed/matched
+        /// The Congress whose lines gave the district. Places saved by an
+        /// earlier version of the app have none.
+        var congress: Int? = nil
+
+        /// The same place for the Congress whose members are listed now. A
+        /// district on other lines can name someone else's member, so where the
+        /// lines moved it goes and the app asks for the address again.
+        func on(congress listed: Int, sitting: Int = CongressAPI.currentCongress) -> SavedPlace {
+            // Up to the changeover every version of the app used the 119th's
+            // lines. After it, an earlier version could have saved either
+            // Congress's, and in Missouri the map that voters rejected.
+            let lines = congress ?? (sitting < 120 ? 119 : nil)
+            guard lines != listed || congress == nil else { return self }
+            let moved = lines != listed && (DistrictLookup.redrawnFor120.contains(state) || (lines == nil && state == "MO"))
+            return SavedPlace(state: state, district: moved ? nil : district, label: label, congress: listed)
+        }
     }
 
     struct SyncPlan: Equatable {

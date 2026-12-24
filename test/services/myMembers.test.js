@@ -82,6 +82,12 @@ describe('findMembersForAddress', () => {
     expect(r.district).toBe('2')
   })
 
+  it('reports a failed lookup, instead of leaving the House member out', async () => {
+    district.getDistrictFromAddress.mockResolvedValue({ state: 'CA', district: null })
+    district.getCongressionalDistrict.mockRejectedValue(new Error('member list down'))
+    await expect(findMembersForAddress({ street: '1 Main St', city: 'San Francisco', state: 'CA', zip: '94110' })).rejects.toThrow('member list down')
+  })
+
   it('returns null without a usable location', async () => {
     district.getDistrictFromAddress.mockResolvedValue(null)
     expect(await findMembersForAddress({ zip: '00000' })).toBeNull()

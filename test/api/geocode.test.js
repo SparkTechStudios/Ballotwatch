@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { districtFromGeographies, geocodeAddress, geocodeZip } from '../../api/_lib/geocode.js'
-import { censusVintage } from '../../shared/censusVintage.js'
+import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
 
 // Server-side geocoder behind the MCP find_representatives tool. Montana has
 // two districts; Wyoming is at-large (shared/atLargeStates.js).
@@ -34,12 +34,62 @@ describe('districtFromGeographies', () => {
   })
 })
 
-describe('censusVintage', () => {
+describe('the lines of a Congress', () => {
   // Census "Current" moved to the 120th Congress's maps before those members
   // are seated; mid-decade redraws (Texas) would name the wrong member.
-  it('asks for the sitting Congress\'s districts until the 120th is sworn in', () => {
-    expect(censusVintage(new Date('2026-10-22T12:00:00Z'))).toBe('ACS2025_Current')
-    expect(censusVintage(new Date('2027-01-03T18:00:00Z'))).toBe('Current_Current')
+  it('come from the vintage that carries them, and Missouri kept its own', () => {
+    expect(censusVintage(119)).toBe('ACS2025_Current')
+    expect(censusVintage(120)).toBe('Current_Current')
+    expect(censusVintage(120, 'TX')).toBe('Current_Current')
+    expect(censusVintage(120, 'MO')).toBe('ACS2025_Current')
+  })
+
+  it('change at noon in Washington on January 3, 2027', () => {
+    expect(seatedCongress(new Date('2027-01-03T16:59:59.999Z'))).toBe(119)
+    expect(seatedCongress(new Date('2027-01-03T17:00:00.000Z'))).toBe(120)
+  })
+})
+
+// Shapes copied from live Census Geocoder responses for Kansas City (2026-12-24). Missouri kept its lines.
+describe('Missouri after January 3, 2027', () => {
+  const kansasCity = async (url) => ({
+    ok: true, status: 200,
+    json: async () => {
+      if (/zippopotam/.test(url)) return { places: [{ 'state abbreviation': 'MO', 'place name': 'Kansas City', latitude: '39.09', longitude: '-94.58' }] }
+      const geographies = /vintage=ACS2025_Current/.test(url)
+        ? { '119th Congressional Districts': [{ GEOID: '2905', STATE: '29' }] }
+        : { '120th Congressional Districts': [{ CD120: '04', GEOID: '2904', STATE: '29' }] }
+      return { result: /onelineaddress/.test(url) ? { addressMatches: [{ matchedAddress: '414 E 12TH ST, KANSAS CITY, MO, 64106', geographies }] } : { geographies } }
+    },
+  })
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-04T12:00:00Z') }) })
+  afterEach(() => vi.useRealTimers())
+
+  it('finds the seat an address votes for, not the one on the rejected map', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
+    expect(await geocodeAddress('414 E 12th St, Kansas City, MO 64106')).toMatchObject({ state: 'MO', district: '5', precision: 'address' })
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('does the same for a ZIP, and asks Census once because the ZIP names the state', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
+    expect(await geocodeZip('64106')).toMatchObject({ state: 'MO', district: '5' })
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('names no district when Census puts the address in another state each time', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const GEOID = /vintage=ACS2025_Current/.test(url) ? '2003' : '2905'
+      return { ok: true, status: 200, json: async () => ({ result: { addressMatches: [{ matchedAddress: 'STATE LINE RD', geographies: { 'Congressional Districts': [{ GEOID, STATE: GEOID.slice(0, 2) }] } }] } }) }
+    })
+    expect(await geocodeAddress('1 State Line Rd, Kansas City')).toBeNull()
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses the old lines for members of the old Congress', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
+    expect(await geocodeAddress('414 E 12th St, Kansas City, MO 64106', 119)).toMatchObject({ state: 'MO', district: '5' })
+    expect(f).toHaveBeenCalledTimes(1)
   })
 })
 

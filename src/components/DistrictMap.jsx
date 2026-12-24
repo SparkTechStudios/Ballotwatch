@@ -9,10 +9,12 @@ import {
 import { getAllCurrentMembers } from '../services/congress'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
+import { seatedCongress } from '../../shared/censusVintage.js'
 import '../styles/DistrictMap.css'
 
-// Self-hosted 119th Congress district boundaries (from Census Bureau cb_2024_us_cd119_500k)
-const GEO_URL = '/cd119.json'
+// Self-hosted district boundaries. cd119.json comes from the Census Bureau's cb_2024_us_cd119_500k;
+// scripts/build-district-map.sh builds the later ones. Nine states redrew for the 120th Congress, so
+// the map draws the lines of the Congress whose members it shows.
 
 const FIPS_TO_STATE = {
   '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA',
@@ -69,6 +71,8 @@ function DistrictMap() {
     }
   }
 
+  const congress = members[0]?.congress ?? seatedCongress()
+
   // Build lookup: "STATE-DISTRICT" -> member
   const memberLookup = useMemo(() => {
     const lookup = {}
@@ -91,7 +95,7 @@ function DistrictMap() {
   const getDistrictMember = (geo) => {
     const props = geo.properties || {}
     const stateFips = props.STATEFP
-    const districtNum = props.CD119FP
+    const districtNum = props[`CD${congress}FP`]
     const stateAbbr = FIPS_TO_STATE[stateFips]
     if (!stateAbbr) return { stateAbbr: '', district: '', member: null }
     // At-large districts show as "00", delegate seats as "98"/"99"
@@ -181,7 +185,7 @@ function DistrictMap() {
                 setZoom(z)
               }}
             >
-              <Geographies geography={GEO_URL}>
+              <Geographies key={congress} geography={`/cd${congress}.json`}>
                 {({ geographies }) =>
                   geographies.map((geo) => {
                     const { member } = getDistrictMember(geo)

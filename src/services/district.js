@@ -2,6 +2,7 @@ import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
 import { censusVintage } from '../../shared/censusVintage.js'
+import { openMemberList } from './memberList'
 
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
 
@@ -292,7 +293,10 @@ let _membersCachePromise = null
 let _membersCacheTime = 0
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
-const fetchAllMembersWithCache = async () => {
+const fetchAllMembersWithCache = async () => (await fetchMemberList()).members
+
+/** `congress` is the one whose members these are. */
+const fetchMemberList = () => {
   const now = Date.now()
   if (_membersCachePromise && (now - _membersCacheTime) < CACHE_TTL) {
     return _membersCachePromise
@@ -300,29 +304,14 @@ const fetchAllMembersWithCache = async () => {
 
   _membersCacheTime = now
   const request = (async () => {
-    const allMembers = []
-    let offset = 0
     const limit = 250
-
-    while (true) {
-      const response = await congressApi.get('/member', {
-        params: {
-          currentMember: true,
-          limit,
-          offset
-        }
-      })
-
-      const members = response.data.members || []
-      if (members.length === 0) break
-
-      allMembers.push(...members)
-      offset += members.length
-
-      if (members.length < limit) break
+    const { congress, first, page } = await openMemberList(congressApi, limit)
+    const members = []
+    for (let batch = first.members || []; batch.length; batch = (await page(members.length)).members || []) {
+      members.push(...batch)
+      if (batch.length < limit) break
     }
-
-    return allMembers
+    return { congress, members }
   })()
 
   _membersCachePromise = request
@@ -437,62 +426,6 @@ const normalizeMember = (member, chamber) => {
   }
 }
 
-export const getDistrictsByState = async (stateAbbr) => {
-  try {
-
-    // Fetch all members with pagination
-    const allMembers = []
-    let offset = 0
-    const limit = 250
-
-    while (true) {
-      const response = await congressApi.get('/member', {
-        params: {
-          currentMember: true,
-          limit,
-          offset
-        }
-      })
-
-      const members = response.data.members || []
-      if (members.length === 0) break
-
-      allMembers.push(...members)
-      offset += members.length
-
-      if (members.length < limit) break
-    }
-
-
-    // Filter House members by state
-    const stateHouseMembers = allMembers.filter(member => {
-      const memberState = getMemberState(member)
-      const chamber = getMemberChamber(member)
-      return memberState === stateAbbr && chamber === 'house'
-    })
-
-
-    const districts = [...new Set(stateHouseMembers.map(m => getMemberDistrict(m)))]
-      .filter(d => d !== null && d !== undefined)
-      .map(d => String(d))
-      .sort((a, b) => parseInt(a) - parseInt(b))
-
-
-    // Handle at-large states (single district represented as "0" or "00")
-    if (districts.length === 0) {
-      // Check if this state has any house members at all - might be at-large
-      if (isAtLargeState(stateAbbr)) {
-        return ['0']
-      }
-    }
-
-    return districts
-  } catch (error) {
-    console.error('[District API] Error getting districts:', error?.message || 'unknown error')
-    return []
-  }
-}
-
 // JSONP helper for Census Geocoder (bypasses CORS restrictions)
 const jsonpFetch = (url) => {
   return new Promise((resolve, reject) => {
@@ -526,15 +459,26 @@ const jsonpFetch = (url) => {
 // Get congressional district from address using the US Census Geocoder
 // Free, no API key required, uses JSONP to work from the browser
 export const getCongressionalDistrict = async (street, city, state, zip) => {
-  try {
+  // The district is matched with this same list next, so it has to be on that Congress's lines.
+  const list = fetchMemberList()
+  const { congress } = await list
+  const asked = censusVintage(congress)
+  const found = await districtAt({ street, city, state, zip }, asked)
+  // The answer names the state for certain, and that state can need the other set of lines.
+  const needed = found && censusVintage(congress, found.state)
+  const again = found && needed !== asked ? await districtAt({ street, city, state, zip }, needed) : found
+  // Also when its five minutes ended meanwhile.
+  _membersCachePromise = list
+  _membersCacheTime = Date.now()
+  return again?.state === found?.state ? again : null
+}
 
+const districtAt = async (address, vintage) => {
+  try {
     const params = new URLSearchParams({
-      street,
-      city,
-      state,
-      zip,
+      ...address,
       benchmark: 'Public_AR_Current',
-      vintage: censusVintage(),
+      vintage,
       format: 'jsonp'
     })
 
@@ -570,7 +514,7 @@ export const getCongressionalDistrict = async (street, city, state, zip) => {
 
     // Extract state FIPS from GEOID (first 2 digits) as fallback
     const stateFips = cd.GEOID?.substring(0, 2)
-    const stateAbbr = fipsToState[stateFips] || state
+    const stateAbbr = fipsToState[stateFips] || address.state
 
 
     return {

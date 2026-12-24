@@ -46,7 +46,7 @@ describe('findRepresentatives', () => {
     geo.geocodeAddress.mockResolvedValue({ state: 'CA', district: '11', precision: 'address', matchedAddress: '1 DR CARLTON B GOODLETT PL, SAN FRANCISCO, CA, 94102' })
 
     const out = await findRepresentatives({ address: '  1 Dr Carlton B Goodlett Pl, San Francisco, CA  ' })
-    expect(geo.geocodeAddress).toHaveBeenCalledWith('1 Dr Carlton B Goodlett Pl, San Francisco, CA')
+    expect(geo.geocodeAddress).toHaveBeenCalledWith('1 Dr Carlton B Goodlett Pl, San Francisco, CA', ROSTER.congress)
     expect(geo.geocodeZip).not.toHaveBeenCalled()
     expect(geo.zipDistricts).not.toHaveBeenCalled()
     expect(geo.getRoster).toHaveBeenCalledWith(currentCongress())
@@ -99,7 +99,7 @@ describe('findRepresentatives', () => {
     geo.zipDistricts.mockResolvedValue(null)
     geo.geocodeZip.mockResolvedValue({ state: 'VT', district: '0', precision: 'zip', city: 'Burlington', note: 'ZIP centroid; ZIP codes can span more than one district' })
     const vt = await findRepresentatives({ zip: '05401' })
-    expect(geo.geocodeZip).toHaveBeenCalledWith('05401')
+    expect(geo.geocodeZip).toHaveBeenCalledWith('05401', ROSTER.congress)
     expect(vt.location.note).toContain('ZIP centroid')
     expect(vt.representatives).toHaveLength(1)
     expect(vt.representatives[0]).toMatchObject({ bioguide_id: 'B001318', name: 'Becca Balint', district: '0' })
@@ -134,12 +134,13 @@ describe('findRepresentatives', () => {
   })
 
   it('skips district lines from a different Congress and dates roster verification by chamber', async () => {
-    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 118, servingAsOf: { house: '2024-12-19', senate: null } })
+    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 118, houseCongress: 118, servingAsOf: { house: '2024-12-19', senate: null } })
     geo.geocodeZip.mockResolvedValue({ state: 'VT', district: '0', precision: 'zip' })
     const out = await findRepresentatives({ zip: '05401' })
     expect(geo.getRoster.mock.invocationCallOrder[0]).toBeLessThan(geo.zipDistrictsCongress.mock.invocationCallOrder[0])
     expect(geo.zipDistricts).not.toHaveBeenCalled()
-    expect(geo.geocodeZip).toHaveBeenCalledWith('05401')
+    // The lines of the Congress whose members are listed.
+    expect(geo.geocodeZip).toHaveBeenCalledWith('05401', 118)
     expect(out.congress).toBe(118)
     expect(out.serving_as_of).toEqual({ house: '2024-12-19', senate: null })
     expect(out.representatives.map((m) => m.bioguide_id)).toEqual(['B001318'])
@@ -157,6 +158,13 @@ describe('findRepresentatives', () => {
     expect(out.senators).toEqual([])
   })
 
+  it('uses the old lines while the House members are carried from the Congress before', async () => {
+    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 120, houseCongress: 119, carried: { house: true, senate: false, delegates: true }, servingAsOf: { house: null, senate: '2027-01-06' } })
+    geo.geocodeAddress.mockResolvedValue({ state: 'CA', district: '11', precision: 'address' })
+    await findRepresentatives({ address: '1 Dr Carlton B Goodlett Pl, San Francisco, CA' })
+    expect(geo.geocodeAddress).toHaveBeenCalledWith('1 Dr Carlton B Goodlett Pl, San Francisco, CA', 119)
+  })
+
   it('reads the roster and gives location-specific errors when geocoding fails', async () => {
     geo.geocodeAddress.mockResolvedValue(null)
     geo.zipDistricts.mockResolvedValue(null)
@@ -168,7 +176,7 @@ describe('findRepresentatives', () => {
       error: 'ZIP 99999 could not be matched to a congressional district (it may be a PO-box, military or new ZIP). Give a street address.',
     })
     expect(geo.getRoster.mock.calls).toEqual([[currentCongress()], [currentCongress()]])
-    expect(geo.geocodeZip).toHaveBeenCalledExactlyOnceWith('99999')
+    expect(geo.geocodeZip).toHaveBeenCalledExactlyOnceWith('99999', ROSTER.congress)
   })
 
   it('rejects missing or malformed standalone input before reading the roster', async () => {

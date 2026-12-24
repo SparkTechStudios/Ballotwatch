@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
+import { seatedCongress } from '../../shared/censusVintage.js'
 
 // Same-origin proxy; the Congress.gov key is added server-side.
 const shutdownApi = axios.create({
@@ -400,11 +401,12 @@ export const RISK_EXPLAINERS = {
 // In-memory cache for API results
 let billCache = null
 let billCacheTimestamp = 0
+let billCacheCongress = 0
 const CACHE_DURATION = 30 * 60 * 1000 // 30 minutes
 
-export const fetchAppropriationsBills = async (congress = 119) => {
+export const fetchAppropriationsBills = async (congress = seatedCongress()) => {
   const now = Date.now()
-  if (billCache && (now - billCacheTimestamp) < CACHE_DURATION) {
+  if (billCache && billCacheCongress === congress && (now - billCacheTimestamp) < CACHE_DURATION) {
     return billCache
   }
 
@@ -437,6 +439,7 @@ export const fetchAppropriationsBills = async (congress = 119) => {
 
   billCache = filtered
   billCacheTimestamp = now
+  billCacheCongress = congress
   return filtered
 }
 

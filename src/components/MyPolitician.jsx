@@ -7,8 +7,7 @@ import { isAtLargeState } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
   getSenatorsForState,
-  getCongressionalDistrict,
-  getDistrictsByState
+  getCongressionalDistrict
 } from '../services/district'
 import {
   saveUserAddress,
@@ -87,16 +86,10 @@ function MyPolitician() {
         if (isAtLargeState(stateAbbr)) {
           resolvedDistrict = '0'
         } else {
-          const districts = await getDistrictsByState(stateAbbr)
-
-          if (districts.length === 1) {
-            resolvedDistrict = districts[0]
-          } else {
-            // Can't determine district: just load senators
-            resolvedDistrict = null
-            setLoadingHouse(false)
-            setError(`We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number.`)
-          }
+          // Can't determine district: just load senators
+          resolvedDistrict = null
+          setLoadingHouse(false)
+          setError(`We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number.`)
         }
       }
 

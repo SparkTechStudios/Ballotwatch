@@ -14,6 +14,8 @@ struct DistrictResult: Equatable, Sendable {
     let state: String           // two-letter
     let district: String?       // "12", "0" for at-large, nil if unresolved
     let city: String?
+    /// The Congress whose lines gave the district.
+    var congress: Int? = nil
     /// True when we got a state but still need the user to pick a district.
     var needsDistrict: Bool { district == nil }
 }
@@ -22,6 +24,12 @@ enum DistrictLookupError: LocalizedError {
     case noMatch
     case network(Error)
     case locationDenied
+
+    /// The service did not answer. Asking again can work.
+    var isTemporary: Bool {
+        if case .network = self { return true }
+        return false
+    }
 
     var errorDescription: String? {
         switch self {
@@ -46,16 +54,18 @@ enum DistrictLookup {
     /// which matches no sitting member.
     static let atLargeStates: Set<String> = ["AK", "DE", "ND", "SD", "VT", "WY"]
 
-    /// The vintage that names the districts members sit for today. In 2026
-    /// Census "Current_Current" moved to the 120th Congress's maps (the
-    /// November 2026 election), and states that redrew mid-decade then name
-    /// the wrong sitting member. ACS2025_Current still carries the 119th
-    /// districts, so use it until the 120th Congress is sworn in. Same rule as
-    /// shared/censusVintage.js on the web.
-    static func vintage(now: Date = Date()) -> String {
-        let seated = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
-        return now < seated ? "ACS2025_Current" : "Current_Current"
+    /// The Census vintage with the lines of `congress`. In 2026 Census
+    /// "Current_Current" moved to the 120th Congress's maps (the November 2026
+    /// election); ACS2025_Current still carries the 119th districts. Same rule
+    /// as shared/censusVintage.js on the web, which also says why Missouri
+    /// keeps its lines. `state` is known only once Census has answered.
+    static func vintage(congress: Int, state: String? = nil) -> String {
+        congress < 120 || state == "MO" ? "ACS2025_Current" : "Current_Current"
     }
+
+    /// States that elected the 120th Congress on new lines, so a district
+    /// number from before then can now mean somewhere else.
+    static let redrawnFor120: Set<String> = ["AL", "CA", "FL", "LA", "NC", "OH", "TN", "TX", "UT"]
 
     // MARK: - Full address → district (most accurate)
 
@@ -69,10 +79,9 @@ enum DistrictLookup {
         components.queryItems = [
             .init(name: "address", value: address),
             .init(name: "benchmark", value: "Public_AR_Current"),
-            .init(name: "vintage", value: vintage()),
             .init(name: "format", value: "json"),
         ]
-        return try await censusLookup(url: components.url!)
+        return try await censusLookup(components)
     }
 
     /// Same geocoder, by coordinate — used by "use my location".
@@ -84,24 +93,61 @@ enum DistrictLookup {
             .init(name: "x", value: String(coordinate.longitude)),
             .init(name: "y", value: String(coordinate.latitude)),
             .init(name: "benchmark", value: "Public_AR_Current"),
-            .init(name: "vintage", value: vintage()),
             .init(name: "format", value: "json"),
         ]
-        return try await censusLookup(url: components.url!)
+        return try await censusLookup(components)
     }
 
-    private static func censusLookup(url: URL) async throws -> DistrictResult {
-        let data: Data
+    /// The lines follow the member list, not the clock: Congress.gov can take
+    /// a day or more after January 3 to list a state's new members, and old
+    /// members on new lines name the wrong person.
+    private static func censusLookup(_ components: URLComponents) async throws -> DistrictResult {
+        let sitting = CongressAPI.currentCongress
+        let asked = vintage(congress: sitting)
+        var found = try await censusLookup(components, vintage: asked)
+        // Only now is the state known, and it can need the other set of lines.
+        let listed: Int
         do {
-            (data, _) = try await URLSession.shared.data(from: url)
+            listed = sitting < 120 ? sitting : try await CongressAPI.members(state: found.state).congress
         } catch {
             throw DistrictLookupError.network(error)
         }
-
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let result = root["result"] as? [String: Any] else {
-            throw DistrictLookupError.noMatch
+        let needed = vintage(congress: listed, state: found.state)
+        if needed != asked {
+            try Task.checkCancellation()
+            let again = try await censusLookup(components, vintage: needed)
+            guard again.state == found.state else { throw DistrictLookupError.noMatch }
+            found = again
         }
+        found.congress = listed
+        return found
+    }
+
+    /// Census answers 400 when it cannot use the address. Any other failure, or
+    /// a page instead of data, is an outage and says nothing about the address.
+    static func censusResult(_ data: Data, _ response: URLResponse) throws -> [String: Any] {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 400 { throw DistrictLookupError.noMatch }
+        guard (200..<300).contains(status),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DistrictLookupError.network(URLError(.badServerResponse))
+        }
+        guard let result = root["result"] as? [String: Any] else { throw DistrictLookupError.noMatch }
+        return result
+    }
+
+    private static func censusLookup(_ components: URLComponents, vintage: String) async throws -> DistrictResult {
+        var components = components
+        components.queryItems?.append(.init(name: "vintage", value: vintage))
+        let url = components.url!
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(from: url)
+        } catch {
+            throw DistrictLookupError.network(error)
+        }
+        let result = try censusResult(data, response)
 
         // Address lookups nest under addressMatches; coordinate lookups put
         // geographies at the top level.

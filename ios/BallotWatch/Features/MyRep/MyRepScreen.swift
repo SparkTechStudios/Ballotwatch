@@ -17,6 +17,7 @@ struct MyRepScreen: View {
     @State private var editingAddress = false
     @EnvironmentObject private var userData: UserData
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
@@ -49,15 +50,26 @@ struct MyRepScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .paperBackground()
         .onAppear { model.apply(prefill) }
-        .task(id: userData.place) {
-            if let place = userData.place { await model.loadReps(for: place) }
+        .task(id: userData.place) { await loadReps() }
+        .onChange(of: scenePhase) { _, phase in
+            // Open or asleep since before a new Congress was sworn in.
+            guard phase == .active, let congress = userData.place?.congress, congress < CongressAPI.currentCongress else { return }
+            Task { await loadReps(force: true) }
         }
         .task(id: userData.followedMembers) {
             await model.loadFavorites(ids: userData.followedMembers)
         }
         .refreshable {
-            if let place = userData.place { await model.loadReps(for: place, force: true) }
+            await loadReps(force: true)
         }
+    }
+
+    /// Keeps the place in step with the Congress whose members are shown.
+    private func loadReps(force: Bool = false) async {
+        guard let place = userData.place,
+              let listed = await model.loadReps(for: place, force: force),
+              userData.place == place, place.on(congress: listed) != place else { return }
+        userData.save(place: place.on(congress: listed))
     }
 
     // MARK: Intro
@@ -89,7 +101,10 @@ struct MyRepScreen: View {
                     .lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Change") { editingAddress = true }
+            Button("Change") {
+                model.startChange()
+                editingAddress = true
+            }
                 .font(Typo.inter(15, 500))
                 .foregroundStyle(theme.accent)
                 .frame(minHeight: 44)
@@ -130,8 +145,7 @@ struct MyRepScreen: View {
                 Button(model.isLoading ? "Finding..." : "Find My Representatives") {
                     hideKeyboard()
                     Task {
-                        await model.find(into: userData)
-                        if model.error == nil { editingAddress = false }
+                        if await model.find(into: userData) { editingAddress = false }
                     }
                 }
                 .buttonStyle(PrimaryButtonStyle())
@@ -140,8 +154,7 @@ struct MyRepScreen: View {
 
                 Button {
                     Task {
-                        await model.findByLocation(into: userData)
-                        if model.error == nil { editingAddress = false }
+                        if await model.findByLocation(into: userData) { editingAddress = false }
                     }
                 } label: {
                     Label("Use my location", systemImage: "location.fill")
@@ -150,7 +163,10 @@ struct MyRepScreen: View {
 
                 if userData.place != nil {
                     HStack(spacing: 24) {
-                        Button("Cancel") { editingAddress = false }
+                        Button("Cancel") {
+                            model.cancelChange()
+                            editingAddress = false
+                        }
                             .buttonStyle(SecondaryButtonStyle())
                         Button("Clear address") {
                             model.reset()
@@ -238,7 +254,7 @@ struct MyRepScreen: View {
                 .padding(48)
             } else if let error = model.repsError {
                 ErrorStateView(message: error) {
-                    Task { await model.loadReps(for: place, force: true) }
+                    Task { await loadReps(force: true) }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -492,7 +508,25 @@ final class MyRepModel: ObservableObject {
 
     private let location = LocationProvider()
     private var loadedPlace: UserData.SavedPlace?
+    /// Counts the loads that were started.
+    private var load = 0
+    /// Counts the lookups, also when one is called off. An answer to an older
+    /// one changes nothing.
+    private var lookup = 0
+    private var asking: Task<DistrictResult, Error>?
     private var restoring = false
+    /// The address of the place on the page, while another one is being typed.
+    /// Nothing typed is saved until its lookup has replaced that place.
+    private var kept: SavedAddress?
+
+    private var typed: SavedAddress {
+        get { SavedAddress(street: street, city: city, state: state, zip: zip) }
+        set {
+            restoring = true
+            street = newValue.street; city = newValue.city; state = newValue.state; zip = newValue.zip
+            restoring = false
+        }
+    }
 
     init() {
         if ProcessInfo.processInfo.arguments.contains("--reset-state") {
@@ -500,18 +534,52 @@ final class MyRepModel: ObservableObject {
         }
         if let data = UserDefaults.standard.data(forKey: Self.storageKey),
            let saved = try? JSONDecoder().decode(SavedAddress.self, from: data) {
-            restoring = true
-            street = saved.street; city = saved.city; state = saved.state; zip = saved.zip
-            restoring = false
+            typed = saved
         }
     }
 
     private func persist() {
-        guard !restoring else { return }
-        let saved = SavedAddress(street: street, city: city, state: state, zip: zip)
-        if let data = try? JSONEncoder().encode(saved) {
+        guard !restoring, kept == nil else { return }
+        if let data = try? JSONEncoder().encode(typed) {
             UserDefaults.standard.set(data, forKey: Self.storageKey)
         }
+    }
+
+    func startChange() { kept = typed }
+
+    func cancelChange() {
+        callOffLookup()
+        if let kept { typed = kept }
+        kept = nil
+    }
+
+    private func startLookup() -> Int {
+        callOffLookup()
+        isLoading = true
+        error = nil
+        return lookup
+    }
+
+    /// Also stops what is being asked: a lookup can take more than one request.
+    private func callOffLookup() {
+        lookup += 1
+        isLoading = false
+        asking?.cancel()
+    }
+
+    private func ask(_ lookup: @escaping () async throws -> DistrictResult) async throws -> DistrictResult {
+        let task = Task { try await lookup() }
+        asking = task
+        return try await task.value
+    }
+
+    /// The place on the page now is the one for this address. The form stays
+    /// open when there is an error to read, and closing it then changes nothing.
+    private func confirm(_ address: SavedAddress) {
+        typed = address
+        kept = nil
+        persist()
+        if error != nil { kept = address }
     }
 
     func apply(_ prefill: MyRepScreen.Prefill) {
@@ -521,6 +589,8 @@ final class MyRepModel: ObservableObject {
     }
 
     func reset() {
+        callOffLookup()
+        kept = nil
         street = ""; city = ""; state = ""; zip = ""
         house = []; senate = []; error = nil; repsError = nil; loadedPlace = nil
     }
@@ -542,24 +612,42 @@ final class MyRepModel: ObservableObject {
 
     /// Web `findRepresentatives`: street and state are required; the Census
     /// geocoder finds the district, an at-large state needs none, and
-    /// otherwise only the senators are named.
-    func find(into userData: UserData) async {
+    /// otherwise only the senators are named. True when the form has done its
+    /// work.
+    func find(into userData: UserData) async -> Bool {
         guard !street.trimmed.isEmpty, !state.isEmpty else {
             error = "Please enter your street address and select a state"
-            return
+            return false
         }
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
+        let mine = startLookup()
+        defer { if mine == lookup { isLoading = false } }
+        // What is asked about now, whatever is typed before the answer comes.
+        let asked = typed
+        let (street, city, state, zip) = (asked.street, asked.city, asked.state, asked.zip)
 
         let address = [street.trimmed, city.trimmed, "\(state) \(zip)".trimmed]
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
         var resolvedState = state
         var district: String?
-        if let info = try? await DistrictLookup.district(forAddress: address), info.district != nil {
+        var congress: Int?
+        var info: DistrictResult?
+        var failure: DistrictLookupError?
+        do {
+            info = try await ask { try await DistrictLookup.district(forAddress: address) }
+        } catch {
+            failure = error as? DistrictLookupError
+        }
+        guard mine == lookup else { return false }
+        if let failure, failure.isTemporary, !DistrictLookup.atLargeStates.contains(state) {
+            // Nothing was learned about the address, so the saved place stays.
+            error = failure.errorDescription
+            return false
+        }
+        if let info, info.district != nil {
             resolvedState = info.state
             district = info.district
+            congress = info.congress
         } else if DistrictLookup.atLargeStates.contains(state) {
             district = "0"
         } else {
@@ -568,73 +656,86 @@ final class MyRepModel: ObservableObject {
         userData.save(place: .init(
             state: resolvedState,
             district: district,
-            label: city.trimmed.isEmpty ? street.trimmed : city.trimmed
+            label: city.trimmed.isEmpty ? street.trimmed : city.trimmed,
+            congress: congress
         ))
+        confirm(asked)
+        return error == nil
     }
 
-    func findByLocation(into userData: UserData) async {
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
+    func findByLocation(into userData: UserData) async -> Bool {
+        let mine = startLookup()
+        defer { if mine == lookup { isLoading = false } }
         do {
             let coordinate = try await location.requestLocation()
-            let result = try await DistrictLookup.district(for: coordinate)
-            state = result.state
-            if let found = result.city { city = found }
-            userData.save(place: .init(state: result.state, district: result.district, label: result.city))
+            // Called off meanwhile, so the location goes nowhere.
+            guard mine == lookup else { return false }
+            let result = try await ask { try await DistrictLookup.district(for: coordinate) }
+            guard mine == lookup else { return false }
+            userData.save(place: .init(state: result.state, district: result.district, label: result.city, congress: result.congress))
+            // A street typed earlier is somewhere else.
+            confirm(SavedAddress(city: result.city ?? "", state: result.state))
+            return true
         } catch {
+            guard mine == lookup else { return false }
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return false
         }
     }
 
     // MARK: Representatives
 
-    func loadReps(for place: UserData.SavedPlace, force: Bool = false) async {
-        guard force || place != loadedPlace else { return }
+    /// Gives back the Congress whose members are shown, when it is known.
+    func loadReps(for saved: UserData.SavedPlace, force: Bool = false) async -> Int? {
+        guard force || saved != loadedPlace else { return nil }
+        // An answer that a newer load has overtaken changes nothing.
+        load += 1
+        let mine = load
         isLoadingReps = true
         repsError = nil
-        defer { isLoadingReps = false }
-        loadedPlace = place
+        defer { if mine == load { isLoadingReps = false } }
+        loadedPlace = saved
         house = []
         senate = []
 
         do {
             // The roster in Supabase is the source for identity and photos;
             // Congress.gov supplies the district each House member holds.
-            async let rosterTask = BallotWatchAPI.politicians(state: place.state)
-            async let congressTask = try? CongressAPI.members(state: place.state)
+            async let rosterTask = BallotWatchAPI.politicians(state: saved.state)
+            async let congressTask = CongressAPI.members(state: saved.state)
 
             let roster = try await rosterTask
-            let congressMembers = await congressTask ?? []
-            let districtByID = Dictionary(
-                congressMembers.compactMap { member -> (String, String)? in
-                    guard let district = member.district else { return nil }
-                    return (member.bioguideID, String(district))
-                },
-                uniquingKeysWith: { a, _ in a }
-            )
-
-            senate = roster.filter { $0.chamber == .senate }
-                .sorted { $0.name < $1.name }
-                .map { Rep(politician: $0, district: nil) }
-
-            // Only a known district names a House member, as on the web.
-            if let district = place.district {
-                let houseRoster = roster.filter { $0.chamber == .house }
-                    .map { Rep(politician: $0, district: districtByID[$0.id] ?? $0.district) }
-                let matches = houseRoster.filter { $0.district == district }
-                if !matches.isEmpty {
-                    house = matches
-                } else if district == "0", houseRoster.count == 1 {
-                    house = [Rep(politician: houseRoster[0].politician, district: "AL")]
-                }
-                if district == "0" {
-                    house = house.map { Rep(politician: $0.politician, district: "AL") }
-                }
-            }
+            // Without it no House member can be named, so a failure says so.
+            let listed = try await congressTask
+            guard mine == load else { return nil }
+            // Never a district on other lines than the members were elected on.
+            (house, senate) = Self.reps(in: roster, listed: listed.members, district: saved.on(congress: listed.congress).district)
+            return listed.congress
         } catch {
+            guard mine == load else { return nil }
             repsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return nil
         }
+    }
+
+    /// Who of the roster represents the district and its state. The roster
+    /// also holds people who have left, so only those on the Congress's own
+    /// list count, with the district that list gives them.
+    nonisolated static func reps(
+        in roster: [Politician], listed: [CongressAPI.MemberSummary], district: String?
+    ) -> (house: [Rep], senate: [Rep]) {
+        let seats = Dictionary(listed.map { ($0.bioguideID, $0.district.map(String.init)) }, uniquingKeysWith: { a, _ in a })
+        let serving = roster.filter { seats.keys.contains($0.id) }
+        let senate = serving.filter { $0.chamber == .senate }
+            .sorted { $0.name < $1.name }
+            .map { Rep(politician: $0, district: nil) }
+        // Only a known district names a House member, as on the web.
+        guard let district else { return ([], senate) }
+        let delegation = serving.filter { $0.chamber == .house }
+        let house = delegation
+            .filter { seats[$0.id] == .some(district) || (district == "0" && delegation.count == 1) }
+            .map { Rep(politician: $0, district: district == "0" ? "AL" : district) }
+        return (house, senate)
     }
 
     func loadFavorites(ids: Set<String>) async {
