@@ -212,7 +212,7 @@ async function loadRoster(congress, { fallBack = true } = {}) {
       name: p.name,
       chamber,
       state,
-      district: seatDistrict(chamber, state, term?.district ?? carriedDistricts.get(p.id) ?? (held === terms ? p.district : null)),
+      district: seatDistrict(chamber, state, term?.district ?? carriedDistricts.get(p.id)),
       party: partyName(p.party || term?.party),
       serving: !delegate && list ? list.ids.has(p.id) : holdsTerm.has(p.id),
     }

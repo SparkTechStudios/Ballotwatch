@@ -426,62 +426,6 @@ const normalizeMember = (member, chamber) => {
   }
 }
 
-export const getDistrictsByState = async (stateAbbr) => {
-  try {
-
-    // Fetch all members with pagination
-    const allMembers = []
-    let offset = 0
-    const limit = 250
-
-    while (true) {
-      const response = await congressApi.get('/member', {
-        params: {
-          currentMember: true,
-          limit,
-          offset
-        }
-      })
-
-      const members = response.data.members || []
-      if (members.length === 0) break
-
-      allMembers.push(...members)
-      offset += members.length
-
-      if (members.length < limit) break
-    }
-
-
-    // Filter House members by state
-    const stateHouseMembers = allMembers.filter(member => {
-      const memberState = getMemberState(member)
-      const chamber = getMemberChamber(member)
-      return memberState === stateAbbr && chamber === 'house'
-    })
-
-
-    const districts = [...new Set(stateHouseMembers.map(m => getMemberDistrict(m)))]
-      .filter(d => d !== null && d !== undefined)
-      .map(d => String(d))
-      .sort((a, b) => parseInt(a) - parseInt(b))
-
-
-    // Handle at-large states (single district represented as "0" or "00")
-    if (districts.length === 0) {
-      // Check if this state has any house members at all - might be at-large
-      if (isAtLargeState(stateAbbr)) {
-        return ['0']
-      }
-    }
-
-    return districts
-  } catch (error) {
-    console.error('[District API] Error getting districts:', error?.message || 'unknown error')
-    return []
-  }
-}
-
 // JSONP helper for Census Geocoder (bypasses CORS restrictions)
 const jsonpFetch = (url) => {
   return new Promise((resolve, reject) => {

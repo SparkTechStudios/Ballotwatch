@@ -171,6 +171,14 @@ describe('getRoster: who is serving comes from the newest complete roll call', (
     expect(roster.byId.get('M001245')).toMatchObject({ serving: true, district: null })
   })
 
+  it('asks for a district instead of taking a number that does not say which Congress it is from', async () => {
+    const politicians = POLITICIANS.map((p) => (p.id === 'M001245' ? { ...p, district: '37' } : p))
+    // Some of the new Congress's term rows are in, not this member's.
+    seedRosterTables(db, { politicians, terms: TERMS.filter((t) => t.bioguide_id !== 'M001245'), seated: SEATED })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ member: { terms: [{ congress: 119, district: 37 }, { congress: 120, district: 10 }] } }))))
+    expect((await getRoster(120)).byId.get('M001245')).toMatchObject({ serving: true, district: '10' })
+  })
+
   it('retains names on the second page of politicians', async () => {
     seedRosterTables(db, { politicians: [], terms: TERMS, seated: SEATED })
     const first = filler('H', 1000).map((id) => ({ id, name: id, chamber: 'house', state: 'CA' }))

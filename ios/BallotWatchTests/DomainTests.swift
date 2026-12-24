@@ -448,6 +448,100 @@ final class DistrictLookupTests: XCTestCase {
         XCTAssertEqual(MyRepModel().street, "3 First St")
     }
 
+    /// Census answers when the test says so; Congress.gov has a full list.
+    private final class SlowCensus: URLProtocol {
+        nonisolated(unsafe) static var asked: XCTestExpectation?
+        nonisolated(unsafe) static var answer: DispatchSemaphore?
+        override class func canInit(with request: URLRequest) -> Bool {
+            request.url?.host == "geocoding.geo.census.gov" || request.url?.path.contains("/member/congress/") == true
+        }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            let isCensus = request.url?.host == "geocoding.geo.census.gov"
+            let body = isCensus
+                ? #"{"result":{"addressMatches":[{"geographies":{"119th Congressional Districts":[{"GEOID":"4830","STATE":"48","CD119":"30"}]}}]}}"#
+                : #"{"members":[],"pagination":{"count":538}}"#
+            DispatchQueue.global().async { [self] in
+                if isCensus {
+                    Self.asked?.fulfill()
+                    Self.answer?.wait()
+                }
+                client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+        override func stopLoading() {}
+    }
+
+    /// Cancel means the place on the page stays, also when the answer to the
+    /// lookup comes later. Text typed after asking is not what was asked.
+    @MainActor
+    func testALateAnswerChangesNothingAfterCancel() async {
+        let keys = ["myrep.address", "savedPlace"]
+        let before = keys.map { UserDefaults.standard.data(forKey: $0) }
+        URLProtocol.registerClass(SlowCensus.self)
+        defer {
+            URLProtocol.unregisterClass(SlowCensus.self)
+            SlowCensus.asked = nil
+            SlowCensus.answer = nil
+            for (key, value) in zip(keys, before) { UserDefaults.standard.set(value, forKey: key) }
+        }
+        let userData = UserData()
+        userData.save(place: .init(state: "TX", district: "7", label: "Houston", congress: 119))
+        let model = MyRepModel()
+        model.reset()
+        model.street = "1 Old St"; model.city = "Houston"; model.state = "TX"
+
+        for cancels in [true, false] {
+            let asked = expectation(description: "asked")
+            SlowCensus.asked = asked
+            SlowCensus.answer = DispatchSemaphore(value: 0)
+            model.startChange()
+            model.street = "2 New St"; model.city = "Dallas"
+            let find = Task { await model.find(into: userData) }
+            await fulfillment(of: [asked], timeout: 10)
+            if cancels { model.cancelChange() } else { model.city = "Austin" }
+            SlowCensus.answer?.signal()
+            let isDone = await find.value
+            XCTAssertEqual(isDone, !cancels)
+            XCTAssertFalse(model.isLoading)
+            XCTAssertEqual(userData.place?.district, cancels ? "7" : "30")
+            XCTAssertEqual(userData.place?.label, cancels ? "Houston" : "Dallas")
+            XCTAssertTrue(model.representing(userData.place!).hasPrefix(cancels ? "1 Old St, Houston" : "2 New St, Dallas"))
+            XCTAssertEqual(MyRepModel().city, cancels ? "Houston" : "Dallas")
+        }
+    }
+
+    /// The roster keeps people who have left. Only those on the Congress's own
+    /// list are named, with the district it gives them.
+    func testOnlyListedMembersAreNamed() throws {
+        func person(_ id: String, _ chamber: String, _ district: String? = nil) -> Politician {
+            Politician(id: id, name: id, chamberRaw: chamber, state: "TX", district: district, partyRaw: "R", photoURL: nil)
+        }
+        func listed(_ json: String) throws -> [CongressAPI.MemberSummary] {
+            try JSONDecoder().decode([CongressAPI.MemberSummary].self, from: Data(json.utf8))
+        }
+        let roster = [
+            person("GONE", "house", "7"), person("NEW", "house", "9"), person("OTHER", "house"),
+            person("LEFT", "senate"), person("SITS", "senate"),
+        ]
+        let list = try listed(#"[{"bioguideId":"NEW","name":"N","district":7},{"bioguideId":"OTHER","name":"O","district":9},{"bioguideId":"SITS","name":"S"}]"#)
+        let found = MyRepModel.reps(in: roster, listed: list, district: "7")
+        XCTAssertEqual(found.house.map(\.id), ["NEW"])
+        XCTAssertEqual(found.house.map(\.district), ["7"])
+        XCTAssertEqual(found.senate.map(\.id), ["SITS"])
+        XCTAssertTrue(MyRepModel.reps(in: roster, listed: list, district: nil).house.isEmpty)
+        XCTAssertTrue(MyRepModel.reps(in: roster, listed: list, district: "8").house.isEmpty)
+
+        // One seat for the whole state: Congress.gov says 0, or nothing.
+        for alone in [#"[{"bioguideId":"NEW","name":"N","district":0}]"#, #"[{"bioguideId":"NEW","name":"N"}]"#] {
+            let state = MyRepModel.reps(in: roster, listed: try listed(alone), district: "0")
+            XCTAssertEqual(state.house.map(\.id), ["NEW"])
+            XCTAssertEqual(state.house.map(\.district), ["AL"])
+        }
+    }
+
     // January 3, 2027: new members, and new lines in nine states.
 
     func testANewCongressSitsAtNoonInWashington() {
