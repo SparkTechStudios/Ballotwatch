@@ -382,7 +382,7 @@ final class CurrentCongressTests: XCTestCase {
     func testBillsAndMemberLookupUseTodaysCongress() {
         let today = FloorWeb.currentCongress()
         XCTAssertEqual(BillsFormat.congressMax, today)
-        XCTAssertEqual(CongressAPI.currentCongress, today)
+        XCTAssertEqual(CongressAPI.currentCongress, CongressAPI.sitting(at: Date()))
     }
 }
 

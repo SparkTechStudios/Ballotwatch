@@ -28,7 +28,7 @@ vi.mock('react-simple-maps', () => ({
 }))
 const getAllCurrentMembers = vi.hoisted(() => vi.fn())
 vi.mock('../../src/services/congress', () => ({ getAllCurrentMembers }))
-const listOf = (congress) => ['10', '37'].map((district) => ({ bioguideId: `X0000${district}`, name: `Member of ${district} in the ${congress}th`, chamber: 'house', state: 'TX', district, partyName: 'Independent', termStart: congress === 119 ? 2025 : 2027 }))
+const listOf = (congress) => ['10', '37'].map((district) => ({ bioguideId: `X0000${district}`, name: `Member of ${district} in the ${congress}th`, chamber: 'house', state: 'TX', district, partyName: 'Independent', congress }))
 const { default: DistrictMap } = await import('../../src/components/DistrictMap')
 
 describe('the district map', () => {

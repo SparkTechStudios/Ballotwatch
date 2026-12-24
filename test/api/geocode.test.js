@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { districtFromGeographies, geocodeAddress, geocodeZip } from '../../api/_lib/geocode.js'
-import { censusVintage, listedCongress, seatedCongress } from '../../shared/censusVintage.js'
+import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
 
 // Server-side geocoder behind the MCP find_representatives tool. Montana has
 // two districts; Wyoming is at-large (shared/atLargeStates.js).
@@ -47,13 +47,6 @@ describe('the lines of a Congress', () => {
   it('change at noon in Washington on January 3, 2027', () => {
     expect(seatedCongress(new Date('2027-01-03T16:59:59.999Z'))).toBe(119)
     expect(seatedCongress(new Date('2027-01-03T17:00:00.000Z'))).toBe(120)
-  })
-
-  it('follow the member list, whatever the time', () => {
-    const noon = new Date('2027-01-03T17:00:00Z')
-    expect(listedCongress([2019, 2026, 2025], noon)).toBe(119)
-    expect(listedCongress([2019, 2027, undefined], noon)).toBe(120)
-    expect(listedCongress([], noon)).toBe(120)
   })
 })
 

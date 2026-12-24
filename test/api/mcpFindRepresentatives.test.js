@@ -158,6 +158,13 @@ describe('findRepresentatives', () => {
     expect(out.senators).toEqual([])
   })
 
+  it('uses the old lines while the House members are carried from the Congress before', async () => {
+    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 120, carried: { house: true, senate: false, delegates: true }, servingAsOf: { house: null, senate: '2027-01-06' } })
+    geo.geocodeAddress.mockResolvedValue({ state: 'CA', district: '11', precision: 'address' })
+    await findRepresentatives({ address: '1 Dr Carlton B Goodlett Pl, San Francisco, CA' })
+    expect(geo.geocodeAddress).toHaveBeenCalledWith('1 Dr Carlton B Goodlett Pl, San Francisco, CA', 119)
+  })
+
   it('reads the roster and gives location-specific errors when geocoding fails', async () => {
     geo.geocodeAddress.mockResolvedValue(null)
     geo.zipDistricts.mockResolvedValue(null)

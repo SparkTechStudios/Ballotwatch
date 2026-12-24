@@ -21,16 +21,6 @@ export function seatedCongress(now = new Date()) {
   return now < NEXT_CONGRESS_SEATED ? 119 : 120
 }
 
-/**
- * The Congress that a Congress.gov list of all members belongs to. `since`
- * holds the year each member's latest term began: every new Congress brings
- * dozens of members who began that year. Without a list, the calendar decides.
- */
-export function listedCongress(since, now = new Date()) {
-  if (!since.length) return seatedCongress(now)
-  return since.some((year) => year >= 2027) ? 120 : 119
-}
-
 // Missouri elected its members for the 120th Congress on the lines it already
 // had, and its voters rejected the 2025 map the same day (Proposition A,
 // November 3, 2026). Census corrected its files on November 10, but its

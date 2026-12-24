@@ -100,7 +100,12 @@ enum DistrictLookup {
         let asked = vintage(congress: sitting)
         var found = try await censusLookup(components, vintage: asked)
         // Only now is the state known, and it can need the other set of lines.
-        let listed = sitting < 120 ? sitting : (try? await CongressAPI.members(state: found.state).congress) ?? sitting
+        let listed: Int
+        do {
+            listed = sitting < 120 ? sitting : try await CongressAPI.members(state: found.state).congress
+        } catch {
+            throw DistrictLookupError.network(error)
+        }
         let needed = vintage(congress: listed, state: found.state)
         if needed != asked {
             let again = try await censusLookup(components, vintage: needed)

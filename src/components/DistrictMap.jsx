@@ -9,7 +9,7 @@ import {
 import { getAllCurrentMembers } from '../services/congress'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
-import { listedCongress } from '../../shared/censusVintage.js'
+import { seatedCongress } from '../../shared/censusVintage.js'
 import '../styles/DistrictMap.css'
 
 // Self-hosted district boundaries. cd119.json comes from the Census Bureau's cb_2024_us_cd119_500k;
@@ -71,7 +71,7 @@ function DistrictMap() {
     }
   }
 
-  const congress = useMemo(() => listedCongress(members.map(m => m.termStart)), [members])
+  const congress = members[0]?.congress ?? seatedCongress()
 
   // Build lookup: "STATE-DISTRICT" -> member
   const memberLookup = useMemo(() => {

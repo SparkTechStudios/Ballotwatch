@@ -18,13 +18,16 @@ final class UserData: ObservableObject {
         /// earlier version of the app have none.
         var congress: Int? = nil
 
-        /// The same place for the Congress whose members are listed now. Where
-        /// the lines have moved, the old number can name someone else's member,
-        /// so it goes and the app asks for the address again. An earlier version
-        /// of the app could also save Missouri's rejected map.
-        func on(congress listed: Int) -> SavedPlace {
-            guard listed > (congress ?? 119) else { return self }
-            let moved = DistrictLookup.redrawnFor120.contains(state) || (congress == nil && state == "MO")
+        /// The same place for the Congress whose members are listed now. A
+        /// district on other lines can name someone else's member, so where the
+        /// lines moved it goes and the app asks for the address again.
+        func on(congress listed: Int, sitting: Int = CongressAPI.currentCongress) -> SavedPlace {
+            // Up to the changeover every version of the app used the 119th's
+            // lines. After it, an earlier version could have saved either
+            // Congress's, and in Missouri the map that voters rejected.
+            let lines = congress ?? (sitting < 120 ? 119 : nil)
+            guard lines != listed || congress == nil else { return self }
+            let moved = lines != listed && (DistrictLookup.redrawnFor120.contains(state) || (lines == nil && state == "MO"))
             return SavedPlace(state: state, district: moved ? nil : district, label: label, congress: listed)
         }
     }

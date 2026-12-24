@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { openMemberList } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { getLatestBillCongress } from './billsDb'
@@ -465,7 +466,8 @@ const STATE_NAME_TO_ABBR = {
   'Northern Mariana Islands': 'MP', 'U.S. Virgin Islands': 'VI',
 }
 
-const normalizeMemberBatch = (members) => {
+// `congress`: the one whose member list this is.
+const normalizeMemberBatch = (members, congress) => {
   const partyAbbr = { 'democratic': 'D', 'republican': 'R', 'independent': 'I' }
   return members.map(member => {
     const currentTerm = member.terms?.item?.[member.terms.item.length - 1]
@@ -486,7 +488,7 @@ const normalizeMemberBatch = (members) => {
       party: party,
       partyName: member.partyName || currentTerm?.party,
       chamber: chamber,
-      termStart: currentTerm?.startYear,
+      congress,
       imageUrl: resolveMemberImageUrl(member.bioguideId, member.depiction?.imageUrl),
       // The API's own portrait URL — a reliable fallback for members not yet in
       // the unitedstates collection (e.g. brand-new members), whose high-res
@@ -508,13 +510,11 @@ export const getAllCurrentMembers = async (onBatch) => {
     // to walk the pages one-at-a-time, which took ~15-20s and left the table
     // looking half-empty (House only, "Senate vacant") for most of that time.
     // Fetch page one, then request every remaining page in parallel.
-    const first = await congressApi.get('/member', {
-      params: { limit, offset: 0, currentMember: true },
-    })
-    const firstBatch = first.data.members || []
-    const total = first.data.pagination?.count ?? firstBatch.length
+    const { congress, first, page } = await openMemberList(congressApi, limit)
+    const firstBatch = first.members || []
+    const total = first.pagination?.count ?? firstBatch.length
 
-    let allMembers = normalizeMemberBatch(firstBatch)
+    let allMembers = normalizeMemberBatch(firstBatch, congress)
 
     const offsets = []
     for (let offset = limit; offset < total; offset += limit) offsets.push(offset)
@@ -527,9 +527,8 @@ export const getAllCurrentMembers = async (onBatch) => {
     if (offsets.length) {
       const pages = await Promise.all(
         offsets.map((offset) =>
-          congressApi
-            .get('/member', { params: { limit, offset, currentMember: true } })
-            .then((r) => normalizeMemberBatch(r.data.members || []))
+          page(offset)
+            .then((data) => normalizeMemberBatch(data.members || [], congress))
             .catch((err) => {
               console.error(`[Congress API] Member page @${offset} failed:`, err.response?.status || err.message)
               return []

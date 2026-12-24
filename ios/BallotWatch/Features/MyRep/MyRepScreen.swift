@@ -53,7 +53,7 @@ struct MyRepScreen: View {
         .task(id: userData.place) { await loadReps() }
         .onChange(of: scenePhase) { _, phase in
             // Open or asleep since before a new Congress was sworn in.
-            guard phase == .active, let place = userData.place, (place.congress ?? 119) < CongressAPI.currentCongress else { return }
+            guard phase == .active, let congress = userData.place?.congress, congress < CongressAPI.currentCongress else { return }
             Task { await loadReps(force: true) }
         }
         .task(id: userData.followedMembers) {
@@ -250,7 +250,7 @@ struct MyRepScreen: View {
                 .padding(48)
             } else if let error = model.repsError {
                 ErrorStateView(message: error) {
-                    Task { await model.loadReps(for: place, force: true) }
+                    Task { await loadReps(force: true) }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -504,6 +504,8 @@ final class MyRepModel: ObservableObject {
 
     private let location = LocationProvider()
     private var loadedPlace: UserData.SavedPlace?
+    /// Counts the loads that were started.
+    private var load = 0
     private var restoring = false
 
     init() {
@@ -607,9 +609,12 @@ final class MyRepModel: ObservableObject {
     /// Gives back the Congress whose members are shown, when it is known.
     func loadReps(for saved: UserData.SavedPlace, force: Bool = false) async -> Int? {
         guard force || saved != loadedPlace else { return nil }
+        // An answer that a newer load has overtaken changes nothing.
+        load += 1
+        let mine = load
         isLoadingReps = true
         repsError = nil
-        defer { isLoadingReps = false }
+        defer { if mine == load { isLoadingReps = false } }
         loadedPlace = saved
         house = []
         senate = []
@@ -622,9 +627,10 @@ final class MyRepModel: ObservableObject {
 
             let roster = try await rosterTask
             let listed = await congressTask
+            guard mine == load else { return nil }
             let congressMembers = listed?.members ?? []
             // Never a district on other lines than the members were elected on.
-            let place = saved.on(congress: listed?.congress ?? 119)
+            let place = listed.map { saved.on(congress: $0.congress) } ?? saved
             let districtByID = Dictionary(
                 congressMembers.compactMap { member -> (String, String)? in
                     guard let district = member.district else { return nil }
@@ -653,6 +659,7 @@ final class MyRepModel: ObservableObject {
             }
             return listed?.congress
         } catch {
+            guard mine == load else { return nil }
             repsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             return nil
         }

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import axios from 'axios'
 import { getDistrictFromAddress, getCongressionalDistrict } from '../../src/services/district'
 
+// The lookup reads the member list first, to know on which lines to look.
+vi.mock('../../src/services/memberList', () => ({ openMemberList: async () => ({ congress: 119, first: { members: [] } }) }))
+
 // REGRESSION: the web app treated Montana as an at-large state, so every
 // Montana ZIP resolved to district "0", which matches no sitting member.
 // Montana has had two districts (MT-01, MT-02) since the 118th Congress.
