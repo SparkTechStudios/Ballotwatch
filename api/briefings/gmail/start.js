@@ -7,6 +7,7 @@ import {
   errorStatus,
   getAuthedUser,
   getHeader,
+  gmailStateCookie,
   googleRedirectUri,
   handleBriefingCors,
   json,
@@ -50,13 +51,22 @@ async function route(req) {
     const redirectTo = safeRedirect(req, body.redirectTo)
     const redirectUri = googleRedirectUri(req)
 
+    // Google always returns to redirectUri. The cookie set below only reaches it on the same host,
+    // so say so now instead of failing after the person has approved access.
+    const from = getHeader(req, 'origin')
+    if (from && new URL(from).hostname !== new URL(redirectUri).hostname) {
+      return apiError(`Open ${new URL(redirectUri).origin}/briefings to connect Gmail.`, 400, 'WRONG_HOST')
+    }
+
     const { error } = await supabaseAdmin
       .from('civic_briefing_gmail_states')
       .insert({ state, user_id: user.id, redirect_to: redirectTo })
 
     if (error) throw error
 
-    return json({ url: buildGoogleAuthUrl({ state, redirectUri }) })
+    const response = json({ url: buildGoogleAuthUrl({ state, redirectUri }) })
+    response.headers.set('Set-Cookie', gmailStateCookie(req, state))
+    return response
   } catch (err) {
     console.error('[Briefings] Gmail start error:', err)
     return apiError(err.message || 'Unable to connect Gmail.', errorStatus(err), errorCode(err))

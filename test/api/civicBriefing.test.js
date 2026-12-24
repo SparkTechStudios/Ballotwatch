@@ -118,7 +118,7 @@ describe('civic briefing Gmail helpers', () => {
         gmail_email: 'sender@example.com',
         access_token_ciphertext: encryptSecret('access-token'),
         refresh_token_ciphertext: encryptSecret('refresh-token'),
-        expiry_date: new Date(Date.now() + 60_000).toISOString(),
+        expiry_date: new Date(Date.now() + 300_000).toISOString(),
       },
       to: '',
       subject: 'Missing recipient',

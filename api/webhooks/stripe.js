@@ -56,7 +56,7 @@ async function route(req) {
               subscription_id: subscription.id,
               subscription_status: 'active',
               plan,
-              monthly_limit: limits[plan] || 10000,
+              monthly_limit: limits[plan] ?? 10000,
               current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
               updated_at: new Date().toISOString(),
             })
