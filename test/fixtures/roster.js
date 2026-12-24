@@ -3,7 +3,7 @@
 // A roster object as getRoster() resolves it, for tests that mock getRoster.
 export function makeRoster(members, congress = 119) {
   const list = members.map((m) => ({ district: null, serving: true, ...m }))
-  return { congress, members: list, byId: new Map(list.map((m) => [m.id, m])), servingAsOf: { house: '2026-11-19', senate: '2026-11-20' } }
+  return { congress, houseCongress: congress, members: list, byId: new Map(list.map((m) => [m.id, m])), servingAsOf: { house: '2026-11-19', senate: '2026-11-20' } }
 }
 
 // Enough placeholder ids for a roll call to count as a full chamber.

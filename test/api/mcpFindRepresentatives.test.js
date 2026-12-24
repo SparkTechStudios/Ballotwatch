@@ -134,7 +134,7 @@ describe('findRepresentatives', () => {
   })
 
   it('skips district lines from a different Congress and dates roster verification by chamber', async () => {
-    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 118, servingAsOf: { house: '2024-12-19', senate: null } })
+    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 118, houseCongress: 118, servingAsOf: { house: '2024-12-19', senate: null } })
     geo.geocodeZip.mockResolvedValue({ state: 'VT', district: '0', precision: 'zip' })
     const out = await findRepresentatives({ zip: '05401' })
     expect(geo.getRoster.mock.invocationCallOrder[0]).toBeLessThan(geo.zipDistrictsCongress.mock.invocationCallOrder[0])
@@ -159,7 +159,7 @@ describe('findRepresentatives', () => {
   })
 
   it('uses the old lines while the House members are carried from the Congress before', async () => {
-    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 120, carried: { house: true, senate: false, delegates: true }, servingAsOf: { house: null, senate: '2027-01-06' } })
+    geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 120, houseCongress: 119, carried: { house: true, senate: false, delegates: true }, servingAsOf: { house: null, senate: '2027-01-06' } })
     geo.geocodeAddress.mockResolvedValue({ state: 'CA', district: '11', precision: 'address' })
     await findRepresentatives({ address: '1 Dr Carlton B Goodlett Pl, San Francisco, CA' })
     expect(geo.geocodeAddress).toHaveBeenCalledWith('1 Dr Carlton B Goodlett Pl, San Francisco, CA', 119)

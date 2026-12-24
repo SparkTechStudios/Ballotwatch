@@ -623,16 +623,16 @@ final class MyRepModel: ObservableObject {
             // The roster in Supabase is the source for identity and photos;
             // Congress.gov supplies the district each House member holds.
             async let rosterTask = BallotWatchAPI.politicians(state: saved.state)
-            async let congressTask = try? CongressAPI.members(state: saved.state)
+            async let congressTask = CongressAPI.members(state: saved.state)
 
             let roster = try await rosterTask
-            let listed = await congressTask
+            // Without it no House member can be named, so a failure says so.
+            let listed = try await congressTask
             guard mine == load else { return nil }
-            let congressMembers = listed?.members ?? []
             // Never a district on other lines than the members were elected on.
-            let place = listed.map { saved.on(congress: $0.congress) } ?? saved
+            let place = saved.on(congress: listed.congress)
             let districtByID = Dictionary(
-                congressMembers.compactMap { member -> (String, String)? in
+                listed.members.compactMap { member -> (String, String)? in
                     guard let district = member.district else { return nil }
                     return (member.bioguideID, String(district))
                 },
@@ -657,7 +657,7 @@ final class MyRepModel: ObservableObject {
                     house = house.map { Rep(politician: $0.politician, district: "AL") }
                 }
             }
-            return listed?.congress
+            return listed.congress
         } catch {
             guard mine == load else { return nil }
             repsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

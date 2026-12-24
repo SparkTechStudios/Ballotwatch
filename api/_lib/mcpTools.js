@@ -202,9 +202,7 @@ export async function findRepresentatives({ address, zip } = {}) {
   if (!addr && !/^\d{5}(-\d{4})?$/.test(z)) return { error: `"${z}" is not a 5-digit ZIP code. Give a 5-digit ZIP code or a street address.` }
   const congress = currentCongress()
   const [roster, updatedAt] = await Promise.all([getRoster(congress), lastRun()])
-  // The lines of the Congress whose House members are listed.
-  const houseCongress = roster.carried?.house ? roster.congress - 1 : roster.congress
-  const found = await locate({ address: addr, zip: z, congress: houseCongress })
+  const found = await locate({ address: addr, zip: z, congress: roster.houseCongress })
   if (!found) {
     return { error: addr
       ? 'Could not resolve that location to a state and district. Check the address, or give a 5-digit ZIP code.'

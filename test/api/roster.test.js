@@ -149,6 +149,28 @@ describe('getRoster: who is serving comes from the newest complete roll call', (
     expect(roster.byId.get('N000147').serving).toBe(true)
   })
 
+  // Nine states redrew for the 120th Congress, so a number means another place.
+  it('keeps the old districts with an old House that is carried over', async () => {
+    seedRosterTables(db, { politicians: POLITICIANS, terms: TERMS, seated: SEATED })
+    const rollCalls = db.responses.roll_calls
+    db.responses.member_congress_terms = ({ ops }) => ({ data: ops.some(([op,,v]) => op === 'eq' && v === 120) ? [] : TERMS })
+    db.responses.roll_calls = (call) => call.ops.some(([op,,v]) => op === 'like' && v === 'house-120-%') ? { data: [] } : rollCalls(call)
+    // Congress.gov knows the new districts already.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ member: { terms: [{ congress: 119, district: 1 }, { congress: 120, district: 9 }] } }))))
+    const roster = await getRoster(120)
+    expect(roster).toMatchObject({ congress: 120, houseCongress: 119, carried: { house: true } })
+    expect(roster.byId.get('M001245')).toMatchObject({ serving: true, district: '18' })
+    expect(roster.byId.get('G000607')).toMatchObject({ serving: true, district: '1' })
+  })
+
+  it('leaves the district of a new House member unknown while Congress.gov has only the old one', async () => {
+    seedRosterTables(db, { politicians: POLITICIANS, terms: [], seated: SEATED })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ member: { terms: [{ congress: 119, district: 18 }], district: 18 } }))))
+    const roster = await getRoster(120)
+    expect(roster.houseCongress).toBe(120)
+    expect(roster.byId.get('M001245')).toMatchObject({ serving: true, district: null })
+  })
+
   it('retains names on the second page of politicians', async () => {
     seedRosterTables(db, { politicians: [], terms: TERMS, seated: SEATED })
     const first = filler('H', 1000).map((id) => ({ id, name: id, chamber: 'house', state: 'CA' }))
