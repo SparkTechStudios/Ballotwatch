@@ -43,6 +43,15 @@ async function route(req) {
 
     const { returnUrl, plan, orgId } = await readJsonBody(req)
     const selectedPlan = plan || 'consumer'
+    // The consumer plan belongs to a person, every other plan to an organization. Mixing them
+    // would charge someone for a plan that is never switched on.
+    if ((selectedPlan === 'consumer') === Boolean(orgId)) {
+      const error = orgId ? 'Choose a business plan for an organization' : 'Choose an organization for this plan'
+      return new Response(JSON.stringify({ error }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
     const priceId = PLAN_PRICES[selectedPlan]
 
     if (!priceId) {

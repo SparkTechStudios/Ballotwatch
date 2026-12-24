@@ -51,6 +51,13 @@ async function route(req) {
     const redirectTo = safeRedirect(req, body.redirectTo)
     const redirectUri = googleRedirectUri(req)
 
+    // Google always returns to redirectUri. The cookie set below only reaches it on the same host,
+    // so say so now instead of failing after the person has approved access.
+    const from = getHeader(req, 'origin')
+    if (from && new URL(from).hostname !== new URL(redirectUri).hostname) {
+      return apiError(`Open ${new URL(redirectUri).origin}/briefings to connect Gmail.`, 400, 'WRONG_HOST')
+    }
+
     const { error } = await supabaseAdmin
       .from('civic_briefing_gmail_states')
       .insert({ state, user_id: user.id, redirect_to: redirectTo })
