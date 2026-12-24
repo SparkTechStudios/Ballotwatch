@@ -363,7 +363,8 @@ final class CurrentCongressTests: XCTestCase {
             asked.append(congress)
             return congress == 120 ? [] : ["P000197"]
         }
-        XCTAssertEqual(early, ["P000197"])
+        XCTAssertEqual(early.members, ["P000197"])
+        XCTAssertEqual(early.congress, 119)
         XCTAssertEqual(asked, [120, 119])
 
         asked = []
@@ -371,7 +372,8 @@ final class CurrentCongressTests: XCTestCase {
             asked.append(congress)
             return ["S001234"]
         }
-        XCTAssertEqual(listed, ["S001234"])
+        XCTAssertEqual(listed.members, ["S001234"])
+        XCTAssertEqual(listed.congress, 120)
         XCTAssertEqual(asked, [120], "Once the new Congress is listed, the old one is not asked")
     }
 

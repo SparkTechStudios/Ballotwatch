@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
-import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
+import { censusVintage, listedCongress } from '../../shared/censusVintage.js'
 
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
 
@@ -290,18 +290,15 @@ const getMemberDistrict = (member) => {
 // Shared cache for fetched members to avoid duplicate API calls
 let _membersCachePromise = null
 let _membersCacheTime = 0
-let _membersCacheCongress = 0
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
 
 const fetchAllMembersWithCache = async () => {
   const now = Date.now()
-  const congress = seatedCongress(new Date(now))
-  if (_membersCachePromise && congress === _membersCacheCongress && (now - _membersCacheTime) < CACHE_TTL) {
+  if (_membersCachePromise && (now - _membersCacheTime) < CACHE_TTL) {
     return _membersCachePromise
   }
 
   _membersCacheTime = now
-  _membersCacheCongress = congress
   const request = (async () => {
     const allMembers = []
     let offset = 0
@@ -528,14 +525,23 @@ const jsonpFetch = (url) => {
 
 // Get congressional district from address using the US Census Geocoder
 // Free, no API key required, uses JSONP to work from the browser
-export const getCongressionalDistrict = async (street, city, state, zip, foundState = null, corrected = false) => {
+export const getCongressionalDistrict = async (street, city, state, zip) => {
+  // The district is matched with this same list next, so it has to be on that Congress's lines.
+  const members = await fetchAllMembersWithCache().catch(() => [])
+  const congress = listedCongress(members.map(member => getCurrentTerm(member)?.startYear))
+  const asked = censusVintage(congress)
+  const found = await districtAt({ street, city, state, zip }, asked)
+  // The answer names the state for certain, and that state can need the other set of lines.
+  const needed = found && censusVintage(congress, found.state)
+  if (!found || needed === asked) return found
+  const again = await districtAt({ street, city, state, zip }, needed)
+  return again?.state === found.state ? again : null
+}
+
+const districtAt = async (address, vintage) => {
   try {
-    const vintage = censusVintage(new Date(), foundState)
     const params = new URLSearchParams({
-      street,
-      city,
-      state,
-      zip,
+      ...address,
       benchmark: 'Public_AR_Current',
       vintage,
       format: 'jsonp'
@@ -573,13 +579,8 @@ export const getCongressionalDistrict = async (street, city, state, zip, foundSt
 
     // Extract state FIPS from GEOID (first 2 digits) as fallback
     const stateFips = cd.GEOID?.substring(0, 2)
-    const stateAbbr = fipsToState[stateFips] || state
+    const stateAbbr = fipsToState[stateFips] || address.state
 
-    // The answer names the state for certain, and that state can need the other set of lines.
-    // One more look settles that; if it does not, there is no district to trust.
-    if (censusVintage(new Date(), stateAbbr) !== vintage) {
-      return corrected ? null : await getCongressionalDistrict(street, city, state, zip, stateAbbr, true)
-    }
 
     return {
       district,

@@ -4,7 +4,7 @@
 // client-side workarounds in src/services/district.js.
 
 import { isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
-import { censusVintage } from '../../shared/censusVintage.js'
+import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
 
 const CENSUS = 'https://geocoding.geo.census.gov/geocoder/geographies'
 const BENCHMARK = 'Public_AR_Current'
@@ -51,22 +51,23 @@ async function getJson(url, timeoutMs = 8000) {
   }
 }
 
-async function censusDistrict(path, query, state = null, corrected = false) {
-  const vintage = censusVintage(new Date(), state)
+async function censusDistrict(path, query, congress, state = null, corrected = false) {
+  const vintage = censusVintage(congress, state)
   const params = new URLSearchParams({ ...query, benchmark: BENCHMARK, vintage, format: 'json' })
   const data = await getJson(`${CENSUS}/${path}?${params}`)
   const match = data?.result?.addressMatches?.[0] ?? null
   const found = districtFromGeographies((match ?? data?.result)?.geographies)
   // Only now is the state known, and it can need the other set of lines. One
   // more look settles that; if it does not, there is no district to trust.
-  if (found && censusVintage(new Date(), found.state) !== vintage) {
-    return corrected ? { match, found: null } : censusDistrict(path, query, found.state, true)
+  if (found && censusVintage(congress, found.state) !== vintage) {
+    return corrected ? { match, found: null } : censusDistrict(path, query, congress, found.state, true)
   }
   return { match, found }
 }
 
-export async function geocodeAddress(address) {
-  const { match, found: d } = await censusDistrict('onelineaddress', { address })
+// `congress` is the one whose members the district will be matched with.
+export async function geocodeAddress(address, congress = seatedCongress()) {
+  const { match, found: d } = await censusDistrict('onelineaddress', { address }, congress)
   if (!match || !d) return null
   return {
     ...d,
@@ -78,7 +79,7 @@ export async function geocodeAddress(address) {
 
 // ZIP codes are not districts: a ZIP can straddle two or more. We resolve the
 // ZIP's centroid and say so in `precision`, rather than pretending otherwise.
-export async function geocodeZip(zip) {
+export async function geocodeZip(zip, congress = seatedCongress()) {
   const z = String(zip || '').trim().slice(0, 5)
   if (!/^\d{5}$/.test(z)) return null
   const place = await getJson(`https://api.zippopotam.us/us/${z}`)
@@ -91,7 +92,7 @@ export async function geocodeZip(zip) {
   if (isAtLargeState(zipState)) {
     return { state: zipState, district: '0', precision: 'zip', city: p['place name'], note: null }
   }
-  const { found: d } = await censusDistrict('coordinates', { x: p.longitude, y: p.latitude }, zipState)
+  const { found: d } = await censusDistrict('coordinates', { x: p.longitude, y: p.latitude }, congress, zipState)
   const state = zipState || d?.state || null
   if (!d) return state ? { state, district: null, precision: 'zip', city: p['place name'] } : null
   return { ...d, state, precision: 'zip', city: p['place name'], note: 'ZIP centroid; ZIP codes can span more than one district' }

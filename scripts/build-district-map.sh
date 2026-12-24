@@ -34,8 +34,8 @@ mapshaper -i tl_*/*.shp combine-files -merge-layers force name="cd$congress" \
 node -e '
   const [file, field] = process.argv.slice(1)
   const map = JSON.parse(require("fs").readFileSync(file, "utf8"))
-  const seats = Object.values(map.objects)[0].geometries.filter((g) => g.type).map((g) => g.properties)
-  const ids = new Set(seats.filter((p) => p[field]).map((p) => p.GEOID))
+  const seats = Object.values(map.objects)[0].geometries.filter((g) => g.type && g.arcs.length).map((g) => g.properties)
+  const ids = new Set(seats.filter((p) => p[field] && /^\d{4}$/.test(p.GEOID)).map((p) => p.GEOID))
   const states = new Set(seats.map((p) => p.STATEFP))
   if (seats.length !== 441 || ids.size !== 441 || states.size !== 56) {
     console.error(`Expected 441 districts in 56 places, got ${ids.size} in ${states.size}. Nothing was replaced.`)

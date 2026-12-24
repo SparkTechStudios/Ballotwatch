@@ -131,7 +131,7 @@ const districtName = (p) => `${p.state}-${p.district === '0' ? 'at large' : p.di
 
 async function locate({ address, zip, congress }) {
   if (address) {
-    const geo = zip ? await geocodeAddress(address).catch(() => null) : await geocodeAddress(address)
+    const geo = zip ? await geocodeAddress(address, congress).catch(() => null) : await geocodeAddress(address, congress)
     if (geo?.state) {
       return {
         location: { state: geo.state, district: geo.district, precision: geo.precision, matched_address: geo.matchedAddress || null, note: geo.note || null },
@@ -174,7 +174,7 @@ async function locate({ address, zip, congress }) {
     return { location: { state: territory, district: '0', precision: 'zip', matched_address: null, note: null }, places: [{ state: territory, district: '0' }] }
   }
   // No Census area for this ZIP (PO boxes, single buildings): use its centroid.
-  const geo = await geocodeZip(z).catch((err) => { console.warn('[mcp] ZIP centroid lookup failed:', err?.message); return null })
+  const geo = await geocodeZip(z, congress).catch((err) => { console.warn('[mcp] ZIP centroid lookup failed:', err?.message); return null })
   if (!geo?.state) return null
   return {
     location: { state: geo.state, district: geo.district, precision: geo.precision, matched_address: geo.matchedAddress || null, note: geo.note || null },

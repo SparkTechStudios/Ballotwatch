@@ -406,34 +406,43 @@ final class DistrictLookupTests: XCTestCase {
     }
 
     // January 3, 2027: new members, and new lines in nine states.
-    private let beforeNoon = ISO8601DateFormatter().date(from: "2027-01-03T16:59:59Z")!
-    private let noon = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
 
-    func testLinesChangeAtNoonExceptInMissouri() {
-        XCTAssertEqual(DistrictLookup.vintage(now: beforeNoon), "ACS2025_Current")
-        XCTAssertEqual(DistrictLookup.vintage(now: noon), "Current_Current")
-        XCTAssertEqual(DistrictLookup.vintage(now: noon, state: "MO"), "ACS2025_Current")
+    func testANewCongressSitsAtNoonInWashington() {
+        let noon = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
+        XCTAssertEqual(CongressAPI.sitting(at: noon.addingTimeInterval(-1)), 119)
+        XCTAssertEqual(CongressAPI.sitting(at: noon), 120)
+    }
+
+    func testLinesOfEachCongress() {
+        XCTAssertEqual(DistrictLookup.vintage(congress: 119), "ACS2025_Current")
+        XCTAssertEqual(DistrictLookup.vintage(congress: 120), "Current_Current")
+        XCTAssertEqual(DistrictLookup.vintage(congress: 120, state: "MO"), "ACS2025_Current")
     }
 
     /// A place saved by an earlier version of the app names no Congress.
-    func testOldDistrictIsDroppedOnlyWhereTheStateRedrew() throws {
+    func testOldDistrictIsDroppedOnlyWhereItCanNameSomeoneElse() throws {
         func saved(_ json: String) throws -> UserData.SavedPlace {
             try JSONDecoder().decode(UserData.SavedPlace.self, from: Data(json.utf8))
         }
         let austin = try saved(#"{"state":"TX","district":"37","label":"Austin"}"#)
         XCTAssertNil(austin.congress)
-        XCTAssertEqual(austin.today(now: beforeNoon), austin)
-        XCTAssertEqual(austin.today(now: noon), .init(state: "TX", district: nil, label: "Austin", congress: 120))
+        XCTAssertEqual(austin.on(congress: 119), austin)
+        XCTAssertEqual(austin.on(congress: 120), .init(state: "TX", district: nil, label: "Austin", congress: 120))
 
         let billings = try saved(#"{"state":"MT","district":"2","label":"Billings"}"#)
-        XCTAssertEqual(billings.today(now: noon), .init(state: "MT", district: "2", label: "Billings", congress: 120))
+        XCTAssertEqual(billings.on(congress: 120), .init(state: "MT", district: "2", label: "Billings", congress: 120))
+
+        // The earlier version could save Missouri's rejected map. This one cannot.
+        let kansasCity = try saved(#"{"state":"MO","district":"4","label":"Kansas City"}"#)
+        XCTAssertNil(kansasCity.on(congress: 120).district)
+        XCTAssertEqual(UserData.SavedPlace(state: "MO", district: "5", label: nil, congress: 119).on(congress: 120).district, "5")
     }
 
     func testDistrictFoundOnTheNewLinesStays() throws {
         let place = UserData.SavedPlace(state: "TX", district: "10", label: "Austin", congress: 120)
-        XCTAssertEqual(place.today(now: noon), place)
-        let stored = try JSONDecoder().decode(UserData.SavedPlace.self, from: JSONEncoder().encode(place))
-        XCTAssertEqual(stored, place)
+        XCTAssertEqual(place.on(congress: 120), place)
+        XCTAssertEqual(place.on(congress: 119), place)
+        XCTAssertEqual(try JSONDecoder().decode(UserData.SavedPlace.self, from: JSONEncoder().encode(place)), place)
     }
 }
 

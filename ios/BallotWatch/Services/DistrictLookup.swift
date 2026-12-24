@@ -14,6 +14,8 @@ struct DistrictResult: Equatable, Sendable {
     let state: String           // two-letter
     let district: String?       // "12", "0" for at-large, nil if unresolved
     let city: String?
+    /// The Congress whose lines gave the district.
+    var congress: Int? = nil
     /// True when we got a state but still need the user to pick a district.
     var needsDistrict: Bool { district == nil }
 }
@@ -46,25 +48,17 @@ enum DistrictLookup {
     /// which matches no sitting member.
     static let atLargeStates: Set<String> = ["AK", "DE", "ND", "SD", "VT", "WY"]
 
-    /// The vintage that names the districts members sit for today. In 2026
-    /// Census "Current_Current" moved to the 120th Congress's maps (the
-    /// November 2026 election), and states that redrew mid-decade then name
-    /// the wrong sitting member. ACS2025_Current still carries the 119th
-    /// districts, so use it until the 120th Congress is sworn in. Same rule as
-    /// shared/censusVintage.js on the web, which also says why Missouri keeps
-    /// its lines. `state` is known only once Census has answered.
-    static func vintage(now: Date = Date(), state: String? = nil) -> String {
-        congress(now: now) == 119 || state == "MO" ? "ACS2025_Current" : "Current_Current"
-    }
-
-    /// The Congress whose members sit at `now`. The 120th is sworn in at noon
-    /// in Washington on January 3, 2027.
-    static func congress(now: Date = Date()) -> Int {
-        now < ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")! ? 119 : 120
+    /// The Census vintage with the lines of `congress`. In 2026 Census
+    /// "Current_Current" moved to the 120th Congress's maps (the November 2026
+    /// election); ACS2025_Current still carries the 119th districts. Same rule
+    /// as shared/censusVintage.js on the web, which also says why Missouri
+    /// keeps its lines. `state` is known only once Census has answered.
+    static func vintage(congress: Int, state: String? = nil) -> String {
+        congress < 120 || state == "MO" ? "ACS2025_Current" : "Current_Current"
     }
 
     /// States that elected the 120th Congress on new lines, so a district
-    /// number saved before then can now mean somewhere else.
+    /// number from before then can now mean somewhere else.
     static let redrawnFor120: Set<String> = ["AL", "CA", "FL", "LA", "NC", "OH", "TN", "TX", "UT"]
 
     // MARK: - Full address → district (most accurate)
@@ -98,20 +92,29 @@ enum DistrictLookup {
         return try await censusLookup(components)
     }
 
-    private static func censusLookup(_ components: URLComponents, state: String? = nil) async throws -> DistrictResult {
-        let asked = vintage(state: state)
-        var components = components
-        components.queryItems?.append(.init(name: "vintage", value: asked))
-        let result = try await censusLookup(url: components.url!)
+    /// The lines follow the member list, not the clock: Congress.gov can take
+    /// a day or more after January 3 to list a state's new members, and old
+    /// members on new lines name the wrong person.
+    private static func censusLookup(_ components: URLComponents) async throws -> DistrictResult {
+        let sitting = CongressAPI.currentCongress
+        let asked = vintage(congress: sitting)
+        var found = try await censusLookup(components, vintage: asked)
         // Only now is the state known, and it can need the other set of lines.
-        // One more look settles that; if it does not, there is no district to trust.
-        guard vintage(state: result.state) != asked else { return result }
-        guard state == nil else { throw DistrictLookupError.noMatch }
-        components.queryItems?.removeAll { $0.name == "vintage" }
-        return try await censusLookup(components, state: result.state)
+        let listed = sitting < 120 ? sitting : (try? await CongressAPI.members(state: found.state).congress) ?? sitting
+        let needed = vintage(congress: listed, state: found.state)
+        if needed != asked {
+            let again = try await censusLookup(components, vintage: needed)
+            guard again.state == found.state else { throw DistrictLookupError.noMatch }
+            found = again
+        }
+        found.congress = listed
+        return found
     }
 
-    private static func censusLookup(url: URL) async throws -> DistrictResult {
+    private static func censusLookup(_ components: URLComponents, vintage: String) async throws -> DistrictResult {
+        var components = components
+        components.queryItems?.append(.init(name: "vintage", value: vintage))
+        let url = components.url!
         let data: Data
         do {
             (data, _) = try await URLSession.shared.data(from: url)

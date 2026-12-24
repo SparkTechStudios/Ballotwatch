@@ -9,12 +9,12 @@ import {
 import { getAllCurrentMembers } from '../services/congress'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
-import { seatedCongress } from '../../shared/censusVintage.js'
+import { listedCongress } from '../../shared/censusVintage.js'
 import '../styles/DistrictMap.css'
 
 // Self-hosted district boundaries. cd119.json comes from the Census Bureau's cb_2024_us_cd119_500k;
-// scripts/build-district-map.sh builds the later ones. Several states redrew for the 120th Congress,
-// so the lines change on the day the new members are sworn in.
+// scripts/build-district-map.sh builds the later ones. Nine states redrew for the 120th Congress, so
+// the map draws the lines of the Congress whose members it shows.
 
 const FIPS_TO_STATE = {
   '01': 'AL', '02': 'AK', '04': 'AZ', '05': 'AR', '06': 'CA',
@@ -46,19 +46,8 @@ const STATE_NAMES = {
   'WI': 'Wisconsin', 'WY': 'Wyoming', 'DC': 'District of Columbia',
 }
 
-// The Congress that sits now. A page left open while the new one is sworn in changes with it.
-function useSeatedCongress() {
-  const [congress, setCongress] = useState(() => seatedCongress())
-  useEffect(() => {
-    const timer = setInterval(() => setCongress(seatedCongress()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-  return congress
-}
-
 function DistrictMap() {
   const navigate = useNavigate()
-  const congress = useSeatedCongress()
   const [members, setMembers] = useState([])
   const [loading, setLoading] = useState(true)
   const [hoveredDistrict, setHoveredDistrict] = useState(null)
@@ -67,18 +56,22 @@ function DistrictMap() {
   const [zoom, setZoom] = useState(1)
   const [center, setCenter] = useState([-96, 38])
 
-  // Members and lines change together, so a new Congress starts from an empty map.
   useEffect(() => {
-    let current = true
-    setMembers([])
-    setSelectedDistrict(null)
-    setLoading(true)
-    getAllCurrentMembers()
-      .then((all) => { if (current) setMembers(all || []) })
-      .catch((err) => console.error('[DistrictMap] Failed to load members:', err))
-      .finally(() => { if (current) setLoading(false) })
-    return () => { current = false }
-  }, [congress])
+    loadMembers()
+  }, [])
+
+  const loadMembers = async () => {
+    try {
+      const allMembers = await getAllCurrentMembers()
+      setMembers(allMembers || [])
+    } catch (err) {
+      console.error('[DistrictMap] Failed to load members:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const congress = useMemo(() => listedCongress(members.map(m => m.termStart)), [members])
 
   // Build lookup: "STATE-DISTRICT" -> member
   const memberLookup = useMemo(() => {
@@ -192,7 +185,7 @@ function DistrictMap() {
                 setZoom(z)
               }}
             >
-              <Geographies geography={`/cd${congress}.json`}>
+              <Geographies key={congress} geography={`/cd${congress}.json`}>
                 {({ geographies }) =>
                   geographies.map((geo) => {
                     const { member } = getDistrictMember(geo)

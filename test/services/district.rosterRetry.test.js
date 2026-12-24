@@ -22,15 +22,4 @@ describe('Congress.gov roster cache', () => {
     await expect(getHouseRepForDistrict('NY', '10')).resolves.toMatchObject({ bioguideId: 'H000001' })
     expect(get).toHaveBeenCalledTimes(2)
   })
-
-  it('asks for the members again once a new Congress is seated', async () => {
-    const member = (bioguideId) => ({ data: { members: [{ bioguideId, state: 'Texas', district: 10, chamber: 'House', name: 'Member' }] } })
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-03T16:59:00Z') })
-    get.mockReset().mockResolvedValueOnce(member('OLD')).mockResolvedValueOnce(member('NEW'))
-    try {
-      await expect(getHouseRepForDistrict('TX', '10')).resolves.toMatchObject({ bioguideId: 'OLD' })
-      vi.setSystemTime(new Date('2027-01-03T17:00:00Z'))
-      await expect(getHouseRepForDistrict('TX', '10')).resolves.toMatchObject({ bioguideId: 'NEW' })
-    } finally { vi.useRealTimers() }
-  })
 })

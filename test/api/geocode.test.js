@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { districtFromGeographies, geocodeAddress, geocodeZip } from '../../api/_lib/geocode.js'
-import { censusVintage } from '../../shared/censusVintage.js'
+import { censusVintage, listedCongress, seatedCongress } from '../../shared/censusVintage.js'
 
 // Server-side geocoder behind the MCP find_representatives tool. Montana has
 // two districts; Wyoming is at-large (shared/atLargeStates.js).
@@ -34,13 +34,26 @@ describe('districtFromGeographies', () => {
   })
 })
 
-describe('censusVintage', () => {
+describe('the lines of a Congress', () => {
   // Census "Current" moved to the 120th Congress's maps before those members
   // are seated; mid-decade redraws (Texas) would name the wrong member.
-  it('asks for the sitting Congress\'s districts until the 120th is sworn in', () => {
-    expect(censusVintage(new Date('2026-10-22T12:00:00Z'))).toBe('ACS2025_Current')
-    expect(censusVintage(new Date('2027-01-03T16:59:59.999Z'))).toBe('ACS2025_Current')
-    expect(censusVintage(new Date('2027-01-03T17:00:00.000Z'))).toBe('Current_Current')
+  it('come from the vintage that carries them, and Missouri kept its own', () => {
+    expect(censusVintage(119)).toBe('ACS2025_Current')
+    expect(censusVintage(120)).toBe('Current_Current')
+    expect(censusVintage(120, 'TX')).toBe('Current_Current')
+    expect(censusVintage(120, 'MO')).toBe('ACS2025_Current')
+  })
+
+  it('change at noon in Washington on January 3, 2027', () => {
+    expect(seatedCongress(new Date('2027-01-03T16:59:59.999Z'))).toBe(119)
+    expect(seatedCongress(new Date('2027-01-03T17:00:00.000Z'))).toBe(120)
+  })
+
+  it('follow the member list, whatever the time', () => {
+    const noon = new Date('2027-01-03T17:00:00Z')
+    expect(listedCongress([2019, 2026, 2025], noon)).toBe(119)
+    expect(listedCongress([2019, 2027, undefined], noon)).toBe(120)
+    expect(listedCongress([], noon)).toBe(120)
   })
 })
 
@@ -80,8 +93,10 @@ describe('Missouri after January 3, 2027', () => {
     expect(f).toHaveBeenCalledTimes(2)
   })
 
-  it('uses the new lines everywhere else', () => {
-    expect(censusVintage(new Date(), 'TX')).toBe('Current_Current')
+  it('uses the old lines for members of the old Congress', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
+    expect(await geocodeAddress('414 E 12th St, Kansas City, MO 64106', 119)).toMatchObject({ state: 'MO', district: '5' })
+    expect(f).toHaveBeenCalledTimes(1)
   })
 })
 

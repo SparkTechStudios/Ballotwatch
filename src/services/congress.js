@@ -486,6 +486,7 @@ const normalizeMemberBatch = (members) => {
       party: party,
       partyName: member.partyName || currentTerm?.party,
       chamber: chamber,
+      termStart: currentTerm?.startYear,
       imageUrl: resolveMemberImageUrl(member.bioguideId, member.depiction?.imageUrl),
       // The API's own portrait URL — a reliable fallback for members not yet in
       // the unitedstates collection (e.g. brand-new members), whose high-res

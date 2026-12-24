@@ -17,6 +17,7 @@ struct MyRepScreen: View {
     @State private var editingAddress = false
     @EnvironmentObject private var userData: UserData
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollView {
@@ -49,15 +50,26 @@ struct MyRepScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .paperBackground()
         .onAppear { model.apply(prefill) }
-        .task(id: userData.place) {
-            if let place = userData.place { await model.loadReps(for: place) }
+        .task(id: userData.place) { await loadReps() }
+        .onChange(of: scenePhase) { _, phase in
+            // Open or asleep since before a new Congress was sworn in.
+            guard phase == .active, let place = userData.place, (place.congress ?? 119) < CongressAPI.currentCongress else { return }
+            Task { await loadReps(force: true) }
         }
         .task(id: userData.followedMembers) {
             await model.loadFavorites(ids: userData.followedMembers)
         }
         .refreshable {
-            if let place = userData.place { await model.loadReps(for: place, force: true) }
+            await loadReps(force: true)
         }
+    }
+
+    /// Keeps the place in step with the Congress whose members are shown.
+    private func loadReps(force: Bool = false) async {
+        guard let place = userData.place,
+              let listed = await model.loadReps(for: place, force: force),
+              userData.place == place, place.on(congress: listed) != place else { return }
+        userData.save(place: place.on(congress: listed))
     }
 
     // MARK: Intro
@@ -557,9 +569,11 @@ final class MyRepModel: ObservableObject {
             .joined(separator: ", ")
         var resolvedState = state
         var district: String?
+        var congress: Int?
         if let info = try? await DistrictLookup.district(forAddress: address), info.district != nil {
             resolvedState = info.state
             district = info.district
+            congress = info.congress
         } else if DistrictLookup.atLargeStates.contains(state) {
             district = "0"
         } else {
@@ -568,7 +582,8 @@ final class MyRepModel: ObservableObject {
         userData.save(place: .init(
             state: resolvedState,
             district: district,
-            label: city.trimmed.isEmpty ? street.trimmed : city.trimmed
+            label: city.trimmed.isEmpty ? street.trimmed : city.trimmed,
+            congress: congress
         ))
     }
 
@@ -581,7 +596,7 @@ final class MyRepModel: ObservableObject {
             let result = try await DistrictLookup.district(for: coordinate)
             state = result.state
             if let found = result.city { city = found }
-            userData.save(place: .init(state: result.state, district: result.district, label: result.city))
+            userData.save(place: .init(state: result.state, district: result.district, label: result.city, congress: result.congress))
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -589,23 +604,27 @@ final class MyRepModel: ObservableObject {
 
     // MARK: Representatives
 
-    func loadReps(for place: UserData.SavedPlace, force: Bool = false) async {
-        guard force || place != loadedPlace else { return }
+    /// Gives back the Congress whose members are shown, when it is known.
+    func loadReps(for saved: UserData.SavedPlace, force: Bool = false) async -> Int? {
+        guard force || saved != loadedPlace else { return nil }
         isLoadingReps = true
         repsError = nil
         defer { isLoadingReps = false }
-        loadedPlace = place
+        loadedPlace = saved
         house = []
         senate = []
 
         do {
             // The roster in Supabase is the source for identity and photos;
             // Congress.gov supplies the district each House member holds.
-            async let rosterTask = BallotWatchAPI.politicians(state: place.state)
-            async let congressTask = try? CongressAPI.members(state: place.state)
+            async let rosterTask = BallotWatchAPI.politicians(state: saved.state)
+            async let congressTask = try? CongressAPI.members(state: saved.state)
 
             let roster = try await rosterTask
-            let congressMembers = await congressTask ?? []
+            let listed = await congressTask
+            let congressMembers = listed?.members ?? []
+            // Never a district on other lines than the members were elected on.
+            let place = saved.on(congress: listed?.congress ?? 119)
             let districtByID = Dictionary(
                 congressMembers.compactMap { member -> (String, String)? in
                     guard let district = member.district else { return nil }
@@ -632,8 +651,10 @@ final class MyRepModel: ObservableObject {
                     house = house.map { Rep(politician: $0.politician, district: "AL") }
                 }
             }
+            return listed?.congress
         } catch {
             repsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return nil
         }
     }
 
