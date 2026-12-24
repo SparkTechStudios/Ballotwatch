@@ -112,11 +112,26 @@ describe('checkout for an organization', () => {
 })
 
 describe('a paid plan', () => {
-  it.each([['starter', 10000], ['pro', 100000], ['enterprise', 0]])('%s gets its own monthly limit (0 means unlimited)', async (plan, limit) => {
-    stripe.event = { type: 'checkout.session.completed', data: { object: { metadata: { org_id: 'org-1', plan }, customer: 'cus_1', subscription: 'sub_1' } } }
+  const paid = async (metadata) => {
+    stripe.event = { type: 'checkout.session.completed', data: { object: { metadata, customer: 'cus_1', subscription: 'sub_1' } } }
     const { default: webhook } = await import('../../api/webhooks/stripe.js')
-    await webhook.fetch(new Request('https://www.ballotwatch.io/api/webhooks/stripe', { method: 'POST', headers: { 'stripe-signature': 's' }, body: '{}' }))
+    return webhook.fetch(new Request('https://www.ballotwatch.io/api/webhooks/stripe', { method: 'POST', headers: { 'stripe-signature': 's' }, body: '{}' }))
+  }
+
+  it.each([['starter', 10000], ['pro', 100000], ['enterprise', 0]])('%s gets its own monthly limit (0 means unlimited)', async (plan, limit) => {
+    db.rows.organizations = [{ id: 'org-1' }]
+    expect((await paid({ org_id: 'org-1', plan })).status).toBe(200)
     expect(db.writes[0]).toMatchObject({ name: 'organizations', row: { plan, monthly_limit: limit } })
+  })
+
+  it('asks Stripe to try again when a payment could not be recorded', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    db.rows.profiles = [{ id: 'user-1' }]
+    db.failWrites = 'profiles'
+    expect((await paid({ supabase_user_id: 'user-1' })).status).toBe(500)
+    db.failWrites = ''
+    expect((await paid({ supabase_user_id: 'nobody' })).status).toBe(500)
+    expect((await paid({ supabase_user_id: 'user-1' })).status).toBe(200)
   })
 })
 
@@ -151,7 +166,6 @@ describe('connecting Gmail', () => {
     const res = await callback(state, `theme=light; ${cookie.split(';')[0]}`)
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toContain('gmail=connected')
-    expect(res.headers.get('set-cookie')).toMatch(/bw_gmail_state=; .*Max-Age=0/)
     expect(db.writes.some((w) => w.name === 'civic_briefing_gmail_connections')).toBe(true)
   })
 
@@ -184,8 +198,10 @@ describe('connecting Gmail', () => {
     db.rows.civic_briefing_gmail_states = [saved('old'), saved('new')]
     const old = await callback('old', 'bw_gmail_state=new')
     expect(old.headers.get('location')).toContain('gmail=error')
-    expect(old.headers.get('set-cookie')).toBeNull()
-    expect((await callback('new', 'bw_gmail_state=new')).headers.get('location')).toContain('gmail=connected')
+    const done = await callback('new', 'bw_gmail_state=new')
+    expect(done.headers.get('location')).toContain('gmail=connected')
+    // Neither answer touches the cookie, so it doesn't matter which one arrives last.
+    expect([old, done].map((r) => r.headers.get('set-cookie'))).toEqual([null, null])
   })
 
   it('says where to go when started on an address Google does not return to', async () => {

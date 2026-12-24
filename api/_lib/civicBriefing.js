@@ -632,9 +632,8 @@ export const GMAIL_STATE_TTL_SECONDS = 20 * 60
 
 export function gmailStateCookie(req, state) {
   const secure = googleRedirectUri(req).startsWith('https:') ? '; Secure' : ''
-  const maxAge = state ? GMAIL_STATE_TTL_SECONDS : 0
   // Lax, not Strict: Google sends the browser back with a cross-site redirect.
-  return `${GMAIL_STATE_COOKIE}=${state || ''}; Path=/api/briefings/gmail; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`
+  return `${GMAIL_STATE_COOKIE}=${state}; Path=/api/briefings/gmail; Max-Age=${GMAIL_STATE_TTL_SECONDS}; HttpOnly; SameSite=Lax${secure}`
 }
 
 export function startedInThisBrowser(req, state) {

@@ -4,7 +4,6 @@ import {
   exchangeGoogleCode,
   getGoogleUserInfo,
   getRequestUrl,
-  gmailStateCookie,
   GMAIL_STATE_TTL_SECONDS,
   googleRedirectUri,
   requestOrigin,
@@ -12,16 +11,15 @@ import {
   startedInThisBrowser,
 } from '../../_lib/civicBriefing.js'
 
-function redirectWith(req, redirectTo, params, state) {
+function redirectWith(req, redirectTo, params) {
   const fallback = `${requestOrigin(req)}/briefings`
   const url = new URL(redirectTo || fallback)
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value)
   }
-  const headers = { Location: url.toString() }
-  // Clear only this attempt's cookie. An older tab must not end a newer attempt.
-  if (startedInThisBrowser(req, state)) headers['Set-Cookie'] = gmailStateCookie(req, '')
-  return new Response(null, { status: 302, headers })
+  // The cookie is left to expire. Clearing it here could end a newer attempt started in another tab,
+  // and a used state can't be used again anyway.
+  return new Response(null, { status: 302, headers: { Location: url.toString() } })
 }
 
 async function route(req) {
@@ -98,13 +96,13 @@ async function route(req) {
       }, { onConflict: 'user_id' })
     if (saveError) throw saveError
 
-    return redirectWith(req, stateRow.redirect_to, { gmail: 'connected' }, state)
+    return redirectWith(req, stateRow.redirect_to, { gmail: 'connected' })
   } catch (err) {
     console.error('[Briefings] Gmail callback error:', err)
     return redirectWith(req, stateRow?.redirect_to, {
       gmail: 'error',
       message: err.message || 'Unable to connect Gmail.',
-    }, state)
+    })
   }
 }
 
