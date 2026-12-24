@@ -4,9 +4,12 @@ import {
   exchangeGoogleCode,
   getGoogleUserInfo,
   getRequestUrl,
+  gmailStateCookie,
+  GMAIL_STATE_TTL_SECONDS,
   googleRedirectUri,
   requestOrigin,
   sendResponse,
+  startedInThisBrowser,
 } from '../../_lib/civicBriefing.js'
 
 function redirectWith(req, redirectTo, params) {
@@ -15,7 +18,10 @@ function redirectWith(req, redirectTo, params) {
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value)
   }
-  return Response.redirect(url.toString(), 302)
+  return new Response(null, {
+    status: 302,
+    headers: { Location: url.toString(), 'Set-Cookie': gmailStateCookie(req, '') },
+  })
 }
 
 async function route(req) {
@@ -28,6 +34,9 @@ async function route(req) {
 
   try {
     if (!state) throw new Error('Missing OAuth state.')
+    if (!startedInThisBrowser(req, state)) {
+      throw new Error('Start the Gmail connection from your own Briefings page, in this browser.')
+    }
 
     const { data, error } = await supabaseAdmin
       .from('civic_briefing_gmail_states')
@@ -40,7 +49,7 @@ async function route(req) {
 
     if (!stateRow) throw new Error('OAuth state was not found.')
     if (stateRow.consumed_at) throw new Error('OAuth state was already used.')
-    if (Date.now() - new Date(stateRow.created_at).getTime() > 20 * 60 * 1000) {
+    if (Date.now() - new Date(stateRow.created_at).getTime() > GMAIL_STATE_TTL_SECONDS * 1000) {
       throw new Error('OAuth state expired. Try connecting Gmail again.')
     }
     if (oauthError) throw new Error(`Google authorization failed: ${oauthError}`)

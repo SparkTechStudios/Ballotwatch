@@ -624,6 +624,28 @@ function googleClientSecret() {
   return process.env.GOOGLE_CLIENT_SECRET || process.env.GMAIL_CLIENT_SECRET || ''
 }
 
+// Ties a Gmail connection to the browser that started it. Without this, a
+// person who opens someone else's consent link would save their own Gmail
+// under that other account.
+const GMAIL_STATE_COOKIE = 'bw_gmail_state'
+export const GMAIL_STATE_TTL_SECONDS = 20 * 60
+
+export function gmailStateCookie(req, state) {
+  const secure = googleRedirectUri(req).startsWith('https:') ? '; Secure' : ''
+  const maxAge = state ? GMAIL_STATE_TTL_SECONDS : 0
+  // Lax, not Strict: Google sends the browser back with a cross-site redirect.
+  return `${GMAIL_STATE_COOKIE}=${state || ''}; Path=/api/briefings/gmail; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`
+}
+
+export function startedInThisBrowser(req, state) {
+  const values = getHeader(req, 'cookie')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${GMAIL_STATE_COOKIE}=`))
+    .map((part) => part.slice(GMAIL_STATE_COOKIE.length + 1))
+  return Boolean(state) && values.includes(state)
+}
+
 export function googleRedirectUri(req) {
   return process.env.GMAIL_REDIRECT_URI || `${requestOrigin(req)}/api/briefings/gmail/callback`
 }

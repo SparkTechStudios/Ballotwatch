@@ -7,6 +7,7 @@ import {
   errorStatus,
   getAuthedUser,
   getHeader,
+  gmailStateCookie,
   googleRedirectUri,
   handleBriefingCors,
   json,
@@ -56,7 +57,9 @@ async function route(req) {
 
     if (error) throw error
 
-    return json({ url: buildGoogleAuthUrl({ state, redirectUri }) })
+    const response = json({ url: buildGoogleAuthUrl({ state, redirectUri }) })
+    response.headers.set('Set-Cookie', gmailStateCookie(req, state))
+    return response
   } catch (err) {
     console.error('[Briefings] Gmail start error:', err)
     return apiError(err.message || 'Unable to connect Gmail.', errorStatus(err), errorCode(err))

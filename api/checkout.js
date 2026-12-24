@@ -75,10 +75,17 @@ async function route(req) {
     if (orgId) {
       const { data: org } = await supabaseAdmin
         .from('organizations')
-        .select('stripe_customer_id')
+        .select('stripe_customer_id, owner_id')
         .eq('id', orgId)
-        .single()
-      customerId = org?.stripe_customer_id
+        .maybeSingle()
+      // Same answer for "not yours" and "doesn't exist", so IDs can't be probed.
+      if (!org || org.owner_id !== user.id) {
+        return new Response(JSON.stringify({ error: 'Organization not found' }), {
+          status: 404,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        })
+      }
+      customerId = org.stripe_customer_id
     } else {
       const { data: profile } = await supabaseAdmin
         .from('profiles')
