@@ -36,7 +36,7 @@ function answerJsonp(payload) {
   return vi.spyOn(document.head, 'appendChild').mockImplementation((el) => {
     const cb = el.src ? new URL(el.src).searchParams.get('callback') : null
     if (cb && typeof window[cb] === 'function') {
-      queueMicrotask(() => window[cb](payload))
+      queueMicrotask(() => window[cb](typeof payload === 'function' ? payload(el.src) : payload))
       return el
     }
     return real(el)
@@ -65,6 +65,17 @@ describe('getCongressionalDistrict (street address)', () => {
     spy = answerJsonp(censusMatch(MISSOULA_MT))
     const r = await getCongressionalDistrict('200 W Broadway', 'Missoula', 'MT', '59802')
     expect(r).toEqual({ state: 'MT', district: '1' })
+  })
+
+  it('asks again with the lines Missouri kept, once the new Congress sits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-04T12:00:00Z') })
+    spy = answerJsonp((url) => censusMatch(/vintage=ACS2025_Current/.test(url)
+      ? { GEOID: '2905', STATE: '29' }
+      : { CD120: '04', GEOID: '2904', STATE: '29' }))
+    const r = await getCongressionalDistrict('414 E 12th St', 'Kansas City', 'Missouri', '64106')
+    vi.useRealTimers()
+    expect(r).toEqual({ state: 'MO', district: '5' })
+    expect(spy).toHaveBeenCalledTimes(2)
   })
 
   it('maps an at-large match to "0" even though Census BASENAME is display text', async () => {

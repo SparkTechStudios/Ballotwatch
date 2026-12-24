@@ -525,16 +525,16 @@ const jsonpFetch = (url) => {
 
 // Get congressional district from address using the US Census Geocoder
 // Free, no API key required, uses JSONP to work from the browser
-export const getCongressionalDistrict = async (street, city, state, zip) => {
+export const getCongressionalDistrict = async (street, city, state, zip, foundState = null) => {
   try {
-
+    const vintage = censusVintage(new Date(), foundState)
     const params = new URLSearchParams({
       street,
       city,
       state,
       zip,
       benchmark: 'Public_AR_Current',
-      vintage: censusVintage(),
+      vintage,
       format: 'jsonp'
     })
 
@@ -572,6 +572,10 @@ export const getCongressionalDistrict = async (street, city, state, zip) => {
     const stateFips = cd.GEOID?.substring(0, 2)
     const stateAbbr = fipsToState[stateFips] || state
 
+    // The answer names the state for certain, and that state can need the other set of lines.
+    if (censusVintage(new Date(), stateAbbr) !== vintage) {
+      return await getCongressionalDistrict(street, city, state, zip, stateAbbr)
+    }
 
     return {
       district,

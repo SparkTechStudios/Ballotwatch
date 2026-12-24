@@ -12,6 +12,19 @@
 
 export const NEXT_CONGRESS_SEATED = new Date('2027-01-03T17:00:00Z')
 
-export function censusVintage(now = new Date()) {
-  return now < NEXT_CONGRESS_SEATED ? 'ACS2025_Current' : 'Current_Current'
+// Missouri elected its members for the 120th Congress on the lines it already
+// had, and its voters rejected the 2025 map the same day (Proposition A,
+// November 3, 2026). Census corrected its files on November 10, but its
+// geocoder still answered with the rejected map on December 24: Kansas City as
+// MO-04, Columbia as MO-03. Drop this once "Current_Current" says MO-05 there.
+const KEPT_LINES = new Set(['MO'])
+
+/** `state` is the two-letter code, once it is known. An address names it only in the answer. */
+export function censusVintage(now = new Date(), state = null) {
+  return now < NEXT_CONGRESS_SEATED || KEPT_LINES.has(state) ? 'ACS2025_Current' : 'Current_Current'
+}
+
+/** The Congress whose district lines the map draws (public/cd119.json, public/cd120.json). */
+export function mapCongress(now = new Date()) {
+  return now < NEXT_CONGRESS_SEATED ? 119 : 120
 }

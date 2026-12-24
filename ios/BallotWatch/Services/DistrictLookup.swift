@@ -51,10 +51,11 @@ enum DistrictLookup {
     /// November 2026 election), and states that redrew mid-decade then name
     /// the wrong sitting member. ACS2025_Current still carries the 119th
     /// districts, so use it until the 120th Congress is sworn in. Same rule as
-    /// shared/censusVintage.js on the web.
-    static func vintage(now: Date = Date()) -> String {
+    /// shared/censusVintage.js on the web, which also says why Missouri keeps
+    /// its lines. `state` is known only once Census has answered.
+    static func vintage(now: Date = Date(), state: String? = nil) -> String {
         let seated = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
-        return now < seated ? "ACS2025_Current" : "Current_Current"
+        return now < seated || state == "MO" ? "ACS2025_Current" : "Current_Current"
     }
 
     // MARK: - Full address → district (most accurate)
@@ -69,10 +70,9 @@ enum DistrictLookup {
         components.queryItems = [
             .init(name: "address", value: address),
             .init(name: "benchmark", value: "Public_AR_Current"),
-            .init(name: "vintage", value: vintage()),
             .init(name: "format", value: "json"),
         ]
-        return try await censusLookup(url: components.url!)
+        return try await censusLookup(components)
     }
 
     /// Same geocoder, by coordinate — used by "use my location".
@@ -84,10 +84,19 @@ enum DistrictLookup {
             .init(name: "x", value: String(coordinate.longitude)),
             .init(name: "y", value: String(coordinate.latitude)),
             .init(name: "benchmark", value: "Public_AR_Current"),
-            .init(name: "vintage", value: vintage()),
             .init(name: "format", value: "json"),
         ]
-        return try await censusLookup(url: components.url!)
+        return try await censusLookup(components)
+    }
+
+    private static func censusLookup(_ components: URLComponents, state: String? = nil) async throws -> DistrictResult {
+        let asked = vintage(state: state)
+        var components = components
+        components.queryItems?.append(.init(name: "vintage", value: asked))
+        let result = try await censusLookup(url: components.url!)
+        guard state == nil, vintage(state: result.state) != asked else { return result }
+        components.queryItems?.removeAll { $0.name == "vintage" }
+        return try await censusLookup(components, state: result.state)
     }
 
     private static func censusLookup(url: URL) async throws -> DistrictResult {

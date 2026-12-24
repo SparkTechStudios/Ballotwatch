@@ -51,13 +51,20 @@ async function getJson(url, timeoutMs = 8000) {
   }
 }
 
+async function censusDistrict(path, query, state = null) {
+  const vintage = censusVintage(new Date(), state)
+  const params = new URLSearchParams({ ...query, benchmark: BENCHMARK, vintage, format: 'json' })
+  const data = await getJson(`${CENSUS}/${path}?${params}`)
+  const match = data?.result?.addressMatches?.[0] ?? null
+  const found = districtFromGeographies((match ?? data?.result)?.geographies)
+  // Only now is the state known, and it can need the other set of lines.
+  if (found && censusVintage(new Date(), found.state) !== vintage) return censusDistrict(path, query, found.state)
+  return { match, found }
+}
+
 export async function geocodeAddress(address) {
-  const params = new URLSearchParams({ address, benchmark: BENCHMARK, vintage: censusVintage(), format: 'json' })
-  const data = await getJson(`${CENSUS}/onelineaddress?${params}`)
-  const match = data?.result?.addressMatches?.[0]
-  if (!match) return null
-  const d = districtFromGeographies(match.geographies)
-  if (!d) return null
+  const { match, found: d } = await censusDistrict('onelineaddress', { address })
+  if (!match || !d) return null
   return {
     ...d,
     state: d.state || match.addressComponents?.state || null,
@@ -81,9 +88,7 @@ export async function geocodeZip(zip) {
   if (isAtLargeState(zipState)) {
     return { state: zipState, district: '0', precision: 'zip', city: p['place name'], note: null }
   }
-  const params = new URLSearchParams({ x: p.longitude, y: p.latitude, benchmark: BENCHMARK, vintage: censusVintage(), format: 'json' })
-  const data = await getJson(`${CENSUS}/coordinates?${params}`)
-  const d = districtFromGeographies(data?.result?.geographies)
+  const { found: d } = await censusDistrict('coordinates', { x: p.longitude, y: p.latitude }, zipState)
   const state = zipState || d?.state || null
   if (!d) return state ? { state, district: null, precision: 'zip', city: p['place name'] } : null
   return { ...d, state, precision: 'zip', city: p['place name'], note: 'ZIP centroid; ZIP codes can span more than one district' }

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
+import { getCurrentCongress } from '../../shared/congressCalendar.js'
 
 // Same-origin proxy; the Congress.gov key is added server-side.
 const shutdownApi = axios.create({
@@ -402,7 +403,7 @@ let billCache = null
 let billCacheTimestamp = 0
 const CACHE_DURATION = 30 * 60 * 1000 // 30 minutes
 
-export const fetchAppropriationsBills = async (congress = 119) => {
+export const fetchAppropriationsBills = async (congress = getCurrentCongress()) => {
   const now = Date.now()
   if (billCache && (now - billCacheTimestamp) < CACHE_DURATION) {
     return billCache

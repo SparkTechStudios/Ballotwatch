@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { districtFromGeographies, geocodeAddress, geocodeZip } from '../../api/_lib/geocode.js'
 import { censusVintage } from '../../shared/censusVintage.js'
 
@@ -40,6 +40,38 @@ describe('censusVintage', () => {
   it('asks for the sitting Congress\'s districts until the 120th is sworn in', () => {
     expect(censusVintage(new Date('2026-10-22T12:00:00Z'))).toBe('ACS2025_Current')
     expect(censusVintage(new Date('2027-01-03T18:00:00Z'))).toBe('Current_Current')
+  })
+})
+
+// Shapes copied from live Census Geocoder responses for Kansas City (2026-12-24). Missouri kept its lines.
+describe('Missouri after January 3, 2027', () => {
+  const kansasCity = async (url) => ({
+    ok: true, status: 200,
+    json: async () => {
+      if (/zippopotam/.test(url)) return { places: [{ 'state abbreviation': 'MO', 'place name': 'Kansas City', latitude: '39.09', longitude: '-94.58' }] }
+      const geographies = /vintage=ACS2025_Current/.test(url)
+        ? { '119th Congressional Districts': [{ GEOID: '2905', STATE: '29' }] }
+        : { '120th Congressional Districts': [{ CD120: '04', GEOID: '2904', STATE: '29' }] }
+      return { result: /onelineaddress/.test(url) ? { addressMatches: [{ matchedAddress: '414 E 12TH ST, KANSAS CITY, MO, 64106', geographies }] } : { geographies } }
+    },
+  })
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-04T12:00:00Z') }) })
+  afterEach(() => vi.useRealTimers())
+
+  it('finds the seat an address votes for, not the one on the rejected map', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
+    expect(await geocodeAddress('414 E 12th St, Kansas City, MO 64106')).toMatchObject({ state: 'MO', district: '5', precision: 'address' })
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('does the same for a ZIP, and asks Census once because the ZIP names the state', async () => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(kansasCity)
+    expect(await geocodeZip('64106')).toMatchObject({ state: 'MO', district: '5' })
+    expect(f).toHaveBeenCalledTimes(2)
+  })
+
+  it('uses the new lines everywhere else', () => {
+    expect(censusVintage(new Date(), 'TX')).toBe('Current_Current')
   })
 })
 
