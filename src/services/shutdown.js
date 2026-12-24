@@ -10,8 +10,39 @@ const shutdownApi = axios.create({
 })
 installProxyPaths(shutdownApi)
 
-// Historical government shutdowns
+// Historical government shutdowns. The dates from 2025 on are from the
+// Congressional Research Service, report R49105 (August 7, 2026), table 1.
 export const SHUTDOWN_HISTORY = [
+  {
+    startDate: '2026-02-14',
+    endDate: '2026-04-30',
+    durationDays: 76,
+    president: 'Donald Trump',
+    controlHouse: 'Republican',
+    controlSenate: 'Republican',
+    cause: 'Immigration enforcement dispute',
+    description: 'Only the Department of Homeland Security lost its funding. Most of it was funded again on April 30, the Border Patrol and ICE on June 10. The longest funding lapse on record.'
+  },
+  {
+    startDate: '2026-01-31',
+    endDate: '2026-02-02',
+    durationDays: 3,
+    president: 'Donald Trump',
+    controlHouse: 'Republican',
+    controlSenate: 'Republican',
+    cause: 'Spending bills not finished in time',
+    description: 'A partial shutdown of the agencies whose yearly spending bills had not passed yet.'
+  },
+  {
+    startDate: '2025-10-01',
+    endDate: '2025-11-12',
+    durationDays: 43,
+    president: 'Donald Trump',
+    controlHouse: 'Republican',
+    controlSenate: 'Republican',
+    cause: 'Health insurance subsidies dispute',
+    description: 'All 12 yearly spending bills had lapsed. The longest shutdown of the whole government in U.S. history.'
+  },
   {
     startDate: '2018-12-22',
     endDate: '2019-01-25',
@@ -20,7 +51,7 @@ export const SHUTDOWN_HISTORY = [
     controlHouse: 'Republican (then Democratic Jan 3)',
     controlSenate: 'Republican',
     cause: 'Border wall funding dispute',
-    description: 'Longest shutdown in U.S. history. Dispute over $5.7 billion for a U.S.–Mexico border wall.'
+    description: 'The longest shutdown until 2025. Dispute over $5.7 billion for a U.S.–Mexico border wall.'
   },
   {
     startDate: '2018-02-09',

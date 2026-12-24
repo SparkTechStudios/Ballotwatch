@@ -4,7 +4,7 @@
  * UCSD Voteview publishes a hand-maintained crosswalk between ICPSR member IDs
  * (used in their roll-call data) and bioguide IDs (used by Congress.gov).
  *
- * Source: https://voteview.com/static/data/members/HSall_members.csv
+ * Source: https://voteview.com/static/data/out/members/HSall_members.csv
  *
  * The full CSV has one row per (congress, member). We extract a deduplicated
  * (icpsr, bioguide_id) crosswalk and bulk-insert into member_id_aliases with
@@ -19,7 +19,7 @@ import { logger } from '../utils.js';
 import type { MemberIdAlias, SourceFetchResult } from '../historicalTypes.js';
 
 export const VOTEVIEW_CSV_URL =
-  'https://voteview.com/static/data/members/HSall_members.csv';
+  'https://voteview.com/static/data/out/members/HSall_members.csv';
 
 interface VoteviewRow {
   icpsr: string;
@@ -46,6 +46,32 @@ async function fetchVoteviewCsv(): Promise<VoteviewRow[]> {
   }
   const text = await response.text();
   return parseVoteviewCsv(text);
+}
+
+/**
+ * Splits one CSV line. Names are quoted and contain a comma ("SHERMAN, Roger"),
+ * so a plain split(',') moves every later column over by one.
+ */
+function splitCsvLine(line: string): string[] {
+  const cols: string[] = [];
+  let col = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted && ch === '"' && line[i + 1] === '"') {
+      col += '"';
+      i++;
+    } else if (ch === '"') {
+      quoted = !quoted;
+    } else if (ch === ',' && !quoted) {
+      cols.push(col);
+      col = '';
+    } else {
+      col += ch;
+    }
+  }
+  cols.push(col);
+  return cols;
 }
 
 /**
@@ -77,9 +103,7 @@ export function parseVoteviewCsv(text: string): VoteviewRow[] {
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
     if (!line.trim()) continue;
-    // Naive CSV split — Voteview rows do not contain quoted commas in the columns we use.
-    // If they ever do, we'd need a real CSV parser.
-    const cols = line.split(',');
+    const cols = splitCsvLine(line);
     const icpsr = cols[icpsrIdx]?.trim();
     const bioguide = cols[bioguideIdx]?.trim();
     const bioname = bionameIdx >= 0 ? cols[bionameIdx]?.trim() ?? null : null;

@@ -5,6 +5,7 @@
 // Callers: api/explain.js (website, iOS app) and the explain_bill MCP tool.
 
 import { supabaseAdmin } from './supabase.js'
+import { explanationMatchesBill } from './indexGate.js'
 import { explainBill, parseBillKey, EXPLAINER_MODEL, EXPLAINER_PROMPT_VERSION } from '../../shared/billExplainer.js'
 
 const COLUMNS = 'bill_key, bill_title, explanation, paragraphs, key_points, source_kind, source_label, source_date, source_url, created_at'
@@ -49,6 +50,8 @@ export function explanationPayload(row) {
 
 // Throws on a database error: a failed read must not look like a cache miss,
 // or every request would pay for a new explanation.
+// Congress can replace a bill's whole text and title. An explanation written
+// for the old title counts as missing, so a new one is written in its place.
 export async function readExplanation(billKey) {
   const { data, error } = await supabaseAdmin
     .from('bill_explanations')
@@ -58,7 +61,11 @@ export async function readExplanation(billKey) {
     .eq('prompt_version', EXPLAINER_PROMPT_VERSION)
     .maybeSingle()
   if (error) throw new Error(`explanation read failed: ${error.message}`)
-  return data || null
+  if (!data) return null
+  const { data: bill, error: billError } = await supabaseAdmin.from('bills').select('title').eq('id', billKey).maybeSingle()
+  if (billError) throw new Error(`bill title read failed: ${billError.message}`)
+  if (bill && !explanationMatchesBill({ explanationTitle: data.bill_title, oneLiner: data.explanation }, bill)) return null
+  return data
 }
 
 /**

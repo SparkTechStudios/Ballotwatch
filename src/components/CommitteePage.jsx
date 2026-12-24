@@ -10,6 +10,7 @@ import {
   getCommitteeSurvival,
 } from '../services/billsDb'
 import { getBillDisplayTitle, formatBillId } from '../utils/billTitle'
+import { getCurrentCongress } from '../utils/congressUtil'
 import '../styles/CommitteePage.css'
 
 /**
@@ -55,13 +56,6 @@ function partyAbbrev(party) {
   if (p.startsWith('d')) return 'D'
   if (p.startsWith('r')) return 'R'
   return 'I'
-}
-
-// Current Congress: kept simple; we have a real getter elsewhere but for
-// page-level stats this is fine.
-function currentCongress() {
-  const year = new Date().getFullYear()
-  return Math.floor((year - 1789) / 2) + 1
 }
 
 const CONGRESS_LABEL = { 117: '117th', 118: '118th', 119: '119th' }
@@ -146,7 +140,7 @@ export default function CommitteePage() {
   const committeeName = gloss?.name || code
   const chamber = gloss?.chamber || 'unknown'
   const deck = gloss?.gloss || 'Jurisdiction details not yet documented.'
-  const congress = currentCongress()
+  const congress = getCurrentCongress()
 
   const currentSurvival = survival[congress]
   const billsReferred = currentSurvival?.bills_referred_as_primary || 0

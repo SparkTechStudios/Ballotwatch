@@ -11,9 +11,9 @@ describe('deriveLegislativeStage', () => {
     // enacted
     ['Became Public Law No: 119-12', 'enacted'],
     ['Signed by President.', 'enacted'],
-    ['Presented to President.', 'enacted'],
 
     // passed_both
+    ['Presented to President.', 'passed_both'],
     ['Passed House. Passed Senate.', 'passed_both'],
     ['Passed Senate without amendment. Passed House.', 'passed_both'],
 

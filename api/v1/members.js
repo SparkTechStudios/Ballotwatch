@@ -26,7 +26,7 @@ async function route(req) {
   if (chamber && ['house', 'senate'].includes(chamber)) query = query.eq('chamber', chamber)
   if (party) query = query.ilike('party', `%${party}%`)
 
-  query = query.order('name').range(offset, offset + limit - 1)
+  query = query.order('name').order('id').range(offset, offset + limit - 1)
 
   const { data, count, error } = await query
 

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { getCurrentCongress } from '../../shared/congressCalendar.js';
 
 const BILL_TYPE_MAP: Record<string, string> = {
   hr: 'hr',
@@ -67,6 +68,5 @@ export function normalizeHttpsUrl(value: string): string {
 }
 
 export function currentCongress(now = new Date()): number {
-  // The 119th Congress began in 2025; every Congress lasts two years.
-  return 119 + Math.floor((now.getUTCFullYear() - 2025) / 2);
+  return getCurrentCongress(now);
 }

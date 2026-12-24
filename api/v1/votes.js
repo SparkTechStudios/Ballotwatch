@@ -28,7 +28,8 @@ async function route(req) {
   if (dateFrom) query = query.gte('voted_at', dateFrom)
   if (dateTo) query = query.lte('voted_at', dateTo)
 
-  query = query.order('voted_at', { ascending: false }).range(offset, offset + limit - 1)
+  // Many rows share a date. The id settles their order, so no row is repeated or missed between pages.
+  query = query.order('voted_at', { ascending: false }).order('id').range(offset, offset + limit - 1)
 
   const { data, count, error } = await query
 

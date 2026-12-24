@@ -81,6 +81,30 @@ describe('BillsPage when Congress.gov is unavailable', () => {
     }))
   })
 
+  it('shows how far each bill has got, from the stage stored in the database', async () => {
+    const stages = [
+      ['enacted', 'Became law'],
+      ['passed_both', 'Passed House and Senate'],
+      ['passed_one', 'Passed one chamber'],
+      ['floor', 'Awaiting floor vote'],
+      ['referred', 'In committee'],
+      ['introduced', 'Introduced'],
+      ['dead', 'Failed or vetoed'],
+      ['unknown', 'In progress'],
+      [null, 'In progress'],
+    ]
+    services.searchBills.mockRejectedValue(timeout504())
+    services.searchBillsInDb.mockResolvedValue(
+      dbPage(1, stages.length).map((bill, i) => ({ ...bill, legislative_stage: stages[i][0] })),
+    )
+
+    renderPage()
+    await screen.findByText('Database Bill 1')
+
+    const shown = [...document.querySelectorAll('.bill-status')].map((el) => el.textContent)
+    expect(shown).toEqual(stages.map(([, label]) => label))
+  })
+
   it('keeps paging through the database after falling back', async () => {
     services.searchBills.mockRejectedValue(timeout504())
     services.searchBillsInDb

@@ -46,6 +46,23 @@ describe('GET /api/explain', () => {
     expect(db.ops('bill_explanations', 'upsert')[0][1]).toEqual({ ...row, generated_by: 'on_demand' })
   })
 
+  it('replaces an explanation written before the bill was renamed', async () => {
+    db.responses.bill_explanations = [{ data: row }, { data: row }, { count: 3 }, { data: null, error: null }]
+    db.responses.bills = { data: { id: '119-hr-12', title: 'Mail Fairness Act', crs_summary: null } }
+    const fresh = { ...row, bill_title: 'Mail Fairness Act', explanation: 'This bill would change mail prices.' }
+    explainBill.mockResolvedValue({ status: 'ok', row: fresh, usage: [] })
+    expect((await (await get('bill=119-hr-12', '9.9.9.7')).json()).explanation.summary).toBe('This bill would change mail prices.')
+    expect(db.ops('bill_explanations', 'upsert')).toHaveLength(1)
+  })
+
+  it('never hands out the old one, even when a new one cannot be written', async () => {
+    db.responses.bill_explanations = { data: row }
+    db.responses.bills = { data: { id: '119-hr-12', title: 'Mail Fairness Act', crs_summary: null } }
+    explainBill.mockResolvedValue({ status: 'no_source' })
+    expect(await (await get('bill=119-hr-12', '9.9.9.8')).json()).toEqual({ status: 'no_source', bill: '119-hr-12' })
+    expect(await getOrCreateExplanation('119-hr-12', { allowGenerate: false })).toEqual({ status: 'unavailable', reason: 'not_cached' })
+  })
+
   it('stops writing new ones at the site-wide daily cap', async () => {
     db.responses.bill_explanations = [{ data: null }, { data: null }, { count: 500 }]
     db.responses.bills = { data: { id: '119-hr-15', title: 'T', crs_summary: null } }

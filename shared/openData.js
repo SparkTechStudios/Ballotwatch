@@ -1,9 +1,11 @@
 // The open-data catalog: one description of the bulk files BallotWatch
 // publishes, shared by the exporter (etl/exportOpenData.ts), the datasets API
 // (api/v1/datasets.js), the homepage Dataset JSON-LD (src/data/homeSeo.js),
-// the /open page, and scripts/build-llms-full.mjs. Plain JS with no imports so
-// Node, tsx and Vite can all load it. Change a field here and the CSV header,
+// the /open page, and scripts/build-llms-full.mjs. Plain JS (its one
+// import is too) so Node, tsx and Vite can all load it. Change a field here and the CSV header,
 // the NDJSON keys, the Frictionless schema and the docs all change together.
+
+import { getCurrentCongress } from './congressCalendar.js'
 
 export const SITE_ORIGIN = 'https://www.ballotwatch.io'
 
@@ -226,5 +228,5 @@ export function openDataFiles(congress) {
 }
 
 export function currentCongress(date = new Date()) {
-  return Math.floor((date.getUTCFullYear() - 1789) / 2) + 1
+  return getCurrentCongress(date)
 }

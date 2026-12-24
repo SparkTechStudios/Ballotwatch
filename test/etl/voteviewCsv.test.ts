@@ -16,6 +16,17 @@ describe('parseVoteviewCsv', () => {
     expect(rows[1].bioguide_id).toBe('M000355')
   })
 
+  it('reads the ids when the quoted name comes first, as in the real file', () => {
+    const csv =
+      'congress,chamber,icpsr,state_icpsr,district_code,state_abbrev,party_code,occupancy,last_means,bioname,bioguide_id,born\n' +
+      '1,House,379,44,2,GA,4000,,,"BALDWIN, Abraham",B000084,1754\n' +
+      '9,House,6000,40,1,VA,4000,,,"O""NEIL, John, Jr.",O000001,1760\n'
+    expect(parseVoteviewCsv(csv)).toEqual([
+      { icpsr: '379', bioguide_id: 'B000084', bioname: 'BALDWIN, Abraham' },
+      { icpsr: '6000', bioguide_id: 'O000001', bioname: 'O"NEIL, John, Jr.' },
+    ])
+  })
+
   it('dedupes (icpsr, bioguide) pairs that recur across Congresses', () => {
     const csv =
       'congress,chamber,icpsr,bioguide_id,bioname\n' +

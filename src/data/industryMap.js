@@ -17,14 +17,29 @@ const SPECIAL_EMPLOYERS = {
     'not employed - retired',
   ],
   'Self-Employed': [
-    'self-employed', 'self employed', 'self', 'sole proprietor',
-    'owner', 'freelance', 'consultant',
+    'self-employed', 'self employed', 'sole proprietor',
+    'freelance', 'consultant',
   ],
   'Not Disclosed': [
-    'not employed', 'none', 'n/a', 'na', 'information requested',
+    'not employed', 'information requested',
     'information requested per best efforts', 'refused', 'unknown',
     'not available', '',
   ],
+}
+
+// Answers too short to look for inside a longer name: "na" is also in
+// NATIONAL, "none" in NONESUCH, "self" in SELFRIDGES, "owner" in HOMEOWNERS.
+const SPECIAL_ANSWERS = {
+  'Self-Employed': /^(my)?self( ?[/,;&(.]| -|$)|\bself[ -]?emp|\bowner\b/,
+  'Not Disclosed': /^(n\.?\/?a\.?|none)$/,
+}
+
+// Industry keywords that are also part of unrelated words: "gas" in LAS VEGAS,
+// "coal" in COALITION, "ranch" in FRANCHISE, "ups" in GROUPS.
+const KEYWORD_AS_WORD = {
+  gas: /\bgas/, oil: /\boil/, ranch: /\branch/, crop: /\bcrop/, store: /\bstore/,
+  coal: /\bcoal\b/, ups: /\bups\b/, meta: /\bmeta\b/, intel: /\bintel\b/,
+  shell: /\bshell\b/, apple: /\bapple\b/,
 }
 
 // Industry keywords — checked in order, first match wins
@@ -119,12 +134,12 @@ export const INDUSTRY_TO_POLICY = {
 export function classifyIndustry(employer, occupation = '') {
   if (!employer && !occupation) return 'Not Disclosed'
 
-  const emp = (employer || '').toLowerCase().trim()
+  const emp = (employer || '').toLowerCase().replace(/\s+/g, ' ').trim()
   const occ = (occupation || '').toLowerCase().trim()
 
   // Check special categories first
   for (const [category, keywords] of Object.entries(SPECIAL_EMPLOYERS)) {
-    if (keywords.some(kw => emp === kw || (kw && emp.includes(kw)))) {
+    if (SPECIAL_ANSWERS[category]?.test(emp) || keywords.some(kw => emp === kw || (kw && emp.includes(kw)))) {
       return category
     }
   }
@@ -132,7 +147,7 @@ export function classifyIndustry(employer, occupation = '') {
   // Check industry keywords against employer and occupation
   const searchText = `${emp} ${occ}`
   for (const [industry, keywords] of Object.entries(INDUSTRY_MAP)) {
-    if (keywords.some(kw => searchText.includes(kw))) {
+    if (keywords.some(kw => KEYWORD_AS_WORD[kw]?.test(searchText) ?? searchText.includes(kw))) {
       return industry
     }
   }

@@ -37,9 +37,10 @@ const STAGE_PATTERNS: Array<{ regex: RegExp; stage: LegislativeStage }> = [
   // Enacted — became law or signed
   { regex: /\bbecame public law\b/i, stage: 'enacted' },
   { regex: /\bsigned by president\b/i, stage: 'enacted' },
-  { regex: /\bpresented to president\b/i, stage: 'enacted' },
 
-  // Passed both chambers
+  // Passed both chambers. "Presented to President" is the step between passing
+  // and signing: the bill can still be vetoed, so it is not a law yet.
+  { regex: /\bpresented to president\b/i, stage: 'passed_both' },
   { regex: /\bpassed (the )?house\b.*\bpassed (the )?senate\b/i, stage: 'passed_both' },
   { regex: /\bpassed (the )?senate\b.*\bpassed (the )?house\b/i, stage: 'passed_both' },
 

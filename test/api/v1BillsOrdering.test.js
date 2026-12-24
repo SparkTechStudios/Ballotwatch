@@ -49,7 +49,7 @@ describe('public bill listings put undated bills last', () => {
     const r = res()
     await bills({ method: 'GET', url: '/api/v1/bills', headers: { 'x-real-ip': '203.0.113.7' } }, r)
     expect(r.statusCode).toBe(200)
-    expect(m.orders).toEqual([{ col: 'introduced_at', opts: { ascending: false, nullsFirst: false } }])
+    expect(m.orders).toEqual([{ col: 'introduced_at', opts: { ascending: false, nullsFirst: false } }, { col: 'id', opts: undefined }])
   })
 
   it('GET /api/v1/search?type=bills orders the same way', async () => {
