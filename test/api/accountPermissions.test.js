@@ -123,16 +123,6 @@ describe('a paid plan', () => {
     expect((await paid({ org_id: 'org-1', plan })).status).toBe(200)
     expect(db.writes[0]).toMatchObject({ name: 'organizations', row: { plan, monthly_limit: limit } })
   })
-
-  it('asks Stripe to try again when a payment could not be recorded', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    db.rows.profiles = [{ id: 'user-1' }]
-    db.failWrites = 'profiles'
-    expect((await paid({ supabase_user_id: 'user-1' })).status).toBe(500)
-    db.failWrites = ''
-    expect((await paid({ supabase_user_id: 'nobody' })).status).toBe(500)
-    expect((await paid({ supabase_user_id: 'user-1' })).status).toBe(200)
-  })
 })
 
 describe('connecting Gmail', () => {

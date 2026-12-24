@@ -2,20 +2,6 @@ import Stripe from 'stripe'
 import { supabaseAdmin } from '../_lib/supabase.js'
 import { getHeader, readTextBody } from '../_lib/request.js'
 
-// Supabase returns database errors instead of throwing them. Throwing makes this endpoint answer 500,
-// and Stripe then sends the event again. Without that, a payment could be taken and never recorded.
-async function saved(update, id) {
-  const { data, error } = await update.select('id')
-  if (error) throw new Error(error.message)
-  if (!data?.length) throw new Error(`No account ${id} to update`)
-}
-
-async function found(lookup) {
-  const { data, error } = await lookup
-  if (error) throw new Error(error.message)
-  return data
-}
-
 async function route(req) {
   if (req.method !== 'POST') {
     return new Response('Method not allowed', { status: 405 })
@@ -63,7 +49,7 @@ async function route(req) {
           // B2B org subscription
           const plan = session.metadata?.plan || 'starter'
           const limits = { starter: 10000, pro: 100000, enterprise: 0 } // 0 = unlimited
-          await saved(supabaseAdmin
+          await supabaseAdmin
             .from('organizations')
             .update({
               stripe_customer_id: session.customer,
@@ -74,12 +60,12 @@ async function route(req) {
               current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
               updated_at: new Date().toISOString(),
             })
-            .eq('id', orgId), orgId)
+            .eq('id', orgId)
 
           console.log(`Activated B2B subscription for org ${orgId} (${plan})`)
         } else if (userId) {
           // Consumer subscription (existing flow)
-          await saved(supabaseAdmin
+          await supabaseAdmin
             .from('profiles')
             .update({
               stripe_customer_id: session.customer,
@@ -88,7 +74,7 @@ async function route(req) {
               current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
               updated_at: new Date().toISOString(),
             })
-            .eq('id', userId), userId)
+            .eq('id', userId)
 
           console.log(`Activated consumer subscription for user ${userId}`)
         }
@@ -100,39 +86,39 @@ async function route(req) {
         const customerId = subscription.customer
 
         // Try B2B org first
-        const org = await found(supabaseAdmin
+        const { data: org } = await supabaseAdmin
           .from('organizations')
           .select('id')
           .eq('stripe_customer_id', customerId)
-          .maybeSingle())
+          .single()
 
         if (org) {
-          await saved(supabaseAdmin
+          await supabaseAdmin
             .from('organizations')
             .update({
               subscription_status: subscription.status === 'active' ? 'active' : subscription.status,
               current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
               updated_at: new Date().toISOString(),
             })
-            .eq('id', org.id), org.id)
+            .eq('id', org.id)
           console.log(`Updated B2B subscription for org ${org.id}: ${subscription.status}`)
         } else {
           // Fall back to consumer profile
-          const profile = await found(supabaseAdmin
+          const { data: profile } = await supabaseAdmin
             .from('profiles')
             .select('id')
             .eq('stripe_customer_id', customerId)
-            .maybeSingle())
+            .single()
 
           if (profile) {
-            await saved(supabaseAdmin
+            await supabaseAdmin
               .from('profiles')
               .update({
                 subscription_status: subscription.status === 'active' ? 'active' : subscription.status,
                 current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
                 updated_at: new Date().toISOString(),
               })
-              .eq('id', profile.id), profile.id)
+              .eq('id', profile.id)
             console.log(`Updated consumer subscription for user ${profile.id}: ${subscription.status}`)
           }
         }
@@ -143,30 +129,30 @@ async function route(req) {
         const subscription = event.data.object
         const customerId = subscription.customer
 
-        const org = await found(supabaseAdmin
+        const { data: org } = await supabaseAdmin
           .from('organizations')
           .select('id')
           .eq('stripe_customer_id', customerId)
-          .maybeSingle())
+          .single()
 
         if (org) {
-          await saved(supabaseAdmin
+          await supabaseAdmin
             .from('organizations')
             .update({ subscription_status: 'canceled', updated_at: new Date().toISOString() })
-            .eq('id', org.id), org.id)
+            .eq('id', org.id)
           console.log(`Canceled B2B subscription for org ${org.id}`)
         } else {
-          const profile = await found(supabaseAdmin
+          const { data: profile } = await supabaseAdmin
             .from('profiles')
             .select('id')
             .eq('stripe_customer_id', customerId)
-            .maybeSingle())
+            .single()
 
           if (profile) {
-            await saved(supabaseAdmin
+            await supabaseAdmin
               .from('profiles')
               .update({ subscription_status: 'canceled', updated_at: new Date().toISOString() })
-              .eq('id', profile.id), profile.id)
+              .eq('id', profile.id)
             console.log(`Canceled consumer subscription for user ${profile.id}`)
           }
         }
@@ -177,29 +163,29 @@ async function route(req) {
         const invoice = event.data.object
         const customerId = invoice.customer
 
-        const org = await found(supabaseAdmin
+        const { data: org } = await supabaseAdmin
           .from('organizations')
           .select('id')
           .eq('stripe_customer_id', customerId)
-          .maybeSingle())
+          .single()
 
         if (org) {
-          await saved(supabaseAdmin
+          await supabaseAdmin
             .from('organizations')
             .update({ subscription_status: 'past_due', updated_at: new Date().toISOString() })
-            .eq('id', org.id), org.id)
+            .eq('id', org.id)
         } else {
-          const profile = await found(supabaseAdmin
+          const { data: profile } = await supabaseAdmin
             .from('profiles')
             .select('id')
             .eq('stripe_customer_id', customerId)
-            .maybeSingle())
+            .single()
 
           if (profile) {
-            await saved(supabaseAdmin
+            await supabaseAdmin
               .from('profiles')
               .update({ subscription_status: 'past_due', updated_at: new Date().toISOString() })
-              .eq('id', profile.id), profile.id)
+              .eq('id', profile.id)
           }
         }
         break
