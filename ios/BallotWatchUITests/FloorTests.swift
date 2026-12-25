@@ -4,29 +4,26 @@ final class FloorTests: SmokeTestCase {
     func test02_floorFeedLoadsRealVotes() throws {
         tapTab("Floor")
 
-        // Each recorded vote card names its roll call number.
-        let rollLabel = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH 'Roll call'")
-        ).firstMatch
-        XCTAssertTrue(rollLabel.waitForExistence(timeout: 30), "Floor feed showed no roll calls")
+        // Each recorded vote names its roll call number.
+        let firstRow = app.buttons["floorRow"].firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 30), "The Floor showed no votes")
+        XCTAssertTrue(firstRow.label.contains("Roll call "), "A vote without its number: \(firstRow.label)")
         capture("04-floor-feed")
         app.swipeUp()
         capture("04b-floor-feed-rows")
+        app.swipeDown()
 
-        // Opening the first row must reach the roll-call page, not a dead end.
-        let firstRow = app.buttons["floorRow"].firstMatch
-        XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
-        firstRow.tap()
-        let heading = app.staticTexts["How each member voted"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 25), "Roll-call page never loaded")
+        // Opening a row reaches the vote, not a dead end.
+        scrollTo(firstRow).tap()
+        let heading = app.staticTexts["How Each Member Voted"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 25), "The vote never loaded")
         capture("05-floor-detail")
-        app.swipeUp()
+        let filter = app.textFields["rollCallFilter"]
+        scrollTo(filter)
         capture("05b-floor-detail-members")
-        let nay = app.buttons["Nay"].firstMatch
-        if nay.exists && nay.isHittable {
-            nay.tap()
-            capture("05c-floor-detail-nay")
-        }
+        filter.tap()
+        filter.typeText("Zzz")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No member'")).firstMatch.waitForExistence(timeout: 5))
     }
 }
 
@@ -34,10 +31,9 @@ final class AppearanceTests: SmokeTestCase {
     override var appearanceArguments: [String] { ["--appearance", "dark"] }
 
     func test06_darkMode() throws {
-        // The design system defines a full dark palette; verify it actually
-        // resolves rather than falling back to system defaults.
+        // The full dark palette, for a look.
         tapTab("Floor")
-        _ = app.staticTexts["HOUSE"].firstMatch.waitForExistence(timeout: 25)
+        _ = app.buttons["floorRow"].firstMatch.waitForExistence(timeout: 25)
         capture("15-dark-floor")
 
         tapTab("Members")

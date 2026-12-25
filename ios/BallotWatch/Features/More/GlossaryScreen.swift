@@ -8,60 +8,36 @@ struct GlossaryScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                InfoHero(
-                    kicker: "Glossary",
-                    title: "Congress, explained in plain English.",
-                    lede: "No background in politics needed. Here is what every term in the app means. Anywhere you see an \u{24D8}, tap it for the same explanation."
-                )
-                InfoSection {
-                    VStack(alignment: .leading, spacing: 0) {
-                        InfoHeading("Congress in one minute")
-                        ForEach(Array(Glossary.primer.enumerated()), id: \.offset) { index, item in
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(String(format: "%02d", index + 1))
-                                    .font(Typo.mono(12))
-                                    .foregroundStyle(theme.textMuted)
-                                    .frame(width: 28, alignment: .leading)
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(item.title)
-                                        .font(Typo.inter(18, 600, relativeTo: .title3))
-                                        .foregroundStyle(theme.text)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    InfoParagraph(item.body)
-                                }
-                            }
-                            .padding(.vertical, 16)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .overlay(alignment: .top) {
-                                Rectangle().fill(index == 0 ? theme.border : theme.borderSoft).frame(height: 1)
-                            }
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 48) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Congress, In Plain English").plainType(.title).accessibilityAddTraits(.isHeader)
+                    Text("Anywhere you see an \u{24D8}, tap it for the same explanation.").plainType(.body).foregroundStyle(theme.ink2)
                 }
-                ForEach(Array(Glossary.groups.enumerated()), id: \.element.id) { index, group in
-                    InfoSection(isLast: index == Glossary.groups.count - 1) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            InfoHeading(group.title)
-                            ForEach(Glossary.entries(in: group.id), id: \.id) { item in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(item.entry.term)
-                                        .font(Typo.inter(16, 600))
-                                        .foregroundStyle(theme.text)
-                                    InfoParagraph(item.entry.def)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 14)
-                                .overlay(alignment: .top) { Rectangle().fill(theme.borderSoft).frame(height: 1) }
-                                .accessibilityElement(children: .combine)
-                            }
-                        }
-                    }
+                section("Congress In One Minute", Glossary.primer.map { ($0.title, $0.body) })
+                ForEach(Glossary.groups) { group in
+                    section(group.title.capitalized, Glossary.entries(in: group.id).map { ($0.entry.term, $0.entry.def) })
                 }
             }
+            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.lg)
+            .padding(.bottom, Space.xl)
         }
-        .paperBackground()
-        .navigationTitle("")
+        .foregroundStyle(theme.ink)
+        .background(theme.surface)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func section(_ title: String, _ entries: [(name: String, text: String)]) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            SectionTitle(title)
+            ForEach(entries, id: \.name) { entry in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(entry.name).plainType(.row)
+                    Text(entry.text).plainType(.body).foregroundStyle(theme.ink2)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }

@@ -156,7 +156,22 @@ enum BillsCongressGov {
 
     /// The web's `searchBills`: the live list for one Congress, newest update
     /// first, optionally one bill type.
+    /// One request gives 250 bills at most, so a longer list comes in parts.
     static func list(congress: Int, type: String?, limit: Int, offset: Int) async throws -> [ListBill] {
+        let timeout = offset == 0 ? listTimeout : requestTimeout
+        return try await withThrowingTaskGroup(of: (Int, [ListBill]).self) { group in
+            for start in stride(from: 0, to: limit, by: 250) {
+                group.addTask {
+                    (start, try await part(congress: congress, type: type, limit: min(250, limit - start), offset: offset + start, timeout: timeout))
+                }
+            }
+            var parts: [Int: [ListBill]] = [:]
+            for try await (start, bills) in group { parts[start] = bills }
+            return parts.sorted { $0.key < $1.key }.flatMap(\.value)
+        }
+    }
+
+    private static func part(congress: Int, type: String?, limit: Int, offset: Int, timeout: TimeInterval) async throws -> [ListBill] {
         struct Response: Decodable { let bills: [ListBill]? }
         var path = "bill/\(congress)"
         if let type { path += "/\(type.lowercased())" }
@@ -164,7 +179,7 @@ enum BillsCongressGov {
             .init(name: "limit", value: String(limit)),
             .init(name: "offset", value: String(offset)),
             .init(name: "sort", value: "updateDate+desc"),
-        ], timeout: offset == 0 ? listTimeout : requestTimeout, as: Response.self)
+        ], timeout: timeout, as: Response.self)
         return response.bills ?? []
     }
 

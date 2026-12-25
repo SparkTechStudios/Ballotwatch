@@ -4,7 +4,48 @@ import XCTest
 /// Tests for the domain rules ported from the web app. These encode the
 /// judgment calls — which tallies are trustworthy, what "passed" means for a
 /// given motion — so a future refactor can't quietly loosen them.
+final class LegalTextTests: XCTestCase {
+    func testReadsTheWebsitesPlainText() {
+        let text = LegalText(id: "terms", markdown: """
+        # Terms Of Use
+
+        By using BallotWatch, you agree.
+
+        - Canonical: https://www.ballotwatch.io/terms
+
+        ## Data
+
+        See our [corrections process](https://www.ballotwatch.io/methodology/corrections).
+
+        - Do **not** share keys.
+        """)
+        func plain(_ block: LegalText.Block) -> String {
+            switch block {
+            case .title(let t): "title: " + String(t.characters)
+            case .heading(let t): "heading: " + String(t.characters)
+            case .paragraph(let t): "text: " + String(t.characters)
+            case .point(let t): "point: " + String(t.characters)
+            }
+        }
+        XCTAssertEqual(text.blocks.map(plain), ["title: Terms Of Use", "text: By using BallotWatch, you agree.", "heading: Data", "text: See our corrections process.", "point: Do not share keys."])
+        guard case .paragraph(let linked) = text.blocks[3] else { return XCTFail("no paragraph") }
+        XCTAssertEqual(linked.runs.compactMap(\.link).first?.absoluteString, "https://www.ballotwatch.io/methodology/corrections")
+    }
+}
+
 final class FloorVoteRulesTests: XCTestCase {
+    /// The record keeps the day, not the hour, and gives the votes of one day in any order.
+    @MainActor
+    func testTheLaterVoteOfADayStandsFirst() {
+        func vote(_ chamber: Chamber, _ number: Int, _ day: String) -> FloorVote {
+            FloorVote(id: "\(chamber.rawValue)-119-2-\(number)", chamber: chamber, number: number, question: nil, description: nil, billID: nil,
+                      billDisplay: nil, officialResult: nil, yea: 1, nay: 0, result: nil, date: DateParsing.date(from: day))
+        }
+        let given = [vote(.house, 382, "2026-12-21"), vote(.house, 383, "2026-12-21"), vote(.senate, 338, "2026-12-20"), vote(.house, 380, "2026-12-20"),
+                     vote(.house, 381, "2026-12-21"), vote(.senate, 339, "2026-12-20")]
+        XCTAssertEqual(FeedModel.newestFirst(given).map(\.number), [383, 382, 381, 339, 338, 380])
+    }
+
 
     // MARK: Tally sanity
 
@@ -731,6 +772,21 @@ final class DistrictLookupTests: XCTestCase {
         XCTAssertEqual(CongressAPI.sitting(at: noon), 120)
     }
 
+    func testLeadersBelongToTheirCongress() {
+        let noon = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
+        let before = MembersLeadership.titles(at: noon.addingTimeInterval(-1)), after = MembersLeadership.titles(at: noon)
+        XCTAssertEqual(before["T000250"], "Senate Majority Leader")
+        XCTAssertEqual(after["T000250"], "Senate Minority Leader")
+        XCTAssertEqual(before["S001176"], "House Majority Leader")
+        XCTAssertNil(after["S001176"])
+        XCTAssertTrue(MembersModel.Chip.offered(at: noon).contains(.leadership))
+
+        // Without a list there are no titles and no filter for them.
+        let later = ISO8601DateFormatter().date(from: "2099-06-01T00:00:00Z")!
+        XCTAssertTrue(MembersLeadership.titles(at: later).isEmpty)
+        XCTAssertEqual(MembersModel.Chip.offered(at: later), [.all, .house, .senate])
+    }
+
     func testLinesOfEachCongress() {
         XCTAssertEqual(DistrictLookup.vintage(congress: 119), "ACS2025_Current")
         XCTAssertEqual(DistrictLookup.vintage(congress: 120), "Current_Current")
@@ -790,35 +846,40 @@ final class PartyTests: XCTestCase {
         XCTAssertEqual(Party(raw: ""), .unknown)
     }
 
-    func testSeatLabels() {
-        let houseMember = Politician(
-            id: "A1", name: "A", chamberRaw: "house", state: "CA",
-            district: "12", partyRaw: "D", photoURL: nil
-        )
-        XCTAssertEqual(houseMember.seatLabel(), "CA-12")
-
-        let atLarge = Politician(
-            id: "A2", name: "B", chamberRaw: "house", state: "WY",
-            district: "0", partyRaw: "R", photoURL: nil
-        )
-        XCTAssertEqual(atLarge.seatLabel(), "WY-AL")
-
-        let senator = Politician(
-            id: "A3", name: "C", chamberRaw: "senate", state: "CA",
-            district: nil, partyRaw: "D", photoURL: nil
-        )
-        XCTAssertEqual(senator.seatLabel(), "CA")
+    private func member(_ chamber: String, _ state: String, _ district: String?, _ party: String) -> Politician {
+        Politician(id: "A1", name: "A", chamberRaw: chamber, state: state, district: district, partyRaw: party, photoURL: nil)
     }
 
-    /// The roster stores district as null for House members, so the override
-    /// from Congress.gov has to win.
-    func testDistrictOverrideWins() {
-        let member = Politician(
-            id: "A1", name: "A", chamberRaw: "house", state: "CA",
-            district: nil, partyRaw: "D", photoURL: nil
-        )
-        XCTAssertEqual(member.seatLabel(), "CA")
-        XCTAssertEqual(member.seatLabel(districtOverride: "12"), "CA-12")
+    func testASeatInWords() {
+        XCTAssertEqual(member("house", "CA", "12", "D").partyAndSeat(), "Democrat, California 12")
+        XCTAssertEqual(member("house", "WY", "0", "R").partyAndSeat(), "Republican, Wyoming")
+        XCTAssertEqual(member("senate", "CA", nil, "D").partyAndSeat(), "Democrat, California")
+        // The roster has no district for House members; Congress.gov does.
+        XCTAssertEqual(member("house", "CA", nil, "D").partyAndSeat(), "Democrat, California")
+        XCTAssertEqual(member("house", "CA", nil, "D").partyAndSeat(district: 12), "Democrat, California 12")
+    }
+
+    func testAJobInWords() {
+        XCTAssertEqual(member("house", "CA", "12", "D").job(), "House representative")
+        XCTAssertEqual(member("house", "CA", "12", "D").job(.left), "Former House representative")
+        XCTAssertEqual(member("house", "DC", nil, "D").job(), "Delegate")
+        XCTAssertEqual(member("house", "PR", nil, "D").job(), "Resident Commissioner")
+        XCTAssertEqual(member("senate", "SC", nil, "R").job(.left), "Former Senator")
+        // Nobody can say whether they serve, so nobody says it.
+        XCTAssertEqual(member("senate", "SC", nil, "R").job(.unknown), "U.S. Senate")
+    }
+
+    /// Somebody a reader follows can leave Congress.
+    func testTheLineUnderSomebodyFollowed() {
+        let senator = member("senate", "SC", nil, "R")
+        func row(_ start: String, _ end: String?) -> MembersCongressTerm {
+            MembersCongressTerm(bioguideID: "A1", congress: 119, termStart: start, termEnd: end, chamber: "senate", state: "SC",
+                                district: nil, party: "R", caucus: nil, source: "congress_legislators")
+        }
+        let now = Date(timeIntervalSince1970: 1_797_000_000) // December 11, 2026
+        XCTAssertEqual(senator.line(MemberService([row("2025-01-03", nil)], now: now)), "Republican, South Carolina")
+        XCTAssertEqual(senator.line(MemberService([row("2025-01-03", "2026-07-11")], now: now)), "Former Senator, South Carolina")
+        XCTAssertEqual(senator.line(nil), "Republican, South Carolina")
     }
 }
 

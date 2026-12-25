@@ -6,6 +6,8 @@ enum AppAppearance: String, CaseIterable {
     var scheme: ColorScheme { self == .dark ? .dark : .light }
 }
 
+/// The website's colours (DESIGN.md, "Tokens"), light and dark. White ground,
+/// one accent: the photograph's own sky at the horizon.
 struct Theme {
     var scheme: ColorScheme
 
@@ -13,85 +15,42 @@ struct Theme {
         Color(hex: scheme == .dark ? dark : light)
     }
 
-    var bg: Color { color(0xFAFAF7, 0x111110) }
-    var surface: Color { color(0xFFFFFF, 0x1C1C1A) }
-    var dim: Color { color(0xF1F0EB, 0x242422) }
-    var ink: Color { color(0x1A1A18, 0xE8E6E1) }
-    var ink2: Color { color(0x5A574F, 0xB4B2AC) }
-    var ink3: Color { color(0x6D6B63, 0x8C8A84) }
-    var accent: Color { color(0x1D4ED8, 0x5B8DEF) }
-    var ok: Color { color(0x15803D, 0x34C77B) }
-    var bad: Color { color(0xB4372F, 0xEF5B5B) }
-    var dem: Color { color(0x2563EB, 0x60A5FA) }
-    var rep: Color { color(0xDC2626, 0xF87171) }
-    var ind: Color { color(0x5A574F, 0xB4B2AC) }
-    var demSoft: Color { color(0xDCE6FB, 0x2F4259) }
-    var repSoft: Color { color(0xFADEDC, 0x5A3432) }
-    var indSoft: Color { color(0xE4E3DE, 0x474644) }
-    var noFill: Color { color(0xC9C7BF, 0x686761) }
+    var bg: Color { color(0xFFFFFF, 0x0B1119) }
+    /// Sheets and popovers.
+    var surface: Color { color(0xFFFFFF, 0x131C27) }
+    /// Quiet fill: fields, a chosen row, a portrait that is still loading. In
+    /// the dark a step lighter than the website's, because here fields stand on
+    /// sheets.
+    var dim: Color { color(0xF2F5F8, 0x1E2A37) }
+    var ink: Color { color(0x10161F, 0xEAF0F6) }
+    var ink2: Color { color(0x48515E, 0xA9B4C1) }
+    var ink3: Color { color(0x5F6875, 0x909CAA) }
+    /// The outline of a secondary button.
+    var outline: Color { scheme == .dark ? Color(hex: 0xE2EBF5).opacity(0.3) : Color(hex: 0x10161F).opacity(0.22) }
+    var accent: Color { color(0x0155AE, 0x74B3FF) }
+    var accentHover: Color { color(0x01458F, 0x9AC8FF) }
+    var onAccent: Color { color(0xFFFFFF, 0x0B1119) }
+    var ok: Color { color(0x137A45, 0x45C486) }
+    var bad: Color { color(0xBC2A2A, 0xF27C7C) }
 
+    /// Party colours, only for the bars that show who holds the seats. Beside a
+    /// name the party is a plain word (`PartyWord`).
     func party(_ party: Party) -> Color {
         switch party {
-        case .democrat: dem
-        case .republican: rep
-        case .independent: ind
+        case .democrat: color(0x2563EB, 0x6AAEFF)
+        case .republican: color(0xC92A2A, 0xF48080)
+        case .independent: color(0x48515E, 0xB4BEC9)
         case .unknown: ink3
         }
     }
-
-    func position(_ position: VotePosition) -> Color {
-        position == .yea ? ink : ink2
-    }
-
-    // Compatibility for screens migrating in Phases 1 through 4.
-    var text: Color { ink }
-    var textSecondary: Color { ink2 }
-    var textMuted: Color { ink3 }
-    var surfaceRaised: Color { surface }
-    var accentHover: Color { accent }
-    var border: Color { dim }
-    var borderSoft: Color { dim }
-    var bgTint: Color { dim }
-    var fillSoft: Color { dim }
-    var ruleStrong: Color { ink2 }
-    var onAccent: Color { scheme == .dark ? bg : surface }
-    var accentSubtle: Color { accent.opacity(0.08) }
-    // Legacy screens use success and error for both results and individual votes.
-    // Only StatusWord can distinguish the result, so keep these aliases neutral.
-    var success: Color { ink }
-    var error: Color { ink2 }
-    var warning: Color { ink2 }
-    var info: Color { accent }
-}
-
-/// Source compatibility for callers that explicitly request a fixed scheme.
-enum Palette {
-    private static let light = Theme(scheme: .light)
-    private static let dark = Theme(scheme: .dark)
-    static let bgLight = light.bg
-    static let surfaceLight = light.surface
-    static let surfaceRaisedLight = light.surfaceRaised
-    static let textLight = light.ink
-    static let textSecondaryLight = light.ink2
-    static let textMutedLight = light.ink3
-    static let accentLight = light.accent
-    static let accentHoverLight = light.accentHover
-    static let borderLight = light.border
-    static let borderLightLight = light.borderSoft
-    static let bgDark = dark.bg
-    static let surfaceDark = dark.surface
-    static let surfaceRaisedDark = dark.surfaceRaised
-    static let textDark = dark.ink
-    static let textSecondaryDark = dark.ink2
-    static let textMutedDark = dark.ink3
-    static let accentDark = dark.accent
-    static let accentHoverDark = dark.accentHover
-    static let borderDark = dark.border
-    static let borderLightDark = dark.borderSoft
 }
 
 private struct ThemeKey: EnvironmentKey {
     static let defaultValue = Theme(scheme: .light)
+}
+
+private struct OnSkyKey: EnvironmentKey {
+    static let defaultValue = false
 }
 
 extension EnvironmentValues {
@@ -99,59 +58,45 @@ extension EnvironmentValues {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }
     }
-}
 
-/// Injects a `Theme` matching the current color scheme. Applied once at the
-/// root so nothing downstream has to think about it.
-struct ThemedRoot: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    func body(content: Content) -> some View {
-        content.environment(\.theme, Theme(scheme: scheme))
+    /// True for what stands on the sky (`Sky.swift`): buttons, links and ⓘ
+    /// turn white there, in both appearances.
+    var onSky: Bool {
+        get { self[OnSkyKey.self] }
+        set { self[OnSkyKey.self] = newValue }
     }
-}
-
-extension View {
-    func themed() -> some View { modifier(ThemedRoot()) }
 }
 
 // MARK: - Spacing
 
-/// Four-point grid. Use lg at the screen edges and xl between sections.
+/// Four-point grid. `gutter` at the screen edges, `section` between sections.
 enum Space {
     static let xxs: CGFloat = 4
-    static let xs:  CGFloat = 8
-    static let sm:  CGFloat = 12
-    static let md:  CGFloat = 16
-    static let lg:  CGFloat = 24
-    static let xl:  CGFloat = 32
+    static let xs: CGFloat = 8
+    static let sm: CGFloat = 12
+    static let md: CGFloat = 16
+    static let gutter: CGFloat = 20
+    static let lg: CGFloat = 24
+    static let xl: CGFloat = 32
     static let xxl: CGFloat = 48
-    static let xxxl: CGFloat = 64
+    static let section: CGFloat = 56
 }
 
 // MARK: - Radius
 
-/// Buttons carry a larger radius than everything else on purpose: roundness is
-/// the signal that something is pressable (DESIGN.md § Layout).
+/// Buttons and the pick-one control are full pills; nothing else is.
 enum Radius {
-    // Web: --r-btn, --r-toggle, --r-icon, --r-sm, --r-md, --r-lg.
-    static let sheet: CGFloat = 24
-    static let button: CGFloat = 9999
-    static let toggle: CGFloat = 12
-    static let icon: CGFloat = 10
-    static let sm: CGFloat = 3      // tags, chips
-    static let md: CGFloat = 12      // inputs, panels
-    static let lg: CGFloat = 16     // cards, hero panels
-    static let full: CGFloat = 9999 // avatars
+    static let input: CGFloat = 14
+    static let sheet: CGFloat = 32
 }
 
 // MARK: - Motion
 
-/// "The content is serious; motion should be calm." No springs, no bounce.
+/// Calm: 150 to 250 ms, no springs, no bounce.
 enum Motion {
-    static let micro  = Animation.easeOut(duration: 0.08)
-    static let short  = Animation.easeOut(duration: 0.15)
+    static let micro = Animation.easeOut(duration: 0.08)
+    static let short = Animation.easeOut(duration: 0.15)
     static let medium = Animation.easeInOut(duration: 0.25)
-    static let long   = Animation.easeInOut(duration: 0.4)
 }
 
 // MARK: - Color hex helper
@@ -160,9 +105,9 @@ extension Color {
     init(hex: UInt32) {
         self.init(
             .sRGB,
-            red:   Double((hex >> 16) & 0xFF) / 255,
+            red: Double((hex >> 16) & 0xFF) / 255,
             green: Double((hex >> 8) & 0xFF) / 255,
-            blue:  Double(hex & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
             opacity: 1
         )
     }

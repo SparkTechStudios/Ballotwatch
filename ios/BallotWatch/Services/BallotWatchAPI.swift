@@ -334,11 +334,17 @@ enum BallotWatchAPI {
         }
     }
 
+    /// A long list goes out in parts, because the ids travel in the address.
     static func bills(ids: [String]) async throws -> [Bill] {
-        guard !ids.isEmpty else { return [] }
-        return try await PostgREST.shared.select(
-            "bills", columns: billColumnsFull, filters: [.inList("id", ids)], as: Bill.self
-        )
+        try await withThrowingTaskGroup(of: [Bill].self) { group in
+            for start in stride(from: 0, to: ids.count, by: 100) {
+                let part = Array(ids[start..<min(start + 100, ids.count)])
+                group.addTask {
+                    try await PostgREST.shared.select("bills", columns: billColumnsFull, filters: [.inList("id", part)], as: Bill.self)
+                }
+            }
+            return try await group.reduce(into: []) { $0 += $1 }
+        }
     }
 
     static func billsSponsored(by bioguideID: String, limit: Int = 50) async throws -> [Bill] {

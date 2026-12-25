@@ -42,7 +42,6 @@ enum Chamber: String, Codable, CaseIterable, Sendable {
     case house, senate
 
     var label: String { self == .house ? "House" : "Senate" }
-    var memberTitle: String { self == .house ? "Representative" : "Senator" }
     var shortTitle: String { self == .house ? "Rep." : "Sen." }
 
     /// Full membership, used to sanity-check roll-call tallies. A total above
@@ -153,16 +152,6 @@ struct Politician: Codable, Identifiable, Hashable, Sendable {
     var party: Party { Party(raw: partyRaw) }
     var chamber: Chamber { Chamber(raw: chamberRaw) ?? .house }
 
-    /// "CA-12", "CA (Senate)", or just the state for a House member whose
-    /// district we don't hold. The Supabase roster stores district as null for
-    /// every House member, so this is usually filled in from Congress.gov.
-    func seatLabel(districtOverride: String? = nil) -> String {
-        let d = districtOverride ?? district
-        if chamber == .senate { return state }
-        guard let d, !d.isEmpty else { return state }
-        return d == "0" ? "\(state)-AL" : "\(state)-\(d)"
-    }
-
     var displayTitle: String { "\(chamber.shortTitle) \(name)" }
 }
 
@@ -229,9 +218,6 @@ struct Bill: Codable, Identifiable, Hashable, Sendable {
 
     /// Decodes the "{congress}-{type}-{number}" primary key.
     var key: BillKey? { BillKey(id: id) }
-
-    /// "H.R. 1234" — the way the bill is cited in print.
-    var displayNumber: String { key?.display ?? id }
 
     /// Titles in the table are sometimes placeholder stubs that just repeat the
     /// bill number ("HR 915"). Those carry no information, so callers show the

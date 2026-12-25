@@ -193,8 +193,8 @@ enum CongressAPI {
 ///
 /// Ported from `src/utils/memberImage.js`: the unitedstates.github.io
 /// collection carries consistent high-resolution portraits for essentially
-/// every current and historical member, far better than the ~5KB congress.gov
-/// thumbnails, which are kept only as a fallback.
+/// every current and historical member. The Biographical Directory comes last:
+/// congress.gov's own thumbnails are missing for exactly the newest members.
 enum MemberImage {
     /// Hand-curated overrides for members Congress.gov hasn't published a photo
     /// for yet (usually a special-election arrival). Remove an entry once the
@@ -203,14 +203,20 @@ enum MemberImage {
         "A000383": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b0/Senator_Alan_Armstrong_swearing_in_ceremony%2C_2026.jpg/330px-Senator_Alan_Armstrong_swearing_in_ceremony%2C_2026.jpg",
     ]
 
-    static func primary(_ bioguideID: String) -> URL? {
-        if let override = overrides[bioguideID] { return URL(string: override) }
-        return URL(string: "https://unitedstates.github.io/images/congress/450x550/\(bioguideID).jpg")
+    /// Where to look for a face under 100 points, best first: the website's own
+    /// small portraits (it has the senators), the unitedstates collection, and
+    /// the Biographical Directory, which has the members too new for it.
+    static func small(_ bioguideID: String, senator: Bool = false) -> [URL] {
+        sources(bioguideID, collection: "225x275", first: senator ? ["https://www.ballotwatch.io/faces/\(bioguideID).webp"] : [])
     }
 
-    /// Predictable congress.gov thumbnail, used only when the primary 404s.
-    static func fallback(_ bioguideID: String) -> URL? {
-        URL(string: "https://www.congress.gov/img/member/\(bioguideID.lowercased()).jpg")
+    static func large(_ bioguideID: String) -> [URL] { sources(bioguideID, collection: "450x550", first: []) }
+
+    private static func sources(_ id: String, collection: String, first: [String]) -> [URL] {
+        ((overrides[id].map { [$0] } ?? first) + [
+            "https://unitedstates.github.io/images/congress/\(collection)/\(id).jpg",
+            "https://bioguide.congress.gov/photo/\(id.uppercased()).jpg",
+        ]).compactMap(URL.init(string:))
     }
 
     /// Some congress.gov depiction URLs come back with the bioguide URL

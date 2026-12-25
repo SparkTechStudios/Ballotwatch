@@ -18,7 +18,7 @@ class SmokeTestCase: XCTestCase {
         app = XCUIApplication()
         // Saved location and watched bills persist across launches, so each
         // test starts from a clean slate rather than inheriting the last run's.
-        app.launchArguments = ["--reset-state"] + appearanceArguments
+        app.launchArguments = ["--reset-state", "--plain-keyboard"] + appearanceArguments
         app.launch()
     }
 
@@ -32,8 +32,18 @@ class SmokeTestCase: XCTestCase {
     }
 
     func tapTab(_ name: String) {
-        let tab = app.tabBars.buttons[name]
+        // On an iPad the tabs stand at the top of the page, in no tab bar.
+        let bar = app.tabBars.buttons[name]
+        let tab = bar.waitForExistence(timeout: 5) ? bar : app.buttons[name].firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 10), "Tab \(name) missing")
         tab.tap()
+    }
+
+    /// Scrolls down until the element can be tapped, and gives it back.
+    @discardableResult
+    func scrollTo(_ element: XCUIElement, swipes: Int = 8) -> XCUIElement {
+        _ = element.waitForExistence(timeout: 10)
+        for _ in 0..<swipes where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+        return element
     }
 }

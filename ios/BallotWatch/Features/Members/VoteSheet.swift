@@ -78,6 +78,8 @@ struct ProfileVote: Identifiable {
         case .unknown: "Not Recorded"
         }
     }
+    /// The same in one word, set as large as the vote's title.
+    var answer: String { vote.named ?? vote.position.said }
     var title: String {
         if let billID {
             let key = BillKey(id: billID)
@@ -101,6 +103,12 @@ struct ProfileVote: Identifiable {
     }
     func gist(cached: [String: String]) -> String? {
         billID.flatMap { cached[$0] } ?? motionExplanation
+    }
+    /// In a list: what this one vote was about. What a nomination is would stand
+    /// there again under every nomination; the sheet explains it once.
+    func rowGist(cached: [String: String]) -> String? {
+        if let billID { return cached[billID] }
+        return subjectParts.dropFirst().first
     }
     private enum Question {
         case passage(String), vetoOverride, procedure(String), unknown
@@ -276,38 +284,46 @@ struct VoteSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(item.position).plainType(.display)
-                Text([item.title, MembersFormat.shortDate(item.vote.date)].joined(separator: " · "))
-                    .plainType(.secondary).foregroundStyle(theme.ink2)
-                if let text = item.gist(cached: gists.summaries) {
-                    Text(text).plainType(.body)
-                } else if let id = item.billID {
-                    switch gists.sheetResults[id] {
-                    case .ready(let plain): Text(plain.summary).plainType(.body)
-                    case .noSource: Text("Congress has not published this bill’s text yet.").plainType(.secondary)
-                    case .unavailable, .failed: Text("The bill description is unavailable.").plainType(.secondary)
-                    case nil: Skeleton { Text("Reading the bill’s text.").plainType(.body) }
+            VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(item.position).plainType(.display).accessibilityAddTraits(.isHeader)
+                    Text(item.title).plainType(.row)
+                    Text(MembersFormat.shortDate(item.vote.date)).plainType(.secondary).foregroundStyle(theme.ink2)
+                }
+                explanation.foregroundStyle(theme.ink2)
+                if !item.split.isEmpty {
+                    VStack(alignment: .leading, spacing: 18) {
+                        SectionTitle("How It Split")
+                        VoteSplit(yes: item.split.reduce(0) { $0 + $1.yes }, no: item.split.reduce(0) { $0 + $1.no }, counts: item.split)
                     }
                 }
-                if !item.split.isEmpty {
-                    Text("How It Split").plainType(.heading)
-                    PartySplit(counts: item.split)
-                }
                 let line = item.sheetSummary(member: memberName, party: party)
-                if !line.isEmpty { Text(line).plainType(.body) }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 20) { actions }.fixedSize()
-                    VStack(alignment: .leading, spacing: 4) { actions }
+                if !line.isEmpty { Text(line).plainType(.body).foregroundStyle(theme.ink2) }
+                VStack(spacing: 12) {
+                    if let id = item.billID { Button("Open the bill") { openBill(id) }.buttonStyle(PrimaryButtonStyle()) }
+                    if let id = item.vote.rollCallID { Button("See every vote") { openRoll(id) }.buttonStyle(OutlineButtonStyle(fullWidth: true)) }
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.lg)
+            .padding(.top, 40)
+            .padding(.bottom, Space.lg)
         }
-        .foregroundStyle(theme.ink).presentationBackground(theme.surface)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .sheetGround()
         .task { await gists.opened(billID: item.billID) }
     }
-    @ViewBuilder private var actions: some View {
-        if let id = item.billID { Button("Open Bill") { openBill(id) }.buttonStyle(PrimaryButtonStyle(fullWidth: false)) }
-        if let id = item.vote.rollCallID { Button("See every vote") { openRoll(id) }.buttonStyle(SecondaryButtonStyle()) }
+
+    @ViewBuilder private var explanation: some View {
+        if let text = item.gist(cached: gists.summaries) {
+            Text(text).plainType(.body)
+        } else if let id = item.billID {
+            switch gists.sheetResults[id] {
+            case .ready(let plain): Text(plain.summary).plainType(.body)
+            case .noSource: Text("Congress has not published this bill’s text yet.").plainType(.body)
+            case .unavailable, .failed: Text("The bill description is unavailable.").plainType(.body)
+            case nil: Skeleton { Text("Reading the bill’s text, one moment.").plainType(.body) }
+            }
+        }
     }
 }

@@ -2,77 +2,93 @@ import SwiftUI
 
 /// The ⓘ after a word a reader may not know. Tapping it opens the word's
 /// plain-English definition in a small bubble (a popover, kept a popover on
-/// iPhone). Definitions come from `Glossary` (the website's glossary), or a
-/// one-off `definition` when the word is not in it.
+/// iPhone). Definitions come from `Glossary` (the website's glossary).
 ///
 /// Never put one inside a NavigationLink or Button label: the tap would go to
-/// the link. Put it beside the link instead.
+/// the link. Put it beside the link instead. After a sentence, which can break
+/// into lines, use `InfoPhrase`.
 struct InfoTerm: View {
-    let id: String?
-    var definition: String? = nil
-    var name: String? = nil
-
+    let id: String
     @Environment(\.theme) private var theme
+    @Environment(\.onSky) private var onSky
+    @ScaledMetric(relativeTo: .footnote) private var glyph: CGFloat = 13
     @State private var open = false
 
-    init(_ id: String, name: String? = nil) {
-        self.id = id
-        self.name = name
-    }
-
-    init(definition: String, name: String) {
-        self.id = nil
-        self.definition = definition
-        self.name = name
-    }
-
-    private var entry: Glossary.Entry? { id.flatMap(Glossary.entry) }
-    private var title: String { name ?? entry?.term ?? "This term" }
-    private var text: String? { definition ?? entry?.def }
+    init(_ id: String) { self.id = id }
 
     var body: some View {
-        if let text {
+        if let entry = Glossary.entry(id) {
             Button { open.toggle() } label: {
                 Image(systemName: "info.circle")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(open ? theme.accent : theme.textMuted)
-                    // 44pt hit target around a 13pt glyph, without moving the line.
-                    .frame(width: 22, height: 22)
+                    .font(.system(size: glyph, weight: .regular))
+                    .foregroundStyle(onSky ? .white.opacity(open ? 1 : 0.8) : open ? theme.accent : theme.ink3)
+                    // 44pt to hit around a 13pt glyph, without moving the line.
+                    .frame(width: glyph + 9, height: glyph + 9)
                     .contentShape(Rectangle().inset(by: -11))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("What does \u{201C}\(title)\u{201D} mean?")
-            .accessibilityIdentifier("info-\(id ?? title)")
-            .popover(isPresented: $open, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(Typo.bodySMMedium)
-                        .foregroundStyle(theme.text)
-                    Text(text)
-                        .plainType(.secondary)
-                        .foregroundStyle(theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(Space.md)
-                .frame(width: 280, alignment: .leading)
-                .presentationCompactAdaptation(.popover)
-                .accessibilityElement(children: .combine)
-            }
+            .accessibilityLabel("What does \u{201C}\(entry.term)\u{201D} mean?")
+            .accessibilityIdentifier("info-\(id)")
+            .definition(entry, isPresented: $open)
         }
     }
 }
 
-/// A label followed by its ⓘ: `TermLabel(id: "cloture", text: "Cloture")`.
-/// Style the text from outside with `.font` / `.foregroundStyle`.
-struct TermLabel: View {
-    let id: String
-    var text: String? = nil
+/// A sentence with its ⓘ right behind the last word, however the lines break.
+/// All of it opens the definition.
+struct InfoPhrase: View {
+    let text: String
+    let term: String
+    @Environment(\.theme) private var theme
+    @Environment(\.onSky) private var onSky
+    @State private var open = false
+
+    init(_ text: String, term: String) {
+        self.text = text
+        self.term = term
+    }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(text ?? Glossary.entry(id)?.term ?? id)
-            InfoTerm(id, name: Glossary.entry(id)?.term)
-                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 4 }
+        if let entry = Glossary.entry(term) {
+            Button { open.toggle() } label: {
+                (Text(text + "\u{00A0}")
+                    + Text(Image(systemName: "info.circle")).font(.footnote)
+                        .foregroundColor(onSky ? .white.opacity(open ? 1 : 0.8) : open ? theme.accent : theme.ink3))
+                    .contentShape(Rectangle().inset(by: -10))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(text)
+            .accessibilityHint("Explains \u{201C}\(entry.term)\u{201D}")
+            .accessibilityIdentifier("info-\(term)")
+            .definition(entry, isPresented: $open)
+        } else {
+            Text(text)
         }
+    }
+}
+
+private extension View {
+    func definition(_ entry: Glossary.Entry, isPresented: Binding<Bool>) -> some View {
+        popover(isPresented: isPresented, arrowEdge: .bottom) { Definition(entry: entry) }
+    }
+}
+
+private struct Definition: View {
+    let entry: Glossary.Entry
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(entry.term).plainType(.row).foregroundStyle(theme.ink)
+            Text(entry.def).plainType(.secondary).foregroundStyle(theme.ink2)
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(20)
+        .frame(width: 300, alignment: .leading)
+        .environment(\.onSky, false)
+        .presentationBackground(theme.surface)
+        .presentationCompactAdaptation(.popover)
+        .accessibilityElement(children: .combine)
     }
 }

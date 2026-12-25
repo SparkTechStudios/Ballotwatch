@@ -1,11 +1,9 @@
 import SwiftUI
-import UIKit
 
 // Helpers for the Floor tab, ported from the website so the app says exactly
 // what ballotwatch.io says:
 //   - the official record URL (api/_lib/rollCallResult.js officialRollCallUrl)
 //   - the House floor schedule (GET /api/v1/floor/schedule, public, no key)
-//   - CSS line-height on SwiftUI text
 
 // MARK: - Web rules
 
@@ -21,9 +19,9 @@ enum FloorWeb {
 
     static func resultColor(_ result: String?, _ theme: Theme) -> Color {
         switch resultKind(result) {
-        case .pass: return theme.success
-        case .fail: return theme.error
-        case .neutral: return theme.textSecondary
+        case .pass: return theme.ok
+        case .fail: return theme.bad
+        case .neutral: return theme.ink2
         }
     }
 
@@ -216,48 +214,5 @@ struct FloorSchedule: Sendable {
                 }
             )
         })
-    }
-}
-
-// MARK: - CSS line height
-
-extension View {
-    /// CSS `line-height` for text set in Inter (or Geist Mono with `mono`):
-    /// the extra leading goes between lines and, split in half, above and
-    /// below, the way a browser centers text in its line box.
-    func cssLineHeight(_ multiple: CGFloat, size: CGFloat, mono: Bool = false) -> some View {
-        let name = mono ? FontFamily.mono : FontFamily.sans
-        let natural = UIFont(name: name, size: size)?.lineHeight ?? size * 1.21
-        let gap = size * multiple - natural
-        return self
-            .lineSpacing(max(gap, 0))
-            .padding(.vertical, gap / 2)
-    }
-}
-
-/// Lets a pushed Floor screen's "This week" breadcrumb return to the tab root.
-private struct FloorShowThisWeekKey: EnvironmentKey {
-    static let defaultValue: (() -> Void)? = nil
-}
-
-extension EnvironmentValues {
-    var floorShowThisWeek: (() -> Void)? {
-        get { self[FloorShowThisWeekKey.self] }
-        set { self[FloorShowThisWeekKey.self] = newValue }
-    }
-}
-
-/// Web `.btn-secondary.btn-sm`: accent text, 14px/500, 2px side padding.
-struct FloorSmallTextButtonStyle: ButtonStyle {
-    @Environment(\.theme) private var theme
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Typo.inter(14, 500))
-            .foregroundStyle(theme.accent)
-            .underline(configuration.isPressed, color: theme.accent)
-            .padding(.horizontal, 2)
-            .frame(minHeight: 36)
-            .contentShape(Rectangle())
     }
 }
