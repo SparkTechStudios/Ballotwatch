@@ -19,6 +19,8 @@ struct MembersCongressProfile: Decodable {
     let lastName: String?
     let state: String?
     let birthYear: String?
+    /// Whether Congress.gov counts them as a member now.
+    let currentMember: Bool?
     let officialWebsiteUrl: String?
     let depiction: Depiction?
     let addressInformation: Address?
@@ -27,7 +29,7 @@ struct MembersCongressProfile: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case bioguideID = "bioguideId"
-        case directOrderName, firstName, lastName, state, birthYear
+        case directOrderName, firstName, lastName, state, birthYear, currentMember
         case officialWebsiteUrl, depiction, addressInformation, partyHistory, terms
     }
 
@@ -64,6 +66,7 @@ struct MembersCongressProfile: Decodable {
         } else {
             birthYear = nil
         }
+        currentMember = try? c.decodeIfPresent(Bool.self, forKey: .currentMember)
         officialWebsiteUrl = try? c.decodeIfPresent(String.self, forKey: .officialWebsiteUrl)
         depiction = try? c.decodeIfPresent(Depiction.self, forKey: .depiction)
         addressInformation = try? c.decodeIfPresent(Address.self, forKey: .addressInformation)
@@ -83,9 +86,6 @@ struct MembersCongressProfile: Decodable {
 
     /// Web `getCurrentTerm`: the term with the latest start year.
     var currentTerm: Term? { terms.max { ($0.startYear ?? 0) < ($1.startYear ?? 0) } }
-
-    /// Web `firstTermYear`.
-    var firstTermYear: Int? { terms.compactMap(\.startYear).min() }
 
     var partyName: String? { partyHistory?.first?.partyName }
 
@@ -116,52 +116,23 @@ enum MembersRosterEnrichment {
         let sortName: String
     }
 
-    private struct ListResponse: Decodable {
-        let members: [Item]
-        struct Item: Decodable {
-            let bioguideId: String
-            let name: String?
-            let district: Int?
-        }
-    }
-
-    static func fetch() async -> [String: Entry] {
-        var result: [String: Entry] = [:]
-        await withTaskGroup(of: [ListResponse.Item].self) { group in
+    /// The list of one Congress, or what could be read of it.
+    static func fetch(congress: Int) async -> [CongressAPI.MemberSummary] {
+        await withTaskGroup(of: [CongressAPI.MemberSummary].self) { group in
             for offset in [0, 250, 500] {
                 group.addTask {
-                    var components = URLComponents(
-                        url: Config.proxyURL(service: "congress").appendingPathComponent("member"),
-                        resolvingAgainstBaseURL: false
-                    )!
-                    components.queryItems = [
-                        .init(name: "currentMember", value: "true"),
-                        .init(name: "limit", value: "250"),
-                        .init(name: "offset", value: String(offset)),
-                    ]
-                    guard let url = components.url,
-                          let (data, response) = try? await URLSession.shared.data(from: url),
-                          let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                          let decoded = try? JSONDecoder().decode(ListResponse.self, from: data)
-                    else { return [] }
-                    return decoded.members
+                    (try? await CongressAPI.memberList("member/congress/\(congress)", limit: 250, offset: offset).members) ?? []
                 }
             }
-            for await items in group {
-                for item in items {
-                    result[item.bioguideId] = Entry(district: item.district, sortName: item.name ?? "")
-                }
-            }
+            return await group.reduce(into: []) { $0 += $1 }
         }
-        return result
     }
 }
 
 // MARK: - member_congress_terms
 
 /// One row of `member_congress_terms` (migration 008): a member's seat in one
-/// Congress. The web profile's "records of service" and the record card's
-/// "serving since" both read it.
+/// Congress. `MemberService` reads from them who serves.
 struct MembersCongressTerm: Decodable, Hashable {
     let bioguideID: String
     let congress: Int?
@@ -172,23 +143,48 @@ struct MembersCongressTerm: Decodable, Hashable {
     let district: String?
     let party: String?
     let caucus: String?
+    let source: String?
 
     enum CodingKeys: String, CodingKey {
         case bioguideID = "bioguide_id"
         case congress
         case termStart = "term_start"
         case termEnd = "term_end"
-        case chamber, state, district, party, caucus
+        case chamber, state, district, party, caucus, source
+    }
+
+    private static func select(_ filters: [Filter]) async throws -> [MembersCongressTerm] {
+        try await PostgREST.shared.select(
+            "member_congress_terms",
+            columns: "bioguide_id, congress, term_start, term_end, chamber, state, district, party, caucus, source",
+            filters: filters,
+            order: [Order("congress", ascending: false), Order("term_start", ascending: false)],
+            as: MembersCongressTerm.self
+        )
     }
 
     static func all(bioguideID: String) async throws -> [MembersCongressTerm] {
-        try await PostgREST.shared.select(
-            "member_congress_terms",
-            columns: "bioguide_id, congress, term_start, term_end, chamber, state, district, party, caucus",
-            filters: [.eq("bioguide_id", bioguideID)],
-            order: [Order("congress", ascending: true), Order("term_start", ascending: true)],
-            as: MembersCongressTerm.self
-        )
+        try await select([.eq("bioguide_id", bioguideID)])
+    }
+
+    /// Who serves, by bioguide id: of the members in `ids`, or of everybody
+    /// with a term in the Congress that sits now or the one before it, in one
+    /// state or in all. Empty when the table cannot be read: then nobody can
+    /// say who left. Same as `getServices` in src/services/memberTerms.js.
+    static func services(ids: [String]? = nil, state: String? = nil) async -> [String: MemberService] {
+        let seated = CongressAPI.currentCongress
+        let reads = ids.map { [[Filter.inList("bioguide_id", $0)]] } ?? [seated - 1, seated].map { congress in
+            [.eq("congress", String(congress))] + (state.map { [.eq("state", $0)] } ?? [])
+        }
+        do {
+            let rows = try await withThrowingTaskGroup(of: [MembersCongressTerm].self) { group in
+                for filters in reads { group.addTask { try await select(filters) } }
+                return try await group.reduce(into: []) { $0 += $1 }
+            }
+            return Dictionary(grouping: rows, by: \.bioguideID).mapValues { MemberService($0) }
+        } catch {
+            return [:]
+        }
     }
 }
 
@@ -201,22 +197,6 @@ enum MembersCongress {
     static var current: Int { FloorWeb.currentCongress() }
     /// Web `BILL_CONGRESS_MIN` (src/utils/congressUtil.ts).
     static let historyFloor = 107
-
-    /// How long after January 3 a new Congress's term rows may still be
-    /// arriving, so a member's open row from the previous Congress counts.
-    static let changeoverGrace: TimeInterval = 60 * 86_400
-
-    /// Of a member's open terms (no end date), the Congress they serve in now:
-    /// the current one, or, in the first 60 days of a new Congress while its
-    /// rows arrive, the one before it. Nil otherwise, so a departed member's
-    /// unclosed historical row is never shown as current.
-    static func servingCongress(openTerms congresses: [Int], now: Date = Date()) -> Int? {
-        let current = FloorWeb.currentCongress(now)
-        if congresses.contains(current) { return current }
-        let previous = current - 1
-        let inChangeover = FloorWeb.currentCongress(now.addingTimeInterval(-changeoverGrace)) == previous
-        return inChangeover && congresses.contains(previous) ? previous : nil
-    }
 
     static func startYear(_ congress: Int) -> Int { 2025 + (congress - 119) * 2 }
     static func endYear(_ congress: Int) -> Int { startYear(congress) + 2 }
@@ -259,11 +239,30 @@ enum MembersSeats {
         p.chamber == .house && nonVoting.contains(p.state.uppercased())
     }
 
-    /// Card role line on the web directory.
-    static func role(_ p: Politician) -> String {
-        if p.chamber == .senate { return "Senator" }
-        if p.state.uppercased() == "PR" { return "Resident Commissioner" }
-        return nonVoting.contains(p.state.uppercased()) ? "Delegate" : "Representative"
+    private static func title(_ chamber: Chamber, state: String) -> String {
+        if chamber == .senate { return "Senator" }
+        if state.uppercased() == "PR" { return "Resident Commissioner" }
+        return nonVoting.contains(state.uppercased()) ? "Delegate" : "Representative"
+    }
+
+    /// "Senator", "Former Senator", and only the chamber while nobody can say
+    /// whether they serve.
+    static func role(_ p: Politician, _ status: MemberService.Status = .serving) -> String {
+        switch status {
+        case .serving: title(p.chamber, state: p.state)
+        case .left: "Former \(title(p.chamber, state: p.state))"
+        case .unknown: "U.S. \(p.chamber.label)"
+        }
+    }
+
+    /// "Former U.S. Senator for South Carolina", for somebody who left `seat`:
+    /// the words of `seatLine` in shared/memberRecord.js.
+    static func former(_ seat: MembersCongressTerm, state: String) -> String {
+        let state = state.range(of: "^(District of|Northern|Virgin)", options: .regularExpression) == nil ? state : "the \(state)"
+        let chamber = Chamber(raw: seat.chamber) ?? .house
+        let district = chamber == .house ? seat.district.flatMap(Int.init) ?? 0 : 0
+        let place = district > 0 ? "\(state)’s \(MembersFormat.districtOrdinal(district)) District" : state
+        return "Former U.S. \(title(chamber, state: seat.state ?? "")) for \(place)"
     }
 }
 

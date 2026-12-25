@@ -103,10 +103,10 @@ struct PoliticianDetailScreen: View {
             Portrait(bioguideID: politician.id, name: model.name,
                      depiction: MemberImage.stripDoublePrefix(model.profile?.depiction?.imageUrl).flatMap(URL.init(string:)), width: 140)
             Text(model.name).plainType(.display).accessibilityAddTraits(.isHeader).padding(.top, 20)
-            Text("\(politician.job), \(model.seat)")
-                .font(Typo.label(18)).padding(.top, 12)
+            // Who they are stays blank until it is known whether they still serve.
+            Text(model.standing).font(Typo.label(18)).opacity(model.described ? 1 : 0).padding(.top, 12)
             InfoPhrase(politician.party.label, term: "party").font(Typo.label(18))
-            if let service = model.serviceLine { Text(service).plainType(.body).padding(.top, 6) }
+            if !model.service.sentence.isEmpty { Text(model.service.sentence).plainType(.body).padding(.top, 6) }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions }
                 VStack(spacing: 12) { actions }
@@ -121,10 +121,10 @@ struct PoliticianDetailScreen: View {
         }
         .buttonStyle(PrimaryButtonStyle(fullWidth: false))
         .sensoryFeedback(.selection, trigger: userData.isFollowing(memberID: politician.id))
-        if let phone = model.profile?.addressInformation?.phoneNumber?.filter(\.isNumber), !phone.isEmpty, let url = URL(string: "tel:\(phone)") {
+        if model.hasOffice, let phone = model.profile?.addressInformation?.phoneNumber?.filter(\.isNumber), !phone.isEmpty, let url = URL(string: "tel:\(phone)") {
             Link("Call office", destination: url).buttonStyle(OutlineButtonStyle())
         }
-        if let url = model.profile?.officialWebsiteUrl.flatMap(URL.init(string:)) {
+        if model.hasOffice, let url = model.profile?.officialWebsiteUrl.flatMap(URL.init(string:)) {
             Link("Website", destination: url).buttonStyle(OutlineButtonStyle())
         }
     }
@@ -231,7 +231,9 @@ struct PoliticianDetailScreen: View {
 final class PoliticianDetailModel: ObservableObject {
     let politician: Politician
     @Published private(set) var profile: MembersCongressProfile?
-    @Published private(set) var terms: [MembersCongressTerm] = []
+    /// Who serves, by the rule the website uses too.
+    @Published private(set) var service = MemberService([])
+    @Published private(set) var described = false
     @Published private(set) var stats: MemberStats?
     @Published private(set) var votes: [ProfileVote] = []
     @Published private(set) var ideology: VoteviewIdeology.Estimate?
@@ -311,19 +313,30 @@ final class PoliticianDetailModel: ObservableObject {
     var name: String { profile?.directOrderName ?? politician.name }
     var congress: Int { stats?.congress ?? MembersCongress.current }
     var effectiveParty: Party { VotingPatterns.effectiveParty(bioguideID: politician.id, party: politician.party) }
+    /// Nobody answers for somebody who left. When our own dates do not say,
+    /// Congress.gov may, for the Congress that sits now.
+    var hasOffice: Bool {
+        switch service.status {
+        case .serving: return true
+        case .left: return false
+        case .unknown:
+            return service.awaiting == nil && profile?.currentMember == true && profile?.currentTerm?.congress == service.seated
+        }
+    }
+    /// "Senator, North Dakota", "Former U.S. Senator for South Carolina".
+    var standing: String {
+        switch service.status {
+        case .left: seat
+        case .serving: "\(politician.job()), \(seat)"
+        case .unknown: "\(politician.job(hasOffice ? .serving : .unknown)), \(seat)"
+        }
+    }
     var seat: String {
         let state = profile?.state ?? USStates.name(for: politician.state)
+        if service.status == .left, let seat = service.seat { return MembersSeats.former(seat, state: state) }
         guard politician.chamber == .house,
               let d = profile?.currentTerm?.district ?? politician.district.flatMap(Int.init) else { return state }
         return d == 0 ? "\(state) at large" : "\(state)’s \(MembersFormat.districtOrdinal(d)) District"
-    }
-    var serviceLine: String? {
-        if let profile, let first = profile.firstTermYear {
-            let n = profile.terms.count
-            return "In Congress since \(first), \(n) \(n == 1 ? "term" : "terms")"
-        }
-        let n = Set(terms.compactMap(\.congress)).count
-        return n > 0 ? "\(n) recorded \(n == 1 ? "term" : "terms")" : nil
     }
     var count: Int? { stats?.totalVotes ?? (loading || voteError != nil ? nil : votes.count) }
     var attendance: Int? {
@@ -376,8 +389,11 @@ final class PoliticianDetailModel: ObservableObject {
     private func loadBio() async {
         async let p = try? MembersCongressProfile.fetch(bioguideID: politician.id)
         async let t = try? MembersCongressTerm.all(bioguideID: politician.id)
-        profile = await p
-        terms = await t ?? []
+        // Together, so that no office shows up before it is known who left.
+        let (found, terms) = (await p, await t ?? [])
+        profile = found
+        service = MemberService(terms)
+        withAnimation(Motion.short) { described = true }
     }
     func financeSource(_ f: FECService.CampaignFinance) -> String {
         let raised = "Raised in the \(f.cycle) cycle"

@@ -139,9 +139,15 @@ extension Politician {
         return [party == .unknown ? partyRaw : party.label, place + number].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    /// "Senator", "House representative", "Delegate".
-    var job: String {
-        let role = MembersSeats.role(self)
-        return role == "Representative" ? "House representative" : role
+    /// "Senator", "House representative", "Former Delegate"; only "U.S. Senate"
+    /// while nobody can say whether they serve.
+    func job(_ status: MemberService.Status = .serving) -> String {
+        MembersSeats.role(self, status).replacingOccurrences(of: "Representative", with: "House representative")
+    }
+
+    /// The line under somebody a reader follows: "Democrat, Texas", and "Former
+    /// Senator, South Carolina" once they have left.
+    func line(_ service: MemberService?) -> String {
+        service?.status == .left ? "\(job(.left)), \(USStates.name(for: state))" : partyAndSeat()
     }
 }

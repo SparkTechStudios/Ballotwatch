@@ -54,7 +54,15 @@ struct MembersScreen: View {
 
     private var register: some View {
         LazyVStack(alignment: .leading, spacing: 18) {
-            if !searching { seats.padding(.bottom, 22) }
+            if !searching {
+                // While a new Congress is still being filled in, a missing member
+                // is no empty seat.
+                if let note = model.note {
+                    Text(note).plainType(.body).foregroundStyle(theme.ink2)
+                } else {
+                    seats.padding(.bottom, 22)
+                }
+            }
             ChoiceBar(choices: MembersModel.Chip.allCases.map { ($0, $0.label) }, selection: $model.chip)
             if searching {
                 Text([model.partyFilter.map { "\($0.label)s" }, model.stateFilter.map(USStates.name(for:)),
@@ -171,12 +179,12 @@ final class MembersModel: ObservableObject {
     @Published var chip: Chip = .all { didSet { visibleCount = Self.pageSize } }
     @Published private(set) var visibleCount = MembersModel.pageSize
 
-    /// The web lists Congress.gov's current members; once that list is in,
-    /// the Supabase roster is narrowed to it so former members and
-    /// mid-Congress departures don't inflate the seat counts.
-    var all: [Politician] {
-        guard enrichment.count > 400 else { return roster }
-        return roster.filter { enrichment[$0.id] != nil }
+    /// Those who serve. The Supabase roster also holds people who have left.
+    var all: [Politician] { roster.filter { enrichment[$0.id] != nil } }
+
+    /// What to say while a new Congress is still being filled in.
+    var note: String? {
+        CongressAPI.isNew() && all.count < CongressAPI.fullList ? MemberService.newCongressNote(CongressAPI.currentCongress) : nil
     }
 
     var states: [String] { Array(Set(all.map(\.state))).sorted() }
@@ -255,14 +263,30 @@ final class MembersModel: ObservableObject {
 
     func load() async {
         state = .loading
-        async let enrichmentTask = MembersRosterEnrichment.fetch()
+        let congress = CongressAPI.currentCongress
+        async let listTask = MembersRosterEnrichment.fetch(congress: congress)
+        async let servicesTask = MembersCongressTerm.services()
         do {
-            roster = try await BallotWatchAPI.allPoliticians()
+            let people = try await BallotWatchAPI.allPoliticians()
+            let services = await servicesTask
+            // Who serves by our own dates shows at once, Congress.gov's list
+            // when it is in.
+            if enrichment.isEmpty { list([], congress: congress, services: services) }
+            roster = people
+            let listed = await listTask
+            guard listed.count >= CongressAPI.fullList || !services.isEmpty else {
+                state = .failed("The list of current members did not load.")
+                return
+            }
+            list(listed, congress: congress, services: services)
             state = .loaded
         } catch {
             state = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
-        let extra = await enrichmentTask
-        if !extra.isEmpty { enrichment = extra }
+    }
+
+    private func list(_ listed: [CongressAPI.MemberSummary], congress: Int, services: [String: MemberService]) {
+        let serving = CongressAPI.putRight(listed, congress: congress, isFull: listed.count >= CongressAPI.fullList, services: services)
+        enrichment = Dictionary(serving.map { ($0.bioguideID, .init(district: $0.district, sortName: $0.name)) }, uniquingKeysWith: { a, _ in a })
     }
 }

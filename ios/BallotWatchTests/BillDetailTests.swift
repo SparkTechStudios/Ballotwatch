@@ -333,45 +333,6 @@ final class CurrentCongressTests: XCTestCase {
         XCTAssertEqual(FloorWeb.currentCongress(date("2029-01-03T12:00:00Z")), 121)
     }
 
-    /// The Members tab used a fixed 119th. A member page marks the term they
-    /// serve in now: the current Congress's open row, or the previous one's
-    /// only in the first 60 days of a new Congress while its rows arrive.
-    func testAMemberPageMarksTheTermServedNowAcrossTheChangeover() {
-        // Today: only the 119th counts, exactly as with the old fixed number.
-        let today = date("2026-12-06T12:00:00Z")
-        XCTAssertEqual(MembersCongress.servingCongress(openTerms: [117, 118, 119], now: today), 119)
-        // A member who left after the 118th, with an unclosed row: not current.
-        XCTAssertNil(MembersCongress.servingCongress(openTerms: [117, 118], now: today))
-
-        // Early in the 120th, before its rows arrive: the 119th row counts.
-        let early = date("2027-01-20T12:00:00Z")
-        XCTAssertEqual(MembersCongress.servingCongress(openTerms: [118, 119], now: early), 119)
-        XCTAssertEqual(MembersCongress.servingCongress(openTerms: [119, 120], now: early), 120)
-        XCTAssertNil(MembersCongress.servingCongress(openTerms: [118], now: early))
-
-        // After 60 days a 119th row on its own no longer counts.
-        let later = date("2027-03-15T12:00:00Z")
-        XCTAssertNil(MembersCongress.servingCongress(openTerms: [119], now: later))
-        XCTAssertEqual(MembersCongress.servingCongress(openTerms: [119, 120], now: later), 120)
-    }
-
-    /// Congress.gov can take a day or more to list a new Congress's members:
-    /// the House lookup uses the previous Congress's list until it is full.
-    func testTheMemberLookupUsesThePreviousCongressUntilTheNewListIsFull() async throws {
-        for (listed, expected) in [(0, 119), (100, 119), (499, 119), (500, 120), (538, 120)] {
-            let congress = try await CongressAPI.latestListed(congress: 120) { asked in
-                XCTAssertEqual(asked, 120)
-                return listed
-            }
-            XCTAssertEqual(congress, expected, "\(listed) members listed")
-        }
-        let today = try await CongressAPI.latestListed(congress: 119) { _ in
-            XCTFail("The 119th's list has been full for years")
-            return 0
-        }
-        XCTAssertEqual(today, 119)
-    }
-
     /// The Bills tab's default and the House lookup follow the date, not a
     /// number fixed in the code.
     func testBillsAndMemberLookupUseTodaysCongress() {

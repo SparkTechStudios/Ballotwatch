@@ -87,7 +87,6 @@ enum Space {
 /// Buttons and the pick-one control are full pills; nothing else is.
 enum Radius {
     static let input: CGFloat = 14
-    static let card: CGFloat = 24
     static let sheet: CGFloat = 32
 }
 

@@ -18,9 +18,11 @@ struct MyRepScreen: View {
         .sheet(isPresented: $typingAddress, onDismiss: model.cancelChange) { AddressSheet(model: model) }
         .task(id: userData.place) { await loadReps() }
         .onChange(of: scenePhase) { _, phase in
-            // The Congress can change while the app is in the background.
+            // Open or asleep since before a new Congress was sworn in, or since a
+            // day on which its members were not all known yet.
             guard phase == .active else { return }
-            Task { await loadReps(force: model.repsError != nil) }
+            let old = userData.place?.congress.map { $0 < CongressAPI.currentCongress } ?? false
+            Task { await loadReps(force: old || model.note != nil || model.repsError != nil) }
         }
         .task(id: userData.followedMembers) { await model.loadFavorites(ids: userData.followedMembers) }
     }
@@ -100,16 +102,19 @@ struct MyRepScreen: View {
     }
 
     @ViewBuilder private func delegation(_ place: UserData.SavedPlace) -> some View {
+        if let note = model.note { Text(note).plainType(.body).foregroundStyle(theme.ink2) }
         if let error = model.repsError {
             ErrorStateView(message: error) { Task { await loadReps(force: true) } }
         } else if model.house.isEmpty && model.senate.isEmpty {
-            if model.isLoadingReps { loading } else {
+            if model.isLoadingReps { loading } else if model.note == nil {
                 EmptyStateView(title: "Nobody Listed Yet", message: "Congress.gov lists no member for this place right now.")
             }
         } else if place.district == nil {
-            VStack(alignment: .leading, spacing: 24) {
-                SectionTitle("Your Senators", term: "senator")
-                rows(model.senate)
+            if !model.senate.isEmpty {
+                VStack(alignment: .leading, spacing: 24) {
+                    SectionTitle("Your Senators", term: "senator")
+                    rows(model.senate)
+                }
             }
             VStack(alignment: .leading, spacing: 20) {
                 SectionTitle("Your House Member",
@@ -154,7 +159,9 @@ struct MyRepScreen: View {
             VStack(alignment: .leading, spacing: 18) {
                 ForEach(model.others) { member in
                     HStack(spacing: 8) {
-                        NavigationLink(value: HomeScreen.Route.member(member)) { PersonRow(member) { EmptyView() } }
+                        NavigationLink(value: HomeScreen.Route.member(member)) {
+                            PersonRow(member, line: member.line(model.services[member.id])) { EmptyView() }
+                        }
                             .buttonStyle(RowButtonStyle())
                         FollowStar(member: member)
                     }
@@ -180,7 +187,7 @@ private struct RepRow: View {
                     Portrait(bioguideID: politician.id, name: politician.name)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(politician.name).plainType(.name).foregroundStyle(theme.ink)
-                        Text(politician.job).plainType(.body)
+                        Text(politician.job()).plainType(.body)
                         Text(politician.party.label).plainType(.body)
                     }
                     .foregroundStyle(theme.ink2)
@@ -302,7 +309,10 @@ final class MyRepModel: ObservableObject {
     @Published private(set) var repsError: String?
     @Published private(set) var house: [Rep] = []
     @Published private(set) var senate: [Rep] = []
+    /// What to say while a new Congress is still being filled in.
+    @Published private(set) var note: String?
     @Published private(set) var favorites: [Politician] = []
+    @Published private(set) var services: [String: MemberService] = [:]
 
     /// The members followed who are not already on the page as one's own.
     var others: [Politician] {
@@ -390,7 +400,7 @@ final class MyRepModel: ObservableObject {
         callOffLookup()
         kept = nil
         street = ""; city = ""; state = ""; zip = ""
-        house = []; senate = []; error = nil; repsError = nil; loadedPlace = nil
+        house = []; senate = []; note = nil; error = nil; repsError = nil; loadedPlace = nil
     }
 
     /// "Representing 123 Main St, Cheyenne, WY 82001", from what was typed,
@@ -520,20 +530,24 @@ final class MyRepModel: ObservableObject {
         loadedPlace = saved
         house = []
         senate = []
+        note = nil
 
         do {
             // The roster in Supabase is the source for identity and photos;
             // Congress.gov supplies the district each House member holds.
             async let rosterTask = BallotWatchAPI.politicians(state: saved.state)
             async let congressTask = CongressAPI.members(state: saved.state)
+            async let servicesTask = MembersCongressTerm.services(state: saved.state)
 
             let roster = try await rosterTask
             // Without it no House member can be named, so a failure says so.
-            let listed = try await congressTask
+            let (congress, listed, isFull) = try await congressTask
+            let members = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: await servicesTask)
             guard mine == load else { return nil }
             // Never a district on other lines than the members were elected on.
-            (house, senate) = Self.reps(in: roster, listed: listed.members, district: saved.on(congress: listed.congress).district)
-            return listed.congress
+            (house, senate) = Self.reps(in: roster, listed: members, district: saved.on(congress: congress).district)
+            note = isFull ? nil : MemberService.newCongressNote(congress)
+            return congress
         } catch {
             guard mine == load else { return nil }
             repsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -563,6 +577,7 @@ final class MyRepModel: ObservableObject {
 
     func loadFavorites(ids: Set<String>) async {
         guard !ids.isEmpty else { favorites = []; return }
+        async let servicesTask = MembersCongressTerm.services(ids: Array(ids))
         var found: [Politician] = []
         await withTaskGroup(of: Politician?.self) { group in
             for id in ids {
@@ -570,6 +585,7 @@ final class MyRepModel: ObservableObject {
             }
             for await member in group { if let member { found.append(member) } }
         }
+        services = await servicesTask
         favorites = found.sorted { $0.name < $1.name }
     }
 }

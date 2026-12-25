@@ -165,23 +165,28 @@ private struct IndexRow: View {
 private struct FollowedMembersList: View {
     let ids: [String]
     @State private var members: [Politician] = []
+    @State private var services: [String: MemberService] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if members.isEmpty { SkeletonRows(count: min(ids.count, 3), faces: true) }
             ForEach(members) { member in
                 HStack(spacing: 8) {
-                    NavigationLink { PoliticianDetailScreen(politician: member) } label: { PersonRow(member) { EmptyView() } }
+                    NavigationLink { PoliticianDetailScreen(politician: member) } label: {
+                        PersonRow(member, line: member.line(services[member.id])) { EmptyView() }
+                    }
                         .buttonStyle(RowButtonStyle())
                     FollowStar(member: member)
                 }
             }
         }
         .task(id: ids) {
+            async let servicesTask = MembersCongressTerm.services(ids: ids)
             var loaded: [Politician] = []
             for id in ids {
                 if let member = try? await BallotWatchAPI.politician(id: id) { loaded.append(member) }
             }
+            services = await servicesTask
             members = loaded.sorted { $0.name < $1.name }
         }
     }
@@ -256,7 +261,7 @@ struct MethodologyScreen: View {
     }
 
     private var sources: [(String, String)] {
-        [("Votes", "Congress.gov, the House Clerk and the Senate"), ("Members", "Congress.gov"),
+        [("Votes", "Congress.gov, the House Clerk and the Senate"), ("Members", "Congress.gov and congress-legislators"),
          ("Districts", "U.S. Census Geocoder"), ("Money", "Federal Election Commission")]
             + (updated.map { [("Updated", DateParsing.medium($0))] } ?? [])
     }
