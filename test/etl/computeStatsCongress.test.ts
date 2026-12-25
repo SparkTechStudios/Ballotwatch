@@ -42,3 +42,21 @@ it.each([
     .filter((vote) => vote.roll_call_id.split('-')[1] === String(congress))
     .map((vote) => expect.objectContaining({ roll_call_id: vote.roll_call_id })))
 })
+
+// Value: protects=member totals after an election of the Speaker; fails_when=a vote by name reads as missed, or moves party loyalty; why_new=votes by name are in total_votes only; seam=fetch
+it('counts a vote by name in the total only: not missed, and no part of party loyalty', async () => {
+  const rows = [
+    { politician_id: 'P000197', roll_call_id: 'house-119-1-2', position: 'Candidate' },
+    { politician_id: 'P000197', roll_call_id: 'house-119-1-3', position: 'Yea' },
+    { politician_id: 'P000197', roll_call_id: 'house-119-1-4', position: 'Not Voting' },
+  ]
+  const writes: Record<string, any[]> = {}
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
+    const table = new URL(input).pathname.split('/').at(-1)!
+    if (init.method === 'POST') { writes[table] = JSON.parse(init.body as string); return new Response(null, { status: 201 }) }
+    return Response.json(table === 'politicians' ? [{ id: 'P000197', party: 'Democrat' }] : rows)
+  }))
+  expect((await computeMemberStats(config, 119)).errors).toEqual([])
+  expect(writes.member_stats[0]).toMatchObject({ total_votes: 3, yea_count: 1, nay_count: 0, present_count: 0, not_voting_count: 1, party_loyalty_pct: 100 })
+  expect(writes.roll_call_stats.find((r) => r.roll_call_id === 'house-119-1-2')).toMatchObject({ dem_yea: 0, dem_nay: 0, rep_yea: 0, rep_nay: 0 })
+})

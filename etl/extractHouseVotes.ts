@@ -35,6 +35,9 @@ import {
   sleep,
 } from './utils.js';
 import { normalizeStateCode } from './stateCodes.js';
+import { fetchClerkXml, parseClerkBallot } from './clerkBallot.js';
+// @ts-ignore -- untyped JS module
+import { isNamedBallot } from '../shared/namedBallot.js';
 
 /** What the vote fetch left for the next run because of its time limit. */
 export interface VoteExtractReport {
@@ -891,6 +894,11 @@ async function extractSingleVote(
     };
   }
 
+  const question = detail.voteQuestion || detail.question || '';
+  const answerTotals = chamber === 'house' && isNamedBallot(question)
+    ? await ballotTotals(formatRollCallId(chamber, congress, session, rollNumber), detail.votePartyTotal, deadline)
+    : undefined;
+
   const voteDetail: CongressVoteDetail = {
     congress: detail.congress,
     chamber: chamber === 'house' ? 'House' : 'Senate',
@@ -898,7 +906,8 @@ async function extractSingleVote(
     rollNumber: detail.rollCallNumber,
     date: detail.startDate || detail.voteDate || '',
     updateDate: detail.updateDate || '',
-    question: detail.voteQuestion || detail.question || '',
+    question,
+    ...(answerTotals ? { answerTotals } : {}),
     description: detail.issue || '',
     voteType: detail.voteType || '',
     result: detail.result || '',
@@ -911,6 +920,39 @@ async function extractSingleVote(
     memberVotes,
     rawResponse: detailResponse,
   };
+}
+
+/**
+ * The count a ballot by name is checked against before it is stored
+ * (whyNotStored in transform.ts): the House Clerk's own totals. Congress.gov
+ * prints totals too, but on 5 of the 20 ballots from 2023 to 2025 they left
+ * out absences or counted a member twice. The Clerk's agreed with the member
+ * list on all 20. Congress.gov's stand in only when the Clerk's file cannot
+ * be fetched. A file that can be fetched but not read right stands in for
+ * nothing: the ballot waits.
+ */
+async function ballotTotals(
+  rollCallId: string,
+  congressGovTotals: Array<{ candidate?: string; total?: number }> | undefined,
+  deadline: number
+): Promise<Record<string, number> | undefined> {
+  let xml: string;
+  try {
+    stopAt(deadline, `${rollCallId} official record`);
+    xml = await retry(() => fetchClerkXml(rollCallId), 2, 1000, retryBefore(deadline));
+  } catch (error) {
+    if (error instanceof TimeLimitReached) throw error;
+    logger.warn(`${rollCallId}: the Clerk's record could not be fetched; checking against Congress.gov's totals`, error);
+    const totals = (congressGovTotals ?? []).filter((t) => t.candidate);
+    const unique = new Set(totals.map((t) => t.candidate)).size === totals.length;
+    return totals.length && unique ? Object.fromEntries(totals.map((t) => [t.candidate, Number(t.total)])) : undefined;
+  }
+  try {
+    return Object.fromEntries(parseClerkBallot(xml, rollCallId).totals);
+  } catch (error) {
+    logger.error(`${rollCallId}: the Clerk's record cannot be used`, error);
+    return undefined;
+  }
 }
 
 /**
