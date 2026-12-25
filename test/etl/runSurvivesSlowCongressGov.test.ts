@@ -151,6 +151,9 @@ const workflowTimeout = Number(
   )?.[1]
 )
 
+// These cases are from the 119th Congress. The date stands still, so they hold after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
+
 describe('daily ETL with a slow Congress.gov', () => {
   beforeEach(() => {
     state.events.length = 0
