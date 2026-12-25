@@ -216,9 +216,18 @@ describe('Landing: a member record and a message, from live data', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const { container } = renderLanding()
+    window.va = vi.fn()
+    const events = () => window.va.mock.calls.filter(([type]) => type === 'event').map(([, e]) => [e.name, e.data])
+    const box = container.querySelector('.letter textarea')
+    fireEvent.change(box, { target: { value: box.value + ' One.' } })
+    fireEvent.change(box, { target: { value: box.value + ' Two.' } })
     fireEvent.submit(container.querySelector('.letter form'))
     await waitFor(() => expect(open).toHaveBeenCalledWith('https://www.coons.senate.gov/contact', '_blank', 'noopener'))
     expect(writeText.mock.calls[0][0]).toContain('Dear Senator Coons,')
+    // Counted under the same names as a message from a vote page, without the text.
+    const about = { ref: 'vote:119-senate-2-333', member: 'C001088' }
+    expect(events()).toEqual([['draft_opened', about], ['contact_page_opened', about]])
+    delete window.va
     open.mockRestore()
   })
 })

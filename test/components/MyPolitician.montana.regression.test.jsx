@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -27,6 +28,9 @@ const { district, user } = vi.hoisted(() => ({
 vi.mock('../../src/services/district', async (importOriginal) => ({ ...(await importOriginal()), ...district }))
 vi.mock('../../src/services/userService', () => user)
 
+const { track } = vi.hoisted(() => ({ track: vi.fn() }))
+vi.mock('@vercel/analytics', () => ({ track }))
+
 import MyPolitician from '../../src/components/MyPolitician'
 
 const sens = [
@@ -36,6 +40,8 @@ const sens = [
 
 beforeEach(() => {
   Object.values(district).forEach((f) => f.mockReset())
+  track.mockReset()
+  localStorage.clear()
   district.getSenatorsForState.mockResolvedValue(sens)
   district.getHouseRepForDistrict.mockResolvedValue({ bioguideId: 'H1', name: 'Rep, House', chamber: 'house', party: 'R' })
 })
@@ -54,8 +60,46 @@ describe('MyPolitician — the saved address', () => {
     await waitFor(() => expect(district.getSenatorsForState).toHaveBeenCalledWith('VT'))
     expect(user.saveUserAddress).not.toHaveBeenCalled()
     await waitFor(() => expect(container.querySelector('form button[type="submit"]').disabled).toBe(false))
+    await waitFor(() => expect(track).toHaveBeenLastCalledWith('lookup_first', { by: 'saved', found: 'house' }))
     fireEvent.submit(container.querySelector('form'))
     expect(user.saveUserAddress).toHaveBeenCalledWith({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' })
+    await waitFor(() => expect(track).toHaveBeenLastCalledWith('lookup_again', { by: 'address', found: 'house' }))
+  })
+})
+
+// Value: protects=the count of lookups, and a cleared address staying cleared;
+//   fails_when=one lookup counts twice, or one that was cleared still shows and counts; why_new=the page kept no track of which lookup was running; seam=page
+describe('MyPolitician — a lookup that is still running', () => {
+  const saved = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
+
+  it('counts once when React starts the page twice', async () => {
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'VT', district: '0' })
+    user.getUserAddress.mockReturnValue(saved)
+    render(<StrictMode><HelmetProvider><MemoryRouter><MyPolitician /></MemoryRouter></HelmetProvider></StrictMode>)
+    await screen.findByRole('heading', { name: 'Your Representatives' })
+    await waitFor(() => expect(track).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'house' }]])
+  })
+
+  it('counts a delegate as one, as the other lookups do', async () => {
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'DC', district: '98' })
+    renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
+    await waitFor(() => expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'delegate' }]]))
+  })
+
+  it('shows and counts nothing after the address is cleared', async () => {
+    let answer
+    district.getCongressionalDistrict.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const { container } = renderWithSaved(saved)
+    expect(container.querySelector('form button[type="submit"]').textContent).toBe('Finding')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    answer({ state: 'VT', district: '0' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(district.getSenatorsForState).not.toHaveBeenCalled()
+    expect(container.querySelector('.representatives-results, .loading-container')).toBeNull()
+    expect(container.querySelector('form button[type="submit"]').textContent).not.toBe('Finding')
+    expect(track).not.toHaveBeenCalled()
   })
 })
 

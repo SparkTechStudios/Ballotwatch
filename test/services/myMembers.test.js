@@ -50,6 +50,12 @@ describe('findMembersForAddress', () => {
     expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
   })
 
+  it('reports a ZIP service that is down, unless the state is known anyway', async () => {
+    district.getDistrictFromAddress.mockRejectedValue(new Error('down'))
+    await expect(findMembersForAddress({ zip: '94110' })).rejects.toThrow('down')
+    await expect(findMembersForAddress({ zip: '94110', state: 'CA' })).resolves.toEqual({ state: 'CA', district: null, members: sens })
+  })
+
   it('resolves at-large states from the ZIP alone', async () => {
     district.getDistrictFromAddress.mockResolvedValue({ state: 'AK', district: '0' })
     await findMembersForAddress({ zip: '99501' })
