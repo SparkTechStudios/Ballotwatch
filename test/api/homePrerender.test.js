@@ -83,7 +83,7 @@ describe('prerender kind=home', () => {
     expect(html).toMatch(/<div id="root">[\s\S]*<h1 class="hero-title">Congress, <span>In Plain English\.<\/span><\/h1>/)
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1)
     expect(text).not.toContain('Enter your ZIP code to get started.')
-    expect(html).toContain('/auth?mode=signup&amp;next=%2Ffind-my-representative')
+    expect(html).toContain('class="btn-primary" href="/find-my-representative"')
     // Headline is the newest roll call with a sane tally, not the corrupt one.
     expect(html).toMatch(/home-latest[\s\S]*href="\/vote\/119\/house\/2\/295">On Passage<\/a> on <a href="\/bill\/119\/hr\/1">H\.R\. 1<\/a>/)
     expect(text).toContain('215 yes, 205 no · Passed')

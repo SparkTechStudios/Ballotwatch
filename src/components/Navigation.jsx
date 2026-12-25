@@ -34,7 +34,7 @@ function signInHref(location) {
 
 function ctaHref(location, user) {
   const next = authNext(location)
-  return next && !user ? `/auth?mode=signup&next=${encodeURIComponent(next)}` : lookupHref(user, location.search)
+  return next && !user ? `/auth?mode=signup&next=${encodeURIComponent(next)}` : lookupHref(location.search)
 }
 
 function Navigation() {

@@ -1,16 +1,15 @@
 import { Link, useLocation } from 'react-router-dom'
-import { isGatedPath } from '../config/access'
-import { useAuth } from '../context/AuthContext'
+import { GUEST_LOOKUP_PATH, isGatedPath } from '../config/access'
 import { CTA_LABEL, lookupHref } from '../config/cta'
 import { recordPilotStart } from '../services/lookupPilot'
 
 export function LookupAction() {
-  const { user } = useAuth()
   const { search } = useLocation()
-  return <Link className="btn-primary lookup-action" to={lookupHref(user, search)} onClick={recordPilotStart}>{CTA_LABEL}</Link>
+  return <Link className="btn-primary lookup-action" to={lookupHref(search)} onClick={recordPilotStart}>{CTA_LABEL}</Link>
 }
 
-const SKIP = [/^\/$/, /^\/auth(?:\/|$)/i, /^\/privacy\/?$/i, /^\/terms\/?$/i]
+// The lookup page is where the band leads, so it has none.
+const SKIP = [/^\/$/, new RegExp(`^${GUEST_LOOKUP_PATH}/?$`, 'i'), /^\/auth(?:\/|$)/i, /^\/privacy\/?$/i, /^\/terms\/?$/i]
 
 export function showsClosingCta(pathname) {
   return !SKIP.some((re) => re.test(pathname)) && !isGatedPath(pathname)

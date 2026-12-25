@@ -9,11 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A vote you can point at: on the home page and on every Senate vote, all 100 senators appear as faces, grouped by how they voted. Hover, tap or use the arrow keys to see a name. House votes show the count and a face beside each name.
 - Write to your senators about the latest big vote from the home page. BallotWatch starts the message and opens each senator's official contact page.
-- A ZIP code field in the home page header. The ZIP is kept in the browser until you have signed in, then used for the lookup.
+- A ZIP code field in the home page header. Your senators, and your House member where a state has one district, appear right away as portraits.
 - Share images for members and bills in the new look, with larger names and counts.
 
 ### Changed
 
+- Finding your representatives needs no account. "Find my reps" opens the lookup directly everywhere. An account is still needed to save them.
 - The whole site has a new design, "Big Sky": the Capitol under a blue sky at the top of every public page, white below, one typeface (Hanken Grotesk, served from our own domain), larger type and buttons, and a dark theme to match. DESIGN.md describes it.
 - Pages say Yes and No. The API, the open data and the Markdown pages still say Yea and Nay, as the official record does.
 - Vote pages lead with the bill's name, the count and how each party voted. Long lists show the first 24 members and a "Show all" button; the full list is still in the page the server sends.

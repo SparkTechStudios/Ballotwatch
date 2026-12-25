@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
 import { CTA_LABEL, lookupHref } from '../config/cta'
 import { recordPilotStart } from '../services/lookupPilot'
 import { rememberZip } from '../services/lookupZip'
@@ -8,7 +7,6 @@ import { rememberZip } from '../services/lookupZip'
 // The ZIP field on the sky. It checks the five digits, keeps them in this
 // browser (never in a URL) and opens the lookup, which reads them back.
 export default function ZipField() {
-  const { user } = useAuth()
   const { search } = useLocation()
   const navigate = useNavigate()
   const [note, setNote] = useState('')
@@ -25,7 +23,7 @@ export default function ZipField() {
     }
     recordPilotStart()
     rememberZip(zip)
-    navigate(lookupHref(user, search, { zip: true }))
+    navigate(lookupHref(search, { zip: true }))
   }
 
   return (

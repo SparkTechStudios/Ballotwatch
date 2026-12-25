@@ -10,7 +10,9 @@
 // each segment percent-decoded, repeated slashes collapsed and trailing
 // slashes stripped, so '/%62ills' and '/compare///' are gated too.
 //
-// Everything else is public: the landing, full member profiles
+// Everything else is public: the landing, the representative lookup
+// (/find-my-representative: a ZIP shows its people right away, founder,
+// 2026-12-25; it needed an account from 2026-12-11 until then), full member profiles
 // (/politician/:id), record cards (/politician/:id/record), bill pages
 // (/bill/*), roll calls (/vote/*), This week, How it works, the government explainer, the
 // developer pages, methodology, data sources, legal and contact pages, the
@@ -24,7 +26,6 @@ export const DEFAULT_SIGNED_IN_PATH = '/my-representative'
 export const GUEST_LOOKUP_PATH = '/find-my-representative'
 
 export const GATED_PATHS = Object.freeze([
-  GUEST_LOOKUP_PATH,
   '/incoming-congress/:slug',
   '/my-representative',
   '/all',

@@ -197,7 +197,7 @@ function PrivacyPage() {
             at any time by clearing this site’s data. The site’s local storage holds:
           </p>
           <ul className="ip-bullets" data-testid="storage-keys">
-            <li><code>bw-pending-zip</code>: the ZIP code you enter on the home page, kept in this tab while you sign in. The lookup removes it when it reads it, and ignores it after 30 minutes.</li>
+            <li><code>bw-pending-zip</code>: the ZIP code you enter on the home page, kept in this tab until the lookup page reads and removes it. We ignore it after 30 minutes.</li>
             <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
             <li>
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was

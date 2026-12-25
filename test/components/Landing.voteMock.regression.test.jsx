@@ -36,7 +36,7 @@ vi.mock('../../src/services/district', async (importOriginal) => {
 
 import Landing from '../../src/components/Landing'
 
-const LOOKUP = '/auth?mode=signup&next=%2Ffind-my-representative'
+const LOOKUP = '/find-my-representative'
 
 function renderLanding() {
   return render(

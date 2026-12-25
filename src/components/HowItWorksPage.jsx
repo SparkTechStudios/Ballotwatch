@@ -32,7 +32,7 @@ function HowItWorksPage() {
         <p>When you open a <Link to="/this-week">recent vote</Link> on BallotWatch, read the question first. A vote to end debate can move a bill forward without passing it.</p>
 
         <h2>Find Your Representative</h2>
-        <p>Choose Find my reps and sign in. Your ZIP code identifies your state. If it has several House districts you’ll need a street address to find your House member.</p>
+        <p>Choose Find my reps and enter your ZIP code. It identifies your state. If it has several House districts you’ll need a street address to find your House member.</p>
         <p>Open a member’s record to see their votes. You can start a message from a vote and send it through the member’s official contact page.{SHOW_BILL_ALERTS && <> You can also <Link to="/alerts">follow a bill</Link>.</>}</p>
 
         <h2>Where the Facts Come From</h2>

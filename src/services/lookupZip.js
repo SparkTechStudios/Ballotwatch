@@ -1,4 +1,4 @@
-// Keep ZIPs out of auth redirects, server logs and analytics URLs.
+// Keep ZIPs out of URLs, so out of server logs and analytics.
 const KEY = 'bw-pending-zip'
 const LIFETIME = 30 * 60 * 1000
 

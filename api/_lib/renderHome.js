@@ -134,7 +134,7 @@ export function renderHomeBody(data) {
     <div class="hero-inner">
       <h1 class="hero-title">${heroTitle}</h1>
       <p class="hero-mission">${escapeHtml(HOME_MISSION)}</p>
-      <form class="zip-field" action="/find-my-representative"><input name="zip" placeholder="ZIP code" aria-label="ZIP code" disabled /><a class="btn-primary" href="${escapeHtml(lookupHref(null, ''))}">${escapeHtml(CTA_LABEL)}</a></form>
+      <form class="zip-field" action="/find-my-representative"><input name="zip" placeholder="ZIP code" aria-label="ZIP code" disabled /><a class="btn-primary" href="${escapeHtml(lookupHref(''))}">${escapeHtml(CTA_LABEL)}</a></form>
       <p class="zip-field-note"></p>
     </div>
     <div class="hero-building"><picture><source media="(max-width: 760px)" srcset="/sky/capitol-phone.webp" /><img src="/sky/capitol-2000.webp" srcset="/sky/capitol-2000.webp 2000w, /sky/capitol-3360.webp 3360w" sizes="max(107vw, 1500px)" width="3360" height="2799" alt="The United States Capitol under a deep blue sky" /></picture></div>

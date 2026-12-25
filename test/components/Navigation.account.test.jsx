@@ -39,7 +39,7 @@ const accountLinks = (c) => [...c.querySelectorAll('.nav-account, .topnav-accoun
 const cta = (c) => c.querySelector('.topbar-right a.btn-primary')
 
 describe('Navigation', () => {
-  it('signed out: Sign in returns to the current page and Find my reps opens signup', () => {
+  it('signed out: Sign in returns to the current page and Find my reps opens the lookup', () => {
     const { container } = renderAt('/vote/119/house/2/295?x=1')
     const links = accountLinks(container)
     expect(links).toHaveLength(2)   // desktop + mobile menu
@@ -48,7 +48,7 @@ describe('Navigation', () => {
       expect(a.getAttribute('href')).toBe(`/auth?next=${encodeURIComponent('/vote/119/house/2/295?x=1')}`)
     })
     expect(cta(container).textContent).toBe('Find my reps')
-    expect(cta(container).getAttribute('href')).toBe('/auth?mode=signup&next=%2Ffind-my-representative')
+    expect(cta(container).getAttribute('href')).toBe('/find-my-representative')
   })
 
   it('on /auth itself, Sign in and the CTA keep the current ?next=', () => {
@@ -58,7 +58,7 @@ describe('Navigation', () => {
     cleanup()
     const plain = renderAt('/auth').container
     accountLinks(plain).forEach((a) => expect(a.getAttribute('href')).toBe('/auth'))
-    expect(cta(plain).getAttribute('href')).toBe('/auth?mode=signup&next=%2Ffind-my-representative')
+    expect(cta(plain).getAttribute('href')).toBe('/find-my-representative')
   })
 
   it('keeps the invite as the signup return path', () => {

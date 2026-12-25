@@ -9,6 +9,7 @@ import { saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { displayName } from '../utils/tellYourRepDraft'
+import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { pendingZip, forgetZip } from '../services/lookupZip'
 import ZipLookup from './ZipLookup'
 import LookupStudy from './LookupStudy'
@@ -44,7 +45,7 @@ export default function GuestRepresentativeLookup() {
   const canSubmit = validAddress || isAtLargeState(form.state) || isDelegateJurisdiction(form.state)
 
   useEffect(() => {
-    if (result && (!result.zipOnly || result.district)) resultsHeading.current?.focus()
+    if (result) resultsHeading.current?.focus()
   }, [result])
 
   useEffect(() => {
@@ -124,6 +125,77 @@ export default function GuestRepresentativeLookup() {
     }
   }
 
+  const entry = showZip ? (
+    <ZipLookup initialZip={zip} pending={pending} error={error}
+      onZip={value => {
+        setError('')
+        setResult(null)
+        setPending(true)
+        setRequest({ zip: value })
+      }}
+      onAddress={value => {
+        setForm(current => ({ ...current, zip: value }))
+        setError('')
+        setAddressMode(true)
+      }}
+    />
+  ) : (
+    <>
+      {!result?.district && <div className="lookup-address-note">
+        {result?.zipOnly && <h2>Your House Member</h2>}
+        <p>{result?.zipOnly ? 'A ZIP code can cross House districts. Your street address finds the exact one.' : 'Enter your street address for an exact House district match.'}</p>
+      </div>}
+      <RepresentativeAddressForm
+        formData={form}
+        jurisdictions={jurisdictions}
+        isLoading={pending}
+        lockFields={pending}
+        canSubmit={canSubmit}
+        loadingLabel="Find my reps"
+        error={error && <span role="alert">{error}</span>}
+        onChange={event => {
+          const { name, value } = event.target
+          setForm(current => ({ ...current, [name]: value }))
+        }}
+        onSubmit={handleSubmit}
+      />
+      <button type="button" className="btn-text" disabled={pending} onClick={() => {
+        setError('')
+        setResult(null)
+        setRequest(null)
+        setAddressMode(false)
+      }}>Use a ZIP code</button>
+    </>
+  )
+
+  const people = result && (
+    <section className="representatives-results" aria-labelledby="guest-lookup-results">
+      <h2 id="guest-lookup-results" tabIndex={-1} ref={resultsHeading}>{result.zipOnly && !result.district ? 'Your Senators' : 'Your Representatives'}</h2>
+      {result.district != null && !result.delegate && (
+        <p className="results-subtitle">{result.state} · {result.district === '0' ? 'At-large district' : `District ${result.district}`}</p>
+      )}
+      {!result.zipOnly && result.district == null && <p>We couldn’t match this address to a House district. Check the address or use the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>}
+      {result.district != null && !result.members.some(member => member.chamber === 'house') && (
+        <p>We couldn’t find a current House member for this district. Check the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>
+      )}
+      {result.members.length > 0 && (
+        <ul className="guest-lookup-members">
+          {result.members.map(member => (
+            <li key={member.bioguideId}>
+              <img src={congressImageUrl(member.bioguideId)} width="450" height="550" alt="" onError={(e) => handleMemberPhotoError(e, member.bioguideId, (img) => { img.style.visibility = 'hidden' })} />
+              <span><b>{displayName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
+              <RecordLink bioguideId={member.bioguideId} name={displayName(member.name)} onClick={recordPilotRecordClick} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.address && result.members.length > 0 && (
+        <Link className="btn-text" to={user ? DEFAULT_SIGNED_IN_PATH : REPRESENTATIVES_SIGNUP_HREF}
+          onClick={saveAddress}>{user ? 'Save to My Representatives' : 'Create an account to save'}</Link>
+      )}
+    </section>
+  )
+
   return (
     <div className="my-politician guest-lookup">
       <SEO noindex title="Find My Representative" path={GUEST_LOOKUP_PATH}
@@ -134,73 +206,8 @@ export default function GuestRepresentativeLookup() {
 
       <LookupStudy />
 
-      {showZip ? (
-        <ZipLookup initialZip={zip} pending={pending} error={error}
-          onZip={value => {
-            setError('')
-            setResult(null)
-            setPending(true)
-            setRequest({ zip: value })
-          }}
-          onAddress={value => {
-            setForm(current => ({ ...current, zip: value }))
-            setError('')
-            setAddressMode(true)
-          }}
-        />
-      ) : (
-        <>
-          {!result?.district && <p className="lookup-address-note">Enter your street address for an exact House district match.</p>}
-          <RepresentativeAddressForm
-            formData={form}
-            jurisdictions={jurisdictions}
-            isLoading={pending}
-            lockFields={pending}
-            canSubmit={canSubmit}
-            loadingLabel="Find my reps"
-            error={error && <span role="alert">{error}</span>}
-            onChange={event => {
-              const { name, value } = event.target
-              setForm(current => ({ ...current, [name]: value }))
-            }}
-            onSubmit={handleSubmit}
-          />
-          <button type="button" className="btn-text" disabled={pending} onClick={() => {
-            setError('')
-            setResult(null)
-            setRequest(null)
-            setAddressMode(false)
-          }}>Use a ZIP code</button>
-        </>
-      )}
-
-      {pending && <p role="status">Finding your representatives…</p>}
-      {result && (
-        <section className="representatives-results" aria-labelledby="guest-lookup-results">
-          <h2 id="guest-lookup-results" tabIndex={-1} ref={resultsHeading}>{result.zipOnly && !result.district ? 'Your Senators' : 'Your Representatives'}</h2>
-          {result.district != null && !result.delegate && (
-            <p className="results-subtitle">{result.state} · {result.district === '0' ? 'At-large district' : `District ${result.district}`}</p>
-          )}
-          {!result.zipOnly && result.district == null && <p>We couldn’t match this address to a House district. Check the address or use the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>}
-          {result.district != null && !result.members.some(member => member.chamber === 'house') && (
-            <p>We couldn’t find a current House member for this district. Check the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>
-          )}
-          {result.members.length > 0 && (
-            <ul className="guest-lookup-members">
-              {result.members.map(member => (
-                <li key={member.bioguideId}>
-                  <span>{displayName(member.name)} <small>{member.chamber === 'senate' ? 'Senator' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
-                  <RecordLink bioguideId={member.bioguideId} name={displayName(member.name)} onClick={recordPilotRecordClick} />
-                </li>
-              ))}
-            </ul>
-          )}
-          {result.address && result.members.length > 0 && (
-            <Link className="btn-text" to={user ? DEFAULT_SIGNED_IN_PATH : REPRESENTATIVES_SIGNUP_HREF}
-              onClick={saveAddress}>{user ? 'Save to My Representatives' : 'Create an account to save'}</Link>
-          )}
-        </section>
-      )}
+      {/* A ZIP shows its people first; the form below them finds the House member. */}
+      {result?.zipOnly ? <>{people}{entry}</> : <>{entry}{pending && <p role="status">Finding your representatives…</p>}{people}</>}
     </div>
   )
 }
