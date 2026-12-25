@@ -28,18 +28,20 @@ export const saveUserAddress = (address) => {
 
 // A visitor asked to save an address before having an account. It waits here,
 // apart from the saved one, so nothing on a public page can show it to the next
-// person at this computer. My Representatives, which needs an account, takes it.
-// localStorage, because the confirmation email opens a new tab.
+// person at this computer. localStorage, because the confirmation email opens a
+// new tab. Only that visitor's own sign-up carries the key (config/cta.js). My
+// Representatives takes the address with it; anyone who signs in without it
+// makes the page throw the address away.
 const PENDING_ADDRESS_KEY = 'bw-pending-address'
 const PENDING_LIFETIME = 30 * 60 * 1000
-export const holdAddress = (address) => {
-  try { localStorage.setItem(PENDING_ADDRESS_KEY, JSON.stringify({ address, expires: Date.now() + PENDING_LIFETIME })) } catch { /* storage unavailable */ }
+export const holdAddress = (address, key) => {
+  try { localStorage.setItem(PENDING_ADDRESS_KEY, JSON.stringify({ key, address, expires: Date.now() + PENDING_LIFETIME })) } catch { /* storage unavailable */ }
 }
-export const claimHeldAddress = () => {
+export const claimHeldAddress = (key) => {
   try {
     const held = JSON.parse(localStorage.getItem(PENDING_ADDRESS_KEY))
     localStorage.removeItem(PENDING_ADDRESS_KEY)
-    if (held?.address && held.expires > Date.now()) saveUserAddress(held.address)
+    if (key && held?.key === key && held.address && held.expires > Date.now()) saveUserAddress(held.address)
   } catch { /* nothing usable was waiting */ }
 }
 

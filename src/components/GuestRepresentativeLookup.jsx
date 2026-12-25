@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
-import { REPRESENTATIVES_SIGNUP_HREF } from '../config/cta'
+import { representativesSignupHref } from '../config/cta'
 import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../services/district'
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
@@ -39,6 +39,7 @@ export default function GuestRepresentativeLookup() {
   const [error, setError] = useState('')
   const submitting = useRef(false)
   const resultsHeading = useRef(null)
+  const [addressKey] = useState(() => Math.random().toString(36).slice(2))
   const prompted = new URLSearchParams(search).get('from') === 'pilot-update'
   const validAddress = form.street.trim() && form.state && (form.city.trim() || /^\d{5}$/.test(form.zip.trim()))
   const showZip = !addressMode && (!result || (result.zipOnly && result.district != null))
@@ -119,7 +120,7 @@ export default function GuestRepresentativeLookup() {
 
   function saveAddress() {
     if (user) saveUserAddress(result.address)
-    else holdAddress(result.address)
+    else holdAddress(result.address, addressKey)
   }
 
   const entry = showZip ? (
@@ -187,7 +188,7 @@ export default function GuestRepresentativeLookup() {
         </ul>
       )}
       {result.address && result.members.length > 0 && (
-        <Link className="btn-text" to={user ? DEFAULT_SIGNED_IN_PATH : REPRESENTATIVES_SIGNUP_HREF}
+        <Link className="btn-text" to={user ? DEFAULT_SIGNED_IN_PATH : representativesSignupHref(addressKey)}
           onClick={saveAddress}>{user ? 'Save to My Representatives' : 'Create an account to save'}</Link>
       )}
     </section>

@@ -4,7 +4,10 @@ import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from './access.js'
 // (nav, hero, closing band, footer), so it never changes after the page loads.
 export const CTA_LABEL = 'Find my reps'
 
-export const REPRESENTATIVES_SIGNUP_HREF = `/auth?mode=signup&next=${encodeURIComponent(DEFAULT_SIGNED_IN_PATH)}`
+// Sign up, then My Representatives. `kept` is the key to the address waiting in
+// this browser (services/userService.js holdAddress); it says nothing about it.
+export const representativesSignupHref = (kept) =>
+  `/auth?mode=signup&next=${encodeURIComponent(`${DEFAULT_SIGNED_IN_PATH}?kept=${kept}`)}`
 
 // Straight to the lookup, signed in or not (founder, 2026-12-25).
 // `zip`: a ZIP is waiting in this browser (services/lookupZip.js), so the

@@ -35,6 +35,12 @@ export default function LetterStarter() {
   const box = useRef(null)
   const drafts = useRef({}) // senator id -> the message as the reader left it
 
+  // Once typed in, a message is kept as it is, even when it was put back.
+  function write(next) {
+    setText(next)
+    drafts.current[who.id] = { who, text: next, view }
+  }
+
   // The other side of the same vote: only that sentence changes.
   function changeView(next) {
     setText(text.replace(parts(who, view).stance, parts(who, next).stance))
@@ -48,7 +54,6 @@ export default function LetterStarter() {
   function changeWho(next) {
     const start = opening(parts(who, view))
     const untouched = text.startsWith(start)
-    // Once edited, a message is kept as it is, even when it was put back.
     if (drafts.current[who.id] || text !== letter(parts(who, view))) drafts.current[who.id] = { who, text, view }
     const draft = drafts.current[next.id]
     if (draft) {
@@ -109,7 +114,7 @@ export default function LetterStarter() {
             ))}
           </div>
         </div>
-        <textarea ref={box} rows={10} spellCheck aria-label="Your message" value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea ref={box} rows={10} spellCheck aria-label="Your message" value={text} onChange={(e) => write(e.target.value)} />
         <div className="letter-send">
           <button className="btn-primary" type="submit">Copy and open contact page</button>
           <p role="status">{note}</p>
