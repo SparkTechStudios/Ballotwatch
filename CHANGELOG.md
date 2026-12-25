@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
-- `npx tsx --env-file=.env etl/deleteTitleSummaries.ts`, which deletes the summaries AI had guessed from titles. It only counts them until it is told to `--write`. It saves them to a file first and can put them back.
+- `npx tsx --env-file=.env etl/deleteTitleSummaries.ts`, which deletes the summaries AI had guessed from titles. It only counts them until it is told to `--write`. It saves them to a file first and can put them back. `etl/deleteTitleExplanations.ts` does the same for 9,394 longer explanations guessed from titles between May and August. The website had stopped showing those in October, but they could still be read in the database.
 
 ### Changed
 

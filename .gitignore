@@ -51,3 +51,6 @@ member-terms-backup-*.json
 
 # The summaries guessed from a title, before they were deleted (etl/deleteTitleSummaries.ts --write)
 title-summaries-backup-*.json
+
+# The long explanations guessed from a title, before they were deleted (etl/deleteTitleExplanations.ts --write)
+title-explanations-backup-*.json
