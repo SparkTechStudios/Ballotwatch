@@ -15,6 +15,8 @@
  */
 
 import { supabase } from '../lib/supabase'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
+import { memberService, TERM_COLUMNS } from '../../shared/memberService.js'
 
 /**
  * Returns the most-recent term row for this member.
@@ -58,6 +60,33 @@ export async function getAllTermsForMember(bioguideId) {
     return []
   }
   return data ?? []
+}
+
+/**
+ * Who serves, by the shared rule (shared/memberService.js): bioguide id →
+ * service. For the members named in `ids`, or for everybody with a term in the
+ * Congress that sits now or the one before it.
+ *
+ * Empty when the table cannot be read: then nobody can say who left.
+ *
+ * @returns {Promise<Map<string, Object>>}
+ */
+export async function getServices(ids = null) {
+  const terms = () => supabase.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`)
+  const seated = getSeatedCongress()
+  const answers = await Promise.all(ids
+    ? [terms().in('bioguide_id', ids).order('congress', { ascending: false })]
+    : [seated - 1, seated].map((congress) => terms().eq('congress', congress)))
+  const failed = answers.find(({ error }) => error)
+  if (failed) {
+    console.warn('[memberTerms] getServices failed', failed.error.message)
+    return new Map()
+  }
+  const rows = new Map()
+  for (const row of answers.flatMap(({ data }) => data ?? [])) {
+    rows.set(row.bioguide_id, [...(rows.get(row.bioguide_id) ?? []), row])
+  }
+  return new Map([...rows].map(([id, own]) => [id, memberService(own)]))
 }
 
 /**

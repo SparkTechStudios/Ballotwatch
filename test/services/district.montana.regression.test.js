@@ -3,7 +3,11 @@ import axios from 'axios'
 import { getDistrictFromAddress, getCongressionalDistrict } from '../../src/services/district'
 
 // The lookup reads the member list first, to know on which lines to look.
-vi.mock('../../src/services/memberList', () => ({ openMemberList: async () => ({ congress: 119, first: { members: [] } }) }))
+vi.mock('../../src/services/memberList', () => ({
+  openMemberList: async () => ({ congress: 119, first: { members: [] } }),
+  putRight: async ({ members }) => members,
+  listNote: () => '',
+}))
 
 // REGRESSION: the web app treated Montana as an at-large state, so every
 // Montana ZIP resolved to district "0", which matches no sitting member.

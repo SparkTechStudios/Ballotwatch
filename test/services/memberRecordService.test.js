@@ -112,7 +112,7 @@ describe('services/memberRecord getMemberFaqFacts', () => {
 
   it('takes the House seat from the open term when politicians.district is null, as the server does', async () => {
     db.responses.politicians = { data: { name: 'Alexandria Ocasio-Cortez', chamber: 'house', party: 'Democrat', state: 'NY', district: null }, error: null }
-    db.responses.member_congress_terms = { data: [{ congress: 119, district: '14', term_end: null }, { congress: 118, district: '14', term_end: '2025-01-03' }], error: null }
+    db.responses.member_congress_terms = { data: [{ congress: 119, chamber: 'house', state: 'NY', district: '14', term_start: '2025-01-03', term_end: null }, { congress: 118, chamber: 'house', state: 'NY', district: '14', term_start: '2023-01-03', term_end: '2025-01-03' }], error: null }
     db.responses.member_stats = { data: stats, error: null }
     const facts = await getMemberFaqFacts('o000172')
     expect(facts).toEqual({ name: 'Alexandria Ocasio-Cortez', party: 'Democrat', state: 'NY', district: '14', stats })
@@ -125,7 +125,7 @@ describe('services/memberRecord getMemberFaqFacts', () => {
 
   it('gives senators no district, and returns null on a failed read or a malformed id', async () => {
     db.responses.politicians = { data: { name: 'Charles Schumer', chamber: 'senate', party: 'Democrat', state: 'NY', district: null }, error: null }
-    db.responses.member_congress_terms = { data: [{ congress: 119, district: null, term_end: null }], error: null }
+    db.responses.member_congress_terms = { data: [{ congress: 119, chamber: 'senate', state: 'NY', district: null, term_start: '2025-01-03', term_end: null }], error: null }
     db.responses.member_stats = { data: { ...stats, present_count: 0 }, error: null }
     expect(memberTallySentence(await getMemberFaqFacts('S000148'))).toMatch(/^Charles Schumer \(D-NY\) has 689 .*0 present/)
     db.responses.member_stats = { data: null, error: { message: 'timeout' } }

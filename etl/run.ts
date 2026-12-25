@@ -35,6 +35,7 @@ import { enrichBillsWithSummaries } from './enrichBillsWithAI.js';
 import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
+import { syncMemberTerms } from './memberTerms.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -357,6 +358,25 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         loadErrors: loadResult.errors.length,
         statsErrors: statsResult?.errors.length ?? 0,
       });
+    }
+
+    // ===========================================
+    // MEMBER TERMS PHASE
+    // ===========================================
+    // Since when each member serves, and until when (memberTerms.ts). It runs
+    // after the votes, which it must never hold back: a failure is a warning,
+    // and the next run tries again. `politicians` already holds what this run
+    // wrote there, and the step leaves it that way.
+    logger.info('=== MEMBER TERMS PHASE ===');
+    try {
+      const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      await syncMemberTerms(db, { dryRun: config.dryRun });
+    } catch (termsError) {
+      const message = termsError instanceof Error ? termsError.message : String(termsError);
+      result.errors.push(`Member terms: ${message}`);
+      logger.warn(`Member terms not updated: ${message}`);
     }
 
     // ===========================================

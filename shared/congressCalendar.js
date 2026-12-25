@@ -17,6 +17,18 @@ export function getSeatedCongress(now = new Date()) {
   return getCurrentCongressForDate(new Date(now.getTime() - NOON_EASTERN_MS))
 }
 
+// A Cache-Control header for a page that says who serves: its times are cut so
+// that no copy made in this Congress is still handed out in the next one.
+export function withinCongress(cacheControl, now = new Date()) {
+  const nextTurn = Date.UTC(1789 + getSeatedCongress(now) * 2, 0, 3) + NOON_EASTERN_MS
+  let left = Math.floor((nextTurn - now.getTime()) / 1000)
+  return cacheControl.replace(/\d+/g, (seconds) => {
+    const kept = Math.min(Number(seconds), left)
+    left -= kept
+    return String(kept)
+  })
+}
+
 // Each Congress has two sessions, one a year. On January 1 and 2 of an odd
 // year the old Congress is still in its second one.
 export function getCurrentSession(now = new Date()) {

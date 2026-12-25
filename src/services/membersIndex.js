@@ -8,7 +8,7 @@ export function getMembersIndex(now = new Date()) {
 // The prerendered page embeds its list as #__bw_page.
 export function membersFromPrerender(pageData) {
   if (!pageData || pageData.kind !== 'members' || !Array.isArray(pageData.members)) return null
-  return { congress: pageData.congress, members: pageData.members, total: pageData.total ?? pageData.members.length }
+  return { congress: pageData.congress, members: pageData.members, total: pageData.total ?? pageData.members.length, note: pageData.note }
 }
 
 export { groupMembers }

@@ -54,7 +54,7 @@ export const TOOLS = [
   {
     name: 'find_representatives',
     title: 'Find representatives',
-    description: 'Resolve a U.S. street address or ZIP code to its two senators and House member, sitting members only. An address resolves to one exact district. A ZIP code that spans districts returns each district holding 1% or more of its land (location.districts) and the member for each; a district holding less is named in location.minor_overlaps without its members. Ask for a street address when the answer must be exact.',
+    description: 'Resolve a U.S. street address or ZIP code to its two senators and House member, sitting members only (in the first days of a new Congress, only those already confirmed in it). An address resolves to one exact district. A ZIP code that spans districts returns each district holding 1% or more of its land (location.districts) and the member for each; a district holding less is named in location.minor_overlaps without its members. Ask for a street address when the answer must be exact.',
     inputSchema: { address: z.string().max(200).optional().describe('Full street address'), zip: z.string().max(10).optional().describe('5-digit ZIP code') },
     live: true,
     run: tools.findRepresentatives,
@@ -62,7 +62,7 @@ export const TOOLS = [
   {
     name: 'search_members',
     title: 'Search members',
-    description: 'Find members of Congress by name, or list them by state, chamber or party. Use this first to turn a name such as "Chuck Schumer" or "AOC" into the Bioguide ID the other tools need. Nicknames, close spellings, titles ("Rep.", "Sen.") and a seat hint such as "(R-TX)" are understood. A name search also returns members who left during this Congress, marked serving: false; a list without a name shows sitting members only unless include_former is true.',
+    description: 'Find members of Congress by name, or list them by state, chamber or party. Use this first to turn a name such as "Chuck Schumer" or "AOC" into the Bioguide ID the other tools need. Nicknames, close spellings, titles ("Rep.", "Sen.") and a seat hint such as "(R-TX)" are understood. A name search also returns members who left during this Congress, marked serving: false; a list without a name shows sitting members only unless include_former is true. In the first days of a new Congress, serving is null for a member not confirmed in it yet.',
     inputSchema: {
       query: z.string().max(100).optional().describe('Full or partial name, e.g. "Pelosi" or "Sen. Ted Cruz". Omit to list by the filters.'),
       state: STATE.optional(),
@@ -76,14 +76,14 @@ export const TOOLS = [
   {
     name: 'get_member',
     title: 'Get member',
-    description: 'A member of Congress by Bioguide ID: seat, party, whether they are serving now, terms, vote statistics, and their ten latest votes.',
+    description: 'A member of Congress by Bioguide ID: seat, party, whether they are serving now and since or until when, terms, vote statistics, and their ten latest votes.',
     inputSchema: { bioguide_id: BIOGUIDE() },
     run: tools.getMember,
   },
   {
     name: 'get_member_record',
     title: 'Get member record',
-    description: 'A member\'s record in 60 seconds: seat, serving since, roll calls and votes cast / not voting this Congress, and the ten most recent votes with position and a link to each roll call. Use for a quick, neutral summary of how a member votes. Cite the record canonical URL and each vote\'s source_url.',
+    description: 'A member\'s record in 60 seconds: seat, how long they have served or did serve, roll calls and votes cast / not voting this Congress, and the ten most recent votes with position and a link to each roll call. Use for a quick, neutral summary of how a member votes. Cite the record canonical URL and each vote\'s source_url.',
     inputSchema: { bioguide_id: BIOGUIDE() },
     run: tools.getMemberRecord,
   },

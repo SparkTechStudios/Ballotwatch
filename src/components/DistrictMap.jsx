@@ -7,6 +7,7 @@ import {
   ZoomableGroup,
 } from 'react-simple-maps'
 import { getAllCurrentMembers } from '../services/congress'
+import { listNote } from '../services/memberList'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
 import { seatedCongress } from '../../shared/censusVintage.js'
@@ -148,6 +149,7 @@ function DistrictMap() {
         <p className="map-subtitle">
           All 435 House districts, colored by party. Click any district to see who represents it.
         </p>
+        {!loading && listNote(members) && <p className="map-subtitle">{listNote(members)}</p>}
       </div>
 
       <div className="map-legend">

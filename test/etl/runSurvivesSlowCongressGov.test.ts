@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   enrichDeadline: null as null | number,
   prewarmDeadline: null as null | number,
   introFails: false,
+  termsFail: false,
   votesLoadErrors: [] as string[],
   billsLoad: 'ok' as 'ok' | 'errors' | 'throws',
   marked: 0,
@@ -115,6 +116,12 @@ vi.mock('../../etl/computeStats.js', () => ({
     return { membersProcessed: 1, errors: [] }
   },
 }))
+vi.mock('../../etl/memberTerms.js', () => ({
+  syncMemberTerms: async () => {
+    state.events.push('member terms')
+    if (state.termsFail) throw new Error('nothing written: it would end the terms of 30 members')
+  },
+}))
 vi.mock('../../etl/fetchCRS.js', () => ({
   fetchCRSSummaries: async (_config: unknown, _max: unknown, deadline: number) => {
     state.events.push('crs')
@@ -173,6 +180,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.enrichDeadline = null
     state.prewarmDeadline = null
     state.introFails = false
+    state.termsFail = false
     state.votesLoadErrors = []
     state.billsLoad = 'ok'
     state.marked = 0
@@ -195,6 +203,7 @@ describe('daily ETL with a slow Congress.gov', () => {
       'load votes',
       'stats 119',
       'marker',
+      'member terms',
       'introduced bills',
       'load bills',
       'crs',
@@ -214,6 +223,17 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(result.success).toBe(true)
     expect(state.marked).toBe(1)
     expect(result.errors.join('\n')).toContain('Introduced bills: Congress API error: 502')
+  })
+
+  it('reports a failed look at who serves, and carries on: votes, marker, bills and a successful run', async () => {
+    state.termsFail = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    expect(state.events.filter((event) => !event.startsWith('stats')))
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'introduced bills', 'load bills', 'crs', 'ai summaries', 'pre-warm'])
+    expect(result.success).toBe(true)
+    expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
 
   it('marks the votes fresh even when writing the bills reports errors, and still exits as failed', async () => {

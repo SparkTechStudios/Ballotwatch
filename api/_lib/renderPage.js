@@ -11,9 +11,10 @@ import { billPath, billLabel } from './pages.js'
 import { congressOrdinal } from './billCard.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import {
-  RECORD_VOTE_LIMIT, recordPath, recordHeadline, recordSeatCode, recordSeatTitle, houseSeatTitle,
-  recordSummary, recordDate, recordOgImagePath, speakerVotes, speakerVotesPart,
+  RECORD_VOTE_LIMIT, recordPath, recordHeadline, recordSeatCode, recordSeatTitle,
+  recordSummary, recordDate, recordOgImagePath, seatLine, seatPhrase, seatPlace, speakerVotes, speakerVotesPart,
 } from '../../shared/memberRecord.js'
+import { serviceSentence } from '../../shared/memberService.js'
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
@@ -72,11 +73,6 @@ const STATE_NAMES = {
 }
 export const stateName = (abbr) => STATE_NAMES[abbr] || abbr || ''
 
-export function memberTitle(m) {
-  if (m.chamber === 'senate') return 'Senator'
-  return houseSeatTitle(m.state)
-}
-
 function partyShort(p) {
   const s = String(p || '')
   if (/^dem/i.test(s) || s === 'D') return 'D'
@@ -115,9 +111,7 @@ function initials(name) {
 
 export function memberMeta(m) {
   const title = `${m.name} Voting Record (${partyShort(m.party)}-${m.state}${m.district ? `-${m.district}` : ''})`
-  const seat = m.chamber === 'senate'
-    ? `U.S. Senator from ${stateName(m.state)}`
-    : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? ` district ${m.district}` : ''}`
+  const seat = seatPhrase(m, stateName)
   const stats = m.stats
   const desc = clampText(
     `${m.name}, ${seat}. ${stats ? `${stats.total_votes} recorded votes in the ${ordinal(stats.congress)} Congress: ${stats.yea_count} yea, ${stats.nay_count} nay, ${Number(stats.present_count) || 0} present, ${stats.not_voting_count} not voting${speakerVotesPart(speakerVotes(stats))}.` : `${m.voteCount} recorded votes.`} Every vote linked to the official roll call.`,
@@ -143,17 +137,24 @@ function memberFaqJsonLd(m) {
   return block ? [block] : []
 }
 
-// The open term first, then the newest: the term the member is serving now.
-function currentTerm(terms) {
-  const list = terms || []
-  return list.find((t) => !t.term_end) || list[0] || null
+// A job title is for somebody who holds the job.
+const jobTitle = (m) => (m.service.status === 'serving' ? `United States ${recordSeatTitle(m)}` : undefined)
+
+// Membership in the chamber, from the first day without a break to the last.
+// Nothing while nobody can say whether they serve.
+function chamberRole({ chamber, service }) {
+  if (service.status === 'unknown') return undefined
+  return {
+    '@type': 'OrganizationRole',
+    memberOf: { '@type': 'Organization', name: chamber === 'senate' ? 'United States Senate' : 'United States House of Representatives' },
+    startDate: service.seatSince,
+    endDate: service.until ?? undefined,
+  }
 }
 
 export function memberJsonLd(m) {
   const meta = memberMeta(m)
   const names = parseGivenFamily(m.name)
-  const since = currentTerm(m.terms)?.term_start
-  const chamberOrg = { '@type': 'Organization', name: m.chamber === 'senate' ? 'United States Senate' : 'United States House of Representatives' }
   const place = `${stateName(m.state)}${m.chamber === 'house' && m.district ? ` district ${m.district}` : ''}`
   return [
     {
@@ -162,15 +163,13 @@ export function memberJsonLd(m) {
       name: m.name,
       ...(names ? { givenName: names.givenName, familyName: names.familyName } : {}),
       description: meta.description,
-      jobTitle: m.chamber === 'senate' ? 'United States Senator' : 'United States Representative',
+      jobTitle: jobTitle(m),
       identifier: m.id,
       image: httpUrl(m.photo_url),
       url: meta.canonical,
       sameAs: [m.source_url, m.congress_gov_url].map(httpUrl).filter(Boolean),
-      workLocation: { '@type': 'Place', name: place, address: { '@type': 'PostalAddress', addressRegion: m.state, addressCountry: 'US' } },
-      memberOf: since && /^\d{4}-\d{2}-\d{2}/.test(String(since))
-        ? { '@type': 'OrganizationRole', memberOf: chamberOrg, startDate: String(since).slice(0, 10) }
-        : chamberOrg,
+      workLocation: m.service.status === 'serving' ? { '@type': 'Place', name: place, address: { '@type': 'PostalAddress', addressRegion: m.state, addressCountry: 'US' } } : undefined,
+      memberOf: chamberRole(m),
       affiliation: { '@type': 'Organization', name: m.party },
     },
     {
@@ -208,9 +207,7 @@ export function renderMemberBody(m) {
   const meta = memberMeta(m)
   const stats = m.stats
   const tally = memberTallySentence(m, { plain: true })
-  const seat = m.chamber === 'senate'
-    ? `U.S. Senator for ${stateName(m.state)}`
-    : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? `'s ${String(m.district) === '0' ? 'at-large' : ordinal(m.district)} district` : ''}`
+  const served = serviceSentence(m.service)
   const facts = stats ? [
     ['Recorded votes', Number(stats.total_votes) || 0],
     ['Yes', Number(stats.yea_count) || 0],
@@ -233,7 +230,7 @@ export function renderMemberBody(m) {
   }).join('')
 
   const terms = m.terms.slice(0, 12).map((t) =>
-    `<li>${escapeHtml(ordinal(t.congress))} Congress · ${escapeHtml(t.chamber === 'senate' ? 'Senate' : 'House')} · ${escapeHtml(t.state)}${t.district ? `-${escapeHtml(t.district)}` : ''} · ${escapeHtml(fmtDate(t.term_start))}${t.term_end ? ` to ${escapeHtml(fmtDate(t.term_end))}` : ' to present'}</li>`,
+    `<li>${[`${ordinal(t.congress)} Congress`, t.chamber === 'senate' ? 'Senate' : 'House', seatPlace(t), t.span].filter(Boolean).map(escapeHtml).join(' · ')}</li>`,
   ).join('')
 
   const photo = safeUrl(m.photo_url)
@@ -247,7 +244,8 @@ export function renderMemberBody(m) {
     <div class="pol-photo-wrap">${photoHtml}</div>
     <div class="pol-lede">
       <h1 class="pol-name">${escapeHtml(m.name)}</h1>
-      <p class="pol-kicker">${escapeHtml(seat)}<span class="pol-party"><span> · </span>${escapeHtml(String(m.party || '').replace(/^Democratic$/, 'Democrat'))}</span></p>
+      <p class="pol-kicker">${escapeHtml(seatLine(m, stateName))}<span class="pol-party"><span> · </span>${escapeHtml(String(m.party || '').replace(/^Democratic$/, 'Democrat'))}</span></p>
+      ${served ? `<p class="pol-standfirst">${escapeHtml(served)}</p>` : ''}
       ${tally ? '' : `<p class="pol-standfirst">${escapeHtml(meta.description)}</p>`}
       <div class="pol-actions"><a class="pol-action-btn btn-primary" href="${escapeHtml(recordPath(m.id, m.name))}">Record in 60 seconds</a> <a class="pol-action-btn btn-outline" href="${safeUrl(m.congress_gov_url)}" rel="noopener">Congress.gov</a> <a class="pol-action-btn btn-outline" href="${safeUrl(m.source_url)}" rel="noopener">Bioguide</a></div>
     </div>
@@ -291,7 +289,7 @@ export function recordJsonLd(r) {
         '@type': 'Person',
         name: r.name,
         identifier: r.id,
-        jobTitle: r.chamber === 'senate' ? 'United States Senator' : 'United States Representative',
+        jobTitle: jobTitle(r),
         url: `${SITE}${memberPath(r.id, r.name)}`,
         sameAs: [r.sources?.bioguide, r.sources?.congressGov].map(httpUrl).filter(Boolean),
       },
@@ -316,7 +314,7 @@ export function renderRecordBody(r) {
   const s = r.stats
   const photo = `https://unitedstates.github.io/images/congress/450x550/${encodeURIComponent(r.id)}.jpg`
   const party = partyShort(r.party)
-  const seat = `${escapeHtml(recordSeatTitle(r))} · ${escapeHtml(stateName(r.state))}${r.district ? ` district ${escapeHtml(r.district)}` : ''}`
+  const seat = [recordSeatTitle(r), `${stateName(r.state)}${r.district ? ` district ${r.district}` : ''}`].filter(Boolean).map(escapeHtml).join(' · ')
 
   const facts = s
     ? `<dl class="rec-facts"><div><dt>Recorded votes, ${escapeHtml(ordinal(s.congress))} Congress</dt><dd>${s.total}</dd></div><div><dt>Times they voted</dt><dd>${s.cast}</dd></div><div><dt>Not voting</dt><dd>${s.notVoting} <span class="rec-facts-sub">(${s.notVotingPct}%)</span></dd></div></dl>`
@@ -341,7 +339,7 @@ export function renderRecordBody(r) {
     <div class="rec-id">
       <h1 class="rec-name">${escapeHtml(r.name)}</h1>
       <p class="rec-seat">${seat} · ${r.chamber === 'senate' ? 'Senate' : 'House'} · <span class="rec-party rec-party-${escapeHtml(party.toLowerCase())}">${escapeHtml(party)}</span></p>
-      ${r.servingSince && r.congress ? `<p class="rec-since">Serving in the ${escapeHtml(ordinal(r.congress))} Congress since ${escapeHtml(fmtDate(r.servingSince))}</p>` : ''}
+      ${r.serviceLine ? `<p class="rec-since">${escapeHtml(r.serviceLine)}</p>` : ''}
       <div class="rec-actions"><a class="rc-action-btn btn-primary" href="${escapeHtml(memberPath(r.id, r.name))}">Full record</a><button type="button" class="rc-action-btn btn-outline" disabled>Copy link</button></div>
     </div>
   </header>

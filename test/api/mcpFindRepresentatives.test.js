@@ -158,6 +158,20 @@ describe('findRepresentatives', () => {
     expect(out.senators).toEqual([])
   })
 
+  it('in the first hours of a Congress offers only who is confirmed in it, and calls no seat vacant', async () => {
+    const members = ROSTER.members.map((m) => ({ ...m, serving: m.serving && m.id !== 'M001242' ? null : m.serving }))
+    geo.getRoster.mockResolvedValue({ ...ROSTER, members, byId: new Map(members.map((m) => [m.id, m])), congress: 120, awaiting: 120, servingAsOf: { house: null, senate: null } })
+    geo.geocodeAddress.mockResolvedValue({ state: 'OH', district: '15', precision: 'address' })
+    const out = await findRepresentatives({ address: '1 Capitol Sq, Columbus, OH' })
+    expect(out.senators.map((m) => m.name)).toEqual(['Bernie Moreno'])
+    expect(out.representatives).toEqual([])
+    expect(out.location.note).toBe('The 120th Congress began January 3, 2027. We are still updating who serves in it. Members we have not confirmed in it are left out.')
+    // The ZIP table still has the old Congress's lines then, so the ZIP's centre decides, and says so.
+    geo.zipDistricts.mockResolvedValue(null)
+    geo.geocodeZip.mockResolvedValue({ state: 'VT', district: '0', precision: 'zip', note: 'ZIP centroid; ZIP codes can span more than one district' })
+    expect((await findRepresentatives({ zip: '05401' })).location.note).toMatch(/more than one district\. The 120th Congress began/)
+  })
+
   it('uses the old lines while the House members are carried from the Congress before', async () => {
     geo.getRoster.mockResolvedValue({ ...ROSTER, congress: 120, houseCongress: 119, carried: { house: true, senate: false, delegates: true }, servingAsOf: { house: null, senate: '2027-01-06' } })
     geo.geocodeAddress.mockResolvedValue({ state: 'CA', district: '11', precision: 'address' })

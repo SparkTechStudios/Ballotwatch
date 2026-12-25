@@ -67,8 +67,8 @@ const T = {
   ],
   member_congress_terms: [
     { bioguide_id: 'A000001', congress: 118, term_start: '2023-01-03', term_end: '2025-01-03', chamber: 'house', state: 'CA', district: '12', party: 'Democrat', caucus: null, reason_for_end: null, source: 'congress_gov' },
-    { bioguide_id: 'A000001', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'house', state: 'CA', district: '12', party: 'Democrat', caucus: null, reason_for_end: null, source: 'congress_gov' },
-    { bioguide_id: 'B000002', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'senate', state: 'TX', district: null, party: 'Republican', caucus: null, reason_for_end: null, source: 'congress_gov' },
+    { bioguide_id: 'A000001', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'house', state: 'CA', district: '12', party: 'Democrat', caucus: null, reason_for_end: null, source: 'congress_gov+congress_legislators' },
+    { bioguide_id: 'B000002', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'senate', state: 'TX', district: null, party: 'Republican', caucus: null, reason_for_end: null, source: 'congress_gov+congress_legislators' },
   ],
   bills: [
     { id: '118-hr-9', title: 'Old Act', introduced_at: '2023-02-01', policy_area: 'Taxation', legislative_stage: 'introduced', source_url: 'https://www.congress.gov/bill/118th-congress/house-bill/9' },
@@ -236,7 +236,8 @@ describe('exportOpenData', () => {
     // Members carry the current term.
     const members = readGz(join(dir, 'members.ndjson.gz')).trim().split('\n').map((l) => JSON.parse(l))
     expect(members.find((x) => x.bioguide_id === 'A000001')).toMatchObject({ serving_current_congress: true, current_term_start: '2025-01-03' })
-    expect(members.find((x) => x.bioguide_id === 'C000003')).toMatchObject({ serving_current_congress: false, current_term_start: null })
+    // No term on record: the file does not guess.
+    expect(members.find((x) => x.bioguide_id === 'C000003')).toMatchObject({ serving_current_congress: null, current_term_start: null })
 
     // Datapackage: one CSV resource per CSV file, fields == CSV header, FKs resolve.
     const dp = JSON.parse(readFileSync(join(dir, 'datapackage.json'), 'utf8'))
@@ -325,6 +326,34 @@ describe('exportOpenData', () => {
       const broken = (table: string, columns: string) => (when(table, columns) ? { code: '57014', message: 'statement timeout' } : null)
       await expect(run([row(1, 'A000001', 2, 'Not Voting')], { broken })).rejects.toThrow('statement timeout')
     })
+  })
+
+  it('says who serves by the rule every page uses', async () => {
+    const seat = (bioguide_id: string, congress: number, term_start: string, term_end: string | null, source = 'congress_gov+congress_legislators') =>
+      ({ bioguide_id, congress, term_start, term_end, chamber: 'house', state: 'CA', district: '12', party: 'D', caucus: null, reason_for_end: null, source })
+    const politicians = ['S', 'L', 'U'].map((id) => ({ id: `${id}000001`, name: id, chamber: 'house', state: 'CA', district: null, party: 'Democrat', photo_url: null }))
+    const member_congress_terms = [
+      seat('L000001', 119, '2025-01-03', '2026-07-11'),
+      seat('S000001', 119, '2026-02-02', null),
+      seat('U000001', 119, '2025-01-03', null, 'congress_gov'), // nobody checked this one
+    ]
+    const members = async (now: string) => {
+      await exportOpenData({ client: mockClient({ ...T, politicians, member_congress_terms }), outDir: dir, now: new Date(now) })
+      return readGz(join(dir, 'members.ndjson.gz')).trim().split('\n').map((l) => JSON.parse(l))
+        .map((m) => [m.bioguide_id, m.serving_current_congress, m.current_term_start, m.district, m.party])
+    }
+    expect(await members('2026-12-25T07:30:00Z')).toEqual([
+      ['L000001', false, null, '12', 'D'],
+      ['S000001', true, '2026-02-02', '12', 'D'],
+      ['U000001', null, null, '12', 'D'],
+    ])
+    // After noon on January 3 nobody knows yet who was sworn in.
+    expect(await members('2027-01-03T18:00:00Z')).toEqual([
+      ['L000001', false, null, '12', 'D'],
+      ['S000001', null, null, '12', 'D'],
+      ['U000001', null, null, '12', 'D'],
+    ])
+    expect(readGz(join(dir, 'members.csv.gz')).split('\n')[2]).toMatch(/^S000001,S,house,CA,12,D,,,,/)
   })
 
   it('skips bill_cosponsors when the table does not exist', async () => {
