@@ -102,4 +102,17 @@ describe('data defaults across the 120th Congress rollover', () => {
     expect(await getChamberRoster('house', undefined, after)).toEqual({ congress: 120, members: [member] })
     expect(await getChamberRoster('house', 119, after)).toEqual({ congress: 119, members: [member] })
   })
+
+  it('keeps the old Senate on show until nearly all of the new one is known', async () => {
+    const senators = (n) => Array.from({ length: n }, (_, i) => ({ bioguide_id: `S${i}`, chamber: 'senate' }))
+    const later = new Date('2027-01-04T12:00:00Z')
+    let known = 67
+    mocks.terms.mockImplementation(async (congress) => senators(congress === 119 ? 106 : known))
+    expect(await getChamberRoster('senate', undefined, later)).toEqual({ congress: 119, members: senators(106) })
+    mocks.roster.mockResolvedValue(senators(98))
+    expect(await getChamberRoster('senate', undefined, later)).toEqual({ congress: 120, members: senators(98) })
+    mocks.roster.mockResolvedValue([])
+    known = 98
+    expect(await getChamberRoster('senate', undefined, later)).toEqual({ congress: 120, members: senators(98) })
+  })
 })

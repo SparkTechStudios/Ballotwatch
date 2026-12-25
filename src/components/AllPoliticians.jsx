@@ -4,6 +4,7 @@ import RecordLink from './RecordLink'
 import { memberPath } from '../../shared/memberSlug.js'
 import SEO from './SEO'
 import { getAllCurrentMembers } from '../services/congress'
+import { listNote } from '../services/memberList'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { filterMembersByName } from '../utils/searchFilter'
 import { getLeadershipTitle, isLeadership } from '../data/leadership'
@@ -191,6 +192,8 @@ function AllPoliticians() {
     [allMembers]
   )
 
+  // While a new Congress is still being filled in, a missing member is no empty seat.
+  const note = listNote(allMembers)
   const visibleMembers = filteredMembers.slice(0, visibleCount)
   const hasMore = visibleCount < filteredMembers.length
 
@@ -222,7 +225,7 @@ function AllPoliticians() {
     <div className="bw members-register">
       <SEO
         title="Current Members and Delegates of Congress"
-        description={`Browse the current congressional roster of ${composition.rosterTotal} members and delegates. Filter by chamber, party, and state.`}
+        description={note || `Browse the current congressional roster of ${composition.rosterTotal} members and delegates. Filter by chamber, party, and state.`}
         path="/all"
         canonicalPath="/members"
       />
@@ -230,18 +233,20 @@ function AllPoliticians() {
       <header className="page-masthead">
         <div className="pm-inner">
           <h1 className="pm-title">The Members Register</h1>
-          <p className="pm-deck">The <Term id="congressNumber">current Congress</Term> has {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show how many seats each <Term id="party">party</Term> holds and how many are empty.</p>
-          <div className="composition">
-            <CompositionBlock
-              name="House"
-              term="house"
-              total={HOUSE_SEATS}
-              majority={218}
-              counts={composition.house}
-              note={`${composition.delegates.total} non-voting delegate${composition.delegates.total === 1 ? '' : 's'} listed in roster`}
-            />
-            <CompositionBlock name="Senate" term="senate" total={SENATE_SEATS} majority={51} counts={composition.senate} />
-          </div>
+          {note ? <p className="pm-deck">{note}</p> : <>
+            <p className="pm-deck">The <Term id="congressNumber">current Congress</Term> has {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show how many seats each <Term id="party">party</Term> holds and how many are empty.</p>
+            <div className="composition">
+              <CompositionBlock
+                name="House"
+                term="house"
+                total={HOUSE_SEATS}
+                majority={218}
+                counts={composition.house}
+                note={`${composition.delegates.total} non-voting delegate${composition.delegates.total === 1 ? '' : 's'} listed in roster`}
+              />
+              <CompositionBlock name="Senate" term="senate" total={SENATE_SEATS} majority={51} counts={composition.senate} />
+            </div>
+          </>}
         </div>
       </header>
 

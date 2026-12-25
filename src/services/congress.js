@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { openMemberList } from './memberList'
+import { openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { getLatestBillCongress } from './billsDb'
@@ -463,7 +463,7 @@ const STATE_NAME_TO_ABBR = {
   'Vermont': 'VT', 'Virginia': 'VA', 'Washington': 'WA', 'West Virginia': 'WV',
   'Wisconsin': 'WI', 'Wyoming': 'WY', 'District of Columbia': 'DC',
   'Puerto Rico': 'PR', 'American Samoa': 'AS', 'Guam': 'GU',
-  'Northern Mariana Islands': 'MP', 'U.S. Virgin Islands': 'VI',
+  'Northern Mariana Islands': 'MP', 'U.S. Virgin Islands': 'VI', 'Virgin Islands': 'VI',
 }
 
 // `congress`: the one whose member list this is.
@@ -510,11 +510,9 @@ export const getAllCurrentMembers = async (onBatch) => {
     // to walk the pages one-at-a-time, which took ~15-20s and left the table
     // looking half-empty (House only, "Senate vacant") for most of that time.
     // Fetch page one, then request every remaining page in parallel.
-    const { congress, first, page } = await openMemberList(congressApi, limit)
-    const firstBatch = first.members || []
-    const total = first.pagination?.count ?? firstBatch.length
-
-    let allMembers = normalizeMemberBatch(firstBatch, congress)
+    const { congress, services, first, page } = await openMemberList(congressApi, limit)
+    let listed = first.members || []
+    const total = first.pagination?.count ?? listed.length
 
     const offsets = []
     for (let offset = limit; offset < total; offset += limit) offsets.push(offset)
@@ -522,24 +520,24 @@ export const getAllCurrentMembers = async (onBatch) => {
     // Surface the first page right away, but flag whether the roster is complete
     // so the caller can hold a loading state until every chamber is in (and never
     // render a half-empty, "Senate vacant" table).
-    if (onBatch) onBatch([...allMembers], offsets.length === 0)
+    if (onBatch && offsets.length) onBatch(normalizeMemberBatch(listed, congress), false)
 
     if (offsets.length) {
       const pages = await Promise.all(
         offsets.map((offset) =>
           page(offset)
-            .then((data) => normalizeMemberBatch(data.members || [], congress))
+            .then((data) => data.members || [])
             .catch((err) => {
               console.error(`[Congress API] Member page @${offset} failed:`, err.response?.status || err.message)
               return []
             })
         )
       )
-      for (const page of pages) allMembers.push(...page)
+      listed = listed.concat(...pages)
 
       // De-dupe defensively in case page windows overlap.
       const seen = new Set()
-      allMembers = allMembers.filter((m) => {
+      listed = listed.filter((m) => {
         if (!m.bioguideId) return true
         if (seen.has(m.bioguideId)) return false
         seen.add(m.bioguideId)
@@ -547,6 +545,7 @@ export const getAllCurrentMembers = async (onBatch) => {
       })
     }
 
+    const allMembers = normalizeMemberBatch(await putRight({ congress, services, members: listed }), congress)
     console.log(`[Congress API] Total members processed: ${allMembers.length}`)
     if (onBatch) onBatch([...allMembers], true)
     return allMembers
