@@ -37,11 +37,9 @@ const PREDECESSOR = 'G000359'; // Lindsey Graham, SC, Senate term 2003-2026
 const SUCCESSOR = 'G000608';   // Darline Graham, SC, Senate term 2026-
 
 /**
- * The date the July run took for the predecessor's last recorded vote. It was
- * really June 24 (see above). Everything the successor holds
- * on or before this belongs to the predecessor; everything after is genuinely
- * theirs. Derived from the data rather than hardcoded to a swearing-in date,
- * because the roll calls are the thing being repaired.
+ * The date the July run took for the predecessor's last recorded vote. The run
+ * assumed that everything the successor holds after it is genuinely theirs. That
+ * was wrong: the predecessor's last vote was on June 24 (see above).
  */
 const HANDOFF_DATE = '2026-06-05';
 
