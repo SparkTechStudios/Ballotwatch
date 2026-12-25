@@ -4,6 +4,7 @@
 
 import { supabaseAdmin } from './supabase.js'
 import { deriveResult, officialRollCallUrl, parseRollCallId, rollCallPath, saneTally, tallyFromStats } from './rollCallResult.js'
+import { isNamedBallot } from '../../shared/namedBallot.js'
 
 // Our record of votes starts with the 119th Congress. For an older week "no
 // recorded vote" would only mean that we do not have it.
@@ -35,6 +36,8 @@ export async function withRecordedVotes(schedule) {
     .like('id', 'house-%')
     .in('bill_id', billIds)
     .gte('voted_at', covered.map((w) => w.week).sort()[0])))
+    // The election of the Speaker is a vote on a person, never on a bill.
+    .filter((c) => !isNamedBallot(c.question))
     .map((c) => ({ ...c, ...parseRollCallId(c.id) }))
     .sort((a, b) => b.session - a.session || b.roll - a.roll)
   const stats = calls.length ? await read(supabaseAdmin.from('roll_call_stats')

@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { parseRollCallId, parseBill, sane } from './floorVotes'
 import { deriveResult, succeeded, voteSourceUrl } from '../../api/_lib/rollCallResult.js'
+import { ballotVotes, candidateOf, namedBallotResult, shapeBallot, withCandidate } from '../../shared/namedBallot.js'
 import { isPlaceholderTitle } from '../../api/_lib/indexGate.js'
 
 // Matches api/_lib/site.js MAX_ROLL_CALL_ROWS: 435 + 100 plus slack.
@@ -10,6 +11,9 @@ export function billFromId(billId) {
   const p = parseBill(billId)
   return p ? { id: billId, label: p.display, href: p.href } : null
 }
+
+// `candidate` is there only when the member named somebody.
+const shapeVote = (v) => ({ position: v.position, ...(candidateOf(v) ? { candidate: candidateOf(v) } : {}), member: v.member })
 
 function countPositions(members) {
   const counted = { yea: 0, nay: 0, present: 0, notVoting: 0 }
@@ -39,11 +43,12 @@ export function fromPrerender(data) {
     votedAt: data.voted_at || null,
     bill: data.bill ? { ...billFromId(data.bill.id), title: data.bill.title || null, source_url: data.bill.source_url || null } : null,
     tally: data.tally || null,
+    ballot: data.ballot || null,
     party: data.party || null,
     result: data.result || null,
     resultOfficial: data.resultOfficial === true,
     sourceUrl: data.source_url || null,
-    votes: (data.votes || []).map((v) => ({ position: v.position, member: v.member })),
+    votes: (data.votes || []).map(shapeVote),
   }
 }
 
@@ -63,7 +68,7 @@ export async function getRollCall({ congress, chamber, session, roll }) {
   const [{ data: rc }, { data: stats }, { data: rows }] = await Promise.all([
     supabase.from('roll_calls').select('id, bill_id, question, description, voted_at, official_result').eq('id', id).maybeSingle(),
     supabase.from('roll_call_stats').select('dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').eq('roll_call_id', id).maybeSingle(),
-    supabase.from('votes').select('position, source_url, voted_at, politicians:politician_id ( id, name, party, state, district )').eq('roll_call_id', id).limit(MAX_ROLL_CALL_ROWS),
+    withCandidate((extra) => supabase.from('votes').select(`position${extra}, source_url, voted_at, politicians:politician_id ( id, name, party, state, district )`).eq('roll_call_id', id).limit(MAX_ROLL_CALL_ROWS)),
   ])
   if (!rc) return null
 
@@ -74,15 +79,18 @@ export async function getRollCall({ congress, chamber, session, roll }) {
   }
 
   const members = (rows || []).filter((r) => r.politicians)
+  // The election of the Speaker: a count per person instead of yes and no.
+  const ballot = shapeBallot(rc.question, members)
   const counted = countPositions(members)
   const statYea = stats ? (stats.dem_yea || 0) + (stats.rep_yea || 0) + (stats.ind_yea || 0) : null
   const statNay = stats ? (stats.dem_nay || 0) + (stats.rep_nay || 0) + (stats.ind_nay || 0) : null
   const hasStats = statYea != null && statYea + statNay > 0
-  const tally = hasStats
+  const tally = ballot ? null : hasStats
     ? { yea: statYea, nay: statNay, present: counted.present, notVoting: counted.notVoting }
     : (members.length ? counted : null)
   const trusted = tally ? sane(tally.yea, tally.nay, meta.chamber) : false
-  const result = trusted ? deriveResult(rc.question, tally.yea, tally.nay, meta.chamber, rc.description, rc.official_result) : null
+  const result = ballot ? namedBallotResult(ballot.candidates)
+    : trusted ? deriveResult(rc.question, tally.yea, tally.nay, meta.chamber, rc.description, rc.official_result) : null
 
   return {
     id,
@@ -92,16 +100,17 @@ export async function getRollCall({ congress, chamber, session, roll }) {
     votedAt: rc.voted_at || members[0]?.voted_at || null,
     bill,
     tally: trusted ? tally : null,
+    ballot,
     party: stats ? {
       dem: { yea: stats.dem_yea || 0, nay: stats.dem_nay || 0 },
       rep: { yea: stats.rep_yea || 0, nay: stats.rep_nay || 0 },
       ind: { yea: stats.ind_yea || 0, nay: stats.ind_nay || 0 },
     } : null,
     result,
-    resultOfficial: succeeded(rc.official_result) !== null,
+    resultOfficial: !ballot && succeeded(rc.official_result) !== null,
     sourceUrl: voteSourceUrl(id, members[0]?.source_url),
-    votes: members
-      .map((r) => ({ position: r.position, member: r.politicians }))
+    votes: ballotVotes(ballot, members)
+      .map((r) => shapeVote({ ...r, member: r.politicians }))
       .sort((a, b) => a.member.name.localeCompare(b.member.name)),
   }
 }

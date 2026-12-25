@@ -6,6 +6,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: (t) => db.
 
 import { withRecordedVotes } from '../../api/_lib/scheduledVotes.js'
 import { renderThisWeekBody, thisWeekMarkdown } from '../../api/_lib/renderInfo.js'
+import { tellRepLine } from '../../shared/scheduleWords.js'
 import { congressGovBillUrl } from '../../src/utils/tellYourRepDraft.js'
 
 // Real votes of December 2026 (and one of January): [bill, roll, day, question, yea, nay].
@@ -67,6 +68,19 @@ describe('withRecordedVotes', () => {
     const schedule = await withRecordedVotes({ weeks: [week('2026-12-21', ['119-s-6088'])] })
     expect(votesOf(schedule)['119-s-6088']).toMatchObject({ tally: null, result: null })
     expect(renderThisWeekBody(page(schedule))).toContain('Voted on Dec 21 · <a href="/vote/119/house/2/382">House roll call 382</a>')
+  })
+
+  // The election of the Speaker is on a person. A row that names a bill anyway is not the vote on that bill.
+  it('never takes the election of the Speaker for a vote on a bill', async () => {
+    db.responses.roll_calls.data.push({ id: 'house-119-2-390', bill_id: '119-s-4035', voted_at: '2026-12-21', question: 'Election of the Speaker', description: null, official_result: 'Johnson (LA)' }, { id: 'house-119-2-391', bill_id: '119-s-6088', voted_at: '2026-12-21', question: 'Election of the Speaker', description: null, official_result: 'Johnson (LA)' })
+    db.responses.roll_call_stats.data.push({ roll_call_id: 'house-119-2-390', rep_yea: 218, dem_nay: 215 })
+    const schedule = await withRecordedVotes({ weeks: [week('2026-12-21', ['119-s-4035', '119-s-6088'])] })
+    expect(votesOf(schedule)).toEqual({ '119-s-4035': null, '119-s-6088': expect.objectContaining({ roll_call_id: 'house-119-2-382', on_passage: true, result: 'Passed' }) })
+    for (const text of [renderThisWeekBody(page(schedule)), thisWeekMarkdown(page(schedule))]) {
+      expect(text).toContain('No recorded vote yet')
+      expect(text).not.toMatch(/Speaker|Johnson|218/)
+    }
+    expect(Object.values(votesOf(schedule)).map(tellRepLine)).toEqual(['Tell your rep before the vote', 'Tell your rep what you think'])
   })
 
   it('says nothing about a week our record does not cover, and reads nothing for it', async () => {

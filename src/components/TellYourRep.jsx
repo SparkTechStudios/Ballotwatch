@@ -10,6 +10,7 @@ import {
   normalizeChamber,
   seatLabel,
   voteFor,
+  candidateFor,
 } from '../utils/tellYourRepDraft'
 import { getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
@@ -266,8 +267,12 @@ export default function TellYourRep({ context, members }) {
 
   const describeVote = (m) => {
     if (context?.kind !== 'vote') return null
+    const candidate = candidateFor(context, m)
+    if (candidate) return `Voted for ${candidate}`
     const position = voteFor(context, m)
     if (position) return `Voted ${position}`
+    // Listed, but without the name they called out (shared/namedBallot.js).
+    if (m.bioguideId && context.memberVotes?.[m.bioguideId] === null) return 'Vote not in our record yet'
     const c = normalizeChamber(m.chamber)
     if (voteChamber && c && c !== voteChamber) return `${CHAMBER_NAME[c]}: not part of this vote`
     return 'No recorded vote'

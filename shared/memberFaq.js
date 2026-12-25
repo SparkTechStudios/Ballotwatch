@@ -8,6 +8,7 @@
 // is no sentence and no FAQ, never invented numbers. Neither text mentions the
 // vote list or its links, because the two pages list votes differently.
 import { BRAND } from '../src/config/brand.js'
+import { speakerVotes, speakerVotesPart } from './memberRecord.js'
 
 const count = (v) => (v == null || v === '' ? NaN : Number(v))
 
@@ -36,12 +37,12 @@ export function memberTally(m) {
   const notVoting = count(s.not_voting_count)
   const present = count(s.present_count ?? 0)
   if (![total, yea, nay, notVoting, present].every(Number.isFinite) || total <= 0 || !s.congress) return null
-  return { congress: s.congress, total, yea, nay, present, notVoting }
+  return { congress: s.congress, total, yea, nay, present, notVoting, named: speakerVotes(s) }
 }
 
 // Pages say yes and no (`plain`); the Markdown copy keeps the official words.
 function tallyCounts(t, plain) {
-  return `${t.yea} ${plain ? 'yes' : 'yea'}, ${t.nay} ${plain ? 'no' : 'nay'}, ${t.present} present, ${t.notVoting} not voting`
+  return `${t.yea} ${plain ? 'yes' : 'yea'}, ${t.nay} ${plain ? 'no' : 'nay'}, ${t.present} present, ${t.notVoting} not voting${speakerVotesPart(t.named)}`
 }
 
 function votesPhrase(t) {

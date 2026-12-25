@@ -88,6 +88,7 @@ The app pages need a free account in the browser: your saved representatives, th
 - Tools: find_representatives(address | zip), search_members(query?, state?, chamber?, party?), get_member(bioguide_id), get_member_record(bioguide_id), get_member_votes(bioguide_id, bill?, position?, since?, until?, limit?, offset?), get_member_bills(bioguide_id), compare_members(bioguide_id_a, bioguide_id_b), get_recent_votes(chamber?, since?, until?, bill?, query?, limit?), get_roll_call(congress, chamber, session, roll, state?, party?, position?, bioguide_ids?, format?), search_bills(query?, congress?, stage?, sponsor?, has_vote?, limit?), get_bill(id), explain_bill(id), get_floor_schedule(week?), search(query), fetch(id)
 - Start from a name with search_members (nicknames and close spellings work; it returns the Bioguide ID the other tools take), or from an address or ZIP code with find_representatives. Both return sitting members: a member who left office is marked `serving: false` and is never listed as someone's representative. A ZIP code that spans districts returns every district it touches.
 - get_recent_votes lists roll calls newest first (filter by chamber, dates, bill or words); get_roll_call returns one roll call, with members grouped by position when more than 60 match. Request format "full" for individual vote objects. get_member_votes with `bill` answers "how did this member vote on H.R. 1". compare_members counts how often two members of one chamber voted the same way this Congress.
+- The House elects its Speaker by name, not by yea or nay (example: https://www.ballotwatch.io/vote/119/house/1/2). There, position is "Candidate" and candidate is the person the member named. get_roll_call and /api/v1/votes/{rollCallId} give the count per candidate; the tools leave the tally null, and result_derived says who was elected, counted from those votes. In member totals such a vote is in total_votes and in none of the yea, nay, present or not-voting counts. While the names of such an election are not in the record yet, position is null (not known, which does not mean absent), a note says so, and the totals leave it out.
 - get_member_record returns the "record in 60 seconds" facts (seat, votes cast / not voting this Congress, ten most recent votes; no campaign-finance data) and the card URL /politician/{bioguide_id}/record. get_floor_schedule returns the House weekly floor schedule (this week and next, or the week containing `week`) from docs.house.gov; the Senate publishes no equivalent.
 - search and fetch are the generic pair ChatGPT deep research and company knowledge call: search(query) takes a name, a ZIP code, a bill number or title words and returns { results: [{ id, title, url }] }; fetch(id) returns { id, title, text, url, metadata } with the record as Markdown. Ids look like member:P000197, bill:119-hr-1 and vote:house-119-1-145; fetch also takes a ballotwatch.io record URL. Other clients get more from the specific tools above.
 - Prompts (shown as slash commands in clients that support them): my_representatives, member_record, how_did_they_vote, this_week_in_congress, explain_a_bill.
@@ -194,7 +195,7 @@ Columns:
 
 ## roll_calls: Roll-call votes
 
-Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.
+Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result. The election of the Speaker has no yea or nay: count the candidates in votes.
 Files: roll_calls.csv.gz, roll_calls.ndjson.gz; per Congress: roll_calls-{congress}.csv.gz, roll_calls-{congress}.ndjson.gz
 Primary key: id
 Foreign keys: bill_id -> bills.id
@@ -222,15 +223,16 @@ Columns:
 
 ## votes: Member votes
 
-How each member voted on each roll call: Yea, Nay, Present, or Not Voting.
+How each member voted on each roll call: Yea, Nay, Present, Not Voting, or, when the House elects its Speaker, the candidate the member named.
 Files: votes.csv.gz, votes.ndjson.gz; per Congress: votes-{congress}.csv.gz, votes-{congress}.ndjson.gz
 Primary key: roll_call_id + bioguide_id
 Foreign keys: roll_call_id -> roll_calls.id; bioguide_id -> members.bioguide_id
 Columns:
   - roll_call_id (string): Roll call id, e.g. house-119-2-295.
   - bioguide_id (string): Member's Bioguide ID.
-  - position (string): Yea, Nay, Present, or Not Voting.
+  - position (string): Yea, Nay, Present, Not Voting, or Candidate (a vote by name, in the election of the Speaker). Empty while the names of such an election are not in the record yet; the manifest notes say which.
   - voted_at (date): Date of the vote.
+  - candidate (string): Who the member named, spelled as the House Clerk prints it, e.g. Johnson (LA). Set only when position is Candidate.
 
 # 3. REST API (no key required for GET)
 
@@ -263,7 +265,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 
@@ -364,11 +366,11 @@ Arguments:
 
 ## get_member_votes (Get member votes)
 
-Recorded votes for a member, newest first, with the question, bill, position, and official source. Pass bill to answer "how did this member vote on H.R. 1" (every roll call on that bill), position to list only their Nay or Not Voting votes, and since / until for a date range. Page with offset.
+Recorded votes for a member, newest first, with the question, bill, position, and official source. Pass bill to answer "how did this member vote on H.R. 1" (every roll call on that bill), position to list only their Nay or Not Voting votes, and since / until for a date range. In an election of the Speaker, position is "Candidate" and candidate is the person the member named. Page with offset.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
   - bill (string, optional, max length 40): Only votes on this bill: 119-hr-1 or "H.R. 1"
-  - position (one of Yea|Nay|Present|Not Voting, optional): Vote position, exactly one of "Yea", "Nay", "Present" or "Not Voting" (case-sensitive)
+  - position (one of Yea|Nay|Present|Not Voting|Candidate, optional): Vote position, exactly one of "Yea", "Nay", "Present", "Not Voting" or "Candidate" (case-sensitive). "Candidate" is a vote for a person by name, in the election of the Speaker; candidate says who
   - since (string, optional, pattern ^\d{4}-\d{2}-\d{2}$): YYYY-MM-DD, inclusive
   - until (string, optional, pattern ^\d{4}-\d{2}-\d{2}$): YYYY-MM-DD, inclusive
   - limit (integer, optional, min 1, max 100): Default 25
@@ -400,7 +402,7 @@ Arguments:
 
 ## get_roll_call (Get roll call)
 
-One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie.
+One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie. The election of the Speaker has no yea or nay: candidates gives the count for each person named, votes_by_candidate who named them, and result_derived who was elected, counted from those votes.
 Arguments:
   - congress (integer, required, min 1, max 200): Congress number, 1 to 200, e.g. 119 for the 119th Congress (2025-2026)
   - chamber (one of house|senate, required): Chamber, lowercase: "house" or "senate"
@@ -408,7 +410,7 @@ Arguments:
   - roll (integer, required, min 1, max 5000): Roll-call number within that chamber and session, 1 to 5000, e.g. 145. get_recent_votes lists them.
   - state (string, optional, max length 30): State or territory, by name or two-letter code, e.g. "Ohio" or "OH"
   - party (string, optional, max length 20): D, R or I (or Democrat, Republican, Independent)
-  - position (one of Yea|Nay|Present|Not Voting, optional): Vote position, exactly one of "Yea", "Nay", "Present" or "Not Voting" (case-sensitive)
+  - position (one of Yea|Nay|Present|Not Voting|Candidate, optional): Vote position, exactly one of "Yea", "Nay", "Present", "Not Voting" or "Candidate" (case-sensitive). "Candidate" is a vote for a person by name, in the election of the Speaker; candidate says who
   - bioguide_ids (array, optional): Only these members
   - format (one of compact|full, optional): "full" forces one object per member; "compact" forces grouped strings. Default: full for 60 members or fewer.
 

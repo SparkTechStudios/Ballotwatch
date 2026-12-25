@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { partyBreaks } from '../../shared/partyBreaks.js'
 import { deriveResult } from '../../api/_lib/rollCallResult.js'
+import { isNamedBallot, namedBallotResult, readCandidateCount } from '../../shared/namedBallot.js'
 
 // Reads the most recent recorded floor votes straight from the database for the
 // front page. Deliberately conservative: it only surfaces fields we can stand
@@ -187,6 +188,12 @@ async function fetchRecentFloorVotes(fetchCount) {
       v.yea = t.yea
       v.nay = t.nay
       v.result = deriveResult(v.question, t.yea, t.nay, v.chamber, v.description, v.officialResult)
+    }))
+
+    // The election of the Speaker has a count per person instead.
+    await Promise.all(votes.filter((v) => isNamedBallot(v.question)).map(async (v) => {
+      const candidates = await readCandidateCount(supabase, v.id)
+      if (candidates.length) Object.assign(v, { yea: null, nay: null, candidates, result: namedBallotResult(candidates) })
     }))
 
     return { votes, recordedThrough }

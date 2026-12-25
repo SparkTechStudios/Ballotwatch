@@ -148,3 +148,32 @@ describe('getMemberDashboardData — roll_calls JOIN behavior', () => {
     warn.mockRestore();
   });
 });
+
+// Value: protects=the member page's vote list naming who was voted for as Speaker; fails_when=the name is dropped, or an unrepaired row reads "Not voting"; why_new=votes by name are new; seam=the mocked client above
+describe('getMemberDashboardData and a vote by name', () => {
+  const vote = { politician_id: 'A000001', bill_id: null, roll_call_id: 'house-119-1-2', voted_at: '2025-01-03', source_url: null, bills: null };
+  const load = async (row) => {
+    tableResponses['votes'] = { data: [{ ...vote, ...row }], error: null };
+    tableResponses['roll_calls'] = { data: [{ id: 'house-119-1-2', question: 'Election of the Speaker' }], error: null };
+    tableResponses['roll_call_stats'] = { data: [], error: null };
+    return (await getMemberDashboardData('A000001')).votes[0];
+  };
+
+  it('carries the name, and withholds "Not Voting" while the ballot has none', async () => {
+    expect(await load({ position: 'Candidate', candidate: 'Emmer' })).toMatchObject({ position: 'Candidate', candidate: 'Emmer' });
+    expect(await load({ position: 'Not Voting', candidate: null })).toMatchObject({ position: null, candidate: null });
+    // `select *` on a table without the column simply has no name.
+    expect(await load({ position: 'Yea' })).toMatchObject({ position: 'Yea', candidate: null });
+  });
+
+  it('calls nobody absent in the House when the questions cannot be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    tableResponses['votes'] = { data: [
+      { ...vote, position: 'Not Voting' }, { ...vote, roll_call_id: 'house-119-1-3', position: 'Nay' }, { ...vote, roll_call_id: 'senate-119-1-3', position: 'Not Voting' },
+    ], error: null };
+    tableResponses['roll_calls'] = { data: null, error: { message: 'connection lost' } };
+    const { votes } = await getMemberDashboardData('A000001');
+    expect(votes.map((v) => v.position)).toEqual([null, 'Nay', 'Not Voting']);
+    warn.mockRestore();
+  });
+});

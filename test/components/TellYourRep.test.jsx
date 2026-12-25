@@ -154,6 +154,18 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     delete document.execCommand
   })
 
+  // Value: protects=the hand-off on an election of the Speaker; fails_when=it prints "Voted Candidate", or "No recorded vote" for a member who voted; why_new=votes by name are new; seam=the mocked lookups above
+  it('says who each member named for Speaker, and when that name is not on record', () => {
+    const context = { ...voteContext, title: 'Election of the Speaker', memberVotes: { P000197: 'Candidate' }, memberCandidates: { P000197: 'Jeffries' } }
+    const members = [{ ...pelosi, name: 'Nancy Pelosi', lastName: 'Pelosi' }]
+    const { container, rerender } = render(<TellYourRep context={context} members={members} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Write to/ }))
+    expect(container.querySelector('.tyr-member-vote').textContent).toBe('Voted for Jeffries')
+    expect(textarea().value).toContain('You voted for Jeffries.')
+    rerender(<TellYourRep context={{ ...context, memberVotes: { P000197: null }, memberCandidates: {} }} members={members} />)
+    expect(container.querySelector('.tyr-member-vote').textContent).toBe('Vote not in our record yet')
+  })
+
   it('resolves the person’s own members from the saved address and shows how each voted', async () => {
     localStorage.setItem('userData', JSON.stringify({ address: ADDRESS }))
     lookups.findMembersForAddress.mockResolvedValue({ state: 'CA', district: '11', members: [padilla, pelosi, schiff] })

@@ -8,13 +8,17 @@ import { membersMarkdown } from './renderMembers.js'
 import { memberTallySentence, memberFaq } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
-import { recordHeadline, recordPath, recordSeatTitle } from '../../shared/memberRecord.js'
+import { recordHeadline, recordPath, recordSeatTitle, speakerVotes, speakerVotesPart } from '../../shared/memberRecord.js'
 import { memberPath } from '../../shared/memberSlug.js'
-import { resultBasis, resultMarkdown, RESULT_SOURCES, tieLine } from '../../shared/voteWords.js'
+import { candidateLine, candidateOf } from '../../shared/namedBallot.js'
+import { absentLine, resultBasis, resultMarkdown, RESULT_SOURCES, tieLine, UNNAMED_BALLOT } from '../../shared/voteWords.js'
 
 function cell(s) {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim()
 }
+
+// The official word (Yea, Nay), or who the member named for Speaker.
+const markdownVote = (v) => candidateOf(v) || v.position
 
 export function memberMarkdown(m) {
   const seat = m.chamber === 'senate' ? `Senator, ${m.state}` : `Representative, ${m.state}${m.district ? `-${m.district}` : ''}`
@@ -28,7 +32,7 @@ export function memberMarkdown(m) {
     `- Sources: ${m.congress_gov_url} · ${m.source_url}`,
     `- Recorded votes: ${m.voteCount}`,
   ]
-  if (m.stats) lines.push(`- ${ord(m.stats.congress)} Congress: ${m.stats.total_votes} votes, ${m.stats.yea_count} yea, ${m.stats.nay_count} nay, ${m.stats.not_voting_count} not voting, votes with party ${m.stats.party_loyalty_pct}%`)
+  if (m.stats) lines.push(`- ${ord(m.stats.congress)} Congress: ${m.stats.total_votes} votes, ${m.stats.yea_count} yea, ${m.stats.nay_count} nay, ${m.stats.not_voting_count} not voting${speakerVotesPart(speakerVotes(m.stats))}, votes with party ${m.stats.party_loyalty_pct}%`)
   if (m.updatedAt) lines.push(`- Data updated: ${m.updatedAt}`)
   const tally = memberTallySentence(m)
   if (tally) lines.push('', tally)
@@ -39,7 +43,7 @@ export function memberMarkdown(m) {
   lines.push('', `## Latest ${m.votes.length} votes`, '', '| Date | Roll call | Question | Bill | Vote | Source |', '|---|---|---|---|---|---|')
   for (const v of m.votes) {
     const vp = rollCallPath(v.roll_call_id)
-    lines.push(`| ${cell(v.voted_at)} | ${vp ? `[${cell(v.roll_call_id)}](${SITE}${vp})` : cell(v.roll_call_id)} | ${cell(v.question)} | ${v.bill ? `[${cell(billLabel(v.bill.id))}](${SITE}${billPath(v.bill.id)})${v.bill.title ? ` ${cell(v.bill.title)}` : ''}` : ''} | ${cell(v.position)} | ${v.source_url ? `[record](${v.source_url})` : ''} |`)
+    lines.push(`| ${cell(v.voted_at)} | ${vp ? `[${cell(v.roll_call_id)}](${SITE}${vp})` : cell(v.roll_call_id)} | ${cell(v.question)} | ${v.bill ? `[${cell(billLabel(v.bill.id))}](${SITE}${billPath(v.bill.id)})${v.bill.title ? ` ${cell(v.bill.title)}` : ''}` : ''} | ${cell(markdownVote(v))} | ${v.source_url ? `[record](${v.source_url})` : ''} |`)
   }
   for (const [title, list] of [['Bills sponsored', m.bills?.sponsored], ['Bills cosponsored', m.bills?.cosponsored]]) {
     if (!list?.items?.length) continue
@@ -66,7 +70,7 @@ export function recordMarkdown(r) {
     `- Bioguide ID: ${r.id}`,
   ]
   if (r.servingSince && r.congress) lines.push(`- Serving in the ${ord(r.congress)} Congress since: ${r.servingSince}`)
-  if (r.stats) lines.push(`- ${ord(r.stats.congress)} Congress: ${r.stats.total} roll calls, ${r.stats.cast} votes cast (${r.stats.yea} yea, ${r.stats.nay} nay, ${r.stats.present} present), ${r.stats.notVoting} not voting (${r.stats.notVotingPct}%)`)
+  if (r.stats) lines.push(`- ${ord(r.stats.congress)} Congress: ${r.stats.total} roll calls, ${r.stats.cast} votes cast (${r.stats.yea} yea, ${r.stats.nay} nay, ${r.stats.present} present${speakerVotesPart(r.stats.named)}), ${r.stats.notVoting} not voting (${r.stats.notVotingPct}%)`)
   else lines.push('- Vote totals for the current Congress: not available yet')
   lines.push(`- Canonical: ${SITE}${recordPath(r.id, r.name)}`, `- Full record: ${SITE}${memberPath(r.id, r.name)}`)
   lines.push(`- Sources: ${r.sources.congressGov} · ${r.sources.bioguide} · ${r.sources.chamberVotes}`)
@@ -78,7 +82,7 @@ export function recordMarkdown(r) {
     if (r.thin) lines.push(`${r.voteCount} recorded vote${r.voteCount === 1 ? '' : 's'} so far; all are shown.`, '')
     lines.push('| Date | Roll call | Question | Bill | Vote | Result | Source |', '|---|---|---|---|---|---|---|')
     for (const v of r.recentVotes) {
-      lines.push(`| ${cell(v.voted_at)} | ${v.path ? `[${cell(v.roll_call_id)}](${SITE}${v.path})` : cell(v.roll_call_id)} | ${cell(v.question)} | ${v.bill ? `[${cell(v.bill.label)}](${SITE}${v.bill.path})${v.bill.title ? ` ${cell(v.bill.title)}` : ''}` : ''} | ${cell(v.position)} | ${cell(v.result)} | ${v.source_url ? `[record](${v.source_url})` : ''} |`)
+      lines.push(`| ${cell(v.voted_at)} | ${v.path ? `[${cell(v.roll_call_id)}](${SITE}${v.path})` : cell(v.roll_call_id)} | ${cell(v.question)} | ${v.bill ? `[${cell(v.bill.label)}](${SITE}${v.bill.path})${v.bill.title ? ` ${cell(v.bill.title)}` : ''}` : ''} | ${cell(markdownVote(v))} | ${cell(v.result)} | ${v.source_url ? `[record](${v.source_url})` : ''} |`)
     }
   }
   lines.push('', 'Every member gets this same template. The votes are the most recent on record, not a selection. ' + RESULT_SOURCES, '', `Full record and API: ${SITE}/llms.txt`)
@@ -95,14 +99,18 @@ export function rollCallMarkdown(rc) {
   if (rc.bill) lines.push(`- Bill: [${billLabel(rc.bill.id)}](${SITE}${billPath(rc.bill.id)})${rc.bill.title ? ` ${rc.bill.title}` : ''}${rc.bill.source_url ? ` (${rc.bill.source_url})` : ''}`)
   if (rc.voted_at) lines.push(`- Date: ${rc.voted_at}`)
   if (rc.tally) lines.push(`- Tally: ${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.tally.present ? `, ${rc.tally.present} present` : ''}${rc.tally.notVoting ? `, ${rc.tally.notVoting} not voting` : ''}`)
-  if (rc.party) lines.push(`- By party: D ${rc.party.dem.yea}-${rc.party.dem.nay}, R ${rc.party.rep.yea}-${rc.party.rep.nay}, I ${rc.party.ind.yea}-${rc.party.ind.nay}`)
+  if (rc.ballot) {
+    lines.push(rc.ballot.recorded ? `- Votes by name: ${candidateLine(rc.ballot.candidates)}` : `- Votes by name: ${UNNAMED_BALLOT}`)
+    if (rc.ballot.recorded && absentLine(rc.ballot)) lines.push(`- No name given: ${absentLine(rc.ballot)}`)
+  }
+  if (rc.party && !rc.ballot) lines.push(`- By party: D ${rc.party.dem.yea}-${rc.party.dem.nay}, R ${rc.party.rep.yea}-${rc.party.rep.nay}, I ${rc.party.ind.yea}-${rc.party.ind.nay}`)
   if (rc.result) lines.push(`- Result (${resultBasis(rc)}): ${rc.result}${tieLine(rc) ? `. ${tieLine(rc)}` : ''}`)
   lines.push(`- Canonical: ${SITE}${rollCallPath(rc.id)}`)
   if (rc.source_url) lines.push(`- Official record: ${rc.source_url}`)
   if (rc.updatedAt) lines.push(`- Data updated: ${rc.updatedAt}`)
   if (rc.votes.length) {
     lines.push('', `## Every member (${rc.votes.length})`, '', '| Member | Seat | Vote |', '|---|---|---|')
-    for (const v of rc.votes) lines.push(`| [${cell(v.member.name)}](${SITE}${memberPath(v.member.id, v.member.name)}) | ${cell(v.member.party)} ${cell(v.member.state)}${v.member.district ? `-${cell(v.member.district)}` : ''} | ${cell(v.position)} |`)
+    for (const v of rc.votes) lines.push(`| [${cell(v.member.name)}](${SITE}${memberPath(v.member.id, v.member.name)}) | ${cell(v.member.party)} ${cell(v.member.state)}${v.member.district ? `-${cell(v.member.district)}` : ''} | ${cell(markdownVote(v))} |`)
   }
   lines.push('', `Full record and API: ${SITE}/llms.txt`)
   return lines.join('\n') + '\n'

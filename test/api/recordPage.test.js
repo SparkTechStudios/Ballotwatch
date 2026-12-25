@@ -181,7 +181,8 @@ describe('record in 60 seconds: share image data', () => {
     mock.responses.etl_metadata = { data: { value: '2026-10-02T12:12:53Z' } }
     const r = await fetchRecordCardData('p000197', mock)
     expect(r).toMatchObject({ name: 'Nancy Pelosi', district: '11', stats: { total: 676, cast: 615, notVoting: 61 }, updatedAt: '2026-10-02T12:12:53Z' })
-    expect(mock.tables().sort()).toEqual(['etl_metadata', 'member_congress_terms', 'member_stats', 'politicians'])
+    // roll_calls: whether a missed vote was an election of the Speaker without names (shared/latestMemberStats.js).
+    expect(mock.tables().sort()).toEqual(['etl_metadata', 'member_congress_terms', 'member_stats', 'politicians', 'roll_calls'])
     expect(await fetchRecordCardData('bad id', mock)).toBeNull()
   })
 })

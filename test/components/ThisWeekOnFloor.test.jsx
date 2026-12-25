@@ -221,3 +221,20 @@ describe('ThisWeekPage', () => {
     expect(document.querySelector('meta[name="robots"]')).toBeNull()
   })
 })
+
+// Value: protects=the Speaker's election on This Week; fails_when=the row has no count or prints yes and no; why_new=votes by name are new; seam=the mocked services above
+describe('ThisWeekOnFloor and the election of the Speaker', () => {
+  afterEach(cleanup)
+  it('shows the count per person and who was elected', async () => {
+    services.getFloorSchedule.mockResolvedValue(published([]))
+    services.getRecentFloorVotes.mockResolvedValue({ recordedThrough: '2027-01-03', votes: [
+      { id: 'house-120-1-2', chamber: 'House', number: 2, question: 'Election of the Speaker', description: null, bill: null, yea: null, nay: null, result: 'Johnson (LA) elected', candidates: [{ candidate: 'Johnson (LA)', votes: 218 }, { candidate: 'Jeffries', votes: 215 }] },
+      { id: 'house-120-1-1', chamber: 'House', number: 1, question: 'Election of the Speaker', description: null, bill: null, yea: null, nay: null, result: 'No one elected', candidates: [{ candidate: 'Jeffries', votes: 1 }] },
+    ] })
+    const { container } = renderIt()
+    expect(await screen.findByText('Johnson (LA) 218, Jeffries 215')).toBeInTheDocument()
+    expect([...container.querySelectorAll('.twof-result')].map((n) => [n.textContent, n.className])).toEqual([
+      ['Johnson (LA) elected', 'twof-result twof-result--pass'], ['No one elected', 'twof-result twof-result--fail'],
+    ])
+  })
+})

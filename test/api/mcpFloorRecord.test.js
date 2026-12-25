@@ -196,7 +196,7 @@ describe('get_member_record', () => {
       { question: 'On Passage', position: 'Yea', result: 'Tied', result_note: expect.stringContaining('The Vice President may have cast the deciding vote'), position_note: undefined },
       {
         question: 'Election of the Speaker', position: null, result: null, result_note: undefined,
-        position_note: "Members voted for a candidate by name. BallotWatch records only Yea, Nay, Present and Not Voting, so each member's choice is not in this record; see source_url for the official record.",
+        position_note: 'Members voted for a person by name, and those names are not in this record yet. See source_url for the official record.',
       },
     ])
   })
