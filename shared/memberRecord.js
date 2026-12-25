@@ -15,9 +15,9 @@
 //     only when the tally passes the sanity check. Otherwise no result is shown.
 //
 // Deliberately left off: the party-majority match rate (a score, and its
-// methodology is not published on /methodology), sponsored-bill counts (the
-// sponsor columns are populated for only part of the bills table, so a count
-// would be wrong for some members and not others), and any campaign-finance
+// methodology is not published on /methodology), sponsored-bill counts (sponsors
+// are on record from the 119th Congress on, so a count would be short for
+// everybody who served before), and any campaign-finance
 // data (contributor names must never reach a share surface).
 //
 // This module is pure and is used by the server loader (api/_lib/pages.js),

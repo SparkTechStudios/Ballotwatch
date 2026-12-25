@@ -25,10 +25,10 @@ describe('renderPage', () => {
   it('adds sponsored and cosponsored bill sections after the existing ones, and omits them when the read failed', () => {
     const html = renderPage(shell, member)
     expect(html).toContain('Bills They Sponsored')
-    expect(html).toContain('31 bills sponsored · most recent 1 shown')
+    expect(html).toContain('31 bills sponsored since January 2025 · most recent 1 shown')
     expect(html).toContain('href="/bill/119/hr/1234">H.R. 1234 · Housing &lt;Affordability&gt; Act</a>')
     expect(html).toContain('href="https://www.congress.gov/bill/119th-congress/house-bill/1234" rel="noopener">Congress.gov</a>')
-    expect(html).toContain('140 bills cosponsored')
+    expect(html).toContain('140 bills cosponsored since January 2025')
     expect(html.indexOf('How They Voted')).toBeLessThan(html.indexOf('Bills They Sponsored'))
     expect(html.indexOf('Bills They Sponsored')).toBeLessThan(html.indexOf('Bills They Cosponsored'))
     expect(html.indexOf('Bills They Cosponsored')).toBeLessThan(html.indexOf('rc-colophon'))
@@ -133,7 +133,7 @@ describe('renderMarkdown', () => {
     const md = renderMarkdown(member)
     expect(md.startsWith('# Nancy Pelosi')).toBe(true)
     expect(md).toContain('- Canonical: https://www.ballotwatch.io/politician/P000197-nancy-pelosi')
-    expect(md).toContain('## Bills sponsored (31, most recent 1 shown)')
+    expect(md).toContain('## Bills sponsored since January 2025 (31, most recent 1 shown)')
     expect(md).toContain('| 2026-09-03 | [house-119-2-295](https://www.ballotwatch.io/vote/119/house/2/295) | On Passage |')
     expect(md.length).toBeLessThan(renderPage(shell, member).length / 4)
 

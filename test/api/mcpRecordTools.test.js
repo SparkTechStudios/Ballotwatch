@@ -357,7 +357,7 @@ describe('get_member_bills', () => {
     expect(out.cosponsored.total).toBe(31)
     expect(out.cosponsored.bills.map((b) => b.label)).toEqual(['S. 7'])
     expect(out).toMatchObject({ name: 'Nancy Pelosi', canonical: `${SITE}/politician/P000197-nancy-pelosi`, source_url: 'https://www.congress.gov/member/P000197' })
-    expect(out.note).toMatch(/can be incomplete/)
+    expect(out.note).toMatch(/totals count bills since January 2025: source_url is the member's full list/)
   })
 
   it('reports an unknown member and a malformed id', async () => {

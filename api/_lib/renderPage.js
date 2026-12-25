@@ -7,7 +7,7 @@
 // JSON so the React page can render without refetching.
 
 import { officialRollCallUrl, rollCallPath, TIED } from './rollCallResult.js'
-import { billPath, billLabel } from './pages.js'
+import { billPath, billLabel, SPONSORS_SINCE } from './pages.js'
 import { congressOrdinal } from './billCard.js'
 import { signedSummary } from './billSummary.js'
 import { SITE_ORIGIN as SITE } from './site.js'
@@ -195,7 +195,7 @@ function billItemHtml(b) {
 function billsSectionHtml(title, list, verb) {
   if (!list || !list.items.length) return ''
   const n = list.items.length
-  return `<section class="pol-editorial"><h2 class="pol-section-title">${title}</h2><div class="pol-section-label">${Number(list.total) || n} bill${(Number(list.total) || n) === 1 ? '' : 's'} ${verb} · most recent ${n} shown</div><ul class="pol-bills">${list.items.map(billItemHtml).join('')}</ul></section>`
+  return `<section class="pol-editorial"><h2 class="pol-section-title">${title}</h2><div class="pol-section-label">${Number(list.total) || n} bill${(Number(list.total) || n) === 1 ? '' : 's'} ${verb} since ${SPONSORS_SINCE} · most recent ${n} shown</div><ul class="pol-bills">${list.items.map(billItemHtml).join('')}</ul></section>`
 }
 
 // Sponsored bills, then a shorter cosponsored list. Empty when the bill read
