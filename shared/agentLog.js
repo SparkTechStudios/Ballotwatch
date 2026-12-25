@@ -28,11 +28,12 @@ const KEPT = [
 ]
 // HR 1520, Public Law 119-163, roll call 12, District 4
 const NAMED_BEFORE = new RegExp(`(^|[\\s(])(${BILL}|public law|p\\.?l|roll( call)?|vote|title|section|district|congress)\\.?\\s+(no\\.?\\s+)?$`, 'i')
-// 119 hr 1, 119 Congress. Not 119 S 400 East or 119 Congress St.
+// 119 hr 1, 119 Congress votes
 const CONGRESS = /^(9[3-9]|1[0-2]\d)$/
-const NAMED_AFTER = new RegExp(`^\\s+(${BILL}\\.?\\s*\\d+\\b(?!\\s+([nsew]|north|south|east|west)\\b)|congress\\b(?!\\s*,|\\s+(st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|boulevard|ct|court|way|pl|place|pkwy|parkway)\\b))`, 'i')
+const NAMED_AFTER = new RegExp(`^\\s+(${BILL}\\.?\\s*\\d+\\b|congress(\\W*$|\\s+(bills?|laws?|votes?|members?|session)\\b))`, 'i')
 const YEAR = /^(19|20)\d\d\W*$/
-const STREET_AFTER = /^[^,]*,|^(\s+[\w.'’-]+){1,3}?\s+(street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|court|ct|way|place|pl|terrace|circle|highway|hwy|parkway|pkwy)\b/i
+// Unless it may be an address after all: 2025 Main St, 2025 S 400 E, 119 Congress Ave, 2025 Broadway, New York.
+const STREET_AFTER = new RegExp(`^[^,]*,|^(\\s+[\\w.'’-]+){0,3}?\\s+([nsew]|[ns][ew]|(north|south)(east|west)?|east|west)\\b(?!\\W*\\d+\\W*$)|^(\\s+[\\w.'’-]+){1,5}?\\s+(street|st|avenue|ave|av|road|rd|drive|dr|lane|ln|boulevard|blvd|court|ct|way|place|pl|terrace|ter|circle|cir|loop|trail|trl|square|sq|plaza|alley|row|run|highway|hwy|route|rte|parkway|pkwy|pike|turnpike|apt|unit|suite|ste)\\b`, 'i')
 
 /**
  * What somebody typed, without house numbers: a street address is somebody's home. Any number in a phrase could be one,
@@ -44,7 +45,7 @@ export function hideHouseNumbers(text) {
   return text.replace(/[^\s,;]*\d[^\s,;]*/g, (word, at) => {
     const after = text.slice(at + word.length)
     const kept = KEPT.some((pattern) => pattern.test(word))
-      || NAMED_BEFORE.test(text.slice(0, at)) || (CONGRESS.test(word) && NAMED_AFTER.test(after))
+      || NAMED_BEFORE.test(text.slice(0, at)) || (CONGRESS.test(word) && NAMED_AFTER.test(after) && !STREET_AFTER.test(after))
       || (YEAR.test(word) && !STREET_AFTER.test(after))
     return kept ? word : '#'
   })
