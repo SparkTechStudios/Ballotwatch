@@ -1,19 +1,26 @@
 /**
  * Introduced Bills Extractor
  *
- * Pulls bills that were introduced or had any action in the last N days
- * directly from Congress.gov's bill-list endpoint, independent of roll-call
- * votes. This lets the app surface bills like "Artificial Intelligence Data
- * Center Moratorium Act" the moment they're introduced — before any vote.
+ * Brings what Congress's bulk files do not have yet (billFacts.ts): above all
+ * the bills of the last day, straight from Congress.gov's bill-list endpoint and
+ * independent of roll-call votes. This lets the app surface bills like
+ * "Artificial Intelligence Data Center Moratorium Act" the moment they're
+ * introduced — before any vote.
  *
  * Pipeline:
  *   1. For each bill type (hr, s, hres, sres, hjres, sjres, hconres, sconres):
  *      list /bill/{congress}/{type} filtered by updateDate window, paginated.
- *   2. For each unique bill id, fetch /bill/{congress}/{type}/{number} to get
- *      true introducedDate, full title, and policyArea.
+ *   2. Pass over a bill the files hold as of the same day. When the file is
+ *      older, the list has the newest title and stage, and the rest comes with
+ *      the next file. For a bill the files lack, fetch
+ *      /bill/{congress}/{type}/{number} to get true introducedDate, full title,
+ *      sponsor and policyArea, then its committees and cosponsors.
  *   3. Emit Bill[] in the same shape transform.ts produces, so the existing
  *      loader (with its summary/crs_summary/policy_area preservation) handles
  *      upserts unchanged.
+ *
+ * Without the files (the first days of a Congress, or a night they could not be
+ * read) every bill in the window is one the files lack.
  *
  * Failure mode: best-effort. Detail fetch errors fall back to list data and
  * are logged but not fatal — the vote pipeline must not regress if this fails.
@@ -26,12 +33,15 @@ import type {
   BillCosponsor,
   ETLConfig,
 } from './types.js';
+import { committeeRoutings, cosponsorRows, type CommitteeItem, type CosponsorItem } from './billRows.js';
 import {
+  BILL_TYPES,
   fetchCongressApi,
   generateBillId,
   getBillSourceUrl,
   logger,
   retry,
+  type BillType,
 } from './utils.js';
 import { deriveLegislativeStage } from '../shared/legislativeStage.js';
 import { lookupCommittee } from './data/committees.js';
@@ -40,18 +50,9 @@ import { lookupCommittee } from './data/committees.js';
 // CONFIG
 // =============================================================================
 
-const BILL_TYPES = [
-  'hr',
-  's',
-  'hres',
-  'sres',
-  'hjres',
-  'sjres',
-  'hconres',
-  'sconres',
-] as const;
-
-const DAYS_BACK = 100;
+// The bulk files are made several times a day, so what is older is in them. Three
+// days leave room for a night without a run.
+const DAYS_BACK = 3;
 
 // Hard safety caps. The Congress.gov updateDate window can resurface thousands
 // of older bills if anything procedural touches them, so we cap both the list
@@ -69,6 +70,7 @@ interface BillListItem {
   type: string;
   number: number;
   title?: string;
+  introducedDate?: string;
   updateDate?: string;
   latestAction?: { actionDate?: string; text?: string };
   originChamber?: string;
@@ -90,30 +92,6 @@ interface SponsorItem {
   district?: number;
 }
 
-interface CommitteeActivity {
-  name?: string;
-  date?: string;
-}
-
-interface CommitteeItem {
-  systemCode?: string;
-  name?: string;
-  chamber?: string;
-  type?: string;
-  activities?: CommitteeActivity[];
-  subcommittees?: Array<{
-    systemCode?: string;
-    name?: string;
-    activities?: CommitteeActivity[];
-  }>;
-}
-
-interface CosponsorItem {
-  bioguideId?: string;
-  sponsorshipDate?: string;
-  sponsorshipWithdrawnDate?: string;
-}
-
 interface BillDetailResponse {
   bill?: {
     congress: number;
@@ -125,6 +103,7 @@ interface BillDetailResponse {
     policyArea?: { name?: string };
     latestAction?: { actionDate?: string; text?: string };
     sponsors?: SponsorItem[];
+    // Left out when there are none.
     committees?: { count?: number; url?: string };
     cosponsors?: { count?: number; url?: string };
   };
@@ -146,6 +125,7 @@ export interface IntroducedBillsResult {
   stats: {
     listed: number;
     unique: number;
+    inFiles: number;
     detailed: number;
     emitted: number;
     routingsEmitted: number;
@@ -156,7 +136,9 @@ export interface IntroducedBillsResult {
 
 export interface ExtractIntroducedBillsOptions {
   congress?: number;
-  billTypes?: ReadonlyArray<typeof BILL_TYPES[number]>;
+  billTypes?: ReadonlyArray<BillType>;
+  /** The day each bill was last updated in the bulk files, by its id (syncBillFacts). */
+  inFiles?: ReadonlyMap<string, string>;
   /**
    * Number of days to include in the updateDate window. Use null for a full
    * Congress/type listing, which is what the historical bill backfill needs.
@@ -175,17 +157,6 @@ export interface ExtractIntroducedBillsOptions {
   deadline?: number;
 }
 
-// Map a Congress.gov committee "activity" name to our activity_type enum.
-function mapActivityType(activityName: string | undefined | null): string {
-  if (!activityName) return 'referred_to';
-  const lower = activityName.toLowerCase();
-  if (lower.includes('reported')) return 'reported_by';
-  if (lower.includes('discharged')) return 'discharged_from';
-  if (lower.includes('markup')) return 'markup';
-  if (lower.includes('consideration')) return 'committee_consideration';
-  return 'referred_to';
-}
-
 // =============================================================================
 // MAIN
 // =============================================================================
@@ -197,6 +168,7 @@ export async function extractIntroducedBills(
   const stats = {
     listed: 0,
     unique: 0,
+    inFiles: 0,
     detailed: 0,
     emitted: 0,
     routingsEmitted: 0,
@@ -219,6 +191,19 @@ export async function extractIntroducedBills(
   // retry() normally tries every error three times; past the deadline a
   // failed request is not tried again, so one request at most runs over.
   const retryInTime = () => !outOfTime();
+  /** A whole list of one bill. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
+  const fetchAll = async <T>(endpoint: string, rowsOf: (page: any) => T[] | undefined): Promise<T[]> => {
+    const all: T[] = [];
+    for (;;) {
+      const page = await retry(() =>
+        fetchCongressApi(endpoint, config.congressApiKey, { limit: LIST_PAGE_SIZE, offset: all.length }),
+        3, 1000, retryInTime
+      );
+      const rows = rowsOf(page) ?? [];
+      all.push(...rows);
+      if (rows.length < LIST_PAGE_SIZE) return all;
+    }
+  };
   let listingCutShort = false;
   const dateRange = daysBack == null ? null : getDateTimeRange(daysBack);
 
@@ -242,7 +227,8 @@ export async function extractIntroducedBills(
         break;
       }
       const params: Record<string, string | number> = {
-        sort: 'updateDate+desc',
+        // A real space. Congress.gov ignores "updateDate+desc" without an error.
+        sort: 'updateDate desc',
         limit: LIST_PAGE_SIZE,
         offset,
       };
@@ -295,6 +281,11 @@ export async function extractIntroducedBills(
   let skippedForTime = 0;
 
   for (const [id, listItem] of candidates) {
+    const fileFrom = options.inFiles?.get(id);
+    if (fileFrom && fileFrom >= (listItem.updateDate ?? '').slice(0, 10)) {
+      stats.inFiles++;
+      continue;
+    }
     const congressNum = listItem.congress;
     const typeLower = listItem.type.toLowerCase();
     const number = listItem.number;
@@ -307,8 +298,11 @@ export async function extractIntroducedBills(
     let billCosponsors: CosponsorItem[] | null = null;
 
     const timeLeft = !outOfTime();
-    if (detailBudget > 0 && timeLeft) {
+    if (fileFrom) {
+      // The list says enough, see above.
+    } else if (detailBudget > 0 && timeLeft) {
       detailBudget--;
+      let d: BillDetailResponse['bill'];
       try {
         const detail = await retry(() =>
           fetchCongressApi<BillDetailResponse>(
@@ -317,7 +311,7 @@ export async function extractIntroducedBills(
           ),
           3, 1000, retryInTime
         );
-        const d = detail.bill;
+        d = detail.bill;
         if (d) {
           title = d.title?.trim() || title;
           introducedAt = d.introducedDate ?? null;
@@ -335,32 +329,24 @@ export async function extractIntroducedBills(
       // Optional sub-fetches. The daily ETL keeps these on; the historical
       // bill backfill can disable them so bill visibility is not blocked by
       // much larger routing/cosponsor call volume.
-      if (includeCommittees && !outOfTime()) {
+      if (includeCommittees && (!d || d.committees) && !outOfTime()) {
         try {
-          const committeesRes = await retry(() =>
-            fetchCongressApi<BillCommitteesResponse>(
-              `/bill/${congressNum}/${typeLower}/${number}/committees`,
-              config.congressApiKey
-            ),
-            3, 1000, retryInTime
+          billCommittees = await fetchAll(
+            `/bill/${congressNum}/${typeLower}/${number}/committees`,
+            (page: BillCommitteesResponse) => page.committees
           );
-          billCommittees = committeesRes.committees ?? [];
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           logger.debug(`Committees fetch failed for ${id}: ${message}`);
         }
       }
 
-      if (includeCosponsors && !outOfTime()) {
+      if (includeCosponsors && (!d || d.cosponsors) && !outOfTime()) {
         try {
-          const cospRes = await retry(() =>
-            fetchCongressApi<BillCosponsorsResponse>(
-              `/bill/${congressNum}/${typeLower}/${number}/cosponsors`,
-              config.congressApiKey
-            ),
-            3, 1000, retryInTime
+          billCosponsors = await fetchAll(
+            `/bill/${congressNum}/${typeLower}/${number}/cosponsors`,
+            (page: BillCosponsorsResponse) => page.cosponsors
           );
-          billCosponsors = cospRes.cosponsors ?? [];
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           logger.debug(`Cosponsors fetch failed for ${id}: ${message}`);
@@ -372,15 +358,13 @@ export async function extractIntroducedBills(
       skippedForBudget++;
     }
 
-    // Fallbacks if detail was skipped or returned nothing useful. The list
-    // endpoint never carries introducedDate, and its latestAction.actionDate
-    // and updateDate are not introduction dates, so a list-only row leaves
-    // the date unknown (null). The loader keeps whatever date is already
-    // stored (see mergeBillRow in load.ts) and fetchCRS fills the gap from the
-    // bill detail when it visits the row.
+    // Fallbacks if detail was skipped or returned nothing useful. The list has
+    // introducedDate by now. Without it the date stays unknown (null):
+    // latestAction.actionDate and updateDate are not introduction dates. The
+    // loader keeps whatever date is already stored (see mergeBillRow in load.ts).
     const latestActionText = listItem.latestAction?.text ?? null;
     if (!title) title = `${typeLower.toUpperCase()} ${number}`;
-    if (!introducedAt) introducedAt = null;
+    if (!introducedAt) introducedAt = listItem.introducedDate ?? null;
 
     bills.push({
       id,
@@ -404,84 +388,18 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    // Flatten committees + subcommittees into one routing row per (bill, committee, subcommittee).
-    if (billCommittees) {
-      for (const c of billCommittees) {
-        const committeeCode = c.systemCode?.toUpperCase() ?? null;
-        if (!committeeCode) continue;
-        const firstActivity = c.activities?.[0];
-        const referredAt = firstActivity?.date ?? null;
-        const activityType = mapActivityType(firstActivity?.name);
-
-        // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
-        if (!lookupCommittee(committeeCode)) {
-          if (!unknownCommitteeCodes.has(committeeCode)) {
-            unknownCommitteeCodes.set(committeeCode, {
-              committee_code: committeeCode,
-              subcommittee_code: null,
-            });
-          }
-        }
-
-        const subs = c.subcommittees ?? [];
-        if (subs.length === 0) {
-          routings.push({
-            bill_id: id,
-            committee_code: committeeCode,
-            committee_name: c.name ?? null,
-            subcommittee_code: null,
-            subcommittee_name: null,
-            chamber: c.chamber ?? null,
-            referred_at: referredAt,
-            activity_type: activityType,
-          });
-          stats.routingsEmitted++;
-        } else {
-          for (const s of subs) {
-            const subCode = s.systemCode?.toUpperCase() ?? null;
-            const subFirstAct = s.activities?.[0];
-            const subReferredAt = subFirstAct?.date ?? referredAt;
-            const subActivityType = mapActivityType(subFirstAct?.name);
-
-            if (subCode && !lookupCommittee(subCode)) {
-              const key = `${committeeCode}:${subCode}`;
-              if (!unknownCommitteeCodes.has(key)) {
-                unknownCommitteeCodes.set(key, {
-                  committee_code: committeeCode,
-                  subcommittee_code: subCode,
-                });
-              }
-            }
-
-            routings.push({
-              bill_id: id,
-              committee_code: committeeCode,
-              committee_name: c.name ?? null,
-              subcommittee_code: subCode,
-              subcommittee_name: s.name ?? null,
-              chamber: c.chamber ?? null,
-              referred_at: subReferredAt,
-              activity_type: subActivityType,
-            });
-            stats.routingsEmitted++;
-          }
-        }
+    for (const routing of committeeRoutings(id, billCommittees ?? [])) {
+      const { committee_code, subcommittee_code } = routing;
+      // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
+      if (!lookupCommittee(subcommittee_code ?? committee_code)) {
+        unknownCommitteeCodes.set(`${committee_code}:${subcommittee_code ?? ''}`, { committee_code, subcommittee_code });
       }
+      routings.push(routing);
+      stats.routingsEmitted++;
     }
-
-    // Cosponsors — one row per (bill, member).
-    if (billCosponsors) {
-      for (const cs of billCosponsors) {
-        if (!cs.bioguideId) continue;
-        cosponsors.push({
-          bill_id: id,
-          bioguide_id: cs.bioguideId,
-          cosponsored_at: cs.sponsorshipDate ?? null,
-          withdrawn_at: cs.sponsorshipWithdrawnDate ?? null,
-        });
-        stats.cosponsorsEmitted++;
-      }
-    }
+    const billRows = cosponsorRows(id, billCosponsors ?? []);
+    cosponsors.push(...billRows);
+    stats.cosponsorsEmitted += billRows.length;
   }
 
   if (skippedForBudget > 0) {
@@ -496,7 +414,7 @@ export async function extractIntroducedBills(
   }
 
   logger.info(
-    `Introduced-bills phase complete: ${stats.emitted} bills, ${stats.routingsEmitted} routings, ${stats.cosponsorsEmitted} cosponsors (${stats.detailed} detailed)`
+    `Introduced-bills phase complete: ${stats.emitted} bills, ${stats.routingsEmitted} routings, ${stats.cosponsorsEmitted} cosponsors (${stats.detailed} detailed, ${stats.inFiles} passed over because the bulk files hold them)`
   );
   if (unknownCommitteeCodes.size > 0) {
     logger.warn(

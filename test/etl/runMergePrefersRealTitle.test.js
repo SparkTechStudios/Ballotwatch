@@ -48,6 +48,7 @@ vi.mock('../../etl/load.js', async (importOriginal) => ({
   },
 }))
 vi.mock('../../etl/memberTerms.js', () => ({ syncMemberTerms: async () => null }))
+vi.mock('../../etl/billFacts.js', () => ({ syncBillFacts: async () => new Map() }))
 vi.mock('../../etl/fetchCRS.js', () => ({ fetchCRSSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/enrichBillsWithAI.js', () => ({ enrichBillsWithSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/computeStats.js', () => ({ computeMemberStats: async () => ({ membersProcessed: 0, errors: [] }) }))

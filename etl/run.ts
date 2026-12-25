@@ -36,6 +36,7 @@ import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
 import { syncMemberTerms } from './memberTerms.js';
+import { syncBillFacts } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -123,6 +124,9 @@ export async function markLastSuccessfulRun(
  * line, rather than by GitHub's cancel at timeout-minutes.
  */
 export const WATCHDOG_GRACE_MINUTES = 15;
+
+/** Reading the bulk files of bills takes about a minute. This is for a slow server. */
+const BILL_FILES_BUDGET_MINUTES = 10;
 
 /**
  * ETL_TIME_LIMITS=off turns every deadline and the watchdog off. For runs
@@ -380,9 +384,32 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     }
 
     // ===========================================
+    // BILL FILES PHASE
+    // ===========================================
+    // The facts of every bill of this Congress, from Congress's own bulk files
+    // (billFacts.ts). A failure is a warning: the next phase then asks
+    // Congress.gov as if there were no files, and the next run tries again.
+    logger.info('=== BILL FILES PHASE ===');
+    let inFiles: Map<string, string> | undefined;
+    try {
+      const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      inFiles = await syncBillFacts(db, {
+        congress: getCurrentCongress(startTime),
+        dryRun: config.dryRun,
+        deadline: timeLimitsOn() ? Math.min(Date.now() + BILL_FILES_BUDGET_MINUTES * 60_000, jobDeadline) : undefined,
+      });
+    } catch (filesError) {
+      const message = filesError instanceof Error ? filesError.message : String(filesError);
+      result.errors.push(`Bill files: ${message}`);
+      logger.warn(`Bill files not used: ${message}`);
+    }
+
+    // ===========================================
     // INTRODUCED BILLS PHASE
     // ===========================================
-    // Runs every ETL execution — see extractIntroducedBills.ts. A bill the vote
+    // What the files do not have yet: see extractIntroducedBills.ts. A bill the vote
     // feed also produced is merged (sponsor, stage, real title) and written
     // again; the loader keeps any stored title and dates (mergeBillRow). A
     // failure here must not break the vote pipeline, so it's fully isolated.
@@ -394,6 +421,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         : Number.POSITIVE_INFINITY;
       const intro = await extractIntroducedBills(config, {
         congress: getCurrentCongress(startTime),
+        inFiles,
         deadline: introDeadline,
       });
       const introBills = new Map<string, Bill>();
