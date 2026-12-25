@@ -12,10 +12,8 @@ Used for:
 
 - Bills.
 - Bill actions.
-- Member sponsorship.
 - Roll call votes.
 - Vote positions.
-- Committee routing where available.
 
 Caveat: Official sources can change or correct records after initial publication.
 The ETL is designed to update records idempotently. Every API response reports
@@ -29,6 +27,30 @@ fetched; the ETL never writes a stub over a real title, never guesses a date,
 and its daily CRS pass fetches placeholder-titled bills first. Until then the
 bill is left out of the sitemap, and it sorts last in the API's bill list and
 search.
+
+## Sponsors, Cosponsors and Committees
+
+Source: the bill status files Congress publishes in bulk on
+[govinfo.gov](https://www.govinfo.gov/bulkdata/BILLSTATUS), free, several times a
+day, made from the data behind Congress.gov.
+
+Used for, on every bill since the 119th Congress (January 2025):
+
+- The sponsor and the cosponsors, with the day each signed on or withdrew.
+- The committees and subcommittees it went to, when, and what they did last.
+- The title, the day of introduction, the policy area and the stage.
+
+Every night `etl/billFacts.ts` compares each bill of the Congress of the day with
+them and writes what differs. It fills gaps and corrects, and never deletes. A
+bill that is not in the files yet comes from the Congress.gov API the same night
+(`etl/extractIntroducedBills.ts`).
+
+Caveat: the day a committee got a bill is the day in Washington. Bills of earlier
+Congresses have a title, a date and a stage here, and no sponsor. Six numbers of
+the 119th Congress are set aside for the leaders and were never used (H.R. 6, 9,
+11, 13, 16 and 19). The files leave them out, so they have no sponsor here. In
+December 2026 our table named three cosponsors whom the official record no longer
+has. They stay, because the files do not say why.
 
 ## When Members Serve
 

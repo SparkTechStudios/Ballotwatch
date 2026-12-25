@@ -83,15 +83,19 @@ export const METHODOLOGY_PAGES = [
     slug: 'data-sources',
     title: 'Data sources',
     dek: 'Where BallotWatch data comes from and what each source supports.',
-    source: 'Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata',
+    source: 'Congress.gov, govinfo.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata',
     related: { to: '/data-sources', label: 'Every source, and how often we read it' },
     cadence: 'Reviewed as source integrations change',
     caveat: 'Official records can be corrected after first publication, and source coverage varies by dataset.',
-    codeRefs: ['etl/README.md', 'etl/run.ts', 'supabase/schema.sql'],
+    codeRefs: ['etl/README.md', 'etl/run.ts', 'etl/billFacts.ts', 'supabase/schema.sql'],
     sections: [
       {
         heading: 'Federal legislation and votes',
-        body: 'Congress.gov and chamber roll call feeds support bills, actions, sponsorship, vote positions, and committee routing where available.',
+        body: 'Congress.gov and chamber roll call feeds support bills, actions, and vote positions.',
+      },
+      {
+        heading: 'Sponsors, cosponsors and committees',
+        body: 'For bills since January 2025 these come from the bill status files Congress publishes every day on govinfo.gov, with the title, the policy area and the day of introduction. Each night we compare every bill of the current Congress with them. Bills of the last day come straight from Congress.gov.',
       },
       {
         heading: 'When members serve',
@@ -161,10 +165,10 @@ export const METHODOLOGY_PAGES = [
     slug: 'sponsor-activity',
     title: 'Sponsor activity',
     dek: 'What primary bill sponsorship can and cannot tell you about a member.',
-    source: 'Congress.gov sponsor data and BallotWatch sponsor backfill',
-    cadence: 'Updated as bill sponsor data is extracted',
+    source: 'The bill status files Congress publishes on govinfo.gov',
+    cadence: 'Updated every night',
     caveat: 'Bill count is activity, not effectiveness.',
-    codeRefs: ['src/components/SponsorActivityBadge.jsx', 'etl/backfillSponsorAndRoutings.ts'],
+    codeRefs: ['src/components/SponsorActivityBadge.jsx', 'etl/billFacts.ts'],
     sections: [
       {
         heading: 'Primary sponsorship only',

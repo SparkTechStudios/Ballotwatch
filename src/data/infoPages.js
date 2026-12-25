@@ -18,6 +18,8 @@ export const AI_NEVER = [
 // - etl/run.ts + .github/workflows/etl-daily.yml: daily at 06:00 UTC, the last
 //   30 days of votes, bill details and CRS summaries; etl-procedural-backfill
 //   re-checks the whole Congress weekly (Sunday 08:00 UTC).
+// - etl/billFacts.ts: the bill status files of govinfo.gov, every night, for the
+//   Congress of the day. The API fills in what they do not have yet.
 // - etl/extractHouseVotes.ts: House roll calls through Congress.gov's
 //   /house-vote endpoint (the Clerk's record, linked to clerk.house.gov);
 //   Senate roll calls straight from senate.gov LIS XML.
@@ -38,6 +40,14 @@ export const DATA_SOURCES = [
     cadenceNote: 'Plus a weekly full re-check. Some bill details load live.',
     url: 'https://api.congress.gov/',
     linkLabel: 'api.congress.gov',
+  },
+  {
+    name: 'Bill status files',
+    publisher: 'U.S. Government Publishing Office',
+    takes: 'For every bill of this Congress: title, sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.',
+    cadence: 'Daily',
+    url: 'https://www.govinfo.gov/bulkdata/BILLSTATUS',
+    linkLabel: 'govinfo.gov',
   },
   {
     name: 'Office of the Clerk, U.S. House',
