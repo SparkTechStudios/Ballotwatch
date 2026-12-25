@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
 import { seatedCongress } from '../../shared/censusVintage.js'
+import { FUNDING, deadlineEnd, nextDeadline as findNextDeadline } from '../../shared/funding.js'
 
 // Same-origin proxy; the Congress.gov key is added server-side.
 const shutdownApi = axios.create({
@@ -256,45 +257,19 @@ export const SHUTDOWN_HISTORY = [
   }
 ]
 
-// Current fiscal year funding deadlines and appropriations bills
+// Current fiscal year funding deadlines and appropriations bills. Amounts are last year's base funding, which the stopgap
+// continues: "FY 2026 Enacted" in the Committee for a Responsible Federal Budget's Appropriations Watch (June 11, 2026).
+// It gives none for Homeland Security.
 export const FUNDING_DEADLINES = {
-  fiscalYear: 2026,
-  congress: 119,
-  lastUpdated: '2026-06-11',
-  deadlines: [
-    {
-      date: '2025-03-14',
-      description: 'FY2025 Continuing Resolution expires (first tranche)',
-      status: 'passed'
-    },
-    {
-      date: '2025-09-30',
-      description: 'End of FY2025 — all FY2025 funding expires',
-      status: 'passed'
-    },
-    {
-      date: '2025-12-20',
-      description: 'FY2026 Continuing Resolution expires',
-      status: 'passed'
-    },
-    {
-      date: '2026-03-14',
-      description: 'FY2026 CR extension deadline',
-      status: 'passed'
-    },
-    {
-      date: '2026-09-30',
-      description: 'End of FY2026 — all funding expires without full-year bills',
-      status: 'upcoming'
-    }
-  ],
+  ...FUNDING,
+  amountsYear: 2026,
   appropriationsBills: [
     {
       name: 'Agriculture, Rural Development, Food and Drug Administration',
       shortName: 'Agriculture',
       status: 'cr',
       searchTerms: ['agriculture appropriation', 'rural development appropriation'],
-      fundingAmount: '$26.5 billion',
+      fundingAmount: '$26.7 billion',
       description: 'Funds the Department of Agriculture, Food and Drug Administration, rural development loans and grants, food safety inspections, agricultural research, the Supplemental Nutrition Assistance Program (SNAP) administration, and the Commodity Futures Trading Commission.'
     },
     {
@@ -302,7 +277,7 @@ export const FUNDING_DEADLINES = {
       shortName: 'Commerce-Justice-Science',
       status: 'cr',
       searchTerms: ['commerce justice science appropriation'],
-      fundingAmount: '$76.4 billion',
+      fundingAmount: '$78.0 billion',
       description: 'Funds the Department of Justice (FBI, DEA, federal prisons, U.S. Marshals), Department of Commerce (Census Bureau, NOAA, Patent Office), NASA, the National Science Foundation, and Legal Services Corporation.'
     },
     {
@@ -310,7 +285,7 @@ export const FUNDING_DEADLINES = {
       shortName: 'Defense',
       status: 'cr',
       searchTerms: ['defense appropriation', 'department of defense appropriation'],
-      fundingAmount: '$849 billion',
+      fundingAmount: '$838.7 billion',
       description: 'The largest of the 12 bills. Funds military personnel, operations and maintenance, weapons procurement, research and development, and military construction for the Army, Navy, Air Force, Marine Corps, and Space Force. Does not include the Department of Energy\'s nuclear weapons programs.'
     },
     {
@@ -318,7 +293,7 @@ export const FUNDING_DEADLINES = {
       shortName: 'Energy-Water',
       status: 'cr',
       searchTerms: ['energy water appropriation', 'energy and water development'],
-      fundingAmount: '$59.2 billion',
+      fundingAmount: '$58.0 billion',
       description: 'Funds the Department of Energy (including nuclear weapons programs and clean energy research), the Army Corps of Engineers (flood control, navigation, water infrastructure), the Bureau of Reclamation, and the Nuclear Regulatory Commission.'
     },
     {
@@ -326,7 +301,7 @@ export const FUNDING_DEADLINES = {
       shortName: 'Financial Services',
       status: 'cr',
       searchTerms: ['financial services appropriation', 'general government appropriation'],
-      fundingAmount: '$28.9 billion',
+      fundingAmount: '$26.3 billion',
       description: 'Funds the Treasury Department, IRS, federal courts, the Executive Office of the President, the SEC, FTC, Small Business Administration, General Services Administration, and the District of Columbia\'s federal payment.'
     },
     {
@@ -334,7 +309,6 @@ export const FUNDING_DEADLINES = {
       shortName: 'Homeland Security',
       status: 'cr',
       searchTerms: ['homeland security appropriation'],
-      fundingAmount: '$62.7 billion',
       description: 'Funds the Department of Homeland Security including Customs and Border Protection, Immigration and Customs Enforcement (ICE), the Coast Guard, Secret Service, TSA, FEMA disaster relief, and cybersecurity operations (CISA).'
     },
     {
@@ -342,7 +316,7 @@ export const FUNDING_DEADLINES = {
       shortName: 'Interior-Environment',
       status: 'cr',
       searchTerms: ['interior environment appropriation'],
-      fundingAmount: '$40.2 billion',
+      fundingAmount: '$38.6 billion',
       description: 'Funds the Department of the Interior (National Park Service, Bureau of Land Management, Fish and Wildlife Service), the Environmental Protection Agency, the U.S. Forest Service, the Smithsonian Institution, and Indian Health Service.'
     },
     {
@@ -350,39 +324,39 @@ export const FUNDING_DEADLINES = {
       shortName: 'Labor-HHS-Education',
       status: 'cr',
       searchTerms: ['labor health human services appropriation', 'labor hhs education'],
-      fundingAmount: '$208.3 billion',
+      fundingAmount: '$194.9 billion',
       description: 'The largest non-defense bill. Funds the Departments of Labor, Health and Human Services, and Education. Covers NIH medical research, CDC, Head Start, Pell Grants, job training, substance abuse programs, and community health centers.'
     },
     {
       name: 'Legislative Branch',
       shortName: 'Legislative Branch',
-      status: 'cr',
+      status: 'signed',
       searchTerms: ['legislative branch appropriation'],
-      fundingAmount: '$6.9 billion',
+      fundingAmount: '$7.2 billion',
       description: 'Funds the operations of Congress itself, the Library of Congress, the Government Accountability Office (GAO), the Congressional Budget Office (CBO), the Capitol Police, and the Architect of the Capitol.'
     },
     {
       name: 'Military Construction, Veterans Affairs',
       shortName: 'MilCon-VA',
-      status: 'cr',
+      status: 'signed',
       searchTerms: ['military construction appropriation', 'veterans affairs appropriation'],
-      fundingAmount: '$156.7 billion',
+      fundingAmount: '$153.3 billion',
       description: 'Funds military base construction and family housing, and the Department of Veterans Affairs including VA healthcare, disability compensation, the GI Bill education benefits, and veterans\' home loan programs.'
     },
     {
-      name: 'State, Foreign Operations',
-      shortName: 'State-Foreign Ops',
+      name: 'National Security, Department of State, and Related Programs',
+      shortName: 'National Security-State',
       status: 'cr',
-      searchTerms: ['state foreign operations appropriation'],
-      fundingAmount: '$58.1 billion',
-      description: 'Funds the State Department, USAID, diplomatic operations, embassy security, international peacekeeping, global health programs (including PEPFAR), foreign military financing, and contributions to international organizations like the UN.'
+      searchTerms: ['national security department of state appropriation'],
+      fundingAmount: '$50.0 billion',
+      description: 'Funds the State Department, foreign aid, diplomatic operations, embassy security, international peacekeeping, global health programs (including PEPFAR), foreign military financing, and contributions to international organizations like the UN.'
     },
     {
       name: 'Transportation, Housing and Urban Development',
       shortName: 'Transportation-HUD',
       status: 'cr',
       searchTerms: ['transportation hud appropriation', 'housing urban development appropriation'],
-      fundingAmount: '$90.8 billion',
+      fundingAmount: '$102.9 billion',
       description: 'Funds the Department of Transportation (FAA, Federal Highway Administration, Amtrak, transit grants) and the Department of Housing and Urban Development (Section 8 housing vouchers, public housing, FHA, community development block grants).'
     }
   ]
@@ -446,12 +420,7 @@ export const fetchAppropriationsBills = async (congress = seatedCongress()) => {
 export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = null) => {
   const now = new Date()
 
-  // Find the next active/upcoming deadline
-  const activeDeadlines = deadlines.deadlines
-    .filter(d => d.status === 'active' || d.status === 'upcoming')
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-
-  const nextDeadline = activeDeadlines[0]
+  const nextDeadline = findNextDeadline(deadlines)
 
   if (!nextDeadline) {
     return {
@@ -464,9 +433,8 @@ export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = 
     }
   }
 
-  const deadlineDate = new Date(nextDeadline.date + 'T00:00:00')
-  const msUntil = deadlineDate - now
-  const daysUntil = Math.ceil(msUntil / (1000 * 60 * 60 * 24))
+  const msUntil = deadlineEnd(nextDeadline.date) - now
+  const daysUntil = Math.floor(msUntil / (1000 * 60 * 60 * 24))
 
   // Time pressure score (0-50)
   let timeScore = 0
@@ -505,7 +473,7 @@ export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = 
   const totalScore = Math.min(100, timeScore + normalizedProgress)
 
   let level, summary
-  if (daysUntil <= 0 && billsSigned < 12) {
+  if (msUntil <= 0 && billsSigned < 12) {
     level = 'shutdown'
     summary = 'A government shutdown is in effect or imminent. Funding has lapsed.'
   } else if (totalScore >= 80) {
@@ -537,8 +505,7 @@ export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = 
 
 export const getCountdown = (targetDate) => {
   const now = new Date()
-  const target = new Date(targetDate + 'T00:00:00')
-  const diff = target - now
+  const diff = deadlineEnd(targetDate) - now
 
   if (diff <= 0) {
     return { days: 0, hours: 0, minutes: 0, expired: true }

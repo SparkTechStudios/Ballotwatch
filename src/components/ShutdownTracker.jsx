@@ -7,6 +7,7 @@ import {
   RISK_EXPLAINERS,
   fetchAppropriationsBills
 } from '../services/shutdown'
+import { deadlineEnd } from '../../shared/funding.js'
 import { InfoTip } from './Tooltip'
 import Term, { InfoDot } from './Term'
 import SEO from './SEO'
@@ -50,8 +51,9 @@ function ShutdownTracker() {
     loadData()
 
     const interval = setInterval(() => {
-      if (risk?.nextDeadline) {
-        setCountdown(getCountdown(risk.nextDeadline.date))
+      const { nextDeadline } = calculateShutdownRisk()
+      if (nextDeadline) {
+        setCountdown(getCountdown(nextDeadline.date))
       }
     }, 60000)
 
@@ -79,10 +81,6 @@ function ShutdownTracker() {
     not_introduced: 'No bill has been introduced yet for this area of spending.',
     lapsed: 'Funding has expired. This part of the government is unfunded.'
   }
-
-  // The deadline descriptions are hand-kept data (services/shutdown.js).
-  // Print them with a colon where the data has a long dash.
-  const plain = (text) => (text || '').replace(/\s*\u2014\s*/g, ': ')
 
   if (loading) {
     return (
@@ -133,11 +131,11 @@ function ShutdownTracker() {
           )}
         </header>
 
-        {/* The deadlines are kept by hand. Once the last one has passed the
+        {/* The deadlines are kept by hand. Once the next one has passed the
             list is stale: say so, and make no claim about today's status. */}
         {stale && (
           <p className="shutdown-stale" role="note">
-            Every deadline listed here has passed, so this page cannot say what the funding status is today. It is updated by hand.
+            A funding deadline has passed since this page was last updated, so it cannot say what the funding status is today. It is updated by hand.
           </p>
         )}
 
@@ -170,7 +168,7 @@ function ShutdownTracker() {
             <p className="countdown__description">
               <strong>{new Date(risk.nextDeadline.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</strong>
               <br />
-              {plain(risk.nextDeadline.description)}
+              {risk.nextDeadline.description}
             </p>
             <div className="countdown__explainer">
               A funding deadline is the date by which Congress must pass spending bills or a continuing resolution to keep the federal government open. If no funding legislation is enacted by this date, federal agencies that haven't been funded must cease non-essential operations: a government shutdown. Essential services like the military and law enforcement continue, but hundreds of thousands of federal workers may be furloughed or forced to work without pay until Congress acts.
@@ -260,7 +258,7 @@ function ShutdownTracker() {
                   <div className="approp-bill-card__details">
                     {bill.fundingAmount && (
                       <div className="approp-bill-card__funding">
-                        <span className="approp-bill-card__funding-label">FY{FUNDING_DEADLINES.fiscalYear} funding</span>
+                        <span className="approp-bill-card__funding-label">FY{FUNDING_DEADLINES.amountsYear} base funding</span>
                         <span className="approp-bill-card__funding-amount">{bill.fundingAmount}</span>
                       </div>
                     )}
@@ -298,19 +296,22 @@ function ShutdownTracker() {
         <section className="shutdown-deadlines">
           <h2>FY{FUNDING_DEADLINES.fiscalYear} Funding Deadlines</h2>
           <div className="deadlines-timeline">
-            {FUNDING_DEADLINES.deadlines.map((deadline, i) => (
-              <div key={i} className={`deadline-item deadline-item--${deadline.status}`}>
+            {FUNDING_DEADLINES.deadlines.map((deadline, i) => {
+              const status = deadlineEnd(deadline.date) < new Date() ? 'passed' : 'upcoming'
+              return (
+              <div key={i} className={`deadline-item deadline-item--${status}`}>
                 <div className="deadline-content">
                   <span className="deadline-date">
                     {new Date(deadline.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                   </span>
-                  <span className={`deadline-status-tag deadline-status-tag--${deadline.status}`}>
-                    {deadline.status === 'passed' ? 'Passed' : deadline.status === 'active' ? 'Active' : 'Upcoming'}
+                  <span className={`deadline-status-tag deadline-status-tag--${status}`}>
+                    {status === 'passed' ? 'Passed' : 'Upcoming'}
                   </span>
-                  <p className="deadline-desc">{plain(deadline.description)}</p>
+                  <p className="deadline-desc">{deadline.description}</p>
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </section>
 
