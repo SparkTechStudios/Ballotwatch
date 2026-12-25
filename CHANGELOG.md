@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.1.3] - 2026-12-26
+
+### Fixed
+
+- The Bills page opens with the bills where something happened last. It used to sort only the 20 bills whose pages Congress.gov had touched last, so "Latest action" could open with a year-old bill. It now reads 500 before it sorts, and shows 20 at a time.
+
 ## [0.16.1.1] - 2026-12-25
 
 ### Fixed

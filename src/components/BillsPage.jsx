@@ -150,6 +150,10 @@ function BillsPage() {
   }, [])
 
   const LIMIT = 20
+  // Congress.gov sorts its list by when it last touched a bill's page, not by
+  // when something happened to the bill: on December 25, 2026 the newest action
+  // stood 324th. So this many are read before "Latest action" puts them in order.
+  const LIVE_LIMIT = 500
 
   useEffect(() => {
     if (!congressFilter || isSearching) return
@@ -206,6 +210,7 @@ function BillsPage() {
       })
 
       let newBills
+      let asked = LIMIT
       const liveCoolingDown = Date.now() - liveFailedAt.current < LIVE_RETRY_COOLDOWN_MS
       if (usesArchiveBrowse || (!reset && liveListFailed) || (reset && liveCoolingDown)) {
         newBills = await browseDb()
@@ -214,9 +219,10 @@ function BillsPage() {
           newBills = (await searchBills({
             congress: selectedCongress,
             billType: billTypeFilter !== 'all' ? billTypeFilter : null,
-            limit: LIMIT,
+            limit: LIVE_LIMIT,
             offset: currentOffset,
           })).bills || []
+          asked = LIVE_LIMIT
         } catch (liveErr) {
           // Congress.gov is slow or down (the proxy answers 504 after its
           // upstream timeout). The ETL keeps the current Congress in the
@@ -226,7 +232,10 @@ function BillsPage() {
         }
         // A successful but empty list can briefly lag the ETL copy.
         const useDb = !newBills || (reset && newBills.length === 0)
-        if (useDb) newBills = await browseDb()
+        if (useDb) {
+          newBills = await browseDb()
+          asked = LIMIT
+        }
         setLiveListFailed(useDb)
       }
 
@@ -236,7 +245,7 @@ function BillsPage() {
         setBills((prev) => [...prev, ...newBills])
       }
 
-      setHasMore(newBills.length === LIMIT)
+      setHasMore(newBills.length === asked)
       setOffset(currentOffset + newBills.length)
       setError(null)
     } catch (err) {
@@ -296,7 +305,16 @@ function BillsPage() {
     return sorted
   }, [bills, statusFacet, policyFacet, chamberFacet, sortKey])
 
-  const handleLoadMore = () => fetchBills(false)
+  // "Load more" shows the next rows of what was read, then reads on. With a
+  // filter on the loaded bills it only shows them.
+  const [shown, setShown] = useState(LIMIT)
+  useEffect(() => setShown(LIMIT), [congressFilter, billTypeFilter, statusFacet, policyFacet, chamberFacet, sortKey])
+  const canReadOn = hasMore && statusFacet === 'all' && !policyFacet && !chamberFacet
+  const visibleBills = isSearching ? displayedBills : displayedBills.slice(0, shown)
+  const handleLoadMore = async () => {
+    if (shown + LIMIT > displayedBills.length && canReadOn) await fetchBills(false)
+    setShown((n) => n + LIMIT)
+  }
 
   const resetAll = () => {
     setSearchTerm('')
@@ -493,7 +511,7 @@ function BillsPage() {
         <main className="results">
           <div className="results-bar">
             <div className="results-count">
-              Showing <b>{displayedBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
+              Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
               {searchTerm && <span className="results-filter"> matching "{searchTerm}"</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
               {cosponsorFilter && <span className="results-filter"> cosponsored by <b>{cosponsorFilter.name}</b></span>}
@@ -513,7 +531,7 @@ function BillsPage() {
           {displayedBills.length > 0 ? (
             <>
               <div className="bill-list">
-                {displayedBills.map((bill, index) => (
+                {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}
                     bill={bill}
@@ -522,7 +540,7 @@ function BillsPage() {
                 ))}
               </div>
 
-              {hasMore && !isSearching && statusFacet === 'all' && !policyFacet && !chamberFacet && (
+              {!isSearching && (visibleBills.length < displayedBills.length || canReadOn) && (
                 <div className="load-more">
                   <button onClick={handleLoadMore} disabled={loadingMore} className="btn-outline">
                     {loadingMore ? (<><span className="loading-spinner-small"></span> Loading...</>) : 'Load more bills'}

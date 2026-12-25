@@ -602,19 +602,24 @@ function canonicalBillId(bill) {
   return `${bill.congress}-${type}-${bill.number}`
 }
 
+const chunksOf = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
 async function enrichBillsWithSponsorsFromDb(bills) {
   const ids = [...new Set(bills.map(canonicalBillId).filter(Boolean))]
   if (ids.length === 0) return bills
 
   try {
-    const { data, error } = await supabase
-      .from('bills')
-      .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
-      .in('id', ids)
+    // The ids travel in the address, so a long list goes out in parts.
+    const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
+      const { data, error } = await supabase
+        .from('bills')
+        .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
+        .in('id', part)
+      if (error) throw error
+      return data || []
+    }))
 
-    if (error) throw error
-
-    const sponsorsByBill = new Map((data || []).map((row) => [row.id, row]))
+    const sponsorsByBill = new Map(parts.flat().map((row) => [row.id, row]))
     return bills.map((bill) => {
       const row = sponsorsByBill.get(canonicalBillId(bill))
       const sponsor = row?.sponsor_bioguide_id
@@ -637,17 +642,12 @@ async function enrichBillsWithSponsorsFromDb(bills) {
 }
 
 const searchBillsInFlight = new Map()
+const PER_REQUEST = 250
 
 async function fetchBillsSearch(options = {}) {
   try {
     const { query, congress = getCurrentCongress(), billType, limit = 20, offset = 0 } = options
     const normalizedBillType = billType?.toLowerCase()
-
-    const params = {
-      limit,
-      offset,
-      sort: 'updateDate+desc'
-    }
 
     let endpoint = '/bill'
 
@@ -659,8 +659,15 @@ async function fetchBillsSearch(options = {}) {
       endpoint = `/bill/${congress}/${normalizedBillType}`
     }
 
-    const response = await congressApi.get(endpoint, { params })
-    let bills = response.data.bills || []
+    // Congress.gov gives 250 at most per request, so a longer list comes in parts.
+    const parts = await Promise.all(
+      Array.from({ length: Math.ceil(limit / PER_REQUEST) }, (_, i) => i * PER_REQUEST).map((start) =>
+        congressApi.get(endpoint, {
+          params: { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start, sort: 'updateDate+desc' },
+        })),
+    )
+    const [response] = parts
+    let bills = parts.flatMap((part) => part.data.bills || [])
 
     if (normalizedBillType && !congress) {
       bills = bills.filter((bill) => bill.type?.toLowerCase() === normalizedBillType)

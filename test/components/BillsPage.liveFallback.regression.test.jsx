@@ -160,3 +160,40 @@ describe('BillsPage at the new Congress boundary', () => {
     expect(screen.getByRole('option', { name: /119th Congress/ })).toBeInTheDocument()
   })
 })
+
+// Regression: "Latest action" opened with bills whose last action was a year
+// old. The list was sorted, but only the 20 bills whose pages Congress.gov had
+// touched last (December 25, 2026).
+describe('BillsPage sorted by latest action', () => {
+  const live = (from, to, acted) => Array.from({ length: to - from + 1 }, (_, i) => ({
+    congress: 119, type: 'HR', number: from + i, title: `Live Bill ${from + i}`,
+    latestAction: { actionDate: acted(from + i), text: 'Referred to the Committee on the Judiciary.' },
+  }))
+  const rows = () => document.querySelector('.bill-list').children
+  // By its words: looking 500 rows through for a role takes seconds.
+  const more = () => screen.queryByText('Load more bills')
+
+  it('puts the newest action first however deep it stands, shows 20 rows at a time and then reads on', async () => {
+    services.searchBills
+      .mockResolvedValueOnce({ bills: live(1, 500, (n) => (n === 349 ? '2026-12-24' : n <= 20 ? '2025-06-04' : '2026-11-30')) })
+      .mockResolvedValueOnce({ bills: live(501, 501, () => '2026-01-05') })
+
+    renderPage()
+    await screen.findByText('Live Bill 349')
+    expect(services.searchBills).toHaveBeenCalledWith(expect.objectContaining({ limit: 500, offset: 0 }))
+    expect(rows()).toHaveLength(20)
+    expect(rows()[0].textContent).toContain('Live Bill 349')
+    expect(screen.queryByText('Live Bill 1')).toBeNull()
+
+    for (let shown = 40; shown <= 500; shown += 20) {
+      fireEvent.click(more())
+      expect(rows()).toHaveLength(shown)
+    }
+    expect(services.searchBills).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(more())
+    await waitFor(() => expect(rows()).toHaveLength(501))
+    expect(services.searchBills).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 500, offset: 500 }))
+    expect(more()).toBeNull()
+  })
+})
