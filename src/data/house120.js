@@ -1,4 +1,4 @@
-// Election snapshot, December 11, 2026. See transition.js for sources. District 0 means at-large.
+// Election snapshot, December 17, 2026. See transition.js for sources. District 0 means at-large.
 export const houseRows = [
   ["AL1", "Jerry Carl", "R"],
   ["AZ1", "Amish Shah", "D"],
@@ -44,6 +44,8 @@ export const houseRows = [
   ["IN5", "J. D. Ford", "D"],
   ["KY4", "Ed Gallrein", "R"],
   ["KY6", "Zach Dembo", "D"],
+  ["LA5", "Gabe Firment", "R"],
+  ["LA6", "Blake Miguez", "R"],
   ["MA6", "Dan Koh", "D"],
   ["MD5", "Adrian Boafo", "D"],
   ["ME2", "Paul LePage", "R"],
