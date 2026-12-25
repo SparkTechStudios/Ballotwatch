@@ -24,7 +24,6 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
           id,
           title,
           crs_summary,
-          summary,
           policy_area,
           source_url
         )

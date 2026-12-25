@@ -66,6 +66,14 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     supabaseCalls.length = 0
   })
 
+  it('does not load the summaries that AI guessed from a title', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ query: 'water' })
+    const { cols } = supabaseCalls.find((c) => c.op === 'select' && c.table === 'bills')
+    expect(cols.split(', ')).toContain('title')
+    expect(cols.split(', ')).not.toContain('summary')
+  })
+
   it('plain query → no sponsor filter, no inner join', async () => {
     const { searchBillsInDb } = await import('../../src/services/billsDb')
     await searchBillsInDb({})
