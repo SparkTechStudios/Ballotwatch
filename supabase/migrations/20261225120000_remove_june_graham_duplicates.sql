@@ -1,6 +1,6 @@
 -- Senate roll calls 165 to 192 (June 8 to 24, 2026) are stored twice for the
 -- South Carolina seat: for Lindsey Graham (G000359), who held it, and for
--- Darline Graham (G000608), who took it on July 14. Each pair has the same
+-- Darline Graham (G000608), whose term began on July 13. Each pair has the same
 -- position, date, bill and source. The Senate's own files name Lindsey Graham up
 -- to roll call 192 and Darline Graham from roll call 195 on:
 -- https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00192.xml

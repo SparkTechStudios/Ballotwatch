@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- 28 Senate votes of June 8 to 24, 2026 no longer count for Darline Graham, who took the seat on July 14. Lindsey Graham's record already has all 28. Nineteen of them showed one yes or no too many, the other nine one absence too many.
+- 28 Senate votes of June 8 to 24, 2026 no longer count for Darline Graham, whose term began on July 13. Lindsey Graham's record already has all 28. Nineteen of them showed one yes or no too many, the other nine one absence too many.
 - A Voting Pattern Analysis your browser saved earlier is made again when you ask for it, because it could hold those votes.
 
 ## [0.16.0.1] - 2026-12-25
