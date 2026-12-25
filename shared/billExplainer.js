@@ -12,6 +12,11 @@
 // Rows land in bill_explanations under (EXPLAINER_MODEL,
 // EXPLAINER_PROMPT_VERSION). Bump the version when the prompt or the output
 // shape changes; readers then ignore the old rows.
+//
+// So a new model or version takes every explanation off the site at once, with
+// the `summary` in the API and the place in search engines of the bill pages
+// that have nothing else (billGate). Write the new rows before it goes live:
+// run etl-backfill-explanations.yml from the branch that changes it.
 
 export const EXPLAINER_MODEL = 'gpt-5.4-mini'
 export const EXPLAINER_PROMPT_VERSION = 3

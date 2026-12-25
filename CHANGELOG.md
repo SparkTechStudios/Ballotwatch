@@ -3,6 +3,31 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.4.0] - 2026-12-26
+
+### Added
+
+- In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
+- `npx tsx --env-file=.env etl/deleteTitleSummaries.ts`, which deletes the summaries AI had guessed from titles. It only counts them until it is told to `--write`. It saves them to a file first and can put them back.
+
+### Changed
+
+- A bill's `summary` in the API is the official one, otherwise the first sentence of the explanation the website shows, otherwise null. It used to be a summary that AI had guessed from the bill's title. `bill_summary` in the list of votes follows the same rule.
+- A bill page with an explanation written from the bill's text can appear in search results, and it returns its full text without JavaScript. A page that had nothing but a guess no longer can.
+- Structured data on a bill page says when AI wrote the description, and from what.
+
+### Fixed
+
+- Bill pages, their Markdown and share images no longer give a summary guessed from the title. Some contradicted the explanation right above them.
+- When the database fails for a moment, a bill page no longer asks search engines to drop it.
+- The data sources page, `llms.txt` and the methodology say that explanations are written from a bill's official text. They still named the official summary.
+
+### Removed
+
+- The nightly step that wrote a summary from the title of 50 bills, with `npm run etl:enrich`, `--enrich-only`, `--skip-enrich` and the workflow input `skip_enrich`. The explanations written from a bill's text go on as before.
+- The section "Summary" on the bill page the server sends, and in its Markdown, for bills without an official summary. It held the guess.
+- The stored guess in what the website and the iPhone app load. No screen showed it.
+
 ## [0.16.3.0] - 2026-12-26
 
 ### Added
