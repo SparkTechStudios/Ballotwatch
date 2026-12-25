@@ -76,6 +76,8 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
     const test = (column: string, rule: string) => {
       const [, op, value] = /^(\w+)\.(.*)$/s.exec(rule)!
       if (op === 'is' || rule.startsWith('not.is.')) return `"${column}" ${rule.replace(/^not\.is\./, 'IS NOT ').replace(/^is\./, 'IS ')}`
+      const compare = ({ gt: '>', lte: '<=' } as Record<string, string>)[op]
+      if (compare) return `"${column}" ${compare} $${args.push(value)}`
       args.push(op === 'in' ? value.slice(1, -1).split(',') : value)
       const sign = ({ eq: '= $', in: '= ANY ($', like: 'LIKE $', ilike: 'ILIKE $' } as Record<string, string>)[op]
       if (!sign) throw new Error(`operator ${op} is not in this stand-in`)

@@ -41,3 +41,6 @@ dist-data/
 
 # The table as it was before the first fill (etl/memberTerms.ts --write)
 member-terms-backup-*.json
+
+# The summaries guessed from a title, before they were deleted (etl/deleteTitleSummaries.ts --write)
+title-summaries-backup-*.json

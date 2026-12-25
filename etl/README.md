@@ -257,6 +257,24 @@ Adding a row, or moving its `term_start`, sets off the trigger
 party and a district into `politicians`. The step puts those rows back right
 after each write.
 
+`etl/deleteTitleSummaries.ts` empties `bills.summary`, once. Until 0.16.4 a
+nightly step filled it with summaries that AI had guessed from the title. Our
+own code does not give them out any more, whether they are still there or not.
+
+```bash
+npx tsx --env-file=.env etl/deleteTitleSummaries.ts                           # look: how many, and examples
+npx tsx --env-file=.env etl/deleteTitleSummaries.ts --write                   # save them to a file here, then delete
+npx tsx --env-file=.env etl/deleteTitleSummaries.ts --restore <file>          # look at the way back
+npx tsx --env-file=.env etl/deleteTitleSummaries.ts --restore <file> --write  # put them back
+```
+
+Looking needs `SUPABASE_URL` and any key that can read; writing needs
+`SUPABASE_SERVICE_ROLE_KEY`. Deploy 0.16.4 first, and do not run it while the
+daily run is going. It refuses when it finds a number that cannot be true
+(2,443 on December 25, 2026, and up to 50 more for each run of the old step),
+deletes in one statement, writes no other column, and a second run finds
+nothing to do. Keep the file: it is the only copy.
+
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
 full archive plus the current Congress, with `manifest.json` and a
