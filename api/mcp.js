@@ -13,7 +13,7 @@ import { clientIp, hashIp, ANON_PER_MINUTE, ANON_PER_DAY } from './_lib/auth.js'
 import { SITE_ORIGIN } from './_lib/site.js'
 import * as tools from './_lib/mcpTools.js'
 import { classifyClient } from '../shared/agents.js'
-import { hideAddress, logAgentEvent } from '../shared/agentLog.js'
+import { hideHouseNumbers, logAgentEvent } from '../shared/agentLog.js'
 
 export const INSTRUCTIONS = `BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call "result_derived" is computed from the tally and question. Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.`
 
@@ -299,7 +299,7 @@ export function summarizeArgs(args) {
   for (const [k, v] of Object.entries(args || {})) {
     if (k === 'address') out[k] = v ? '(given)' : ''
     else if (k === 'zip' && !/^\s*(\d{5}(-\d{4})?)?\s*$/.test(v)) out[k] = '(not a ZIP code)'
-    else if (typeof v === 'string') out[k] = hideAddress(v.slice(0, 500)).slice(0, 120)
+    else if (typeof v === 'string') out[k] = hideHouseNumbers(v.slice(0, 500)).slice(0, 120)
     else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
   }
   return out

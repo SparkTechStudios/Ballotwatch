@@ -21,10 +21,49 @@ export function clientIpFromHeaders(get) {
   return v.split(',')[0].trim() || null
 }
 
-const STREET = /\b\d+[a-z]?(-\d+)?\s+([\w.'’-]+\s+){1,4}?(street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|(?<!(supreme|district|federal|appeals) )court|ct|way|place|pl|terrace|ter|circle|cir|highway|hwy|parkway|pkwy|square|sq|trail|trl)\b.*/is
+const BILL = '(h\\.?\\s?r|s|[hs]\\.?\\s?(j\\.?|con\\.?)?\\s?res)'
+const KEPT = [
+  /^\d+(st|nd|rd|th)\W*$/i, // the 118th
+  new RegExp(`^\\W*(\\d+-)?${BILL}[.-]?\\d+\\W*$`, 'i'), // hr1520, 119-hr-1
+]
+// HR 1520, Public Law 119-163, roll call 12, District 4
+const NAMED_BEFORE = new RegExp(`(^|[\\s(])(${BILL}|public law|p\\.?l|roll( call)?|vote|title|section|district|congress)\\.?\\s+(no\\.?\\s+)?$`, 'i')
+// 119 hr 1, 119 Congress
+const NAMED_AFTER = new RegExp(`^\\s+(${BILL}\\.?\\s*\\d+\\b|congress\\b)`, 'i')
+const YEAR = /^(19|20)\d\d\W*$/
+const STREET_AFTER = /^[^,]*,|^(\s+[\w.'’-]+){1,3}?\s+(street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|court|ct|way|place|pl|terrace|circle|highway|hwy|parkway|pkwy)\b/i
 
-/** The text up to a street address. An address is somebody's home: the log says that one was given, never which. */
-export const hideAddress = (text) => text.replace(STREET, '(address)')
+/**
+ * What somebody typed, without house numbers: a street address is somebody's home. Any number in a phrase could be one,
+ * so it stays only where it names a bill, a law, a vote, a Congress or a year. The words around it stay.
+ */
+export function hideHouseNumbers(text) {
+  if (!/\s/.test(text)) return text
+  return text.replace(/[^\s,;]*\d[^\s,;]*/g, (word, at) => {
+    const after = text.slice(at + word.length)
+    const kept = KEPT.some((pattern) => pattern.test(word))
+      || NAMED_BEFORE.test(text.slice(0, at)) || NAMED_AFTER.test(after)
+      || (YEAR.test(word) && !STREET_AFTER.test(after))
+    return kept ? word : '#'
+  })
+}
+
+/** The path and query of a request, for the log. */
+export function pathForLog(url) {
+  const path = url.pathname.split('/').map((part) => {
+    try {
+      const typed = decodeURIComponent(part).replaceAll('+', ' ')
+      const hidden = hideHouseNumbers(typed)
+      return hidden === typed ? part : encodeURIComponent(hidden)
+    } catch {
+      return part // not valid percent-encoding
+    }
+  }).join('/')
+  const typed = [...url.searchParams]
+  const hidden = typed.map((pair) => pair.map(hideHouseNumbers))
+  const search = String(hidden) === String(typed) ? url.search : `?${new URLSearchParams(hidden)}`
+  return path + (search.length > 1 ? search.slice(0, 200) : '')
+}
 
 /**
  * @param {object} e
