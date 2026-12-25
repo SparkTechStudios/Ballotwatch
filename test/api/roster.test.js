@@ -41,6 +41,17 @@ describe('getRoster: who is serving comes from the newest complete roll call', (
   })
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
+  it('fails once when the database fails at once, with no second error left over', async () => {
+    const stray = vi.fn()
+    process.on('unhandledRejection', stray)
+    const from = vi.spyOn(db, 'from').mockReturnValue({}) // no select(): it throws instead of answering
+    await expect(getRoster(119)).rejects.toThrow('select is not a function')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    from.mockRestore()
+    process.off('unhandledRejection', stray)
+    expect(stray).not.toHaveBeenCalled()
+  })
+
   it('drops members who left, keeps their replacements, and places a member who has no term row yet', async () => {
     seedRosterTables(db, { politicians: POLITICIANS, terms: TERMS, seated: SEATED })
     const roster = await getRoster(119)

@@ -160,8 +160,8 @@ async function allPoliticians() {
   return rows
 }
 
-const termsOf = (congress) =>
-  supabaseAdmin.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`).eq('congress', congress).limit(ROSTER_PAGE).then((r) => must(r, 'member_congress_terms'))
+const termsOf = async (congress) =>
+  must(await supabaseAdmin.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`).eq('congress', congress).limit(ROSTER_PAGE), 'member_congress_terms')
 
 async function loadRoster(congress, { fallBack = true, now = new Date() } = {}) {
   const quiet = (chamber, of) => seatedIn(chamber, of).catch((err) => { console.warn(`[roster] ${chamber} membership unknown:`, err.message); return null })
