@@ -92,12 +92,11 @@ enum BallotWatchAPI {
             let id: String
             let title: String?
             let crsSummary: String?
-            let summary: String?
             let policyArea: String?
             let sourceURL: String?
 
             enum CodingKeys: String, CodingKey {
-                case id, title, summary
+                case id, title
                 case crsSummary = "crs_summary"
                 case policyArea = "policy_area"
                 case sourceURL = "source_url"
@@ -120,7 +119,7 @@ enum BallotWatchAPI {
         try await withCandidate { candidate in
             try await PostgREST.shared.select(
                 "votes",
-                columns: "politician_id, bill_id, roll_call_id, position\(candidate), voted_at, source_url, bills:bill_id(id, title, crs_summary, summary, policy_area, source_url)",
+                columns: "politician_id, bill_id, roll_call_id, position\(candidate), voted_at, source_url, bills:bill_id(id, title, crs_summary, policy_area, source_url)",
                 filters: [.eq("politician_id", politicianID)],
                 order: [Order("voted_at", ascending: false)],
                 limit: limit,
@@ -247,7 +246,8 @@ enum BallotWatchAPI {
 
     // MARK: - Bills
 
-    static let billColumns = "id, title, introduced_at, summary, crs_summary, policy_area, source_url"
+    /// Without `summary`: that column held guesses made from a bill's title.
+    static let billColumns = "id, title, introduced_at, crs_summary, policy_area, source_url"
     /// The sponsor/stage columns arrived in migration 006. Requesting them
     /// against an environment that predates it 400s the whole query, so reads
     /// fall back to `billColumns`.

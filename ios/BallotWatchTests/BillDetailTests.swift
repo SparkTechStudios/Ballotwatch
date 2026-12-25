@@ -22,7 +22,7 @@ final class BillDetailModelTests: XCTestCase {
     ) -> Bill {
         Bill(
             id: "119-hr-5", title: "Clean Water Restoration Act", introducedAt: "2026-12-03",
-            summary: nil, crsSummary: crsSummary,
+            crsSummary: crsSummary,
             policyArea: "Environmental Protection", sourceURL: nil,
             sponsorBioguideID: "P000197", sponsorName: "Rep. Pelosi, Nancy [D-CA-11]",
             sponsorParty: "D", sponsorState: "CA", legislativeStage: stage
@@ -287,7 +287,7 @@ final class BillsStageStatusTests: XCTestCase {
     private func bill(_ id: String, stage: String?) -> Bill {
         Bill(
             id: id, title: "Clean Water Restoration Act", introducedAt: "2026-12-03",
-            summary: nil, crsSummary: nil, policyArea: nil, sourceURL: nil,
+            crsSummary: nil, policyArea: nil, sourceURL: nil,
             sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil,
             sponsorState: nil, legislativeStage: stage
         )

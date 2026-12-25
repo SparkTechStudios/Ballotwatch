@@ -15,7 +15,7 @@ final class BillsDeskModelTests: XCTestCase {
     private func dbBill(_ id: String) -> Bill {
         Bill(
             id: id, title: "Clean Water Restoration Act", introducedAt: "2026-12-03",
-            summary: nil, crsSummary: nil, policyArea: nil, sourceURL: nil,
+            crsSummary: nil, policyArea: nil, sourceURL: nil,
             sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil,
             sponsorState: nil, legislativeStage: nil
         )
