@@ -65,10 +65,18 @@ function Navigation() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  // The mobile menu is a full-screen sheet: lock the page behind it and close
-  // it on Escape, returning focus to the menu button.
+  // The mobile menu is a full-screen sheet: the page behind it neither scrolls
+  // nor takes focus, and Escape closes it, returning focus to the menu button.
+  // On a wide window (broadsheet.css) there is no sheet, so it closes there too.
   useEffect(() => {
     if (!menuOpen) return undefined
+    const masthead = burgerRef.current.closest('.bw-masthead')
+    const behind = [...masthead.parentElement.children].filter((el) => el !== masthead)
+    behind.forEach((el) => { el.inert = true })
+    masthead.querySelector('#site-nav a').focus()
+    const wide = window.matchMedia?.('(min-width: 941px)')
+    const close = () => setMenuOpen(false)
+    wide?.addEventListener('change', close)
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setMenuOpen(false)
@@ -79,6 +87,8 @@ function Navigation() {
     document.body.classList.add('nav-sheet-open')
     return () => {
       document.removeEventListener('keydown', onKey)
+      wide?.removeEventListener('change', close)
+      behind.forEach((el) => { el.inert = false })
       document.body.classList.remove('nav-sheet-open')
     }
   }, [menuOpen])

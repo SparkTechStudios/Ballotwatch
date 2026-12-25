@@ -39,6 +39,18 @@ const accountLinks = (c) => [...c.querySelectorAll('.nav-account, .topnav-accoun
 const cta = (c) => c.querySelector('.topbar-right a.btn-primary')
 
 describe('Navigation', () => {
+  it('the open phone menu keeps focus: the page behind it is inert until it closes', () => {
+    const { container, getByRole, getByTestId } = renderAt('/about')
+    const page = getByTestId('where')
+    fireEvent.click(getByRole('button', { name: 'Open menu' }))
+    expect(page.inert).toBe(true)
+    expect(container.querySelector('.bw-masthead').inert).not.toBe(true)
+    expect(document.activeElement.textContent).toBe('How it works')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(page.inert).toBe(false)
+    expect(document.activeElement).toBe(getByRole('button', { name: 'Open menu' }))
+  })
+
   it('signed out: Sign in returns to the current page and Find my reps opens the lookup', () => {
     const { container } = renderAt('/vote/119/house/2/295?x=1')
     const links = accountLinks(container)
