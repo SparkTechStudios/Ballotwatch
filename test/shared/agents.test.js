@@ -97,4 +97,10 @@ describe('MCP events', () => {
     const events = mcpEvents(call, [{ tool: 'get_bill', args: { id: '119-hr-1', huge: { a: 1 } }, ok: true, ms: 40 }], { userAgent: 'Claude-User' })
     expect(events).toEqual([{ event: 'mcp_tool', who: { agent: 'Claude-User', operator: 'Anthropic', purpose: 'user' }, tool: 'get_bill', detail: { args: { id: '119-hr-1' }, ok: true, ms: 40 } }])
   })
+
+  it('never writes down which street address somebody asked about', () => {
+    const [e] = mcpEvents({}, [{ tool: 'find_my_representatives', args: { address: '12 Example St, Springfield, IL', zip: '62701' }, ok: true, ms: 5 }], { userAgent: 'Claude-User' })
+    expect(e.detail.args).toEqual({ address: '(given)', zip: '62701' })
+    expect(JSON.stringify(e)).not.toContain('Example')
+  })
 })

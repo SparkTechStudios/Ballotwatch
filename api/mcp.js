@@ -293,11 +293,13 @@ export function buildServer({ onToolCall } = {}) {
 }
 
 // Short, scalar tool arguments only (ids, dates, queries), so the log shows
-// what agents ask for without storing anything large.
+// what agents ask for without storing anything large. A street address is
+// somebody's home: the log says that one was given, never which.
 export function summarizeArgs(args) {
   const out = {}
   for (const [k, v] of Object.entries(args || {})) {
-    if (typeof v === 'string') out[k] = v.slice(0, 120)
+    if (k === 'address') out[k] = v ? '(given)' : ''
+    else if (typeof v === 'string') out[k] = v.slice(0, 120)
     else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v
   }
   return out
