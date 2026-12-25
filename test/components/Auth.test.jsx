@@ -109,6 +109,17 @@ describe('Auth: an address waiting for this sign-up', () => {
     expect(getUserAddress()).toBeNull()
   })
 
+  it('never leaves the page stuck when Google was started here and the sign-in finished in another tab', async () => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
+    auth.signInWithGoogle.mockResolvedValue({ error: null })
+    const { rerender } = render(tree(page))
+    fireEvent.click(await screen.findByRole('button', { name: /continue with google/i }))
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalled())
+    auth.user = { id: 'a' }
+    rerender(tree(page))
+    expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine')
+  })
+
   it('is thrown away when somebody signs in from the nav', async () => {
     auth.signIn.mockResolvedValue({ error: null })
     renderAt('/auth')

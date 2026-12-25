@@ -70,7 +70,7 @@ function Auth() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState('') // 'form' or 'google' while one is on its way
 
   const { user, loading: authLoading, signIn, signUp, signInWithGoogle, resetPassword } = useAuth()
   const navigate = useNavigate()
@@ -95,7 +95,7 @@ function Auth() {
     e.preventDefault()
     setError('')
     setMessage('')
-    setLoading(true)
+    setLoading('form')
 
     try {
       if (mode === 'forgot') {
@@ -134,24 +134,24 @@ function Auth() {
     } catch (err) {
       setError(GENERIC_ERROR)
     } finally {
-      setLoading(false)
+      setLoading('')
     }
   }
 
   const handleGoogleSignIn = async () => {
     setError('')
     setMessage('')
-    setLoading(true)
+    setLoading('google')
 
     try {
       const { error } = await signInWithGoogle(nextPath)
       if (error) {
         setError(friendlyAuthError(error))
-        setLoading(false)
+        setLoading('')
       }
     } catch (err) {
       setError('Google sign-in could not be started. Please try again.')
-      setLoading(false)
+      setLoading('')
     }
   }
 
@@ -170,8 +170,8 @@ function Auth() {
   )
 
   // Already signed in, here or in another tab: go straight to where they were
-  // headed. While this form is being sent, handleSubmit does it instead.
-  if (!authLoading && user && !loading) return <Navigate to={nextPath} replace />
+  // headed. While the form below is being sent, handleSubmit does it instead.
+  if (!authLoading && user && loading !== 'form') return <Navigate to={nextPath} replace />
 
   return (
     <div className="bw auth-page">
@@ -185,7 +185,7 @@ function Auth() {
 
         {googleEnabled && mode !== 'forgot' && (
           <>
-            <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={loading}>
+            <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={!!loading}>
               <span className="auth-google-mark" aria-hidden="true">G</span>
               Continue with Google
             </button>
@@ -228,7 +228,7 @@ function Auth() {
           {error && <div className="auth-error" role="alert">{error}</div>}
           {message && <div className="auth-message" role="status">{message}</div>}
 
-          <button type="submit" className="auth-submit btn-primary" disabled={loading}>
+          <button type="submit" className="auth-submit btn-primary" disabled={!!loading}>
             {loading ? 'One moment' : copy.submit}
           </button>
         </form>

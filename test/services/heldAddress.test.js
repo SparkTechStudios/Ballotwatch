@@ -3,7 +3,7 @@
 //   why_new=the address lookup is public again; seam=localStorage
 import { globSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { claimHeldAddress, getUserAddress, holdAddress, saveUserAddress } from '../../src/services/userService'
+import { claimHeldAddress, clearUserAddress, getUserAddress, holdAddress, saveUserAddress } from '../../src/services/userService'
 
 const address = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
 const mine = '/my-representative?kept=mine'
@@ -28,11 +28,15 @@ describe('an address waiting for an account', () => {
     expect(getUserAddress().street).toBe('2 Main St')
   })
 
-  it('never replaces an address saved after it', () => {
+  it('never undoes an address saved or cleared after it', () => {
     holdAddress(address, 'mine')
     saveUserAddress({ ...address, street: '2 Main St' })
     claimHeldAddress(mine)
     expect(getUserAddress().street).toBe('2 Main St')
+    holdAddress(address, 'mine')
+    clearUserAddress()
+    claimHeldAddress(mine)
+    expect(getUserAddress()).toBeNull()
   })
 
   it('is dropped after 30 minutes, and leaves an address already saved alone', () => {

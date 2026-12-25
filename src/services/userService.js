@@ -61,6 +61,7 @@ export const getUserAddress = () => {
 
 // Clear user address
 export const clearUserAddress = () => {
+  dropHeldAddress()
   const data = getUserData()
   delete data.address
   saveUserData(data)
