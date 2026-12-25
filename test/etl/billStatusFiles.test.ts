@@ -1,0 +1,137 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { committeeRoutings } from '../../etl/billRows'
+import { billsIn, factsOf, fetchBillFile } from '../../etl/sources/billStatusFiles'
+import { bill, govinfo, numbered, zipOf } from './billFiles'
+
+const routing = (r: any) => [r.committee_code, r.subcommittee_code, r.referred_at, r.activity_type]
+const cosponsor = (c: any) => [c.bioguide_id, c.cosponsored_at, c.withdrawn_at]
+
+describe('one bill', () => {
+  it('has its sponsor, cosponsors, committee and dates', () => {
+    expect(factsOf(bill('ordinary'), 119, 'hr')).toEqual({
+      id: '119-hr-3625',
+      title: 'To prohibit the allocation of funds to the National Endowment for Democracy.',
+      introduced_at: '2025-05-29',
+      policy_area: 'International Affairs',
+      sponsor_bioguide_id: 'C001132',
+      sponsor_name: 'Rep. Crane, Elijah [R-AZ-2]',
+      sponsor_party: 'R',
+      sponsor_state: 'AZ',
+      legislative_stage: 'referred',
+      cosponsors: [
+        { bill_id: '119-hr-3625', bioguide_id: 'G000603', cosponsored_at: '2025-06-03', withdrawn_at: null },
+        { bill_id: '119-hr-3625', bioguide_id: 'G000596', cosponsored_at: '2025-09-03', withdrawn_at: null },
+        { bill_id: '119-hr-3625', bioguide_id: 'H001099', cosponsored_at: '2026-01-27', withdrawn_at: null },
+      ],
+      routings: [{
+        bill_id: '119-hr-3625', committee_code: 'HSFA00', committee_name: 'Foreign Affairs Committee', subcommittee_code: null, subcommittee_name: null,
+        chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to',
+      }],
+      updated: expect.stringMatching(/^202\d-\d\d-\d\d$/),
+    })
+  })
+
+  it('keeps a cosponsor who withdrew, with the day', () => {
+    const facts = factsOf(bill('withdrawn'), 119, 'sres')
+    expect(facts.cosponsors.map(cosponsor)).toEqual([['H000273', '2026-07-13', '2026-07-14'], ['M001242', '2026-07-14', null], ['C001047', '2026-07-29', null]])
+    // The words of the bill, not of the related bill that stands before them.
+    expect(facts.title).toBe('A resolution supporting the goals and ideals of "Creutzfeldt-Jakob Disease (CJD) Awareness Day".')
+  })
+
+  // Senator Wicker is on S. 1383 twice in the published file.
+  it('counts the last time when a member withdrew and signed on again', () => {
+    const again = bill('withdrawn').replace('<bioguideId>C001047</bioguideId>', '<bioguideId>H000273</bioguideId>')
+    expect(factsOf(again, 119, 'sres').cosponsors.map(cosponsor)).toEqual([['H000273', '2026-07-29', null], ['M001242', '2026-07-14', null]])
+  })
+
+  it('has a row for each committee and each subcommittee: when it got the bill, and what it did last', () => {
+    expect(factsOf(bill('committees'), 119, 'hr').routings.map(routing)).toEqual([
+      ['HSII00', null, '2025-06-11', 'markup'],
+      ['HSII00', 'HSII10', '2025-12-04', 'discharged_from'],
+      ['HSPW00', null, '2025-06-11', 'referred_to'],
+      ['HSPW00', 'HSPW13', '2025-06-12', 'referred_to'],
+      ['HSSY00', null, '2025-06-11', 'referred_to'],
+      ['HSAG00', null, '2025-06-11', 'referred_to'],
+    ])
+  })
+
+  it('may be a resolution, and may have no policy area yet', () => {
+    expect(factsOf(bill('jointResolution'), 119, 'sjres')).toMatchObject({ id: '119-sjres-48', policy_area: 'Congress', sponsor_bioguide_id: 'M001243' })
+    expect(factsOf(bill('noPolicyArea'), 119, 's')).toMatchObject({ id: '119-s-5957', policy_area: null, introduced_at: '2026-12-15' })
+  })
+
+  it('has the title Congress.gov shows, also when its own <title> is an older one', () => {
+    expect(bill('oldTitle')).toContain('\n    <title>A bill to amend titles XI')
+    expect(factsOf(bill('oldTitle'), 119, 's').title).toBe('Kidd’s Stuttering Act')
+  })
+})
+
+describe('what a committee did', () => {
+  const did = (...activities: [string, string | null][]) =>
+    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }]).map(routing)[0].slice(2)
+
+  it('is dated by the day in Washington', () => {
+    expect(did(['Referred To', '2026-12-12T03:22:07Z'])).toEqual(['2026-12-11', 'referred_to'])
+  })
+  it('is what moved the bill last; a hearing says nothing about that', () => {
+    expect(did(['Hearings By (full committee)', '2026-03-01T15:00:00Z'], ['Reported By', '2026-02-01T15:00:00Z'], ['Markup By', '2026-01-20T15:00:00Z'], ['Referred To', '2026-01-10T15:00:00Z']))
+      .toEqual(['2026-01-10', 'reported_by'])
+  })
+  it('begins with its first day when the committee wrote the bill itself', () => {
+    expect(did(['Reported Original Measure', '2026-02-01T15:00:00Z'])).toEqual(['2026-02-01', 'reported_by'])
+    expect(did()).toEqual([null, 'referred_to'])
+  })
+})
+
+describe('a file', () => {
+  const read = (zip: Buffer, unreadable?: string[], congress = 119) => [...billsIn(zip, congress, 'hr', unreadable)].map((b) => b.id)
+  const many = (n: number, xml = bill('ordinary')) => Array.from({ length: n }, (_, i) => numbered(xml, i + 1))
+
+  it('hands out its bills one by one, and may be empty', () => {
+    expect(read(zipOf(bill('ordinary'), bill('committees')))).toEqual(['119-hr-3625', '119-hr-3924'])
+    expect(read(zipOf())).toEqual([])
+  })
+
+  it('is refused when it is cut off, damaged or no zip', () => {
+    const zip = zipOf(bill('ordinary'), bill('committees'))
+    expect(() => read(zip.subarray(0, zip.length - 30))).toThrow('the file is cut off, or no zip')
+    expect(() => read(zip.subarray(0, 4000))).toThrow('the file is cut off, or no zip')
+    expect(() => read(Buffer.from('<html>Service Unavailable</html>'))).toThrow('the file is cut off, or no zip')
+    // Whole at the end, and with a hole in the middle.
+    expect(() => read(Buffer.concat([zip.subarray(0, 1000), zip.subarray(1500)]))).toThrow('the list of what is in the zip is damaged')
+    const wrongSum = Buffer.from(zip)
+    wrongSum.writeUInt32LE(1, zip.indexOf('PK\x01\x02') + 16)
+    expect(() => read(wrongSum)).toThrow('BILLSTATUS-1.xml is damaged')
+  })
+
+  it('is refused when it holds another Congress or another kind of bill', () => {
+    expect(() => read(zipOf(bill('ordinary')), [], 120)).toThrow('it holds a bill of "119 hr", not of "120 hr"')
+    expect(() => read(zipOf(bill('noPolicyArea')))).toThrow('it holds a bill of "119 s", not of "119 hr"')
+  })
+
+  it('goes on without a bill it cannot read, and stops when there are many', () => {
+    // Its number, title and committees are there, and the rest is not.
+    const cut = bill('committees').split('<textVersions>')[0]
+    const unreadable: string[] = []
+    expect(read(zipOf(cut, bill('ordinary')), unreadable)).toEqual(['119-hr-3625'])
+    expect(unreadable).toEqual(['BILLSTATUS-1.xml: <bill> is never closed'])
+    expect(() => read(zipOf(...Array(11).fill(cut)))).toThrow('more than 10 bills cannot be read, such as BILLSTATUS-1.xml')
+  })
+
+  it('is refused when its bills lack what every bill has, because then its form has changed', () => {
+    const renamed = bill('ordinary').replace(/sponsors>/g, 'sponsorship>')
+    expect(read(zipOf(...many(10, renamed)))).toHaveLength(10)
+    expect(() => read(zipOf(...many(11, renamed)))).toThrow('11 of 11 bills have no sponsor or no date')
+  })
+})
+
+describe('fetching a file', () => {
+  it('finds none before Congress has published one, and fails when the server does', async () => {
+    const zip = zipOf(bill('ordinary'))
+    expect(await fetchBillFile(119, 'hr', { fetchFile: govinfo({ '119-hr': zip }) })).toEqual(zip)
+    expect(await fetchBillFile(120, 'hr', { fetchFile: govinfo({ '119-hr': zip }) })).toBeNull()
+    const down = (async () => new Response('', { status: 503 })) as typeof fetch
+    await expect(fetchBillFile(119, 'hr', { fetchFile: down, deadline: 0 })).rejects.toThrow('BILLSTATUS-119-hr.zip: HTTP 503')
+  })
+})
