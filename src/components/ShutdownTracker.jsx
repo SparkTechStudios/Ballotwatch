@@ -7,6 +7,8 @@ import {
   RISK_EXPLAINERS,
   fetchAppropriationsBills
 } from '../services/shutdown'
+import { seatedCongress } from '../../shared/censusVintage.js'
+import { deadlineEnd } from '../../shared/funding.js'
 import { InfoTip } from './Tooltip'
 import Term, { InfoDot } from './Term'
 import SEO from './SEO'
@@ -14,7 +16,6 @@ import '../styles/ShutdownTracker.css'
 
 function ShutdownTracker() {
   const [risk, setRisk] = useState(null)
-  const [countdown, setCountdown] = useState(null)
   const [apiBills, setApiBills] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -25,12 +26,7 @@ function ShutdownTracker() {
       setLoading(true)
       setError(null)
 
-      const riskData = calculateShutdownRisk()
-      setRisk(riskData)
-
-      if (riskData.nextDeadline) {
-        setCountdown(getCountdown(riskData.nextDeadline.date))
-      }
+      setRisk(calculateShutdownRisk())
 
       try {
         const bills = await fetchAppropriationsBills()
@@ -49,11 +45,7 @@ function ShutdownTracker() {
   useEffect(() => {
     loadData()
 
-    const interval = setInterval(() => {
-      if (risk?.nextDeadline) {
-        setCountdown(getCountdown(risk.nextDeadline.date))
-      }
-    }, 60000)
+    const interval = setInterval(() => setRisk(calculateShutdownRisk()), 60000)
 
     return () => clearInterval(interval)
   }, [])
@@ -65,6 +57,7 @@ function ShutdownTracker() {
     committee: 'In Committee',
     introduced: 'Introduced',
     cr: 'Covered by CR',
+    ended: 'Stopgap Ended',
     not_introduced: 'Not Yet Introduced',
     lapsed: 'Funding Lapsed'
   }
@@ -76,13 +69,10 @@ function ShutdownTracker() {
     committee: 'Being reviewed by a congressional committee before a full vote.',
     introduced: 'Formally submitted to Congress but not yet reviewed by a committee.',
     cr: 'Covered by a Continuing Resolution, a temporary measure that funds the government at last year\'s spending levels.',
+    ended: 'The temporary funding this page knows about has run out. What came after it is not listed here yet.',
     not_introduced: 'No bill has been introduced yet for this area of spending.',
     lapsed: 'Funding has expired. This part of the government is unfunded.'
   }
-
-  // The deadline descriptions are hand-kept data (services/shutdown.js).
-  // Print them with a colon where the data has a long dash.
-  const plain = (text) => (text || '').replace(/\s*\u2014\s*/g, ': ')
 
   if (loading) {
     return (
@@ -106,13 +96,21 @@ function ShutdownTracker() {
     )
   }
 
-  const bills = FUNDING_DEADLINES.appropriationsBills
+  const countdown = risk.nextDeadline && getCountdown(risk.nextDeadline.date)
+  const stale = !countdown || countdown.expired
+
+  const newCongress = seatedCongress() !== FUNDING_DEADLINES.congress
+  const bills = FUNDING_DEADLINES.appropriationsBills.map((b) => ({
+    ...b,
+    status: stale && b.status === 'cr' ? 'ended' : b.status,
+    // A bill that is not law when a Congress ends has to start over in the next one.
+    passed: newCongress ? undefined : b.passed,
+  }))
   const billsSigned = bills.filter(b => b.status === 'signed').length
   const billsPassedBoth = bills.filter(b => b.status === 'passed_both').length
-  const billsPassedOne = bills.filter(b => b.status === 'passed_one').length
+  const billsPassedOne = bills.filter(b => b.status === 'passed_one' || b.passed).length
 
   const billsCR = bills.filter(b => b.status === 'cr').length
-  const stale = Boolean(countdown?.expired)
 
   return (
     <div className="shutdown-tracker fadeInUp">
@@ -133,16 +131,16 @@ function ShutdownTracker() {
           )}
         </header>
 
-        {/* The deadlines are kept by hand. Once the last one has passed the
+        {/* The deadlines are kept by hand. Once the next one has passed the
             list is stale: say so, and make no claim about today's status. */}
         {stale && (
           <p className="shutdown-stale" role="note">
-            Every deadline listed here has passed, so this page cannot say what the funding status is today. It is updated by hand.
+            A funding deadline has passed since this page was last updated, so it cannot say what the funding status is today. It is updated by hand.
           </p>
         )}
 
         {/* Countdown */}
-        {!stale && countdown && risk?.nextDeadline && (
+        {!stale && (
           <section className="shutdown-countdown">
             <h2>Next Funding Deadline</h2>
             <div className="countdown__display">
@@ -170,7 +168,7 @@ function ShutdownTracker() {
             <p className="countdown__description">
               <strong>{new Date(risk.nextDeadline.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</strong>
               <br />
-              {plain(risk.nextDeadline.description)}
+              {risk.nextDeadline.description}
             </p>
             <div className="countdown__explainer">
               A funding deadline is the date by which Congress must pass spending bills or a continuing resolution to keep the federal government open. If no funding legislation is enacted by this date, federal agencies that haven't been funded must cease non-essential operations: a government shutdown. Essential services like the military and law enforcement continue, but hundreds of thousands of federal workers may be furloughed or forced to work without pay until Congress acts.
@@ -179,7 +177,7 @@ function ShutdownTracker() {
         )}
 
         {/* Status Card */}
-        {!stale && risk && (
+        {!stale && (
           <section className="shutdown-status-card">
             <div className="status-card__header">
               <h2>Current Status</h2>
@@ -224,10 +222,12 @@ function ShutdownTracker() {
               <span className="progress-stat__number">{billsPassedOne}</span>
               <InfoTip tag="span" text="This bill has passed either the House or the Senate, but still needs to pass the other chamber." className="progress-stat__label">Passed one chamber</InfoTip>
             </div>
-            <div className="progress-stat">
-              <span className="progress-stat__number">{billsCR}</span>
-              <span className="progress-stat__label"><Term id="continuingResolution" label="Continuing resolution (CR)">Covered by CR</Term></span>
-            </div>
+            {!stale && (
+              <div className="progress-stat">
+                <span className="progress-stat__number">{billsCR}</span>
+                <span className="progress-stat__label"><Term id="continuingResolution" label="Continuing resolution (CR)">Covered by CR</Term></span>
+              </div>
+            )}
           </div>
           <div className="progress-bar">
             <div className="progress-bar__track">
@@ -260,13 +260,14 @@ function ShutdownTracker() {
                   <div className="approp-bill-card__details">
                     {bill.fundingAmount && (
                       <div className="approp-bill-card__funding">
-                        <span className="approp-bill-card__funding-label">FY{FUNDING_DEADLINES.fiscalYear} funding</span>
+                        <span className="approp-bill-card__funding-label">FY{FUNDING_DEADLINES.amountsYear} base funding</span>
                         <span className="approp-bill-card__funding-amount">{bill.fundingAmount}</span>
                       </div>
                     )}
                     {bill.description && (
                       <p className="approp-bill-card__desc">{bill.description}</p>
                     )}
+                    {bill.passed && <p className="approp-bill-card__desc">{bill.passed}</p>}
                   </div>
                 )}
                 <button type="button" className="approp-bill-card__toggle btn-text" aria-expanded={expandedBill === i}>
@@ -298,19 +299,22 @@ function ShutdownTracker() {
         <section className="shutdown-deadlines">
           <h2>FY{FUNDING_DEADLINES.fiscalYear} Funding Deadlines</h2>
           <div className="deadlines-timeline">
-            {FUNDING_DEADLINES.deadlines.map((deadline, i) => (
-              <div key={i} className={`deadline-item deadline-item--${deadline.status}`}>
+            {FUNDING_DEADLINES.deadlines.map((deadline, i) => {
+              const status = deadlineEnd(deadline.date) <= new Date() ? 'passed' : 'upcoming'
+              return (
+              <div key={i} className={`deadline-item deadline-item--${status}`}>
                 <div className="deadline-content">
                   <span className="deadline-date">
                     {new Date(deadline.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                   </span>
-                  <span className={`deadline-status-tag deadline-status-tag--${deadline.status}`}>
-                    {deadline.status === 'passed' ? 'Passed' : deadline.status === 'active' ? 'Active' : 'Upcoming'}
+                  <span className={`deadline-status-tag deadline-status-tag--${status}`}>
+                    {status === 'passed' ? 'Passed' : 'Upcoming'}
                   </span>
-                  <p className="deadline-desc">{plain(deadline.description)}</p>
+                  <p className="deadline-desc">{deadline.description}</p>
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         </section>
 

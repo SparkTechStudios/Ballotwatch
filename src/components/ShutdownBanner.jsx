@@ -5,24 +5,13 @@ import '../styles/ShutdownBanner.css'
 
 function ShutdownBanner() {
   const [risk, setRisk] = useState(null)
-  const [countdown, setCountdown] = useState(null)
   const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('shutdownBannerDismissed') === 'true')
 
   useEffect(() => {
-    // Calculate risk from hardcoded data immediately
-    const initialRisk = calculateShutdownRisk()
-    setRisk(initialRisk)
-
-    if (initialRisk.nextDeadline) {
-      setCountdown(getCountdown(initialRisk.nextDeadline.date))
-    }
-
-    // Update countdown every 60 seconds
-    const interval = setInterval(() => {
-      if (initialRisk.nextDeadline) {
-        setCountdown(getCountdown(initialRisk.nextDeadline.date))
-      }
-    }, 60000)
+    // Calculate risk from hardcoded data immediately, and again every 60 seconds
+    const update = () => setRisk(calculateShutdownRisk())
+    update()
+    const interval = setInterval(update, 60000)
 
     return () => clearInterval(interval)
   }, [])
@@ -32,7 +21,9 @@ function ShutdownBanner() {
     sessionStorage.setItem('shutdownBannerDismissed', 'true')
   }
 
-  if (dismissed || !risk) return null
+  if (dismissed || !risk || risk.level === 'unknown') return null
+
+  const countdown = risk.nextDeadline && getCountdown(risk.nextDeadline.date)
 
   // The deadlines are a hand-kept list (services/shutdown.js). Once the last
   // one has passed the list is stale, and the banner would announce a shutdown
