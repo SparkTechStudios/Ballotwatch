@@ -41,3 +41,4 @@ dist-data/
 
 # The table as it was before the first fill (etl/memberTerms.ts --write)
 member-terms-backup-*.json
+bill-facts-undo-*.json
