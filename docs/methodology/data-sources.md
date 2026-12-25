@@ -32,23 +32,35 @@ search.
 
 ## Derived Fields
 
-BallotWatch stores the record as ingested. One field is computed rather than
-stored: a roll call's result. `api/_lib/rollCallResult.js` (mirrored by
-`src/services/floorVotes.js`) derives it from the question text and the tally
-using the real thresholds:
+BallotWatch stores the record as ingested. One field is added when a page is
+made: a roll call's result. The server, the website, the MCP tools and the open
+data all take it from `api/_lib/rollCallResult.js`; the iPhone app follows the
+same rule. The API and MCP tools label this field `result_derived`.
 
-- Cloture on a nomination: simple majority. Cloture on legislation: 60 votes.
-- Veto overrides and treaty ratification: two-thirds of those voting.
-- Suspension of the rules: two-thirds.
-- Senate budget-rule waivers: 60 votes.
-- Everything else: simple majority; a tie fails.
+House: worked out from the question and the tally. Suspension of the rules and
+veto overrides need two-thirds of those voting, everything else a simple
+majority; a tie fails.
 
-When the record does not say which threshold applies (for example a cloture
-motion with a majority under 60 whose subject is unknown), no result is
-asserted. The API and MCP tools label this field `result_derived`.
+Senate: the outcome in the Senate's own vote lists
+(`https://www.senate.gov/legislative/LIS/roll_call_lists/`), because a count
+cannot say it. Passage and amendments sometimes need 60 votes by agreement, and
+the Vice President can break a tie. `npm run data:senate-results` reads the
+lists and writes `shared/senateResults.generated.js`, which records the last
+roll call of each list and the day it was read. For a tie that succeeded it also
+reads the vote's own record, to check that the Vice President broke it.
 
-Caveat: The official result string in the House and Senate XML is not yet
-persisted; see the roll-call result item in `TODOS.md`.
+A Senate vote newer than those lists says only what its count proves:
+
+- More no than yes: it failed.
+- A yes majority on a nomination, or on cloture for one: it succeeded.
+- 60 yes or more, or two-thirds for a veto override, a treaty, a constitutional
+  amendment or suspending a rule: it succeeded.
+- A tie: "Tied", with a link to the official record.
+- Any other yes majority under 60: no result, only the count.
+
+Caveat: The lists have to be read again after the Senate votes. Storing the
+official result in the ETL would end that; see the roll-call result item in
+`TODOS.md`.
 
 ## District Lookup
 

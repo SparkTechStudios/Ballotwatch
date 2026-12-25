@@ -149,7 +149,7 @@ struct ProfileVote: Identifiable {
 
     private var question: Question { Question(call?.question, billID: billID) }
 
-    private var tally: (verb: String, counts: String)? {
+    private var tally: (outcome: String, verb: String, counts: String)? {
         guard let stats,
               FloorVotes.isSane(yea: stats.totalYea, nay: stats.totalNay, chamber: call?.meta?.chamber) else { return nil }
         let wording: String?
@@ -161,10 +161,14 @@ struct ProfileVote: Identifiable {
         default: wording = call?.question
         }
         guard let outcome = FloorVotes.deriveResult(question: wording, yea: stats.totalYea, nay: stats.totalNay,
-                                                    chamber: call?.meta?.chamber, description: call?.description) else { return nil }
+                                                    chamber: call?.meta?.chamber, description: call?.description,
+                                                    rollCallID: call?.id) else { return nil }
         let verbs = ["Motion agreed to": "passed", "Motion rejected": "failed", "Cloture invoked": "invoked",
-                     "Cloture rejected": "rejected", "Veto overridden": "overridden", "Veto sustained": "sustained"]
-        return (verbs[outcome] ?? outcome.lowercased(), "\(stats.totalYea) to \(stats.totalNay).")
+                     "Cloture rejected": "rejected", "Veto overridden": "overridden", "Veto sustained": "sustained",
+                     "Amendment agreed to": "passed", "Amendment rejected": "failed",
+                     "Point of order upheld": "upheld", "Point of order rejected": "rejected",
+                     "Ruling upheld": "upheld", "Ruling overturned": "overturned"]
+        return (outcome, verbs[outcome] ?? outcome.lowercased(), "\(stats.totalYea) to \(stats.totalNay).")
     }
 
     var result: String? {
@@ -174,7 +178,8 @@ struct ProfileVote: Identifiable {
         case .passage: prefix = ""
         case .vetoOverride: prefix = "veto "
         case .procedure(let subject): prefix = subject + " "
-        case .unknown: prefix = "this vote "
+        // Senate amendments are stored without a question.
+        case .unknown: prefix = tally.outcome.hasPrefix("Amendment ") ? "amendment " : "this vote "
         }
         let line = prefix + tally.verb + " " + tally.counts
         return line.prefix(1).uppercased() + line.dropFirst()
@@ -194,7 +199,7 @@ struct ProfileVote: Identifiable {
                 return "\(member) voted \(direction) ending debate. Cloture was \(tally.verb) \(tally.counts)"
             }
             let object = "the " + subject
-            let passive = ["invoked", "rejected", "confirmed", "ratified", "not ratified"].contains(tally.verb)
+            let passive = ["invoked", "rejected", "confirmed", "ratified", "not ratified", "upheld", "overturned"].contains(tally.verb)
             return "\(member) voted \(direction) \(object). It \(passive ? "was " : "")\(tally.verb) \(tally.counts)"
         default: conclusion = result ?? ""
         }

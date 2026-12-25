@@ -309,9 +309,10 @@ Agent surfaces:
     come back as short strings when more than 60 match). Pass `format: "full"`
     for the member-level `votes` array. Chamber values are lowercase, and
     `get_member_votes` defaults to 25 votes per page. Neither states a
-    result the record cannot support: a tied Senate tally (the Vice
-    President's vote is not stored) has no derived result, and the Speaker's
-    election, a vote by name, has no member positions.
+    result the record cannot support: a Senate result is the official one, and
+    a Senate vote too new for it says only what the tally proves ("Tied" when
+    the Vice President may have broken a tie). The Speaker's election, a vote
+    by name, has no member positions.
   - `search_bills`, `get_bill`, `explain_bill` (cached explanations only), and
     `get_floor_schedule` (House weekly floor schedule from docs.house.gov, same
     loader as `/api/v1/floor/schedule`).
@@ -375,7 +376,7 @@ Frictionless `datapackage.json` (types, primary and foreign keys).
 - Generator: `etl/exportOpenData.ts` (`npm run data:export` writes
   `dist-data/`; `npm run data:publish` also uploads). It reads with the service
   role, pages every table, blanks placeholder bill titles (`PLACEHOLDER_TITLE_RE`),
-  and leaves tallies that fail `saneTally` (and their derived result) empty.
+  and leaves tallies that fail `saneTally` (and their result) empty.
 - Schedule: `.github/workflows/open-data-export.yml`, daily at 07:30 UTC, using
   the existing `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` secrets.
 - Hosting: a public Supabase Storage bucket `open-data` (`latest/` and dated

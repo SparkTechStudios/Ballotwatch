@@ -41,21 +41,123 @@ enum FloorVotes {
         return total > 0 && total <= (chamber?.size ?? Chamber.house.size)
     }
 
-    /// The result word, derived only from a tally we trust — and using the real
-    /// thresholds, not a blanket majority: cloture needs 60 in the Senate,
-    /// suspension of the rules needs two-thirds.
-    /// Port of `deriveResult` in src/services/floorVotes.js (which mirrors
-    /// api/_lib/rollCallResult.js); keep all three in step.
+    /// A Senate tie the lists do not reach yet: the Vice President may have broken it.
+    static let tied = "Tied"
+
+    private enum SenateKind { case cloture, veto, treaty, motion, ruling, point, nomination, amendment, measure, other }
+
+    /// What a Senate vote was about, and its two words: it succeeded, it
+    /// failed. The first match wins.
+    private static let senateWords: [(pattern: String, kind: SenateKind, yes: String, no: String)] = [
+        ("cloture", .cloture, "Cloture invoked", "Cloture rejected"),
+        ("overrid|veto", .veto, "Veto overridden", "Veto sustained"),
+        ("treaty|ratification", .treaty, "Ratified", "Not ratified"),
+        (#"\bmotion\b|proceed"#, .motion, "Motion agreed to", "Motion rejected"),
+        ("decision of the chair", .ruling, "Ruling upheld", "Ruling overturned"),
+        (#"point of order|\bin order\b"#, .point, "Point of order upheld", "Point of order rejected"),
+        ("nominat|confirm", .nomination, "Confirmed", "Rejected"),
+        (#"\b(amdt|admt|amendment)\b"#, .amendment, "Amendment agreed to", "Amendment rejected"),
+        (#"passage|resolution|\bbill\b|conference report"#, .measure, "Passed", "Failed"),
+        ("", .other, "Agreed to", "Rejected"),
+    ]
+
+    private static func matches(_ text: String, _ pattern: String) -> Bool {
+        pattern.isEmpty || text.range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// The letter the Senate's lists give a roll call (y, n or v), or nil when
+    /// they do not reach it.
+    private static func senateRecord(_ rollCallID: String?) -> Character? {
+        guard let meta = rollCallID.flatMap(RollCallMeta.init(id:)), meta.chamber == .senate,
+              let outcomes = SenateResults.outcomes["\(meta.congress)-\(meta.session)"],
+              outcomes.indices.contains(meta.number - 1) else { return nil }
+        let letter = Character(UnicodeScalar(outcomes[meta.number - 1]))
+        return letter == "-" ? nil : letter
+    }
+
+    private enum Outcome { case succeeded, failed, tied }
+
+    /// What the count alone proves about a Senate vote, or nil. Bills,
+    /// amendments and motions can each be put to a 60-vote test by agreement,
+    /// and nothing we store says when one was. So a yes majority under 60
+    /// proves nothing, except on a nomination.
+    private static func countProves(_ kind: SenateKind, subject: String, description: String, yea: Int, nay: Int) -> Outcome? {
+        if yea == nay { return .tied }
+        // A ruling can stand on fewer yes than no, and a point of order can be
+        // asked either way round.
+        if [.ruling, .point, .other].contains(kind) { return nil }
+        if nay > yea { return .failed }
+        let twoThirds = kind == .veto || kind == .treaty
+            || (kind == .motion && matches(subject, #"^(\S+ ){0,2}motion to suspend\b"#))
+            || (kind == .measure && matches(description.lowercased(), "proposing an amendment to the constitution"))
+        if twoThirds { return yea * 3 >= (yea + nay) * 2 ? .succeeded : .failed }
+        // "Motion to Invoke Cloture: Jane Doe to be Under Secretary of State".
+        // A resolution about nominations is not one.
+        let nominee = kind == .nomination || ([.cloture, .motion].contains(kind)
+            && (matches(subject, #"\bnominations?\b"#)
+                || (matches(subject, #"\bto be\b"#) && !matches(subject, #"\b(h\.? ?r|s|res)\.? ?\d"#))))
+        return nominee || yea >= 60 ? .succeeded : nil
+    }
+
+    private static func senateResult(question: String?, yea: Int, nay: Int, description: String, rollCallID: String?) -> String? {
+        // The Senate names the subject before the first semicolon. Amendments
+        // and budget waivers are stored without a question, so there the
+        // subject decides.
+        let subject = description.prefix { $0 != ";" }.lowercased()
+        let asked = question.flatMap { $0.isEmpty ? nil : $0.lowercased() } ?? subject
+        guard let words = senateWords.first(where: { matches(asked, $0.pattern) }) else { return nil }
+        let outcome = senateRecord(rollCallID).map { $0 == "n" ? Outcome.failed : .succeeded }
+            ?? countProves(words.kind, subject: subject, description: description, yea: yea, nay: nay)
+        switch outcome {
+        case .succeeded: return words.yes
+        case .failed: return words.kind == .measure && yea == nay ? "Failed on a tie" : words.no
+        case .tied: return tied
+        case nil: return nil
+        }
+    }
+
+    /// The line under the result of a tied Senate vote, as on the website
+    /// (`tieLine` in shared/voteWords.js), or nil.
+    static func tieLine(rollCallID: String, result: String?, yea: Int?, nay: Int?) -> String? {
+        if result == tied { return "The official record says whether the Vice President broke the tie." }
+        return result != nil && yea != nil && yea == nay && senateRecord(rollCallID) == "v" ? "The Vice President broke the tie." : nil
+    }
+
+    /// Where a vote's result comes from (`resultSource` in shared/voteWords.js).
+    static func resultSource(rollCallID: String) -> String {
+        guard RollCallMeta(id: rollCallID)?.chamber == .senate else {
+            return "We work out the result from the vote count and what the vote decided."
+        }
+        return senateRecord(rollCallID) != nil
+            ? "The result is the one in the Senate’s official record."
+            : "We have not read the Senate’s official result for this vote yet, so we say only what the count proves."
+    }
+
+    /// Whether a result word means the vote succeeded; nil for a tie.
+    /// Port of `resultKind` in api/_lib/rollCallResult.js.
+    static func succeeded(_ result: String) -> Bool? {
+        if result == tied { return nil }
+        let r = result.lowercased()
+        return r.hasPrefix("passed") || ["invoked", "confirmed", "agreed", "overridden"].contains(where: r.contains)
+            || r == "ratified" || r.hasSuffix(" upheld")
+    }
+
+    /// How a roll call ended, in the website's words, or nil when the record
+    /// does not prove it. Port of `deriveResult` in api/_lib/rollCallResult.js;
+    /// keep the two in step.
     ///
-    /// Cloture on a nomination needs only a simple majority, but a cloture
-    /// question alone doesn't say what it's about. So a cloture vote under 60
-    /// reads as invoked only when the question or description names a
-    /// nomination; otherwise, when yea still beat nay, no result is shown
-    /// rather than a guess.
+    /// Senate: the outcome in the Senate's own lists (SenateResults, written
+    /// by scripts/build-senate-results.mjs). A vote newer than the lists says
+    /// only what its count proves.
+    /// House: suspension of the rules and veto overrides need two-thirds,
+    /// everything else a simple majority.
     static func deriveResult(
-        question: String?, yea: Int?, nay: Int?, chamber: Chamber?, description: String? = nil
+        question: String?, yea: Int?, nay: Int?, chamber: Chamber?, description: String? = nil, rollCallID: String? = nil
     ) -> String? {
         guard let yea, let nay else { return nil }
+        if chamber == .senate {
+            return senateResult(question: question, yea: yea, nay: nay, description: description ?? "", rollCallID: rollCallID)
+        }
         let q = (question ?? "").lowercased()
         let text = "\(q) \((description ?? "").lowercased())"
         let total = yea + nay
@@ -71,7 +173,6 @@ enum FloorVotes {
         if q.contains("override") || q.contains("veto") { return twoThirds ? "Veto overridden" : "Veto sustained" }
         if q.contains("treaty") || q.contains("ratification") { return twoThirds ? "Ratified" : "Not ratified" }
         if q.contains("suspend") { return twoThirds ? "Passed" : "Failed" }
-        if q.contains("waive") && chamber == .senate { return yea >= 60 ? "Motion agreed to" : "Motion rejected" }
         if q.range(of: #"\bmotion\b"#, options: .regularExpression) != nil || q.contains("proceed") {
             return yea > nay ? "Motion agreed to" : "Motion rejected"
         }
@@ -133,7 +234,7 @@ enum FloorVotes {
                 yea: yea,
                 nay: nay,
                 result: deriveResult(
-                    question: call.question, yea: yea, nay: nay, chamber: chamber, description: call.description
+                    question: call.question, yea: yea, nay: nay, chamber: chamber, description: call.description, rollCallID: call.id
                 ),
                 date: call.date
             )
@@ -160,7 +261,7 @@ enum FloorVotes {
                 votes[index].result = deriveResult(
                     question: votes[index].question,
                     yea: tally.yea, nay: tally.nay, chamber: votes[index].chamber,
-                    description: votes[index].description
+                    description: votes[index].description, rollCallID: votes[index].id
                 )
             }
         }

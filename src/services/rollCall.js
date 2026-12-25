@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
-import { deriveResult, parseRollCallId, parseBill, sane } from './floorVotes'
-import { voteSourceUrl } from '../../api/_lib/rollCallResult.js'
+import { parseRollCallId, parseBill, sane } from './floorVotes'
+import { deriveResult, voteSourceUrl } from '../../api/_lib/rollCallResult.js'
 import { isPlaceholderTitle } from '../../api/_lib/indexGate.js'
 
 // Matches api/_lib/site.js MAX_ROLL_CALL_ROWS: 435 + 100 plus slack.
@@ -48,8 +48,8 @@ export function fromPrerender(data) {
 
 /**
  * One roll call for the /vote page: the roll call row, the bill, the tally
- * (stats table first, member votes as fallback), the party split, the derived
- * result, and every member's vote sorted by name. Returns null when the roll
+ * (stats table first, member votes as fallback), the party split, the result,
+ * and every member's vote sorted by name. Returns null when the roll
  * call does not exist.
  */
 export async function getRollCall({ congress, chamber, session, roll }) {
@@ -81,7 +81,7 @@ export async function getRollCall({ congress, chamber, session, roll }) {
     ? { yea: statYea, nay: statNay, present: counted.present, notVoting: counted.notVoting }
     : (members.length ? counted : null)
   const trusted = tally ? sane(tally.yea, tally.nay, meta.chamber) : false
-  const result = trusted ? deriveResult(rc.question, tally.yea, tally.nay, meta.chamber, rc.description) : null
+  const result = trusted ? deriveResult(rc.question, tally.yea, tally.nay, meta.chamber, rc.description, id) : null
 
   return {
     id,

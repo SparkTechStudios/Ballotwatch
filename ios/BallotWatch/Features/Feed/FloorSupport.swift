@@ -13,19 +13,18 @@ enum FloorWeb {
 
     enum ResultKind { case pass, fail, neutral }
 
-    /// `resultKind` in ThisWeekOnFloor.jsx (the feed's coloring).
-    static func feedResultKind(_ result: String?) -> ResultKind {
-        guard let r = result?.lowercased(), !r.isEmpty else { return .neutral }
-        if r.contains("reject") || r.contains("fail") || r.contains("sustained") || r.hasPrefix("not ") { return .fail }
-        if ["pass", "invoked", "confirmed", "agreed", "overridden", "ratified"].contains(where: r.contains) { return .pass }
-        return .neutral
+    /// How a result is coloured, on the feed and on the roll-call page.
+    static func resultKind(_ result: String?) -> ResultKind {
+        guard let result, let succeeded = FloorVotes.succeeded(result) else { return .neutral }
+        return succeeded ? .pass : .fail
     }
 
-    /// `resultKind` in RollCallPage.jsx (the roll-call page's coloring).
-    static func pageResultPassed(_ result: String) -> Bool {
-        let r = result.lowercased()
-        return r.hasPrefix("passed") || r.contains("invoked") || r.contains("confirmed")
-            || r.contains("agreed") || r.contains("overridden") || r == "ratified"
+    static func resultColor(_ result: String?, _ theme: Theme) -> Color {
+        switch resultKind(result) {
+        case .pass: return theme.success
+        case .fail: return theme.error
+        case .neutral: return theme.textSecondary
+        }
     }
 
     /// The House Clerk or Senate LIS page for a roll call.

@@ -8,7 +8,8 @@ import { useBeforePrint } from '../utils/useBeforePrint'
 import VoteCrowd from './VoteCrowd'
 import { toStateName } from '../utils/states'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
-import { absentLine, partyLine, partySplit, sayPosition, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, partyLine, partySplit, resultSource, sayPosition, tieLine, voteHeadline } from '../../shared/voteWords.js'
+import { resultKind, TIED } from '../../api/_lib/rollCallResult.js'
 import { termForQuestion } from '../../shared/glossary.js'
 import { voteRef } from '../utils/tellYourRepDraft'
 import '../styles/RollCall.css'
@@ -19,8 +20,6 @@ const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'lon
 const FIRST = 24
 const SIDE = { Yea: 'yes', Nay: 'no' }
 const seatText = (m) => [m.party, `${toStateName(m.state) || m.state || ''}${m.district && m.district !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
-// Same rule as api/_lib/rollCallResult.js resultKind.
-const resultKind = (r) => !r ? '' : /^passed|invoked|confirmed|agreed|overridden|^ratified$/i.test(r) ? 'passed' : 'failed'
 
 const expectedIdFor = ({ congress, chamber, session, roll }) => `${String(chamber || '').toLowerCase()}-${Number(congress)}-${Number(session)}-${Number(roll)}`
 
@@ -95,6 +94,7 @@ function RollCallPage() {
   const onSide = (side) => crowd.filter((v) => v.vote === side).length
   const senate = rc.chamberKey === 'senate' && rc.tally && rc.votes.length <= 110 && onSide('yes') === rc.tally.yea && onSide('no') === rc.tally.nay
   const questionTerm = termForQuestion(rc.question)
+  const tied = tieLine(rc)
   const tellContext = {
     kind: 'vote',
     ref: voteRef({ congress: rc.congress, chamber: rc.chamberKey, session: rc.session, roll: rc.number }),
@@ -151,7 +151,10 @@ function RollCallPage() {
               </div>
             )}
             {rc.result && (
-              <p className={`rc-result rc-result-${resultKind(rc.result)}`}>{rc.result}<InfoDot id="voteResult" label={rc.result} /></p>
+              <p className={`rc-result rc-result-${resultKind(rc.result) || ''}`}>{rc.result}<InfoDot id="voteResult" label={rc.result} /></p>
+            )}
+            {tied && (
+              <p className="rc-tie">{rc.result === TIED && rc.sourceUrl ? <a href={rc.sourceUrl} target="_blank" rel="noopener noreferrer">{tied}</a> : tied}</p>
             )}
           </>
         ) : (
@@ -210,7 +213,7 @@ function RollCallPage() {
       </section>
 
       <footer className="rc-colophon">
-        Data from Congress.gov, the House Clerk, and the Senate. We work out the result from the vote count and what the vote decided.{' '}
+        Data from Congress.gov, the House Clerk, and the Senate. {resultSource(rc.id)}{' '}
         <Link to="/methodology">Methodology</Link> · <Link to="/glossary">Glossary</Link> · <a href="/llms.txt">For agents</a>
       </footer>
     </article>

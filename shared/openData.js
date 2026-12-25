@@ -136,7 +136,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'roll_calls',
     title: 'Roll-call votes',
-    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the result BallotWatch derives from the tally and the question. Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.',
+    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the result: the official outcome for a Senate vote, worked out from the tally and the question for a House vote. Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.',
     scopes: ['all', 'congress'],
     primaryKey: ['id'],
     foreignKeys: [{ fields: 'bill_id', reference: { resource: 'bills', fields: 'id' } }],
@@ -158,7 +158,7 @@ export const OPEN_DATA_TABLES = [
       f('rep_nay', 'integer', 'Republican nay.'),
       f('ind_yea', 'integer', 'Other independents yea.'),
       f('ind_nay', 'integer', 'Other independents nay.'),
-      f('result', 'string', 'Derived result (Passed, Failed, Cloture invoked, ...); empty when the tally is not sane or the threshold is unknown.'),
+      f('result', 'string', 'How the vote ended (Passed, Failed, Cloture invoked, ...). Empty when the tally is not sane, or on a Senate vote too new for the official result that the tally cannot decide. "Tied" when the Vice President may have broken such a tie.'),
       f('page_url', 'string', 'BallotWatch roll-call page.'),
       f('source_url', 'string', 'Official record (clerk.house.gov or senate.gov).'),
     ],

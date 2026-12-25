@@ -1,6 +1,8 @@
 // Plain words for a roll-call page, shared by RollCallPage.jsx and the
 // server-rendered copy (api/_lib/renderPage.js) so the two never disagree.
 
+import { hasOfficialResult, officialRollCallUrl, TIED, vicePresidentBrokeTie } from '../api/_lib/rollCallResult.js'
+
 const SAY = { Yea: 'Yes', Nay: 'No', Present: 'Present', 'Not Voting': 'Not voting' }
 
 /** "Yea" → "Yes". Unknown words (older votes) pass through. */
@@ -15,6 +17,36 @@ export function voteHeadline({ question, bill }) {
     ? { title: bill.title, billLeads: true, asked }
     : { title: asked, billLeads: false, asked }
 }
+
+/**
+ * The line under the result of a tied Senate vote, or ''. The Vice President is
+ * not one of the 100 votes counted. A vote still "Tied" here needs the official
+ * record, so the pages link the line to it.
+ */
+export function tieLine({ id, result, tally }) {
+  if (result === TIED) return 'The official record says whether the Vice President broke the tie.'
+  return result && tally && tally.yea === tally.nay && vicePresidentBrokeTie(id) ? 'The Vice President broke the tie.' : ''
+}
+
+/** Where a vote's result comes from, for the foot of its page. */
+export function resultSource(id) {
+  if (!/^senate-/i.test(id || '')) return 'We work out the result from the vote count and what the vote decided.'
+  return hasOfficialResult(id)
+    ? 'The result is the one in the Senate’s official record.'
+    : 'We have not read the Senate’s official result for this vote yet, so we say only what the count proves.'
+}
+
+/** The same, for a list of votes from either chamber. */
+export const RESULT_SOURCES = 'Senate results are the ones in the Senate’s official record. House results are worked out from the vote count and what the vote decided.'
+
+/** The same in a few words, for the Markdown pages and the MCP server. */
+export function resultBasis(id) {
+  if (!/^senate-/i.test(id || '')) return 'derived from tally and question'
+  return hasOfficialResult(id) ? 'from the official Senate record' : 'only what the tally proves'
+}
+
+/** A result in Markdown. The official record settles a Senate tie we cannot. */
+export const resultMarkdown = ({ id, result }) => (result === TIED ? `${TIED} ([official record](${officialRollCallUrl(id)}))` : result || '')
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
 

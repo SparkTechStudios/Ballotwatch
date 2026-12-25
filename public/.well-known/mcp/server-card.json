@@ -36,7 +36,7 @@
       "listChanged": false
     }
   },
-  "instructions": "BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call \"result_derived\" is computed from the tally and question. Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.",
+  "instructions": "BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call \"result_derived\" is the Senate's official outcome on a Senate vote, and computed from the tally and question on a House vote. Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.",
   "limits": "60 requests per minute and 5,000 per day per IP",
   "documentation": {
     "llms": "https://www.ballotwatch.io/llms.txt",
@@ -311,7 +311,7 @@
     {
       "name": "get_recent_votes",
       "title": "Get recent votes",
-      "description": "Roll-call votes, newest first, with the question, bill, tally and derived result. Use for \"what did Congress vote on this week\" or to find a roll call before calling get_roll_call, which adds the party split and how each member voted. Filter by chamber, date range, bill, or words in the question, description or bill title (query \"nomination\", \"appropriations\"). A bill number in query (\"H.R. 1\") is treated as that bill.",
+      "description": "Roll-call votes, newest first, with the question, bill, tally and result. Use for \"what did Congress vote on this week\" or to find a roll call before calling get_roll_call, which adds the party split and how each member voted. Filter by chamber, date range, bill, or words in the question, description or bill title (query \"nomination\", \"appropriations\"). A bill number in query (\"H.R. 1\") is treated as that bill.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -364,7 +364,7 @@
     {
       "name": "get_roll_call",
       "title": "Get roll call",
-      "description": "One roll-call vote: the question, bill, tally, party split, derived result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format \"full\") to get one object per member, e.g. bioguide_ids to see how specific members voted or party \"R\" with position \"Nay\" for who broke ranks. result_derived is null when the record cannot decide it, such as a tied Senate vote the Vice President may have broken.",
+      "description": "One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format \"full\") to get one object per member, e.g. bioguide_ids to see how specific members voted or party \"R\" with position \"Nay\" for who broke ranks. On a Senate vote newer than our copy of the official results, result_derived is null when the tally alone cannot decide it, and \"Tied\" when the Vice President may have broken the tie.",
       "inputSchema": {
         "type": "object",
         "properties": {

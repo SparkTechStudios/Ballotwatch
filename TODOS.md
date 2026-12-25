@@ -53,8 +53,8 @@
 ## Persist the official roll-call result from the ETL
 **Priority:** High
 **Blocked by:** Nothing
-**Context:** The site derives a roll call's result from the tally and the question (`api/_lib/rollCallResult.js`, `src/services/floorVotes.js`). The ETL already extracts the official `result` string from the House and Senate XML (`etl/extractHouseVotes.ts`) and drops it in `etl/transform.ts`. Derivation now returns null for majority-but-under-60 cloture motions of unknown threshold and reads the description for nominations, but the official result is strictly better.
-**What to do:** Add `roll_calls.result TEXT`, persist it in the ETL, backfill the 119th, and prefer it everywhere `deriveResult` runs; keep derivation as the fallback for rows without it.
+**Context:** Senate results come from the Senate's own lists through a generated file (`npm run data:senate-results`, `shared/senateResults.generated.js`), so someone has to run it after the Senate votes; until then a new vote says only what its count proves (`deriveResult` in `api/_lib/rollCallResult.js`). House results are still worked out from the tally and the question. The ETL already extracts the official `result` string from the House and Senate XML (`etl/extractHouseVotes.ts`) and drops it in `etl/transform.ts`.
+**What to do:** Add `roll_calls.result TEXT`, persist it in the ETL with the Senate's tie breaker, backfill the 119th, and prefer it everywhere `deriveResult` runs; then the generated file can go. Until then, run the script every day the Senate votes, for example from the daily ETL workflow.
 
 ## One-off CRS summary and policy-area backfill across the archive
 **Priority:** Medium
@@ -82,11 +82,6 @@
 **Blocked by:** Nothing
 **Context:** `votes.bill_id` is null on rows whose roll call names a bill (`roll_calls.bill_id`), for example every row of `house-119-2-327` (H.R. 4464). The MCP tools now read the bill from the roll call (`rollCallContext` in `api/_lib/mcpTools.js`). The member page loader (`getMemberPage` in `api/_lib/pages.js`) still reads `votes.bill_id`, so those votes show a question such as "On Motion to Suspend the Rules and Pass" with no bill.
 **What to do:** Backfill `votes.bill_id` from `roll_calls.bill_id` and set it in the loader, or read the bill through the roll call in `getMemberPage` and `getRecordPage`.
-
-## Tied Senate votes show "Failed on a tie" on the site
-**Priority:** High
-**Context:** `deriveResult` in `api/_lib/rollCallResult.js` (and its twin in `src/services/floorVotes.js`) reads a 50-50 Senate tally as "Failed on a tie". The Vice President's tie-breaking vote is not stored, so the vote page for `senate-119-1-372` says H.R. 1 failed on passage; it passed 51-50. 18 Senate roll calls of the 119th Congress are tied on the senators' tally (2026-11-25). The MCP tools now return no derived result for a tied Senate tally and say why (`tiedSenate` in `api/_lib/mcpTools.js`); the vote pages, the bill pages and the member record card still print the wrong word.
-**What to do:** Store the official result (and the Vice President's vote) from the Senate roll-call XML in the ETL, or return null from `deriveResult` for a tied Senate tally.
 
 ## The Speaker's election is stored as 434 members "Not Voting"
 **Priority:** Medium

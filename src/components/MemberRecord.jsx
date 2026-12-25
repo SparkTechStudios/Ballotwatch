@@ -19,7 +19,7 @@ import { copyTextToClipboard } from '../utils/clipboard'
 import { canNativeShare, recordShareLinks } from '../utils/recordShare'
 import { toStateName } from '../utils/states'
 import { bioguideFromSegment, memberPath } from '../../shared/memberSlug.js'
-import { sayPosition } from '../../shared/voteWords.js'
+import { RESULT_SOURCES, sayPosition } from '../../shared/voteWords.js'
 import SEO from './SEO'
 import '../styles/RollCall.css'
 import '../styles/MemberRecord.css'
@@ -241,7 +241,7 @@ export default function MemberRecord() {
       <footer className="rec-colophon">
         <p>
           Every member's card uses this same template and the same facts. The votes listed are the {RECORD_VOTE_LIMIT} most
-          recent on record, not a selection. Results are derived from the official tally and the question.
+          recent on record, not a selection. {RESULT_SOURCES}
         </p>
         <p>
           {r.updatedAt ? `Data recorded through ${longDate(r.updatedAt)}. ` : ''}Sources:{' '}

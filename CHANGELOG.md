@@ -3,6 +3,24 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.0.1] - 2026-12-25
+
+### Added
+
+- When the Vice President broke a tie in the Senate, the vote page says so. There are eight such votes in the 119th Congress, each checked against the Senate's own record.
+- `npm run data:senate-results` reads the Senate's vote lists and writes how every roll call ended for the website, the server and the iPhone app. Run it after the Senate votes.
+
+### Changed
+
+- A Senate vote newer than those lists says only what its count proves. A tie says "Tied" and links to the official record. A yes majority under 60 has no result word, only the count, except on nominations.
+- Senate votes on an amendment say "Amendment agreed to" or "Amendment rejected". "Passed" read as if the bill had passed. Points of order say "upheld" or "rejected", and rulings of the chair "upheld" or "overturned".
+- The iPhone app follows the same rule and shows a vote on a bill page even when it has no result word yet.
+- In the MCP tools, `result_derived` is the official outcome for a Senate vote. It is "Tied", no longer null, for a tie the lists do not reach yet.
+
+### Fixed
+
+- Senate results are the official ones. All 999 Senate votes of the 119th Congress now agree with the Senate's lists. 27 said the opposite, such as Pete Hegseth's confirmation ("Rejected") and the 2025 tax law, H.R. 1 ("Failed on a tie"), and 232 had no result.
+
 ## [0.16.0.0] - 2026-12-25
 
 ### Added

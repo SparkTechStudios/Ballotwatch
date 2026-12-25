@@ -30,7 +30,8 @@ describe('rollCallResult', () => {
     expect(deriveResult('On Overriding the Veto', 290, 140)).toBe('Veto overridden')
     expect(deriveResult('On Overriding the Veto', 250, 180)).toBe('Veto sustained')
     expect(deriveResult('On the Resolution of Ratification', 70, 30)).toBe('Ratified')
-    expect(deriveResult('On the Motion to Waive', 58, 42, 'Senate')).toBe('Motion rejected')
+    // A Senate waiver under 60: the count alone does not settle it (test/shared/senateResults.test.js).
+    expect(deriveResult('On the Motion to Waive', 58, 42, 'Senate')).toBeNull()
     expect(deriveResult('On the Motion to Waive', 58, 42, 'House')).toBe('Motion agreed to')
     expect(deriveResult('On Passage', null, 10)).toBeNull()
     expect(resultKind('Cloture invoked')).toBe('passed')

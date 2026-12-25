@@ -17,11 +17,12 @@
 // shell and is kept out of search results.
 
 import { chrome, escapeHtml, injectIntoShell, fmtDate, clampText, ordinal } from './renderPage.js'
-import { voteSummary, voteHeading } from './renderHome.js'
+import { tiedLink, voteSummary, voteHeading } from './renderHome.js'
 import { rollCallPath } from './rollCallResult.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { BRAND } from '../../src/config/brand.js'
 import { SENATE_NOTE } from './floorSchedule.js'
+import { resultMarkdown } from '../../shared/voteWords.js'
 
 const name = BRAND.name
 const e = escapeHtml
@@ -95,7 +96,7 @@ function recordedItemHtml(v) {
   const text = clampText(v.description || v.question || '', 200)
   const bill = v.bill ? ` · ${v.bill.path ? `<a href="${e(v.bill.path)}">${e(v.bill.label)}</a>` : e(v.bill.label)}` : ''
   const summary = voteSummary(v)
-  return `<li>${text ? `<p>${e(text)}</p>` : ''}<p><a href="${e(path)}">${e(v.chamber)} roll call ${v.roll}</a>${bill}${v.voted_at ? ` · ${e(fmtDate(v.voted_at))}` : ''}${summary ? ` · ${e(summary)}` : ''}</p></li>`
+  return `<li>${text ? `<p>${e(text)}</p>` : ''}<p><a href="${e(path)}">${e(v.chamber)} roll call ${v.roll}</a>${bill}${v.voted_at ? ` · ${e(fmtDate(v.voted_at))}` : ''}${summary ? ` · ${e(summary)}` : ''}${tiedLink(v)}</p></li>`
 }
 
 export function renderThisWeekBody(data) {
@@ -180,7 +181,7 @@ export function thisWeekMarkdown(data) {
   else {
     lines.push('| Date | Roll call | Question | Bill | Tally | Result |', '|---|---|---|---|---|---|')
     for (const v of votes) {
-      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(clampText(v.description || voteHeading(v), 200))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(v.result)} |`)
+      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(clampText(v.description || voteHeading(v), 200))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(resultMarkdown(v))} |`)
     }
   }
   lines.push('', `Record URL patterns, API and MCP: ${SITE}/llms.txt`)

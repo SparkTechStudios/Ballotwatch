@@ -404,24 +404,16 @@ struct FloorRecordedRow: View {
         if let result = vote.result {
             Text(result)
                 .font(Typo.inter(13, 600))
-                .foregroundStyle(resultColor(result))
+                .foregroundStyle(FloorWeb.resultColor(result, theme))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(Capsule().fill(resultColor(result).opacity(0.12)))
+                .background(Capsule().fill(FloorWeb.resultColor(result, theme).opacity(0.12)))
         }
         if let yea = vote.yea, let nay = vote.nay {
             Text("Yes \(yea) · No \(nay)")
                 .font(Typo.inter(14, 500))
                 .monospacedDigit()
                 .foregroundStyle(theme.textSecondary)
-        }
-    }
-
-    private func resultColor(_ result: String) -> Color {
-        switch FloorWeb.feedResultKind(result) {
-        case .pass: return theme.success
-        case .fail: return theme.error
-        case .neutral: return theme.textSecondary
         }
     }
 }
@@ -533,7 +525,7 @@ final class FeedModel: ObservableObject {
                 var v = vote
                 v.result = FloorVotes.deriveResult(
                     question: v.question, yea: v.yea, nay: v.nay,
-                    chamber: v.chamber, description: v.description
+                    chamber: v.chamber, description: v.description, rollCallID: v.id
                 )
                 return v
             }

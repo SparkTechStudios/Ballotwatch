@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getFloorSchedule, SENATE_NOTE } from '../services/floorSchedule'
 import { getRecentFloorVotes, rollCallHref } from '../services/floorVotes'
+import { officialRollCallUrl, resultKind, TIED } from '../../api/_lib/rollCallResult.js'
 import { InfoDot } from './Term'
 import '../styles/ThisWeekOnFloor.css'
 
@@ -21,13 +22,7 @@ export function weekLabel(iso) {
   return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`
 }
 
-function resultKind(result) {
-  if (!result) return 'neutral'
-  const r = result.toLowerCase()
-  if (r.includes('reject') || r.includes('fail') || r.includes('sustained') || r.startsWith('not ')) return 'fail'
-  if (r.includes('pass') || r.includes('invoked') || r.includes('confirmed') || r.includes('agreed') || r.includes('overridden') || r.includes('ratified')) return 'pass'
-  return 'neutral'
-}
+const RESULT_CLASS = { passed: 'pass', failed: 'fail' }
 
 function SkeletonRows({ count }) {
   return Array.from({ length: count }, (_, i) => (
@@ -78,8 +73,9 @@ function RecordedRow({ vote }) {
         {vote.bill && <Link className="twof-bill" to={vote.bill.href}>{vote.bill.display}</Link>}
       </div>
       <div className="twof-row-foot">
-        {vote.result && <span className={`twof-result twof-result--${resultKind(vote.result)}`}>{vote.result}</span>}
+        {vote.result && <span className={`twof-result twof-result--${RESULT_CLASS[resultKind(vote.result)] || 'neutral'}`}>{vote.result}</span>}
         {tally && <span className="twof-tally">{tally}</span>}
+        {vote.result === TIED && <a className="twof-src" href={officialRollCallUrl(vote.id)} target="_blank" rel="noopener noreferrer">Official record</a>}
       </div>
     </li>
   )

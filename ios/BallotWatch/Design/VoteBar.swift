@@ -4,7 +4,7 @@ import SwiftUI
 struct VoteBar: View {
     let yes: Int
     let no: Int
-    let result: String
+    let result: String?
     let date: String
     @Environment(\.theme) private var theme
 
@@ -14,7 +14,7 @@ struct VoteBar: View {
                 .frame(height: 14)
             AdaptivePair {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    StatusWord(result)
+                    if let result { StatusWord(result) }
                     Text("\(Text(String(yes)).font(Typo.figureMono(16, relativeTo: .callout))) to \(Text(String(no)).font(Typo.figureMono(16, relativeTo: .callout)))")
                 }
             } trailing: {

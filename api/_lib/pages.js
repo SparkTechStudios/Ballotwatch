@@ -257,7 +257,7 @@ export async function getRollCallPage(rollCallId) {
   const sane = tally ? saneTally(tally.yea, tally.nay, parsed.chamber) : false
   const countedYeaNay = rows.length ? counted.yea + counted.nay : null
   const gate = rollCallGate({ yea: tally?.yea ?? null, nay: tally?.nay ?? null, countedYeaNay: hasStats ? countedYeaNay : null, sane })
-  const result = tally && sane ? deriveResult(rc.question, tally.yea, tally.nay, parsed.chamber, rc.description) : null
+  const result = tally && sane ? deriveResult(rc.question, tally.yea, tally.nay, parsed.chamber, rc.description, id) : null
 
   const votes = rows
     .map((v) => ({ position: v.position, member: v.politicians }))
@@ -312,7 +312,7 @@ export async function getBillPage(billId) {
     const meta = parseRollCallId(r.id)
     const t = tallyFromStats(statsById.get(r.id))
     const ok = t.yea != null && saneTally(t.yea, t.nay, meta?.chamber)
-    const result = ok ? deriveResult(r.question, t.yea, t.nay, meta?.chamber, r.description) : null
+    const result = ok ? deriveResult(r.question, t.yea, t.nay, meta?.chamber, r.description, r.id) : null
     rollCalls.push({ id: r.id, chamber: meta?.chamber || null, question: r.question, voted_at: r.voted_at, tally: ok ? { yea: t.yea, nay: t.nay } : null, result, resultKind: resultKind(result) })
   }
 
@@ -384,7 +384,7 @@ export async function getHomeVotes() {
     const meta = parseRollCallId(r.id)
     const t = tallyFromStats(statsById.get(r.id))
     const sane = saneTally(t.yea, t.nay, meta.chamber)
-    const result = sane ? deriveResult(r.question, t.yea, t.nay, meta.chamber, r.description) : null
+    const result = sane ? deriveResult(r.question, t.yea, t.nay, meta.chamber, r.description, r.id) : null
     const b = r.bill_id ? billsById.get(r.bill_id) : null
     return {
       id: r.id,

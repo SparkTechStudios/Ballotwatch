@@ -1,9 +1,11 @@
-// Shared roll-call helpers for the server side: id parsing, tally sanity, and
-// the result word. The result is NOT stored in the database; it is derived from
-// the question and the tally with the real thresholds (cloture needs 60 in the
-// Senate, suspension of the rules needs two-thirds, everything else a simple
-// majority). Ported from src/services/floorVotes.js so the prerendered pages,
-// the Markdown views, the sitemap, and the MCP tools all agree with the app.
+// Shared roll-call helpers for the server, the website and the ETL: id parsing,
+// tally sanity, and the result word. The result is NOT stored in the database.
+// A Senate vote ends the way the Senate's own lists say
+// (shared/senateResults.generated.js); a House result is worked out from the
+// question and the tally (suspension of the rules needs two-thirds, everything
+// else a simple majority).
+
+import { SENATE_RESULTS } from '../../shared/senateResults.generated.js'
 
 export const CHAMBER_SIZE = { House: 435, Senate: 100 }
 
@@ -86,15 +88,82 @@ export function tallyFromStats(stats) {
   return { yea, nay }
 }
 
-// Result word, derived only from a tally we trust. Returns null when the
-// threshold is unknown rather than guessing. Thresholds: nomination cloture is
-// a simple majority (since 2013 and 2017), legislative cloture needs 60,
-// suspension of the rules, veto overrides and treaties need two-thirds,
-// Senate budget-rule waivers need 60, everything else a simple majority. The
-// Senate stores "On the Cloture Motion" as the question with the nominee only
-// in the description, so the description is consulted too.
-export function deriveResult(question, yea, nay, chamber = null, description = null) {
+// ---------- the result word ----------
+
+// A Senate tie the lists do not reach yet: the Vice President may have broken it.
+export const TIED = 'Tied'
+
+// What a Senate vote was about, and its two words: it succeeded, it failed.
+// The first match wins.
+const SENATE_WORDS = [
+  [/cloture/, 'cloture', 'Cloture invoked', 'Cloture rejected'],
+  [/overrid|veto/, 'veto', 'Veto overridden', 'Veto sustained'],
+  [/treaty|ratification/, 'treaty', 'Ratified', 'Not ratified'],
+  [/\bmotion\b|proceed/, 'motion', 'Motion agreed to', 'Motion rejected'],
+  [/decision of the chair/, 'ruling', 'Ruling upheld', 'Ruling overturned'],
+  [/point of order|\bin order\b/, 'point', 'Point of order upheld', 'Point of order rejected'],
+  [/nominat|confirm/, 'nomination', 'Confirmed', 'Rejected'],
+  [/\b(amdt|admt|amendment)\b/, 'amendment', 'Amendment agreed to', 'Amendment rejected'],
+  [/passage|resolution|\bbill\b|conference report/, 'measure', 'Passed', 'Failed'],
+  [/(?:)/, 'other', 'Agreed to', 'Rejected'],
+]
+
+// The letter the Senate's lists give a roll call (y, n or v), or null when they
+// do not reach it.
+function senateRecord(rollCallId) {
+  const p = parseRollCallId(rollCallId)
+  if (p?.chamberKey !== 'senate') return null
+  const letter = SENATE_RESULTS.sessions[`${p.congress}-${p.session}`]?.outcomes[p.roll - 1]
+  return letter && letter !== '-' ? letter : null
+}
+
+export const hasOfficialResult = (rollCallId) => senateRecord(rollCallId) != null
+export const vicePresidentBrokeTie = (rollCallId) => senateRecord(rollCallId) === 'v'
+
+// What the count alone proves about a Senate vote: true, false, TIED or null.
+// Bills, amendments and motions can each be put to a 60-vote test by agreement,
+// and nothing we store says when one was. So a yes majority under 60 proves
+// nothing, except on a nomination.
+function countProves(kind, subject, description, yea, nay) {
+  if (yea === nay) return TIED
+  // A ruling can stand on fewer yes than no, and a point of order can be asked
+  // either way round.
+  if (['ruling', 'point', 'other'].includes(kind)) return null
+  if (nay > yea) return false
+  const twoThirds = kind === 'veto' || kind === 'treaty'
+    || (kind === 'motion' && /^(\S+ ){0,2}motion to suspend\b/.test(subject))
+    || (kind === 'measure' && /proposing an amendment to the constitution/i.test(description))
+  if (twoThirds) return yea * 3 >= (yea + nay) * 2
+  // "Motion to Invoke Cloture: Jane Doe to be Under Secretary of State". A
+  // resolution about nominations is not one.
+  const nominee = kind === 'nomination' || (['cloture', 'motion'].includes(kind)
+    && (/\bnominations?\b/.test(subject) || (/\bto be\b/.test(subject) && !/\b(h\.? ?r|s|res)\.? ?\d/.test(subject))))
+  return nominee || yea >= 60 ? true : null
+}
+
+function senateResult(question, yea, nay, description, rollCallId) {
+  // The Senate names the subject before the first semicolon. Amendments and
+  // budget waivers are stored without a question, so there the subject decides.
+  const subject = String(description || '').split(';')[0].toLowerCase()
+  const asked = String(question || '').toLowerCase() || subject
+  const [, kind, yes, no] = SENATE_WORDS.find(([re]) => re.test(asked))
+  const record = senateRecord(rollCallId)
+  const passed = record ? record !== 'n' : countProves(kind, subject, description, yea, nay)
+  if (passed == null || passed === TIED) return passed
+  if (!passed && kind === 'measure' && yea === nay) return 'Failed on a tie'
+  return passed ? yes : no
+}
+
+// How a roll call ended, in the site's words, or null when the record does not
+// prove it. Never call it with a tally that failed saneTally.
+//
+// Senate: the outcome is the official one. A vote newer than the lists says
+// only what its count proves (countProves above).
+// House: suspension of the rules and veto overrides need two-thirds,
+// everything else a simple majority.
+export function deriveResult(question, yea, nay, chamber = null, description = null, rollCallId = null) {
   if (yea == null || nay == null) return null
+  if (chamber === 'Senate') return senateResult(question, yea, nay, description, rollCallId)
   const q = String(question || '').toLowerCase()
   const text = `${q} ${String(description || '').toLowerCase()}`
   const total = yea + nay
@@ -112,7 +181,6 @@ export function deriveResult(question, yea, nay, chamber = null, description = n
   if (q.includes('override') || q.includes('veto')) return twoThirds ? 'Veto overridden' : 'Veto sustained'
   if (q.includes('treaty') || q.includes('ratification')) return twoThirds ? 'Ratified' : 'Not ratified'
   if (q.includes('suspend')) return twoThirds ? 'Passed' : 'Failed'
-  if (q.includes('waive') && chamber === 'Senate') return yea >= 60 ? 'Motion agreed to' : 'Motion rejected'
   if (/\bmotion\b/.test(q) || q.includes('proceed')) return yea > nay ? 'Motion agreed to' : 'Motion rejected'
   if (nominationQuestion) return yea > nay ? 'Confirmed' : 'Rejected'
   if (yea === nay) return 'Failed on a tie'
@@ -120,8 +188,8 @@ export function deriveResult(question, yea, nay, chamber = null, description = n
 }
 
 export function resultKind(result) {
-  if (!result) return null
+  if (!result || result === TIED) return null
   const r = result.toLowerCase()
   if (r.startsWith('passed') || r.includes('invoked') || r.includes('confirmed') || r.includes('agreed') || r.includes('overridden') || r === 'ratified') return 'passed'
-  return 'failed'
+  return r.endsWith(' upheld') ? 'passed' : 'failed'
 }

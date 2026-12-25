@@ -554,19 +554,23 @@ describe('get_recent_votes', () => {
     expect((await getRecentVotes({ query: 'district judge' })).votes.map((v) => v.roll_call_id)).toEqual([ROWS[2].id, ROWS[3].id])
   })
 
-  it('withholds outcomes for a tied Senate vote and a named ballot', async () => {
-    const tie = { ...ROWS[2], question: 'On Passage' }
+  it('says a new Senate tie is tied, gives the official result of an older one, and withholds a named ballot', async () => {
+    // A roll number the Senate's lists do not hold, and one they do (50-50, broken by the Vice President).
+    const tie = { ...ROWS[2], id: `senate-${C}-2-4999`, question: 'On Passage' }
+    const broken = { ...ROWS[2], id: 'senate-119-1-15', question: 'On the Nomination' }
     const named = { ...ROWS[1], question: 'Election of the Speaker' }
-    db.responses.roll_calls = { data: [tie, named] }
+    db.responses.roll_calls = { data: [tie, broken, named] }
     db.responses.roll_call_stats = { data: [
       { roll_call_id: tie.id, dem_nay: 50, rep_yea: 50 },
+      { roll_call_id: broken.id, dem_nay: 50, rep_yea: 50 },
       { roll_call_id: named.id, dem_nay: 210, rep_yea: 220 },
     ] }
     const out = await getRecentVotes()
-    expect(out.votes).toMatchObject([
-      { roll_call_id: tie.id, tally: { yea: 50, nay: 50 }, result_derived: null, result_note: TIE_NOTE },
-      { roll_call_id: named.id, tally: null, result_derived: null, note: NAMED_BALLOT_NOTE },
-    ])
+    const vote = (id) => out.votes.find((v) => v.roll_call_id === id)
+    expect(out.votes).toHaveLength(3)
+    expect(vote(tie.id)).toMatchObject({ tally: { yea: 50, nay: 50 }, result_derived: 'Tied', result_note: TIE_NOTE })
+    expect(vote(broken.id)).toMatchObject({ tally: { yea: 50, nay: 50 }, result_derived: 'Confirmed', result_note: 'The Vice President broke the tie.' })
+    expect(vote(named.id)).toMatchObject({ tally: null, result_derived: null, note: NAMED_BALLOT_NOTE })
   })
 
   it('rejects malformed arguments without reading anything', async () => {
@@ -666,13 +670,17 @@ describe('get_roll_call', () => {
     expect(out.by_party).toBeNull()
   })
 
-  it('does not derive a result from a tied Senate tally', async () => {
-    db.responses.roll_calls = { data: { id: `senate-${C}-1-1`, question: 'On Passage', voted_at: '2025-01-03' } }
+  it('gives no winner to a Senate tie the lists do not hold, and the official result to one they do', async () => {
+    db.responses.roll_calls = { data: { id: `senate-${C}-1-4999`, question: 'On Passage', voted_at: '2025-01-03' } }
     db.responses.roll_call_stats = { data: { dem_nay: 50, rep_yea: 50 } }
-    const out = await getRollCall({ ...args, chamber: 'senate', roll: 1 })
+    const out = await getRollCall({ ...args, chamber: 'senate', roll: 4999 })
     expect(out.tally).toEqual({ yea: 50, nay: 50, present: 0, notVoting: 0 })
-    expect(out.result_derived).toBeNull()
+    expect(out.result_derived).toBe('Tied')
     expect(out.result_note).toBe(TIE_NOTE)
+
+    db.responses.roll_calls = { data: { id: 'senate-119-1-372', question: 'On Passage of the Bill', voted_at: '2025-07-01' } }
+    const passed = await getRollCall({ congress: 119, chamber: 'senate', session: 1, roll: 372 })
+    expect(passed).toMatchObject({ tally: { yea: 50, nay: 50 }, result_derived: 'Passed', result_note: 'The Vice President broke the tie.' })
   })
 
   const missingPositionsNote = "No member's position on this roll call is in the record; see source_url for the official record."
@@ -784,18 +792,18 @@ describe('search_bills', () => {
 
 describe('get_bill', () => {
   it('preserves a tied Senate tally without inferring defeat', async () => {
-    const id = `senate-${C}-1-125`
+    const id = `senate-${C}-1-4999`
     const billId = `${C}-hr-1`
     db.responses.bills = { data: { id: billId, title: 'One Big Beautiful Bill Act' } }
     db.responses.roll_calls = { data: [{ id, question: 'On Passage', voted_at: '2025-07-01' }] }
     db.responses.roll_call_stats = { data: [{ roll_call_id: id, dem_nay: 50, rep_yea: 50 }] }
     const document = await fetchDocument({ id: `bill:${billId}` })
-    expect(document.text).toContain('50-50 | Outcome unverified')
+    expect(document.text).toMatch(/50-50 \| Tied \(\[official record\]\(https:\/\/www\.senate\.gov\/\S+_04999\.htm\)\) \|/)
     expect(document.text).not.toContain('Failed on a tie')
     const out = await getBill({ id: billId })
     expect(out.recorded_votes).toEqual([{
       roll_call_id: id, chamber: 'senate', voted_at: '2025-07-01', question: 'On Passage',
-      tally: { yea: 50, nay: 50 }, result_derived: null, result_note: TIE_NOTE, canonical: `${SITE}/vote/${C}/senate/1/125`,
+      tally: { yea: 50, nay: 50 }, result_derived: 'Tied', result_note: TIE_NOTE, canonical: `${SITE}/vote/${C}/senate/1/4999`,
     }])
   })
 })
@@ -977,8 +985,8 @@ describe('search and fetch (the generic pair ChatGPT deep research calls)', () =
     expect(out.metadata).toEqual({ type: 'member', bioguide_id: 'V000137', source_url: 'https://www.congress.gov/member/V000137', data_updated_at: '2026-11-24T06:51:34Z' })
   })
 
-  it('omits an unverified term start and a tied Senate result from member Markdown', async () => {
-    const rollId = `senate-${C}-1-1`
+  it('omits an unverified term start from member Markdown and calls a new Senate tie tied', async () => {
+    const rollId = `senate-${C}-1-4999`
     db.responses.politicians = { data: { id: 'M001242', name: 'Bernie Moreno', chamber: 'senate', state: 'OH', party: 'Republican' } }
     db.responses.member_congress_terms = { data: [{ congress: C, chamber: 'senate', state: 'OH', party: 'R', term_start: '2025-01-03' }] }
     db.responses.votes = [
@@ -989,7 +997,7 @@ describe('search and fetch (the generic pair ChatGPT deep research calls)', () =
     db.responses.roll_call_stats = { data: [{ roll_call_id: rollId, dem_nay: 50, rep_yea: 50 }] }
     const out = await fetchDocument({ id: 'member:M001242' })
     expect(out.text).not.toMatch(/^- Serving .* since:/m)
-    expect(out.text).toContain('| On Passage |  | Yea |  | [record]')
+    expect(out.text).toContain('| On Passage |  | Yea | Tied | [record]')
     expect(out.text).not.toContain('Failed on a tie')
   })
 
@@ -1041,7 +1049,7 @@ describe('search and fetch (the generic pair ChatGPT deep research calls)', () =
   })
 
   it('prints party totals and the tie caveat in vote Markdown', async () => {
-    const id = `senate-${C}-1-125`
+    const id = `senate-${C}-1-4999`
     db.responses.roll_calls = { data: { id, question: 'On Passage', voted_at: '2025-07-01' } }
     db.responses.roll_call_stats = { data: { dem_nay: 2, rep_yea: 2 } }
     db.responses.votes = { data: [
@@ -1052,8 +1060,8 @@ describe('search and fetch (the generic pair ChatGPT deep research calls)', () =
     ].map(([id, name, party, state, position]) => ({ position, politicians: { id, name, party, state, chamber: 'senate' } })) }
     const out = await fetchDocument({ id: `vote:${id}` })
     expect(out.text).toContain('- By party (yea-nay): Democrats 0-1, Republicans 1-0, Independents 1-1')
-    expect(out.text).toContain(`- Result: not derived. ${TIE_NOTE}`)
-    expect(out.metadata.result).toBeUndefined()
+    expect(out.text).toContain(`- Result (only what the tally proves): Tied. ${TIE_NOTE}`)
+    expect(out.metadata.result).toBe('Tied')
   })
 
   it('prints the named-ballot note and members listed without a vote breakdown', async () => {

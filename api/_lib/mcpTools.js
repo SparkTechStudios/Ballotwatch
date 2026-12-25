@@ -6,7 +6,7 @@ import { supabaseAdmin } from './supabase.js'
 import { getOrCreateExplanation, explanationPayload } from './explanations.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { getMemberPage, getRecordPage, getRollCallPage, getBillPage, getMemberBills as loadMemberBills, billPath, billLabel } from './pages.js'
-import { buildRollCallId, parseRollCallId, rollCallPath, voteSourceUrl, deriveResult, saneTally, tallyFromStats } from './rollCallResult.js'
+import { buildRollCallId, parseRollCallId, rollCallPath, voteSourceUrl, deriveResult, saneTally, tallyFromStats, TIED } from './rollCallResult.js'
 import { geocodeAddress, geocodeZip } from './geocode.js'
 import { zipDistricts, zipDistrictsCongress, territoryForZip } from './zipDistricts.js'
 import { getDataUpdatedAt } from './etlMeta.js'
@@ -16,6 +16,7 @@ import { loadFloorSchedule, resolveFloorWeeks } from './floorSchedule.js'
 import { getRoster, searchRoster, parseMemberQuery, currentCongress, stateCode, partyName } from './roster.js'
 import { recordPath, normalizePosition, partyLetter } from '../../shared/memberRecord.js'
 import { memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
+import { resultBasis, tieLine } from '../../shared/voteWords.js'
 import { recordMarkdown, billMarkdown } from './markdown.js'
 
 export { currentCongress }
@@ -45,11 +46,11 @@ function badDates(pairs) {
 }
 
 // The record holds members' votes only. A tied Senate roll call can be
-// decided by the Vice President, whose vote is not stored, so a result
-// derived from a tied tally would be a guess (H.R. 1 passed the Senate 51-50
-// on a 50-50 tally of senators).
+// decided by the Vice President, whose vote is not stored (H.R. 1 passed the
+// Senate 51-50 on a 50-50 tally of senators). The Senate's own lists say how a
+// tie ended; until they reach a vote it stays "Tied" (rollCallResult.js).
 const TIE_NOTE = 'The senators\' votes are tied. The Vice President may have cast the deciding vote, which is not in this record; see source_url for the official result.'
-const tiedSenate = (chamber, tally) => lower(chamber) === 'senate' && tally != null && tally.yea != null && tally.yea === tally.nay
+const resultNote = (vote) => (vote.result === TIED ? TIE_NOTE : tieLine(vote))
 
 // The House elects its Speaker by calling out a name. The record stores only
 // Yea, Nay, Present and Not Voting, so every member's choice was loaded as
@@ -480,12 +481,9 @@ async function verifiedServingSince(id, termStart) {
 }
 
 // The record card's recent votes with what this record cannot support taken
-// out: a result on a tied Senate tally, and a position on a named ballot.
+// out: a position on a named ballot.
 function soundRecordVote(v) {
-  const out = { ...v }
-  if (tiedSenate(v.chamber, v.tally)) { out.result = null; out.resultKind = null }
-  if (namedBallot(v.question)) out.position = null
-  return out
+  return namedBallot(v.question) ? { ...v, position: null } : v
 }
 
 // The "record in 60 seconds" card's facts (shared/memberRecord.js), from the
@@ -517,6 +515,7 @@ export async function getMemberRecord({ bioguide_id }) {
     recent_votes: r.recentVotes.map(soundRecordVote).map((v) => {
       const rc = context.get(v.roll_call_id)
       const title = v.bill?.title ?? rc?.bills?.title ?? null
+      const note = resultNote({ ...v, id: v.roll_call_id })
       return {
         voted_at: v.voted_at,
         question: v.question,
@@ -524,8 +523,9 @@ export async function getMemberRecord({ bioguide_id }) {
         bill: v.bill ? { id: v.bill.id, label: v.bill.label, title: isPlaceholderTitle(title) ? null : title, canonical: `${SITE}${v.bill.path}` } : null,
         position: v.position,
         ...(namedBallot(v.question) ? { position_note: NAMED_BALLOT_NOTE } : {}),
-        // Derived from the tally only when it passes the sanity check; else null.
+        // Given only when the tally passes the sanity check; else null.
         result: v.result,
+        ...(note ? { result_note: note } : {}),
         canonical: v.path ? `${SITE}${v.path}` : null,
         source_url: v.source_url,
       }
@@ -720,7 +720,7 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
     const sum = (side) => split.dem[side] + split.rep[side] + split.ind[side]
     if (sum('yea') === rc.tally.yea && sum('nay') === rc.tally.nay) byParty = split
   }
-  const tied = tiedSenate(rc.chamberKey, rc.tally)
+  const note = unrecorded ? '' : resultNote(rc)
 
   const out = {
     roll_call_id: rc.id,
@@ -734,10 +734,10 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
     bill: rc.bill ? { id: rc.bill.id, label: billLabel(rc.bill.id), title: rc.bill.title, source_url: rc.bill.source_url, canonical: `${SITE}${billPath(rc.bill.id)}` } : null,
     tally: unrecorded ? null : rc.tally,
     by_party: byParty,
-    result_derived: unrecorded || tied ? null : rc.result,
+    result_derived: unrecorded ? null : rc.result,
     members_listed: all.length,
   }
-  if (tied) out.result_note = TIE_NOTE
+  if (note) out.result_note = note
   if (unrecorded) {
     out.positions_recorded = false
     out.note = namedBallot(rc.question) ? NAMED_BALLOT_NOTE : 'No member\'s position on this roll call is in the record; see source_url for the official record.'
@@ -900,7 +900,8 @@ export async function getRecentVotes({ chamber, since, until, query, bill, limit
       const unrecorded = namedBallot(r.question)
       const sane = !unrecorded && t.yea != null && saneTally(t.yea, t.nay, r.meta.chamber)
       const tally = sane ? { yea: t.yea, nay: t.nay } : null
-      const tied = tiedSenate(r.meta.chamberKey, tally)
+      const result = sane ? deriveResult(r.question, t.yea, t.nay, r.meta.chamber, r.description, r.id) : null
+      const note = resultNote({ id: r.id, result, tally })
       const { chamberKey, congress, session, roll } = r.meta
       const vote = {
         roll_call_id: r.id,
@@ -913,11 +914,11 @@ export async function getRecentVotes({ chamber, since, until, query, bill, limit
         description: r.description || null,
         bill: billRef(r.bill_id, r.bills?.title ?? null),
         tally,
-        result_derived: sane && !tied ? deriveResult(r.question, t.yea, t.nay, r.meta.chamber, r.description) : null,
+        result_derived: result,
         canonical: `${SITE}${rollCallPath(r.id)}`,
         source_url: voteSourceUrl(r.id, null),
       }
-      if (tied) vote.result_note = TIE_NOTE
+      if (note) vote.result_note = note
       if (unrecorded) vote.note = NAMED_BALLOT_NOTE
       return vote
     }),
@@ -1013,9 +1014,9 @@ export async function getBill({ id }) {
     stage: b.legislative_stage,
     official_summary: b.crs_summary || null,
     recorded_votes: b.rollCalls.map((r) => {
-      const tied = tiedSenate(r.chamber, r.tally)
-      const vote = { roll_call_id: r.id, chamber: lower(r.chamber), voted_at: r.voted_at, question: r.question, tally: r.tally, result_derived: tied ? null : r.result, canonical: `${SITE}${rollCallPath(r.id)}` }
-      if (tied) vote.result_note = TIE_NOTE
+      const note = resultNote(r)
+      const vote = { roll_call_id: r.id, chamber: lower(r.chamber), voted_at: r.voted_at, question: r.question, tally: r.tally, result_derived: r.result, canonical: `${SITE}${rollCallPath(r.id)}` }
+      if (note) vote.result_note = note
       return vote
     }),
     canonical: `${SITE}${billPath(b.id)}`,
@@ -1260,9 +1261,7 @@ export async function fetchDocument({ id } = {}) {
     return {
       id: `bill:${b.id}`,
       title: billTitle(b.label, b.title),
-      text: billMarkdown({ ...b, rollCalls: b.rollCalls.map((r) => tiedSenate(r.chamber, r.tally)
-        ? { ...r, result: `Outcome unverified. [Official record](${voteSourceUrl(r.id, null)})` }
-        : r) }),
+      text: billMarkdown(b),
       url: `${SITE}${billPath(b.id)}`,
       metadata: meta({ type: 'bill', bill_id: b.id, stage: b.legislative_stage, source_url: b.source_url, data_updated_at: b.updatedAt }),
     }
@@ -1280,8 +1279,7 @@ export async function fetchDocument({ id } = {}) {
   if (out.voted_at) lines.push(`- Date: ${out.voted_at}`)
   if (out.tally) lines.push(`- Tally: ${out.tally.yea} yea, ${out.tally.nay} nay${out.tally.present ? `, ${out.tally.present} present` : ''}${out.tally.notVoting ? `, ${out.tally.notVoting} not voting` : ''}`)
   if (out.by_party) lines.push(`- By party (yea-nay): Democrats ${out.by_party.dem.yea}-${out.by_party.dem.nay}, Republicans ${out.by_party.rep.yea}-${out.by_party.rep.nay}, Independents ${out.by_party.ind.yea}-${out.by_party.ind.nay}`)
-  if (out.result_derived) lines.push(`- Result (derived from tally and question): ${out.result_derived}`)
-  if (out.result_note) lines.push(`- Result: not derived. ${out.result_note}`)
+  if (out.result_derived) lines.push(`- Result (${resultBasis(out.roll_call_id)}): ${out.result_derived}${out.result_note ? `. ${out.result_note}` : ''}`)
   lines.push(`- Canonical: ${out.canonical}`)
   if (out.source_url) lines.push(`- Official record: ${out.source_url}`)
   if (out.data_updated_at) lines.push(`- Data updated: ${out.data_updated_at}`)
