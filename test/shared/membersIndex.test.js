@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { shapeMembers, groupMembers, memberSeat } from '../../shared/membersIndex.js'
+import { shapeMembers, groupMembers, memberMeta, memberSeat } from '../../shared/membersIndex.js'
 
 const now = new Date('2026-12-25T15:00:00Z')
 const pol = (id, name, chamber, state, district, party = 'Democratic') => ({ id, name, chamber, state, district, party })
@@ -31,12 +31,14 @@ describe('shared/membersIndex', () => {
   })
 
   it('calls nobody former while the dates are missing or a new Congress is not in yet', () => {
-    expect(shapeMembers({ politicians, votedIds, terms: [], now }).members.every((m) => m.current)).toBe(true)
+    const all = (terms, at = now) => shapeMembers({ politicians, votedIds, terms, now: at }).members
+    expect(all([]).map((m) => m.current)).toEqual([null, null, null, null])
     const unchecked = terms.map((t) => ({ ...t, term_end: null, source: 'congress_gov' }))
-    expect(shapeMembers({ politicians, votedIds, terms: unchecked, now }).members.every((m) => m.current)).toBe(true)
+    expect(groupMembers(all(unchecked)).former).toEqual([])
     // Noon on January 3: only the member who had left before is a former one.
     const { members, note } = shapeMembers({ politicians, votedIds, terms, now: new Date('2027-01-03T17:00:00Z') })
-    expect(members.filter((m) => !m.current).map((m) => m.id)).toEqual(['X000001'])
+    expect(members.map((m) => m.current)).toEqual([null, null, null, false])
+    expect(groupMembers(members).senate.map((m) => m.name)).toEqual(['Charles Schumer'])
     expect(note).toBe('The 120th Congress began January 3, 2027. We are still updating who serves in it.')
   })
 
@@ -53,5 +55,12 @@ describe('shared/membersIndex', () => {
     expect(memberSeat({ chamber: 'house', state: 'CA', district: '11' })).toBe('Representative, district 11')
     expect(memberSeat({ chamber: 'house', state: 'DC', district: null })).toBe('Delegate')
     expect(memberSeat({ chamber: 'house', state: 'PR', district: null })).toBe('Resident Commissioner')
+  })
+
+  it('gives nobody a title while nobody can say whether they serve', () => {
+    const line = (m) => memberMeta({ party: 'Republican', current: null, ...m }, (code) => ({ LA: 'Louisiana' })[code])
+    expect(line({ chamber: 'senate', state: 'LA', district: null })).toBe('R · Louisiana')
+    expect(line({ chamber: 'house', state: 'LA', district: '4' })).toBe('R · Louisiana · district 4')
+    expect(line({ chamber: 'senate', state: 'LA', current: true })).toBe('R · Louisiana · Senator')
   })
 })

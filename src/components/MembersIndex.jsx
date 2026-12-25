@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import SEO from './SEO'
 import { getMembersIndex, membersFromPrerender, groupMembers } from '../services/membersIndex'
-import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberSeat } from '../../shared/membersIndex.js'
+import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberMeta } from '../../shared/membersIndex.js'
 import { memberPath } from '../../shared/memberSlug.js'
-import { ordinalCongress, partyLetter } from '../../shared/memberRecord.js'
+import { ordinalCongress } from '../../shared/memberRecord.js'
 import { useBeforePrint } from '../utils/useBeforePrint'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { toStateName } from '../utils/states'
@@ -73,7 +73,7 @@ export default function MembersIndex() {
                   <img className="mi-face" src={congressThumbUrl(m.id)} width="56" height="56" alt="" loading="lazy"
                     onError={(e) => handleMemberPhotoError(e, m.id, (img) => { img.style.visibility = 'hidden' })} />
                   <Link to={memberPath(m.id, m.name)}>{m.name}</Link>{' '}
-                  <span className="mi-meta">{partyLetter(m.party)} · {toStateName(m.state) || m.state} · {memberSeat(m)}</span>
+                  <span className="mi-meta">{memberMeta(m, toStateName)}</span>
                 </li>
               ))}
             </ul>

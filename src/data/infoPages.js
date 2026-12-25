@@ -61,7 +61,7 @@ export const DATA_SOURCES = [
     takes: 'The first and last day each member served, from a public-domain list that volunteers keep up to date.',
     cadence: 'Daily',
     url: 'https://github.com/unitedstates/congress-legislators',
-    linkLabel: 'congress-legislators on GitHub',
+    linkLabel: 'github.com',
   },
   {
     name: 'docs.house.gov',

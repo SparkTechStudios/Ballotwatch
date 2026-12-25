@@ -236,7 +236,7 @@ export async function findRepresentatives({ address, zip } = {}) {
   }
 
   const location = { ...found.location }
-  const addNote = (note) => { if (note) location.note = location.note ? `${location.note} ${note}` : note }
+  const addNote = (note) => { if (note) location.note = location.note ? `${location.note.replace(/\.?$/, '.')} ${note}` : note }
   if (vacant.length) addNote(`No sitting House member is recorded for ${vacant.join(', ')}; the seat may be vacant.`)
   // A member sworn in recently can sit without a district on record.
   if (unplaced.length) addNote(`The member for ${unplaced.join(', ')} cannot be named: BallotWatch has no district on record yet for some sitting House members from that state. See https://www.house.gov/representatives/find-your-representative.`)

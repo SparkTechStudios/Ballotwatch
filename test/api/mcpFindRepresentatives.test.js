@@ -166,6 +166,10 @@ describe('findRepresentatives', () => {
     expect(out.senators.map((m) => m.name)).toEqual(['Bernie Moreno'])
     expect(out.representatives).toEqual([])
     expect(out.location.note).toBe('The 120th Congress began January 3, 2027. We are still updating who serves in it. Members we have not confirmed in it are left out.')
+    // The ZIP table still has the old Congress's lines then, so the ZIP's centre decides, and says so.
+    geo.zipDistricts.mockResolvedValue(null)
+    geo.geocodeZip.mockResolvedValue({ state: 'VT', district: '0', precision: 'zip', note: 'ZIP centroid; ZIP codes can span more than one district' })
+    expect((await findRepresentatives({ zip: '05401' })).location.note).toMatch(/more than one district\. The 120th Congress began/)
   })
 
   it('uses the old lines while the House members are carried from the Congress before', async () => {

@@ -3,7 +3,7 @@
 // so the prerendered list and the client list are the same members, grouped
 // and described the same way.
 
-import { houseSeatTitle, ordinalCongress, seatOf } from './memberRecord.js'
+import { houseSeatTitle, ordinalCongress, partyLetter, seatOf } from './memberRecord.js'
 import { isDelegateJurisdiction } from './atLargeStates.js'
 import { memberService, newCongressNote, TERM_COLUMNS } from './memberService.js'
 
@@ -58,15 +58,22 @@ export const MEMBER_GROUPS = [
   ['former', 'Former Members'],
 ]
 
+// "Senator", "Representative, district 11". No title while nobody can say
+// whether they serve; the heading above them names the chamber.
 export function memberSeat(m) {
-  if (m.chamber === 'senate') return 'Senator'
-  return `${houseSeatTitle(m.state)}${m.district ? `, district ${m.district}` : ''}`
+  const title = m.current === null ? '' : m.chamber === 'senate' ? 'Senator' : houseSeatTitle(m.state)
+  return [title, m.district && `district ${m.district}`].filter(Boolean).join(', ')
+}
+
+/** "D · California · Representative, district 11" */
+export function memberMeta(m, stateName) {
+  return [partyLetter(m.party), stateName(m.state) || m.state, memberSeat(m)].filter(Boolean).join(' · ')
 }
 
 // Politicians with at least one recorded vote (the same gate as
-// sitemap-members.xml and the member pages). Only a member who left
-// (memberService.js) goes to the former ones; while nobody can say, they stay
-// in their chamber and `note` says why.
+// sitemap-members.xml and the member pages). `current` is false only for a
+// member who left (memberService.js), who goes to the former ones, and null
+// while nobody can say: they stay in their chamber and `note` says why.
 //   politicians  rows: id, name, chamber, state, district, party
 //   votedIds     Set of politician ids with total_votes > 0
 //   terms        member_congress_terms rows: bioguide_id and TERM_COLUMNS
@@ -77,18 +84,18 @@ export function shapeMembers({ politicians, votedIds, terms, now = new Date() })
   const members = (politicians || []).filter((p) => votedIds.has(p.id)).map((p) => {
     const service = memberService(rowsById.get(p.id), now)
     awaiting ??= service.awaiting
-    return { id: p.id, name: p.name, ...seatOf(p, service), party: p.party, current: service.status !== 'left' }
+    return { id: p.id, name: p.name, ...seatOf(p, service), party: p.party, current: { serving: true, left: false }[service.status] ?? null }
   })
   return { members, total: members.length, note: awaiting && newCongressNote(awaiting) }
 }
 
 export function groupMembers(members) {
   const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''))
-  const current = members.filter((m) => m.current)
+  const current = members.filter((m) => m.current !== false)
   return {
     senate: current.filter((m) => m.chamber === 'senate').sort(byName),
     house: current.filter((m) => m.chamber === 'house' && !isDelegateJurisdiction(m.state)).sort(byName),
     delegates: current.filter((m) => m.chamber === 'house' && isDelegateJurisdiction(m.state)).sort(byName),
-    former: members.filter((m) => !m.current).sort(byName),
+    former: members.filter((m) => m.current === false).sort(byName),
   }
 }

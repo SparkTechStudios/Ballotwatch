@@ -8,10 +8,10 @@ import { chrome, escapeHtml, injectIntoShell, stateName } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { partyLetter, ordinalCongress } from '../../shared/memberRecord.js'
-import { MEMBERS_H1, MEMBER_GROUPS, membersIndexTitle, membersIndexDescription, memberSeat } from '../../shared/membersIndex.js'
+import { MEMBERS_H1, MEMBER_GROUPS, membersIndexTitle, membersIndexDescription, memberMeta, memberSeat } from '../../shared/membersIndex.js'
 
 function itemHtml(m) {
-  return `<li><i class="mi-face"></i><a href="${escapeHtml(memberPath(m.id, m.name))}">${escapeHtml(m.name)}</a> <span class="mi-meta">${escapeHtml(partyLetter(m.party))} · ${escapeHtml(stateName(m.state))} · ${escapeHtml(memberSeat(m))}</span></li>`
+  return `<li><i class="mi-face"></i><a href="${escapeHtml(memberPath(m.id, m.name))}">${escapeHtml(m.name)}</a> <span class="mi-meta">${escapeHtml(memberMeta(m, stateName))}</span></li>`
 }
 
 export function renderMembersBody(data) {
@@ -82,7 +82,7 @@ export function membersMarkdown(data) {
     const list = data.groups[key] || []
     if (!list.length) continue
     lines.push('', `## ${label}`, '')
-    for (const m of list) lines.push(`- [${m.name}](${SITE}${memberPath(m.id, m.name)}) (${partyLetter(m.party)}-${m.state}${m.district ? `-${m.district}` : ''}, ${memberSeat(m)})`)
+    for (const m of list) lines.push(`- [${m.name}](${SITE}${memberPath(m.id, m.name)}) (${[`${partyLetter(m.party)}-${m.state}${m.district ? `-${m.district}` : ''}`, memberSeat(m)].filter(Boolean).join(', ')})`)
   }
   lines.push('', `Record URL patterns, API and MCP: ${SITE}/llms.txt`)
   return lines.join('\n') + '\n'
