@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.0.1] - 2026-12-25
+
+### Fixed
+
+- 28 Senate votes of June 8 to 24, 2026 are no longer credited to Darline Graham, who took the seat in July. Lindsey Graham cast them, and Lindsey Graham's record already has them. Nineteen of those votes showed one senator too many.
+
 ## [0.16.0.0] - 2026-12-25
 
 ### Added
