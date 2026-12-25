@@ -49,12 +49,13 @@ function countsThatDiffer(totals: Map<string, number>, listed: Map<string, numbe
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const text = (s: string | undefined): string =>
+/** The words of an XML element, as a reader sees them. */
+export const xmlText = (s: string | undefined): string =>
   (s ?? '')
     .replace(/&#(x?)([0-9a-f]+);/gi, (_, hex, n) => String.fromCodePoint(parseInt(n, hex ? 16 : 10)))
     .replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => ENTITIES[name])
     .trim();
-const tag = (xml: string, name: string): string => text(new RegExp(`<${name}[^>]*>([^<]*)</${name}>`).exec(xml)?.[1]);
+const tag = (xml: string, name: string): string => xmlText(new RegExp(`<${name}[^>]*>([^<]*)</${name}>`).exec(xml)?.[1]);
 
 /** Reads one ballot from the Clerk's XML. Throws when it is not the ballot asked for, or does not add up. */
 export function parseClerkBallot(xml: string, rollCallId: string): OfficialBallot {

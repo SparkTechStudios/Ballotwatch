@@ -1,0 +1,195 @@
+/**
+ * Congress's own bulk files of bills: https://www.govinfo.gov/bulkdata/BILLSTATUS
+ *
+ * One zip per Congress and type of bill, eight in all, with one XML file per
+ * bill. Free, no key. The Government Publishing Office makes them several times a
+ * day from the data behind Congress.gov, so the newest bills are missing for some
+ * hours, and now and then a bill is some days behind. For the 119th Congress they
+ * were 58 MB in December 2026, 267 MB unpacked.
+ *
+ * billsIn() hands out one bill at a time and unpacks one at a time.
+ */
+
+import { crc32, inflateRawSync } from 'node:zlib';
+import { deriveLegislativeStage } from '../../shared/legislativeStage.js';
+import { committeeRoutings, cosponsorRows } from '../billRows.js';
+import { xmlText } from '../clerkBallot.js';
+import type { BillCommitteeRouting, BillCosponsor } from '../types.js';
+import { generateBillId, retry, type BillType } from '../utils.js';
+
+/** What the files say about one bill. Null where they say nothing. */
+export interface BillFacts {
+  id: string;
+  title: string;
+  introduced_at: string | null;
+  policy_area: string | null;
+  sponsor_bioguide_id: string | null;
+  sponsor_name: string | null;
+  sponsor_party: string | null;
+  sponsor_state: string | null;
+  legislative_stage: string;
+  cosponsors: BillCosponsor[];
+  routings: BillCommitteeRouting[];
+  /** The day Congress.gov last changed the bill, as far as this file knows. */
+  updated: string;
+}
+
+// The largest file, 35 MB, takes a few seconds.
+const FILE_TIMEOUT_MS = 120_000;
+
+/** The zip with every bill of one type, or null when there is none (yet). */
+export async function fetchBillFile(
+  congress: number,
+  type: BillType,
+  { fetchFile = fetch, deadline = Number.POSITIVE_INFINITY }: { fetchFile?: typeof fetch; deadline?: number } = {},
+): Promise<Buffer | null> {
+  const name = `BILLSTATUS-${congress}-${type}.zip`;
+  return retry(async () => {
+    const response = await fetchFile(`https://www.govinfo.gov/bulkdata/BILLSTATUS/${congress}/${type}/${name}`, {
+      signal: AbortSignal.timeout(FILE_TIMEOUT_MS),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+    return Buffer.from(await response.arrayBuffer());
+  }, 3, 1000, () => Date.now() < deadline);
+}
+
+// =============================================================================
+// THE ZIP
+// =============================================================================
+
+const END_OF_LIST = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
+const ENTRY = 0x02014b50;
+
+/** The files in a zip, one at a time. Throws when the zip is cut off or damaged. */
+function* unzip(zip: Buffer): Generator<{ name: string; xml: string }> {
+  // The list of what is inside comes last, so a download that stopped early has none.
+  const end = zip.lastIndexOf(END_OF_LIST);
+  if (end < 0 || end + 22 > zip.length) throw new Error('the file is cut off, or no zip');
+  const count = zip.readUInt16LE(end + 10);
+  let at = zip.readUInt32LE(end + 16);
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > end || zip.readUInt32LE(at) !== ENTRY) throw new Error('the list of what is in the zip is damaged');
+    const method = zip.readUInt16LE(at + 10);
+    const packed = zip.readUInt32LE(at + 20);
+    const name = zip.toString('utf8', at + 46, at + 46 + zip.readUInt16LE(at + 28));
+    const header = zip.readUInt32LE(at + 42);
+    const start = header + 30 + zip.readUInt16LE(header + 26) + zip.readUInt16LE(header + 28);
+    const body = zip.subarray(start, start + packed);
+    const data = method === 8 ? inflateRawSync(body) : body;
+    if (data.length !== zip.readUInt32LE(at + 24) || crc32(data) !== zip.readUInt32LE(at + 16)) throw new Error(`${name} is damaged`);
+    yield { name, xml: data.toString('utf8') };
+    at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+}
+
+// =============================================================================
+// THE XML
+// =============================================================================
+
+interface Element { name: string; text: string; children: Element[] }
+
+const XML = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<[?!][^>]*>|<\/([^\s>]+)\s*>|<([^\s/>]+)[^>]*?(\/?)>|([^<]+)/g;
+
+/**
+ * A bill's XML as a tree. The other XML we read (the Clerk's, the Senate's) is
+ * flat enough for one search per word. Here a bill's own <title>, <committees>
+ * and <latestAction> stand beside those of its related bills and amendments.
+ */
+function readXml(xml: string): Element {
+  const root: Element = { name: '', text: '', children: [] };
+  const open = [root];
+  for (const [, cdata, close, name, empty, text] of xml.matchAll(XML)) {
+    const here = open[open.length - 1];
+    if (text !== undefined) here.text += text;
+    else if (cdata !== undefined) here.text += cdata.replace(/&/g, '&amp;');
+    else if (close !== undefined) {
+      if (here.name !== close) throw new Error(`</${close}> closes <${here.name}>`);
+      open.pop();
+    } else if (name !== undefined) {
+      const element: Element = { name, text: '', children: [] };
+      here.children.push(element);
+      if (!empty) open.push(element);
+    }
+  }
+  if (open.length > 1) throw new Error(`<${open[open.length - 1].name}> is never closed`);
+  return root;
+}
+
+const child = (e: Element | undefined, ...path: string[]): Element | undefined =>
+  path.reduce<Element | undefined>((here, name) => here?.children.find((c) => c.name === name), e);
+const value = (e: Element | undefined, ...path: string[]): string | null => xmlText(child(e, ...path)?.text) || null;
+const items = (e: Element | undefined, name: string): Element[] => child(e, name)?.children.filter((c) => c.name === 'item') ?? [];
+
+const day = (date: string | null): string | null => /^\d{4}-\d{2}-\d{2}/.exec(date ?? '')?.[0] ?? null;
+const activities = (e: Element) => items(e, 'activities').map((a) => ({ name: value(a, 'name'), date: value(a, 'date') }));
+
+/** The facts of one bill. Throws when it is not a bill of this Congress and type. */
+export function factsOf(xml: string, congress: number, type: BillType): BillFacts {
+  const bill = child(readXml(xml), 'billStatus', 'bill');
+  const is = `${value(bill, 'congress')} ${value(bill, 'type')?.toLowerCase()}`;
+  if (bill && is !== `${congress} ${type}`) throw new WrongFile(`it holds a bill of "${is}", not of "${congress} ${type}"`);
+  // <title> is now and then an older official title. The one Congress.gov shows is listed among <titles>.
+  const shown = items(bill, 'titles').find((t) => value(t, 'titleType') === 'Display Title');
+  const title = value(shown, 'title') ?? value(bill, 'title');
+  const number = Number(value(bill, 'number'));
+  if (!number || !title) throw new Error('it has no number or no title');
+  const id = generateBillId(congress, type, number);
+  const [sponsor] = items(bill, 'sponsors');
+  // A copy: V8 cuts a string out of another by pointing into it, so a title alone
+  // would keep the whole XML of its bill in memory.
+  return structuredClone({
+    id,
+    title,
+    introduced_at: day(value(bill, 'introducedDate')),
+    policy_area: value(bill, 'policyArea', 'name'),
+    sponsor_bioguide_id: value(sponsor, 'bioguideId'),
+    sponsor_name: value(sponsor, 'fullName'),
+    sponsor_party: value(sponsor, 'party'),
+    sponsor_state: value(sponsor, 'state'),
+    legislative_stage: deriveLegislativeStage(value(bill, 'latestAction', 'text')),
+    cosponsors: cosponsorRows(id, items(bill, 'cosponsors').map((c) => ({
+      bioguideId: value(c, 'bioguideId'),
+      sponsorshipDate: day(value(c, 'sponsorshipDate')),
+      sponsorshipWithdrawnDate: day(value(c, 'sponsorshipWithdrawnDate')),
+    }))),
+    routings: committeeRoutings(id, items(bill, 'committees').map((c) => ({
+      systemCode: value(c, 'systemCode'),
+      name: value(c, 'name'),
+      chamber: value(c, 'chamber'),
+      activities: activities(c),
+      subcommittees: items(c, 'subcommittees').map((s) => ({ systemCode: value(s, 'systemCode'), name: value(s, 'name'), activities: activities(s) })),
+    }))),
+    updated: day(value(bill, 'updateDate')) ?? '',
+  });
+}
+
+class WrongFile extends Error {}
+
+/** A bill that cannot be read is left out. More than this, and it is the file, or its form is a new one. */
+const MOST_UNREADABLE = 10;
+
+/**
+ * The bills in one of the eight files, one at a time. `unreadable` gets the names
+ * of those that cannot be read. Throws when the file cannot be the right one.
+ */
+export function* billsIn(zip: Buffer, congress: number, type: BillType, unreadable: string[] = []): Generator<BillFacts> {
+  let read = 0;
+  let bare = 0;
+  for (const { name, xml } of unzip(zip)) {
+    let bill: BillFacts;
+    try {
+      bill = factsOf(xml, congress, type);
+    } catch (error) {
+      const why = `${name}: ${(error as Error).message}`;
+      if (error instanceof WrongFile) throw new Error(why);
+      if (unreadable.push(why) > MOST_UNREADABLE) throw new Error(`more than ${MOST_UNREADABLE} bills cannot be read, such as ${unreadable[0]}`);
+      continue;
+    }
+    read += 1;
+    if (!bill.sponsor_bioguide_id || !bill.introduced_at) bare += 1;
+    yield bill;
+  }
+  // In December 2026 every bill had both.
+  if (bare > Math.max(MOST_UNREADABLE, read / 10)) throw new Error(`${bare} of ${read} bills have no sponsor or no date: the files may have a new form`);
+}
