@@ -772,6 +772,21 @@ final class DistrictLookupTests: XCTestCase {
         XCTAssertEqual(CongressAPI.sitting(at: noon), 120)
     }
 
+    func testLeadersBelongToTheirCongress() {
+        let noon = ISO8601DateFormatter().date(from: "2027-01-03T17:00:00Z")!
+        let before = MembersLeadership.titles(at: noon.addingTimeInterval(-1)), after = MembersLeadership.titles(at: noon)
+        XCTAssertEqual(before["T000250"], "Senate Majority Leader")
+        XCTAssertEqual(after["T000250"], "Senate Minority Leader")
+        XCTAssertEqual(before["S001176"], "House Majority Leader")
+        XCTAssertNil(after["S001176"])
+        XCTAssertTrue(MembersModel.Chip.offered(at: noon).contains(.leadership))
+
+        // Without a list there are no titles and no filter for them.
+        let later = ISO8601DateFormatter().date(from: "2099-06-01T00:00:00Z")!
+        XCTAssertTrue(MembersLeadership.titles(at: later).isEmpty)
+        XCTAssertEqual(MembersModel.Chip.offered(at: later), [.all, .house, .senate])
+    }
+
     func testLinesOfEachCongress() {
         XCTAssertEqual(DistrictLookup.vintage(congress: 119), "ACS2025_Current")
         XCTAssertEqual(DistrictLookup.vintage(congress: 120), "Current_Current")

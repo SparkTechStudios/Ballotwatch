@@ -268,20 +268,40 @@ enum MembersSeats {
 
 // MARK: - Leadership
 
-/// Web `src/data/leadership.js` (119th Congress).
+/// Web `src/data/leadership.js`: a title belongs to one Congress, so the next
+/// list takes over by itself at noon Eastern on January 3.
 enum MembersLeadership {
-    static let titles: [String: String] = [
-        "J000299": "Speaker of the House",
-        "S001176": "House Majority Leader",
-        "E000294": "House Majority Whip",
-        "J000294": "House Minority Leader",
-        "C001101": "House Minority Whip",
-        "T000250": "Senate Majority Leader",
-        "B001261": "Senate Majority Whip",
-        "S000148": "Senate Minority Leader",
-        "D000563": "Senate Minority Whip",
-        "G000386": "President pro tempore",
+    static let byCongress: [Int: [String: String]] = [
+        119: [
+            "J000299": "Speaker of the House",
+            "S001176": "House Majority Leader",
+            "E000294": "House Majority Whip",
+            "J000294": "House Minority Leader",
+            "C001101": "House Minority Whip",
+            "T000250": "Senate Majority Leader",
+            "B001261": "Senate Majority Whip",
+            "S000148": "Senate Minority Leader",
+            "D000563": "Senate Minority Whip",
+            "G000386": "President pro tempore",
+        ],
+        // The Speaker and the president pro tempore are elected on January 3,
+        // 2027: add both once they are elected, not before.
+        120: [
+            "C001101": "House Majority Leader",
+            "A000371": "House Majority Whip",
+            "J000289": "House Minority Leader",
+            "E000294": "House Minority Whip",
+            "S000148": "Senate Majority Leader",
+            "S001194": "Senate Majority Whip",
+            "T000250": "Senate Minority Leader",
+            "B001261": "Senate Minority Whip",
+        ],
     ]
+
+    /// Nobody's in a Congress without a list yet.
+    static func titles(at now: Date = Date()) -> [String: String] {
+        byCongress[CongressAPI.sitting(at: now)] ?? [:]
+    }
 }
 
 // MARK: - Industry classifier

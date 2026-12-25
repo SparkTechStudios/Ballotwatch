@@ -63,7 +63,7 @@ struct MembersScreen: View {
                     seats.padding(.bottom, 22)
                 }
             }
-            ChoiceBar(choices: MembersModel.Chip.allCases.map { ($0, $0.label) }, selection: $model.chip)
+            ChoiceBar(choices: MembersModel.Chip.offered().map { ($0, $0.label) }, selection: $model.chip)
             if searching {
                 Text([model.partyFilter.map { "\($0.label)s" }, model.stateFilter.map(USStates.name(for:)),
                       "\(model.filtered.count) \(model.filtered.count == 1 ? "member" : "members")"].compactMap { $0 }.joined(separator: ", "))
@@ -86,7 +86,7 @@ struct MembersScreen: View {
     }
 
     private func line(_ member: Politician) -> String {
-        [member.partyAndSeat(district: model.district(for: member)), MembersLeadership.titles[member.id]].compactMap { $0 }.joined(separator: "\n")
+        [member.partyAndSeat(district: model.district(for: member)), MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
     }
 
     private var seats: some View {
@@ -157,6 +157,11 @@ final class MembersModel: ObservableObject {
             case .house: return "House"
             case .senate: return "Senate"
             }
+        }
+
+        /// No "Leaders" in a Congress whose leaders we do not have yet.
+        static func offered(at now: Date = Date()) -> [Chip] {
+            allCases.filter { $0 != .leadership || !MembersLeadership.titles(at: now).isEmpty }
         }
     }
 
@@ -246,7 +251,9 @@ final class MembersModel: ObservableObject {
         case .all: break
         case .house: result = result.filter { $0.chamber != .senate }
         case .senate: result = result.filter { $0.chamber == .senate }
-        case .leadership: result = result.filter { MembersLeadership.titles[$0.id] != nil }
+        case .leadership:
+            let leaders = MembersLeadership.titles()
+            result = result.filter { leaders[$0.id] != nil }
         }
         return result.sorted { sortKey($0) < sortKey($1) }
     }
