@@ -6,6 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { markRecovery } from '../utils/recovery'
 import { claimHeldAddress } from '../services/userService'
+import { countSignIn } from '../utils/measure'
 import '../styles/Auth.css'
 
 // The client uses the PKCE flow, so the only valid callback carries ?code=.
@@ -43,6 +44,7 @@ function AuthCallback() {
       const hash = hashParams(location.hash)
       const code = params.get('code')
       const providerError = authError(params) || authError(hash)
+      let signedIn = null
 
       try {
         // The provider's text is attacker-controllable (anyone can craft the
@@ -50,7 +52,7 @@ function AuthCallback() {
         if (providerError) throw new Error('Sign-in was cancelled or refused by the provider. Please try again.')
 
         if (code) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+          const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
           if (exchangeError) {
             if (VERIFIER_RE.test(exchangeError.message || '')) {
               // A used or foreign code: if this device already has a session
@@ -66,11 +68,13 @@ function AuthCallback() {
             throw exchangeError
           }
           claimHeldAddress(next)
+          signedIn = data?.session
         }
 
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         if (sessionError) throw sessionError
         if (!session) throw new Error('Sign-in did not finish. Please try again.')
+        if (signedIn && !isResetPath(next)) countSignIn(signedIn)
         if (cancelled) return
         // Only a reset link that signed the reader in here opens the password form.
         if (code && isResetPath(next)) markRecovery()
@@ -82,6 +86,13 @@ function AuthCallback() {
 
     return () => { cancelled = true }
   }, [location.search, location.hash, navigate, next])
+
+  // Most readers pass through here. When the page has to stop one, its history
+  // entry says so, and Measurement.jsx counts it like any other page.
+  const stopped = Boolean(error) || needsSignIn
+  useEffect(() => {
+    if (stopped && !location.state?.stopped) navigate(location, { replace: true, state: { stopped: true } })
+  }, [stopped, location, navigate])
 
   const isReset = isResetPath(next)
 

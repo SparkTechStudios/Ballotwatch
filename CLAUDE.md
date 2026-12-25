@@ -61,6 +61,31 @@ Key routing rules:
   `etl/repairPlaceholderTitles.ts` all decide "stub or real title" with it.
   `test/etl/billTitlePreservation.test.ts` asserts parity.
 
+## Counting visits
+
+- The main number is `lookup_returned`: people who come back in a later week to
+  look up who represents them (the founder's goal for BallotWatch). People are
+  counted by `real_visit`, never by page views: most page views are automated
+  (13,099 in the 30 days to December 25, 2026, of which 176 came from a link or
+  a search). `npm run traffic` prints both.
+- Page views and `real_visit` come from `src/components/Measurement.jsx`. Every
+  other event goes through `measure()` in `src/utils/measure.js`, with its name
+  written out. Name each event and field on the privacy page. Never send an
+  address, a ZIP code, a person's name or typed text. Page addresses go out
+  without their query string, except `ref` and the `utm_` labels
+  (`trimAddress`), and `<meta name="referrer">` in `index.html` keeps the
+  address out of request headers.
+- A page that sends some readers on (sign-in, an account page) counts only for
+  readers who stay: `staysHere` in `Measurement.jsx`. A lookup counts when its
+  answer is on the screen, once, in every form that finds a reader's members
+  (`countLookup`). Weeks start on Monday, UTC, in the site and in the report.
+- A route with a parameter needs its pattern, and what the parameter looks like,
+  in `src/utils/pageKind.js`. Tests compare both with `src/App.jsx`.
+- One event per action, sent when it is finished. Do not add an event for
+  something a page view already shows.
+- Never remove, gate or rename an event, or `<Measurement />`, unless the founder
+  asked to stop counting that.
+
 ## Developer features
 
 - Anything for developers or AI agents (the API, the MCP server, open data,

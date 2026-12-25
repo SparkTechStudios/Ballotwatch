@@ -1,5 +1,4 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { Analytics } from '@vercel/analytics/react'
 import Navigation from './components/Navigation'
 import IncomingCongress, { IncomingProfile } from './components/IncomingCongress'
 import Landing from './components/Landing'
@@ -41,6 +40,7 @@ import ContactPage from './components/ContactPage'
 import PrivacyPage from './components/PrivacyPage'
 import TermsPage from './components/TermsPage'
 import Footer from './components/Footer'
+import Measurement from './components/Measurement'
 import ClosingCta from './components/ClosingCta'
 import Pricing from './components/Pricing'
 import BillAlertsPage from './components/BillAlertsPage'
@@ -157,7 +157,7 @@ function App() {
       </main>
       <ClosingCta />
       <Footer />
-      <Analytics />
+      <Measurement />
     </div>
   )
 }

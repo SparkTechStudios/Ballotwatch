@@ -212,10 +212,13 @@ describe('information pages', () => {
 // localStorage key the app writes. The hardcoded lists are the reviewed
 // truth; the source scan fails when code adds one the notice doesn't mention.
 const TRACKED_EVENTS = [
+  'real_visit', 'lookup_first', 'lookup_returned', 'lookup_again', 'lookup_no_match', 'lookup_error',
+  'signed_up', 'signed_in', 'bill_shared',
   'draft_opened', 'contact_page_opened', 'message_sent_confirmed', 'record_shared',
   'rep_pilot_start', 'rep_pilot_record_clicked', 'rep_pilot_result',
 ]
-const STORAGE_KEYS = ['userData', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'shutdownBannerDismissed', 'bw-representative-pilot-v1']
+const SESSION_KEYS = ['shutdownBannerDismissed', 'bw-pending-zip', 'bw-recovery']
+const STORAGE_KEYS = ['userData', 'bw-lookup-week', 'bw-counted-account', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'bw-representative-pilot-v1']
 
 function sourceFiles(dir) {
   const out = []
@@ -241,15 +244,16 @@ describe('privacy notice matches what the code does', () => {
     const found = new Set()
     for (const [, text] of sources) {
       // Direct calls and the feature-specific telemetry wrappers.
-      for (const m of text.matchAll(/\b(?:track|countEvent|countShare|sendLookupPilotEvent)\(\s*['"]([a-z0-9_]+)['"]/g)) found.add(m[1])
+      for (const m of text.matchAll(/\b(?:track|measure|countEvent|countShare|sendLookupPilotEvent)\(\s*['"]([a-z0-9_]+)['"]/g)) found.add(m[1])
     }
     expect(found.size).toBeGreaterThan(0)
     for (const name of found) expect(TRACKED_EVENTS).toContain(name)
     // Any track( call whose name is not a string literal must be a known wrapper.
     for (const [file, text] of sources) {
       for (const m of text.matchAll(/\btrack\(\s*([^'"\s)][^,)]*)/g)) {
-        expect([file.endsWith('TellYourRep.jsx') && m[1] === 'name', file.endsWith('MemberRecord.jsx')]).toContain(true)
+        expect([file.endsWith('TellYourRep.jsx') && m[1] === 'name', file.endsWith('MemberRecord.jsx'), file.endsWith('measure.js') && m[1] === 'name']).toContain(true)
       }
+      for (const m of text.matchAll(/(function )?\bmeasure\(\s*([^'"\s)][^,)]*)/g)) expect([file, m[1]]).toEqual([file, 'function '])
     }
     const { container } = renderAt('/privacy', <PrivacyPage />)
     for (const name of found) expect(container.textContent).toContain(name)
@@ -258,19 +262,20 @@ describe('privacy notice matches what the code does', () => {
   it('describes every localStorage key the app writes', () => {
     const { getByTestId, container } = renderAt('/privacy', <PrivacyPage />)
     const storage = getByTestId('storage-keys').textContent
-    for (const key of STORAGE_KEYS.filter((k) => k !== 'shutdownBannerDismissed')) expect(storage).toContain(key)
-    expect(container.textContent).toContain('shutdownBannerDismissed')
+    for (const key of STORAGE_KEYS) expect(storage).toContain(key)
+    for (const key of SESSION_KEYS) { expect(container.textContent).toContain(key); expect(storage).not.toContain(key) }
     expect(storage).toMatch(/Never the message text/)
+    expect(storage).toContain('sb-…-auth-token-code-verifier') // written by the sign-in library
   })
 
   it('every literal storage key in src/ is in the reviewed list', () => {
     const found = new Set()
     for (const [, text] of sources) {
-      for (const m of text.matchAll(/(?:_KEY|_PREFIX|STORAGE_KEY)\s*=\s*['"]([^'"]+)['"]/g)) found.add(m[1])
+      for (const m of text.matchAll(/(?:\bKEY|_KEY|_PREFIX)\s*=\s*['"]([^'"]+)['"]/g)) found.add(m[1])
       for (const m of text.matchAll(/(?:local|session)Storage\.setItem\(\s*['"`]([A-Za-z_:-]+)/g)) found.add(m[1])
     }
     // SENT_EVENT-style names are not storage keys.
     const keys = [...found].filter((k) => !/:changed$/.test(k))
-    for (const key of keys) expect(STORAGE_KEYS.some((k) => key === k || key.startsWith(k))).toBe(true)
+    for (const key of keys) expect([key, [...STORAGE_KEYS, ...SESSION_KEYS].some((k) => key === k || key.startsWith(k))]).toEqual([key, true])
   })
 })
