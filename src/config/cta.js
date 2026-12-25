@@ -8,6 +8,7 @@ export const CTA_LABEL = 'Find my reps'
 // this browser (services/userService.js holdAddress); it says nothing about it.
 export const representativesSignupHref = (kept) =>
   `/auth?mode=signup&next=${encodeURIComponent(`${DEFAULT_SIGNED_IN_PATH}?kept=${kept}`)}`
+export const keptKey = (nextPath) => new URLSearchParams(String(nextPath).split('?')[1]).get('kept')
 
 // Straight to the lookup, signed in or not (founder, 2026-12-25).
 // `zip`: a ZIP is waiting in this browser (services/lookupZip.js), so the

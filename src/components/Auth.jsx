@@ -5,6 +5,7 @@ import { BRAND } from '../config/brand'
 import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
+import { claimHeldAddress } from '../services/userService'
 import SEO from './SEO'
 import '../styles/Auth.css'
 
@@ -112,6 +113,7 @@ function Auth() {
         if (error) {
           setError(friendlyAuthError(error))
         } else {
+          claimHeldAddress(nextPath)
           navigate(nextPath)
         }
       } else {
@@ -119,6 +121,7 @@ function Auth() {
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {
+          claimHeldAddress(nextPath)
           navigate(nextPath)
         } else {
           // Email confirmation is on: there is no session until the link is
@@ -166,8 +169,9 @@ function Auth() {
     </div>
   )
 
-  // Already signed in: go straight to where they were headed.
-  if (!authLoading && user) return <Navigate to={nextPath} replace />
+  // Already signed in, here or in another tab: go straight to where they were
+  // headed. While this form is being sent, handleSubmit does it instead.
+  if (!authLoading && user && !loading) return <Navigate to={nextPath} replace />
 
   return (
     <div className="bw auth-page">

@@ -17,7 +17,6 @@ const { district, user } = vi.hoisted(() => ({
   },
   user: {
     saveUserAddress: vi.fn(),
-    claimHeldAddress: vi.fn(),
     getUserAddress: vi.fn(),
     clearUserAddress: vi.fn(),
     getFavorites: vi.fn(() => []),
@@ -42,20 +41,10 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const renderWithSaved = (address, path = '/my-representative') => {
+const renderWithSaved = (address) => {
   user.getUserAddress.mockReturnValue(address)
-  return render(<HelmetProvider><MemoryRouter initialEntries={[path]}><MyPolitician /></MemoryRouter></HelmetProvider>)
+  return render(<HelmetProvider><MemoryRouter><MyPolitician /></MemoryRouter></HelmetProvider>)
 }
-
-describe('MyPolitician — an address waiting for an account', () => {
-  it('takes only the one this sign-up carries the key to', () => {
-    renderWithSaved(null, '/my-representative?kept=k3y')
-    expect(user.claimHeldAddress).toHaveBeenLastCalledWith('k3y')
-    cleanup()
-    renderWithSaved(null)
-    expect(user.claimHeldAddress).toHaveBeenLastCalledWith(null)
-  })
-})
 
 describe('MyPolitician — Montana is not at-large', () => {
   it('uses the Census district for a Montana street address', async () => {

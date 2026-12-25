@@ -5,6 +5,7 @@ import SEO from './SEO'
 import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { markRecovery } from '../utils/recovery'
+import { claimHeldAddress } from '../services/userService'
 import '../styles/Auth.css'
 
 // The client uses the PKCE flow, so the only valid callback carries ?code=.
@@ -64,6 +65,7 @@ function AuthCallback() {
             }
             throw exchangeError
           }
+          claimHeldAddress(next)
         }
 
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()

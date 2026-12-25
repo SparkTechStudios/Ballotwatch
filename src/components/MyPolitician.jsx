@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
 import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
@@ -13,7 +12,6 @@ import {
 import {
   saveUserAddress,
   getUserAddress,
-  claimHeldAddress,
   clearUserAddress,
   getFavorites
 } from '../services/userService'
@@ -21,8 +19,6 @@ import '../styles/MyPolitician.css'
 import Term from './Term'
 
 function MyPolitician() {
-  const { search } = useLocation()
-  useState(() => claimHeldAddress(new URLSearchParams(search).get('kept'))) // once, before the saved address is read
   const savedAddress = getUserAddress()
 
   const [formData, setFormData] = useState({

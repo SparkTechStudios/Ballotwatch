@@ -199,7 +199,7 @@ function PrivacyPage() {
           <ul className="ip-bullets" data-testid="storage-keys">
             <li><code>bw-pending-zip</code>: the ZIP code you enter on the home page, kept in this tab until the lookup page reads and removes it. We ignore it after 30 minutes.</li>
             <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
-            <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone else opens My Representatives first, and ignored after 30 minutes.</li>
+            <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone signs in another way or saves another address first, and ignored after 30 minutes.</li>
             <li>
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
               about, and when you marked it. Never the message text. Up to 200 entries.
