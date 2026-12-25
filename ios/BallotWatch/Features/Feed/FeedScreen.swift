@@ -566,6 +566,8 @@ final class FeedModel: ObservableObject {
             .filter { $0.description != nil || $0.question != nil || $0.billID != nil }
             .prefix(20)
             .map { vote in
+                // Without a count there is nothing to work out. An election of the Speaker has its result already.
+                guard vote.hasTally else { return vote }
                 var v = vote
                 v.result = FloorVotes.deriveResult(
                     question: v.question, yea: v.yea, nay: v.nay,

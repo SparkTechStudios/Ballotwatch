@@ -43,6 +43,16 @@
 .rc-tally-bar span { flex: 1 1 0; border-radius: 7px; }
 .rc-tally-yea { background: var(--accent); }
 .rc-tally-nay { background: var(--ink); }
+/* The election of the Speaker: the number, and the person's name under it. */
+.rc-count-named .crowd-count { flex-direction: column; gap: 0; }
+.rc-count-named .crowd-word { margin: .62em 0 0 .06em; white-space: normal; overflow-wrap: anywhere; }
+.rc-count-named .crowd-who { margin-top: 14px; }
+.rc-count-named .rc-others { color: var(--ink); font-weight: 600; }
+/* These lines wrap under the numbers. A long one must not push the numbers off centre. */
+.rc-count-named .rc-absent { width: 0; min-width: 100%; text-wrap: balance; }
+.rc-note { box-sizing: border-box; max-width: calc(44ch + 40px); margin: 20px auto 0; padding: 0 20px; color: var(--ink-2); font-size: 18px; line-height: 1.45; text-align: center; text-wrap: balance; }
+.rc-tally > .rc-note:first-child { margin-top: clamp(48px, 5vw, 76px); }
+.rc-note a { color: var(--accent); }
 .rc-absent { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: 18px; text-align: center; }
 /* The result is a coloured word. */
 .rc-result { font-size: 16px; font-weight: 600; }
@@ -71,6 +81,8 @@
 .rc-filter input:focus { box-shadow: 0 0 0 2px var(--accent); }
 .rc-filter-positions { display: inline-flex; flex-wrap: wrap; gap: 0; padding: 4px; border-radius: 999px; background: var(--surface-dim); }
 .rc-filter-positions .btn-toggle.is-active { background: var(--bg); box-shadow: 0 1px 3px rgba(16, 22, 31, .16); }
+
+.rc-filter-named .rc-filter-positions { justify-content: center; border-radius: 26px; }
 
 /* Every member: a face, a name and one word. */
 .rc-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px clamp(32px, 5vw, 72px); margin: 0; padding: 0; list-style: none; }
@@ -118,4 +130,10 @@
   .rc-filter input { flex: 1 1 100%; }
   .rc-filter-positions .btn-toggle { padding-left: 11px; padding-right: 11px; font-size: 15px; }
   .rc-list { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+}
+@media (max-width: 420px) {
+  /* A person's name is longer than "Yes": it goes under the member. */
+  .rc-list-named li { grid-template-columns: 56px 1fr; }
+  .rc-list-named .rc-position { grid-column: 2; }
+  .rc-list-named :is(img, .rc-face) { grid-row: span 2; }
 }

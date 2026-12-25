@@ -136,7 +136,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'roll_calls',
     title: 'Roll-call votes',
-    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.',
+    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result. The election of the Speaker has no yea or nay: count the candidates in votes.',
     scopes: ['all', 'congress'],
     primaryKey: ['id'],
     foreignKeys: [{ fields: 'bill_id', reference: { resource: 'bills', fields: 'id' } }],
@@ -166,7 +166,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'votes',
     title: 'Member votes',
-    description: 'How each member voted on each roll call: Yea, Nay, Present, or Not Voting.',
+    description: 'How each member voted on each roll call: Yea, Nay, Present, Not Voting, or, when the House elects its Speaker, the candidate the member named.',
     scopes: ['all', 'congress'],
     primaryKey: ['roll_call_id', 'bioguide_id'],
     foreignKeys: [
@@ -176,8 +176,9 @@ export const OPEN_DATA_TABLES = [
     fields: [
       f('roll_call_id', 'string', 'Roll call id, e.g. house-119-2-295.', { constraints: { required: true } }),
       f('bioguide_id', 'string', 'Member\'s Bioguide ID.', { constraints: { required: true } }),
-      f('position', 'string', 'Yea, Nay, Present, or Not Voting.', { constraints: { enum: ['Yea', 'Nay', 'Present', 'Not Voting'] } }),
+      f('position', 'string', 'Yea, Nay, Present, Not Voting, or Candidate (a vote by name, in the election of the Speaker). Empty while the names of such an election are not in the record yet; the manifest notes say which.', { constraints: { enum: ['Yea', 'Nay', 'Present', 'Not Voting', 'Candidate'] } }),
       f('voted_at', 'date', 'Date of the vote.'),
+      f('candidate', 'string', 'Who the member named, spelled as the House Clerk prints it, e.g. Johnson (LA). Set only when position is Candidate.'),
     ],
   },
 ]

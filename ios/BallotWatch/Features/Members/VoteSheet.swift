@@ -74,6 +74,8 @@ struct ProfileVote: Identifiable {
         case .nay: "Voted No"
         case .present: "Voted Present"
         case .notVoting: "Did Not Vote"
+        case .candidate: vote.named.map { "Voted for \($0)" } ?? "Voted by Name"
+        case .unknown: "Not Recorded"
         }
     }
     var title: String {

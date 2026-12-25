@@ -23,7 +23,7 @@ vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
 const C = currentCongress()
 const SITE = 'https://www.ballotwatch.io'
 const TIE_NOTE = "The senators' votes are tied. The Vice President may have cast the deciding vote, which is not in this record; see source_url for the official result."
-const NAMED_BALLOT_NOTE = "Members voted for a candidate by name. BallotWatch records only Yea, Nay, Present and Not Voting, so each member's choice is not in this record; see source_url for the official record."
+const NAMED_BALLOT_NOTE = 'Members voted for a person by name, and those names are not in this record yet. See source_url for the official record.'
 const BAD_SINCE = 'since must be a real date in YYYY-MM-DD form, e.g. 2026-02-28.'
 const hasOp = (call, name, ...args) => call.ops.some((o) => o[0] === name && args.every((a, i) => o[i + 1] === a))
 
@@ -300,7 +300,9 @@ describe('get_member_votes', () => {
     expect(out.votes.map(({ roll_call_id, position, position_note }) => [roll_call_id, position, position_note])).toEqual([
       [id(10), null, NAMED_BALLOT_NOTE], [id(9), 'Not Voting', undefined],
     ])
-    expect(db.tables().filter((t) => t === 'votes')).toEqual(['votes'])
+    // The page, then one check that this ballot has no names on record. No reread of the edge days.
+    expect(db.tables().filter((t) => t === 'votes')).toEqual(['votes', 'votes'])
+    expect(db.ops('votes', 'in')).toEqual([])
   })
 
   it.each([
@@ -323,7 +325,7 @@ describe('get_member_votes', () => {
     expect((await getMemberVotes({ bioguide_id: 'pelosi' })).error).toMatch(/looks wrong.*search_members/)
     expect((await getMemberVotes({ bioguide_id: 'P000197', since: '2026-01' })).error).toBe(BAD_SINCE)
     expect((await getMemberVotes({ bioguide_id: 'P000197', since: '2026-02-30' })).error).toBe(BAD_SINCE)
-    expect((await getMemberVotes({ bioguide_id: 'P000197', position: 'maybe' })).error).toBe('position must be Yea, Nay, Present or Not Voting')
+    expect((await getMemberVotes({ bioguide_id: 'P000197', position: 'maybe' })).error).toBe('position must be Yea, Nay, Present, Not Voting or Candidate')
     expect((await getMemberVotes({ bioguide_id: 'P000197', bill: 'the big one' })).error).toMatch(/Bill id looks wrong/)
     expect(db.calls).toHaveLength(0)
   })
@@ -718,7 +720,7 @@ describe('get_roll_call', () => {
     db.responses.roll_calls = { data: null }
     expect((await getRollCall({ congress: C, chamber: 'house', session: 2, roll: 4999 })).error).toBe(`No roll call house-${C}-2-4999. Use get_recent_votes to list roll calls.`)
     expect((await getRollCall({ ...args, state: 'Atlantis' })).error).toMatch(/not a state or territory/)
-    expect((await getRollCall({ ...args, position: 'maybe' })).error).toBe('position must be Yea, Nay, Present or Not Voting')
+    expect((await getRollCall({ ...args, position: 'maybe' })).error).toBe('position must be Yea, Nay, Present, Not Voting or Candidate')
     expect((await getRollCall({ chamber: 'lords', congress: C, session: 1, roll: 1 })).error).toMatch(/Need congress, chamber/)
   })
 })

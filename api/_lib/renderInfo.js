@@ -23,6 +23,7 @@ import { SITE_ORIGIN as SITE } from './site.js'
 import { BRAND } from '../../src/config/brand.js'
 import { SENATE_NOTE } from './floorSchedule.js'
 import { resultMarkdown } from '../../shared/voteWords.js'
+import { candidateLine } from '../../shared/namedBallot.js'
 import { NO_VOTE_YET, SCHEDULE_LINE, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
 import { congressGovBillUrl } from '../../src/utils/tellYourRepDraft.js'
 
@@ -217,7 +218,7 @@ export function thisWeekMarkdown(data) {
   else {
     lines.push('| Date | Roll call | Question | Bill | Tally | Result |', '|---|---|---|---|---|---|')
     for (const v of votes) {
-      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(clampText(v.description || voteHeading(v), 200))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(resultMarkdown(v))} |`)
+      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(clampText(v.description || voteHeading(v), 200))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : mdCell(candidateLine(v.candidates))} | ${mdCell(resultMarkdown(v))} |`)
     }
   }
   lines.push('', `Record URL patterns, API and MCP: ${SITE}/llms.txt`)

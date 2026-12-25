@@ -56,6 +56,15 @@ Key routing rules:
   parameters the app uses and rate limit per IP (`api/_lib/proxyRoute.js`).
   A new upstream call needs an allow-list entry. Never give these keys a
   `VITE_` prefix.
+- The House elects its Speaker by name. Such a vote is stored as position
+  `Candidate` with the name in `votes.candidate`. `shared/namedBallot.js` is the
+  only place that decides what a named ballot is, counts it and says who was
+  elected. Never read a winner from `roll_calls.official_result` or show it: it
+  is the text "Elected Speaker Name" on every such vote, also when nobody won.
+  It is a vote cast, and no part of yea, nay or party loyalty. Such a
+  ballot is only ever written whole, in one statement: pages count the winner
+  from its rows, so half a ballot names the wrong one. An answer we do not know
+  is never "Not Voting": the position is null, or the roll call is not stored.
 - `PLACEHOLDER_TITLE_RE` in `api/_lib/indexGate.js` and `etl/utils.ts` must
   stay identical: the index gate, the sitemap, the ETL loader, and
   `etl/repairPlaceholderTitles.ts` all decide "stub or real title" with it.

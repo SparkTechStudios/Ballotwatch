@@ -379,12 +379,16 @@ enum MembersRollCallResult {
 /// exceed the public API's per-request row limit.
 enum MemberCongressVotes {
     static func read(memberID: String, congress: Int) async throws -> [BallotWatchAPI.VoteWithBill] {
+        try await BallotWatchAPI.withCandidate { try await read(memberID: memberID, congress: congress, candidate: $0) }
+    }
+
+    private static func read(memberID: String, congress: Int, candidate: String) async throws -> [BallotWatchAPI.VoteWithBill] {
         var rows: [BallotWatchAPI.VoteWithBill] = []
         let year = MembersCongress.startYear(congress)
         while true {
             try Task.checkCancellation()
             let page = try await PostgREST.shared.select(
-                "votes", columns: "politician_id,bill_id,roll_call_id,position,voted_at,source_url,bills:bill_id(id,title,policy_area)",
+                "votes", columns: "politician_id,bill_id,roll_call_id,position\(candidate),voted_at,source_url,bills:bill_id(id,title,policy_area)",
                 filters: [.eq("politician_id", memberID), .gte("voted_at", "\(year)-01-03"),
                           .lte("voted_at", "\(year + 2)-01-02")],
                 order: [Order("voted_at", ascending: false), Order("roll_call_id", ascending: false), Order("id", ascending: true)],

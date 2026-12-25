@@ -4,6 +4,7 @@ import { supabaseAdmin } from './supabase.js'
 import { officialRollCallUrl } from './rollCallResult.js'
 import { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
+import { isNamedBallot } from '../../shared/namedBallot.js'
 
 export { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 
@@ -362,15 +363,18 @@ async function getHouseVotes(bioguideId, limit = 5) {
     const position = rawPosition === 'Aye' || rawPosition === 'Yea' ? 'Yea'
       : rawPosition === 'No' || rawPosition === 'Nay' ? 'Nay'
         : rawPosition || 'Unknown'
+    const title = vote.voteQuestion || vote.question || vote.issue || 'Recorded House vote'
+    // For Speaker the list says "Elected Speaker Name", whoever won and also when nobody did.
+    const result = isNamedBallot(title) ? '' : vote.result || ''
 
     memberVotes.push({
       chamber: 'House',
       rollNumber: vote.rollCallNumber,
       date: vote.startDate || vote.voteDate || '',
       billNumber: vote.legislationNumber || '',
-      title: vote.voteQuestion || vote.question || vote.issue || 'Recorded House vote',
-      result: vote.result || '',
-      resultKind: resultKind(vote.result),
+      title,
+      result,
+      resultKind: resultKind(result),
       position,
       sourceUrl: clerkVoteUrl(vote, congress),
     })

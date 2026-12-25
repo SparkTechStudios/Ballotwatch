@@ -48,6 +48,12 @@ cover the whole Congress, so a later correction arrives by itself. A tied
 question that succeeded did so by the Vice President's vote; a ruling of the
 chair is the exception, because it stands on a tie.
 
+The election of the Speaker is counted instead: "Johnson (LA) elected" with more
+than half of the votes cast for a person by name, otherwise "No one elected".
+Congress.gov's list does not say who won. It has the text "Elected Speaker Name"
+for all 20 elections since 2023, also for the 17 that elected nobody, and
+BallotWatch never shows it.
+
 Until the import has read a vote, its result is only what the count proves. In
 the House that is a simple majority, or two-thirds for suspension of the rules
 and veto overrides; a tie fails. In the Senate:

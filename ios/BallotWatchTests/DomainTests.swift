@@ -113,8 +113,8 @@ final class FloorVoteRulesTests: XCTestCase {
     func testOnlyAWordWeKnowSettlesAVote() {
         XCTAssertEqual(FloorVotes.officialOutcome("Not Sustained"), false)
         XCTAssertEqual(FloorVotes.officialOutcome("Agreed to"), true)
-        // An election of a Speaker has a name there.
-        for word in ["Johnson (LA)", "", nil] { XCTAssertNil(FloorVotes.officialOutcome(word)) }
+        // An election of the Speaker has none of these words.
+        for word in ["Elected Speaker Name", "Johnson (LA)", "", nil] { XCTAssertNil(FloorVotes.officialOutcome(word)) }
         XCTAssertNil(senate("On Passage of the Bill", 55, 45, nil, official: "Something new"))
     }
 
@@ -842,6 +842,172 @@ final class MemberStatsTests: XCTestCase {
             nayCount: nil, presentCount: nil, notVotingCount: nil, partyLoyaltyPct: nil
         )
         XCTAssertNil(stats.participationPct)
+    }
+}
+
+// MARK: - The election of the Speaker
+
+/// The House elects its Speaker by name. Before this version a name fell
+/// through to "Not Voting", so 434 members "Did Not Vote" on January 3, 2025.
+final class SpeakerVoteTests: XCTestCase {
+    private typealias Row = BallotWatchAPI.VoteWithBill
+    private let speaker = "house-120-1-2"
+
+    private func row(_ position: String, candidate: String? = nil, roll: String? = "house-120-1-2") throws -> Row {
+        var json: [String: Any] = ["politician_id": "X000001", "position": position, "voted_at": "2027-01-03"]
+        json["candidate"] = candidate
+        json["roll_call_id"] = roll
+        return try JSONDecoder().decode(Row.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+    private func votes(_ answers: [(String, Int)]) throws -> [Vote] {
+        try answers.flatMap { answer, count in
+            let plain = ["Yea", "Nay", "Present", "Not Voting"].contains(answer)
+            let json: [String: Any] = ["politician_id": "X000001", "position": plain ? answer : "Candidate",
+                                       "candidate": plain ? NSNull() : answer, "voted_at": "2027-01-03"]
+            let vote = try JSONDecoder().decode(Vote.self, from: JSONSerialization.data(withJSONObject: json))
+            return Array(repeating: vote, count: count)
+        }
+    }
+    private func call(_ id: String, _ question: String?) -> (String, RollCall) {
+        (id, RollCall(id: id, billID: nil, question: question, description: nil, votedAt: "2027-01-03", createdAt: nil))
+    }
+    private func shown(_ row: Row) -> String {
+        ProfileVote(vote: row, call: nil, stats: nil, fallbackTitle: nil).position
+    }
+
+    func testSaysWhoTheMemberVotedFor() throws {
+        XCTAssertEqual(shown(try row("Candidate", candidate: "Jeffries")), "Voted for Jeffries")
+        XCTAssertEqual(shown(try row("Candidate", candidate: "Johnson (LA)")), "Voted for Johnson (LA)")
+        XCTAssertEqual(try votes([("Jeffries", 1)]).first?.named, "Jeffries")
+        // A server without the column yet.
+        XCTAssertEqual(shown(try row("Candidate")), "Voted by Name")
+        // A name counts only with the position that goes with it.
+        XCTAssertNil(try row("Not Voting", candidate: "Emmer").named)
+    }
+
+    func testAnUnknownAnswerIsNeverAnAbsence() throws {
+        for word in ["Paired", "Guilty", "Johnson (LA)", "", "Not recorded"] {
+            XCTAssertEqual(VotePosition(raw: word), .unknown, word)
+            XCTAssertEqual(shown(try row(word)), "Not Recorded", word)
+        }
+        XCTAssertEqual(VotePosition(raw: nil), .unknown)
+        XCTAssertEqual(VotePosition(raw: "Not Voting"), .notVoting)
+        XCTAssertEqual(shown(try row("Not Voting")), "Did Not Vote")
+        XCTAssertEqual([VotePosition(raw: "Aye"), VotePosition(raw: "No"), VotePosition(raw: "present")], [.yea, .nay, .present])
+    }
+
+    @MainActor
+    func testAttendanceFromTheVotesAloneLeavesNamesAndUnknownsOut() {
+        XCTAssertEqual(PoliticianDetailModel.attended([.yea, .nay, .present, .notVoting]), 75)
+        XCTAssertEqual(PoliticianDetailModel.attended([.yea, .nay, .present, .notVoting, .candidate, .candidate, .unknown, .unknown]), 75)
+        XCTAssertNil(PoliticianDetailModel.attended([.candidate, .unknown]))
+        XCTAssertNil(PoliticianDetailModel.attended([]))
+    }
+
+    func testCountsByPersonAndNeedsMoreThanHalf() throws {
+        let elected = try XCTUnwrap(NamedBallot.ballot(question: "Election of the Speaker", votes: votes([("Emmer", 1), ("Jeffries", 215), ("Johnson (LA)", 218)])))
+        XCTAssertEqual(elected.counts, [.init(candidate: "Johnson (LA)", votes: 218), .init(candidate: "Jeffries", votes: 215), .init(candidate: "Emmer", votes: 1)])
+        XCTAssertEqual(elected.result, "Johnson (LA) elected")
+
+        // January 3, 2023, first ballot: the most votes, and no Speaker.
+        let first = try XCTUnwrap(NamedBallot.ballot(question: "Election of the Speaker", votes: votes([("Jeffries", 212), ("McCarthy", 203), ("Biggs", 10), ("Jordan", 6), ("Banks", 3)])))
+        XCTAssertEqual(first.result, "No one elected")
+
+        // January 7, 2023: 216 of 428 by name. The six Present do not count.
+        let fifteenth = try XCTUnwrap(NamedBallot.ballot(question: "Election of the Speaker", votes: votes([("McCarthy", 216), ("Jeffries", 212), ("Present", 6), ("Not Voting", 1)])))
+        XCTAssertEqual(fifteenth.result, "McCarthy elected")
+        XCTAssertEqual([fifteenth.present, fifteenth.notVoting], [6, 1])
+
+        // Two people with one surname are two people.
+        let johnsons = try XCTUnwrap(NamedBallot.ballot(question: "ELECTION OF SPEAKER", votes: votes([("Johnson (LA)", 110), ("Johnson (SD)", 110), ("Jeffries", 200)])))
+        XCTAssertEqual(johnsons.result, "No one elected")
+    }
+
+    func testOnlyAnElectionIsCountedByName() throws {
+        XCTAssertNil(NamedBallot.ballot(question: "On Passage", votes: try votes([("Not Voting", 3)])))
+        XCTAssertNil(NamedBallot.ballot(question: nil, votes: []))
+        XCTAssertNil(NamedBallot.ballot(question: "On Motion to Table the Election of the Speaker", votes: try votes([("Yea", 2), ("Nay", 1)])))
+        // Loaded before names were kept: everyone reads "Not Voting", and nobody was elected or absent for all we know.
+        let old = try XCTUnwrap(NamedBallot.ballot(question: "Election of the Speaker", votes: votes([("Not Voting", 434)])))
+        XCTAssertFalse(old.recorded)
+        XCTAssertNil(old.result)
+    }
+
+    /// The official word is "Elected Speaker Name" on every one of these votes,
+    /// also where nobody was elected. The votes by name decide.
+    func testTheOfficialWordNeverSaysWhoWon() throws {
+        let word = "Elected Speaker Name"
+        let json: [String: Any] = ["id": "house-119-1-2", "question": "Election of the Speaker", "official_result": word]
+        let call = try JSONDecoder().decode(RollCall.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(call.officialResult, word)
+        XCTAssertNil(FloorVotes.deriveResult(question: call.question, yea: nil, nay: nil, chamber: .house, officialResult: call.officialResult))
+        XCTAssertNil(ProfileVote(vote: try row("Not Voting"), call: call, stats: nil, fallbackTitle: nil).result)
+
+        func source(_ answers: [(String, Int)], official: Bool = false) throws -> String? {
+            let ballot = NamedBallot.ballot(question: call.question, votes: try votes(answers))
+            return FloorVotes.resultSource(chamber: .house, official: official, ballot: ballot)
+        }
+        let counted = "We counted the result from the votes by name."
+        XCTAssertEqual(try source([("Johnson (LA)", 2), ("Jeffries", 1)]), counted)
+        XCTAssertEqual(try source([("Johnson (LA)", 1), ("Jeffries", 1)], official: true), counted)
+        XCTAssertNil(try source([("Not Voting", 434)]), "no names, no result, nothing to explain")
+        XCTAssertEqual(FloorVotes.resultSource(chamber: .house, official: true), "The result is the one in the House Clerk’s official record.")
+    }
+
+    func testAnElectionIsColouredByWhetherSomebodyWon() {
+        XCTAssertEqual(FloorVotes.succeeded("Johnson (LA) elected"), true)
+        XCTAssertEqual(FloorVotes.succeeded("No one elected"), false)
+    }
+
+    func testAnAbsenceTheRecordCannotSupportBecomesUnknown() async throws {
+        let rows = try [row("Not Voting"), row("Not Voting"), row("Not Voting", roll: "house-120-1-9"), row("Yea", roll: "house-120-1-9"), row("Not Voting", roll: "senate-120-1-2"), row("Not Voting", roll: nil)]
+        let calls = Dictionary(uniqueKeysWithValues: [call(speaker, "Election of the Speaker"), call("house-120-1-9", "On Passage")])
+        let asked = Asked()
+        func positions(_ calls: [String: RollCall], names: Bool) async -> [VotePosition] {
+            await BallotWatchAPI.withoutFalseAbsences(rows, calls: calls) { await asked.add($0); return names }.map(\.position)
+        }
+        let before = await positions(calls, names: false)
+        XCTAssertEqual(before, [.unknown, .unknown, .notVoting, .yea, .notVoting, .notVoting])
+        // Once the ballot has names, "Not Voting" is what the member did.
+        let after = await positions(calls, names: true)
+        XCTAssertEqual(after, [.notVoting, .notVoting, .notVoting, .yea, .notVoting, .notVoting])
+        let ids = await asked.ids
+        XCTAssertEqual(ids, [speaker, speaker], "one look per ballot")
+        // The questions could not be read: any House row may be that election.
+        let blind = await positions([:], names: true)
+        XCTAssertEqual(blind, [.unknown, .unknown, .unknown, .yea, .notVoting, .notVoting])
+    }
+
+    func testReadsTheVotesWithoutTheNameOnlyWhereTheColumnIsMissing() async throws {
+        let missing = PostgRESTError.http(status: 400, body: #"{"code":"42703","message":"column votes.candidate does not exist"}"#)
+        let columns = try await BallotWatchAPI.withCandidate { if !$0.isEmpty { throw missing }; return "position" + $0 }
+        XCTAssertEqual(columns, "position")
+        let all = try await BallotWatchAPI.withCandidate { "position" + $0 }
+        XCTAssertEqual(all, "position, candidate")
+        do {
+            _ = try await BallotWatchAPI.withCandidate { (_: String) -> String in throw PostgRESTError.http(status: 500, body: "down") }
+            XCTFail("a failed read must not turn into votes without names")
+        } catch {}
+    }
+
+    func testTheVotePageFiltersByPerson() throws {
+        func page(_ question: String, _ answers: [(String, Int)]) throws -> RollCallData {
+            let ballot = NamedBallot.ballot(question: question, votes: try votes(answers))
+            return RollCallData(id: speaker, meta: try XCTUnwrap(RollCallMeta(id: speaker)), question: question, description: nil, votedAt: nil, bill: nil,
+                                tally: nil, party: nil, result: ballot?.result, resultOfficial: false, ballot: ballot, sourceURL: nil, votes: [])
+        }
+        XCTAssertEqual(try page("Election of the Speaker", [("Jeffries", 1), ("Johnson (LA)", 2)]).choices, ["Johnson (LA)", "Jeffries", "Present", "Not Voting"])
+        XCTAssertEqual(try page("Election of the Speaker", [("Not Voting", 3)]).choices, [])
+        XCTAssertEqual(try page("On Passage", [("Yea", 3)]).choices, ["Yea", "Nay", "Present", "Not Voting"])
+
+        let member = Politician(id: "J000299", name: "Mike Johnson", chamberRaw: "house", state: "LA", district: "4", partyRaw: "Republican", photoURL: nil)
+        XCTAssertEqual(RollCallData.MemberVote(member: member, position: .candidate, candidate: "Emmer").answer, "Emmer")
+        XCTAssertEqual(RollCallData.MemberVote(member: member, position: .unknown, candidate: nil).answer, "Not recorded")
+    }
+
+    private actor Asked {
+        private(set) var ids: [String] = []
+        func add(_ id: String) { ids.append(id) }
     }
 }
 

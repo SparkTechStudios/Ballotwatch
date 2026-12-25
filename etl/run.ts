@@ -258,7 +258,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // What was fetched still loads. A cut-short fetch fails the run and keeps
     // the freshness marker where it was: the site must not call the day
     // complete while some of its roll calls are missing.
-    const votesComplete = votesReport.cutShort.length === 0;
+    let votesComplete = votesReport.cutShort.length === 0;
     if (!votesComplete) {
       result.errors.push(
         `Votes: time limit reached in ${votesReport.cutShort.join(', ')}; ` +
@@ -278,6 +278,12 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     logger.info('=== TRANSFORM PHASE ===');
     const transformedData = transformVoteData(extractedData, config);
     transformedData.officialResults = votesReport.officialResults;
+    // A House roll call that could not be read right is left out whole, so the
+    // day is not complete either.
+    if (transformedData.refused?.length) {
+      votesComplete = false;
+      result.errors.push(...transformedData.refused);
+    }
     reportValidation(transformedData, result);
     logger.info('Transform statistics', getTransformStats(transformedData));
 
@@ -345,8 +351,9 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         logger.error('ETL metadata update failed', metadataError);
       }
     } else if (!config.dryRun) {
-      logger.warn('Skipping last_successful_run update: the votes were cut short or the votes load or stats had errors', {
+      logger.warn('Skipping last_successful_run update: the votes were cut short or refused, or the votes load or stats had errors', {
         votesCutShort: votesReport.cutShort,
+        votesRefused: transformedData.refused?.length ?? 0,
         loadErrors: loadResult.errors.length,
         statsErrors: statsResult?.errors.length ?? 0,
       });

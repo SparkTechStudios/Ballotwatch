@@ -19,7 +19,7 @@ import { copyTextToClipboard } from '../utils/clipboard'
 import { canNativeShare, recordShareLinks } from '../utils/recordShare'
 import { toStateName } from '../utils/states'
 import { bioguideFromSegment, memberPath } from '../../shared/memberSlug.js'
-import { RESULT_SOURCES, sayPosition } from '../../shared/voteWords.js'
+import { RESULT_SOURCES, sayVote, votedWords } from '../../shared/voteWords.js'
 import SEO from './SEO'
 import '../styles/RollCall.css'
 import '../styles/MemberRecord.css'
@@ -38,7 +38,7 @@ function countShare(member, channel) {
   }
 }
 
-const positionClass = (p) => `rc-position rc-position-${String(p || '').toLowerCase().replace(/\s+/g, '-')}`
+const positionClass = (p) => `rc-position rc-position-${String(p || 'unrecorded').toLowerCase().replace(/\s+/g, '-')}`
 
 // The server-rendered page embeds the record; when it is this member's, the
 // first render needs no fetch.
@@ -213,7 +213,7 @@ export default function MemberRecord() {
                       )}
                     </p>
                   </div>
-                  <strong className={positionClass(v.position)} aria-label={`Voted ${sayPosition(v.position)}`}>{sayPosition(v.position)}</strong>
+                  <strong className={positionClass(v.position)} aria-label={votedWords(v)}>{sayVote(v)}</strong>
                 </li>
               ))}
             </ul>

@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   billsLoad: 'ok' as 'ok' | 'errors' | 'throws',
   marked: 0,
   votesCutShort: false,
+  misread: false,
   introBillId: '119-hr-9612',
   billsLoaded: null as null | Map<string, Record<string, unknown>>,
 }))
@@ -61,6 +62,15 @@ vi.mock('../../etl/extractHouseVotes.js', () => ({
         memberVotes: [],
         rawResponse: '',
       },
+      ...(state.misread ? [{
+        vote: {
+          congress: 119, chamber: 'House', session: 2, rollNumber: 331, date: '2026-12-04',
+          updateDate: '2026-12-04', question: 'On Passage', description: '', voteType: 'YEA-AND-NAY',
+          result: 'Passed', bill: undefined, votes: [],
+        },
+        memberVotes: [{ member: { bioguideId: 'A000375', name: 'Jodey Arrington', party: 'R', state: 'TX' }, votePosition: 'Paired' }],
+        rawResponse: '',
+      }] : []),
     ]
   },
 }))
@@ -167,6 +177,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.billsLoad = 'ok'
     state.marked = 0
     state.votesCutShort = false
+    state.misread = false
     state.introBillId = '119-hr-9612'
     state.billsLoaded = null
   })
@@ -235,6 +246,18 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.marked).toBe(0)
     expect(result.success).toBe(false)
     expect(result.errors).toContain('Votes: time limit reached in House 119; 4 roll calls wait for the next run')
+  })
+
+  it('leaves out a roll call it could not read right, loads the rest, keeps the marker where it was and fails', async () => {
+    state.misread = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    expect(state.events.slice(0, 3)).toEqual(['extract votes', 'load votes', expect.stringMatching(/^stats /)])
+    expect(result.loadResult).toMatchObject({ rollCallsUpserted: 1 })
+    expect(state.marked).toBe(0)
+    expect(result.success).toBe(false)
+    expect(result.errors).toEqual([expect.stringMatching(/^house-119-2-331 was not stored: .*"Paired", which we do not know\. The next run tries again\.$/)])
   })
 
   it('a bill both feeds produce is written once, with the listing\'s title, sponsor and stage', async () => {

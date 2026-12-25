@@ -25,7 +25,7 @@ import type {
 } from './types.js';
 
 import {
-  normalizeVotePosition,
+  normalizeMemberVote,
   generateBillId,
   isValidBioguideId,
   isValidStateCode,
@@ -36,6 +36,9 @@ import {
   formatRollCallId,
   logger,
 } from './utils.js';
+import { answerWord, countAnswers, countsThatDiffer, type Answer } from './clerkBallot.js';
+// @ts-ignore -- untyped JS module
+import { isNamedBallot } from '../shared/namedBallot.js';
 
 // =============================================================================
 // MAIN TRANSFORM FUNCTION
@@ -54,6 +57,7 @@ export function transformVoteData(
   const bills = new Map<string, Bill>();
   const rollCalls = new Map<string, RollCall>();
   const votes: Vote[] = [];
+  const refused: string[] = [];
   const seenVotes = new Set<string>(); // For vote deduplication
 
   let skippedVotes = 0;
@@ -61,6 +65,14 @@ export function transformVoteData(
 
   for (const extracted of extractedData) {
     const { vote: voteDetail, memberVotes } = extracted;
+
+    const why = whyNotStored(voteDetail, memberVotes);
+    if (why) {
+      const id = transformRollCall(voteDetail, null)?.id ?? `House roll call ${voteDetail.rollNumber}`;
+      refused.push(`${id} was not stored: ${why}. The next run tries again.`);
+      logger.error(refused[refused.length - 1]);
+      continue;
+    }
 
     // Transform bill if present
     let billId: string | null = null;
@@ -139,7 +151,46 @@ export function transformVoteData(
     `Unique records: ${politicians.size} politicians, ${bills.size} bills, ${rollCalls.size} roll calls`
   );
 
-  return { politicians, bills, rollCalls, votes };
+  return { politicians, bills, rollCalls, votes, refused };
+}
+
+/**
+ * Why a House roll call must not be stored, or null when it may be.
+ *
+ * Two misreadings put words in members' mouths. An answer we do not know was
+ * once stored as "Not Voting", for all 434 members on January 3, 2025. And a
+ * ballot by name that lacks one voter can name the wrong Speaker. Nothing of
+ * such a roll call is stored. run.ts reports it as an error, and the next run
+ * reads it again.
+ */
+function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[]): string | null {
+  if (normalizeChamber(vote.chamber) !== 'house') return null;
+  const named = isNamedBallot(vote.question);
+  const answers = new Map<string, Answer>();
+
+  for (const memberVote of memberVotes) {
+    const { member, votePosition } = memberVote;
+    const who = `${member.name} (${member.bioguideId || 'no Bioguide ID'})`;
+    const answer = normalizeMemberVote(votePosition, vote.question);
+    if (!answer) {
+      return `${who} has the answer "${votePosition ?? ''}", which we do not know${vote.question ? '' : ', and the question is missing'}`;
+    }
+    if (!named) continue;
+    if (!transformPolitician(memberVote, vote.chamber)) {
+      return `${who} cannot be placed (state "${member.state ?? ''}")`;
+    }
+    const other = answers.get(member.bioguideId);
+    if (other && answerWord(other) !== answerWord(answer)) {
+      return `${who} is listed with two answers, "${answerWord(other)}" and "${answerWord(answer)}"`;
+    }
+    answers.set(member.bioguideId, answer);
+  }
+
+  if (!named) return null;
+  if (!transformRollCall(vote, null)) return 'its date cannot be read';
+  if (!vote.answerTotals) return 'there are no official totals to check it against';
+  const off = countsThatDiffer(new Map(Object.entries(vote.answerTotals)), countAnswers(answers.values()));
+  return off ? `the members listed do not add up to the official totals (${off})` : null;
 }
 
 // =============================================================================
@@ -253,8 +304,13 @@ function transformVote(
     return null;
   }
 
-  // Normalize vote position
-  const position = normalizeVotePosition(memberVote.votePosition);
+  // Normalize vote position (and, on a Speaker election, who was named)
+  const answer = normalizeMemberVote(memberVote.votePosition, voteDetail.question);
+  if (!answer) {
+    logger.warn(`Unknown vote position "${memberVote.votePosition}" for ${memberVote.member.name}; the vote is left out`);
+    return null;
+  }
+  const { position, candidate } = answer;
 
   // Parse vote date as YYYY-MM-DD. Extract the year from the string directly
   // to avoid timezone drift: `new Date("2025-01-01").getFullYear()` returns
@@ -288,6 +344,7 @@ function transformVote(
     bill_id: billId,
     roll_call_id: rollCallId,
     position,
+    candidate,
     voted_at: votedAt,
     source_url: sourceUrl,
   };
@@ -435,7 +492,7 @@ export function mergeTransformedData(
     }
   }
 
-  return { politicians, bills, rollCalls, votes };
+  return { politicians, bills, rollCalls, votes, refused: batches.flatMap((b) => b.refused ?? []) };
 }
 
 /**
@@ -499,8 +556,11 @@ export function validateTransformedData(data: TransformedData): string[] {
     if (!vote.source_url) {
       errors.push(`Vote missing source URL for politician ${vote.politician_id}`);
     }
-    if (!['Yea', 'Nay', 'Present', 'Not Voting'].includes(vote.position)) {
+    if (!['Yea', 'Nay', 'Present', 'Not Voting', 'Candidate'].includes(vote.position)) {
       errors.push(`Invalid vote position: ${vote.position}`);
+    }
+    if ((vote.position === 'Candidate') !== Boolean(vote.candidate)) {
+      errors.push(`Vote by ${vote.politician_id} on ${vote.roll_call_id}: a candidate goes with position Candidate, and only with it`);
     }
   }
 
@@ -516,6 +576,7 @@ export function getTransformStats(data: TransformedData): Record<string, unknown
     Nay: 0,
     Present: 0,
     'Not Voting': 0,
+    Candidate: 0,
   };
 
   for (const vote of data.votes) {

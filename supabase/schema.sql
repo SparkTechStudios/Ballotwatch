@@ -90,12 +90,16 @@ CREATE TABLE IF NOT EXISTS votes (
   politician_id TEXT NOT NULL REFERENCES politicians(id) ON DELETE CASCADE,
   bill_id TEXT REFERENCES bills(id) ON DELETE SET NULL,
   roll_call_id TEXT,                  -- Format: "{chamber}-{congress}-{session}-{rollNumber}"
-  position TEXT NOT NULL
-    CHECK (position IN ('Yea', 'Nay', 'Present', 'Not Voting')),
+  position TEXT NOT NULL,             -- 'Candidate' is a vote by name (the election of the Speaker)
   voted_at DATE NOT NULL,
   source_url TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
+  candidate TEXT,                     -- Who the member named; set exactly when position is 'Candidate'
 
+  CONSTRAINT votes_position_check
+    CHECK (position IN ('Yea', 'Nay', 'Present', 'Not Voting', 'Candidate')),
+  CONSTRAINT votes_candidate_check
+    CHECK (CASE WHEN position = 'Candidate' THEN candidate IS NOT NULL AND btrim(candidate) <> '' ELSE candidate IS NULL END),
   CONSTRAINT votes_roll_call_politician_unique UNIQUE(roll_call_id, politician_id)
 );
 

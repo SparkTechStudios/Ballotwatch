@@ -63,3 +63,22 @@ describe('VotingRecordSummary', () => {
     )
   })
 })
+
+// Value: protects=participation after an election of the Speaker; fails_when=a vote by name counts as missed; why_new=it is in total_votes only; seam=the mocked services above
+describe('VotingRecordSummary and a vote by name', () => {
+  it('counts it as a vote cast', async () => {
+    services.getMemberDashboardData.mockResolvedValue({ stats: { total_votes: 10, yea_count: 6, nay_count: 3, present_count: 0, not_voting_count: 0, party_loyalty_pct: 92 }, votes: [] })
+    render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
+    expect(await screen.findByText('100%')).toBeInTheDocument()
+  })
+
+  it('counts it the same from the votes alone, and leaves out a vote whose name is not on record', async () => {
+    const votes = [{ position: 'Candidate', candidate: 'Emmer' }, { position: 'Yea' }, { position: 'Nay' }, { position: 'Not Voting' }, { position: null }]
+      .map((v, i) => ({ ...v, roll_call_id: `house-119-1-${i + 2}`, voted_at: '2025-01-03' }))
+    services.getMemberDashboardData.mockResolvedValue({ stats: null, votes })
+    render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
+    // Three of four: the fifth is neither cast nor missed.
+    expect(await screen.findByText('75%')).toBeInTheDocument()
+    expect(screen.getByText('4')).toBeInTheDocument()
+  })
+})

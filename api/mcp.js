@@ -39,7 +39,7 @@ const DATE = () => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
   .refine((s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s }, 'Not a real calendar date')
 const BIOGUIDE = (description = 'Bioguide ID, e.g. P000197') => z.string().max(7).describe(description)
 const CHAMBER = z.enum(['house', 'senate']).describe('Chamber, lowercase: "house" or "senate"')
-const POSITION = z.enum(['Yea', 'Nay', 'Present', 'Not Voting']).describe('Vote position, exactly one of "Yea", "Nay", "Present" or "Not Voting" (case-sensitive)')
+const POSITION = z.enum(['Yea', 'Nay', 'Present', 'Not Voting', 'Candidate']).describe('Vote position, exactly one of "Yea", "Nay", "Present", "Not Voting" or "Candidate" (case-sensitive). "Candidate" is a vote for a person by name, in the election of the Speaker; candidate says who')
 const STATE = z.string().max(30).describe('State or territory, by name or two-letter code, e.g. "Ohio" or "OH"')
 const PARTY = z.string().max(20).describe('D, R or I (or Democrat, Republican, Independent)')
 
@@ -90,7 +90,7 @@ export const TOOLS = [
   {
     name: 'get_member_votes',
     title: 'Get member votes',
-    description: 'Recorded votes for a member, newest first, with the question, bill, position, and official source. Pass bill to answer "how did this member vote on H.R. 1" (every roll call on that bill), position to list only their Nay or Not Voting votes, and since / until for a date range. Page with offset.',
+    description: 'Recorded votes for a member, newest first, with the question, bill, position, and official source. Pass bill to answer "how did this member vote on H.R. 1" (every roll call on that bill), position to list only their Nay or Not Voting votes, and since / until for a date range. In an election of the Speaker, position is "Candidate" and candidate is the person the member named. Page with offset.',
     inputSchema: {
       bioguide_id: BIOGUIDE(),
       bill: z.string().max(40).optional().describe('Only votes on this bill: 119-hr-1 or "H.R. 1"'),
@@ -133,7 +133,7 @@ export const TOOLS = [
   {
     name: 'get_roll_call',
     title: 'Get roll call',
-    description: 'One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie.',
+    description: 'One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie. The election of the Speaker has no yea or nay: candidates gives the count for each person named, votes_by_candidate who named them, and result_derived who was elected, counted from those votes.',
     inputSchema: {
       congress: z.number().int().min(1).max(200).describe('Congress number, 1 to 200, e.g. 119 for the 119th Congress (2025-2026)'),
       chamber: CHAMBER,
