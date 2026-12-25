@@ -49,7 +49,6 @@ describe('procedural vote backfill workflow', () => {
     // comment — the flags only count if they reach the command.
     const invocation = /^\s*npm run etl --.*$/m.exec(backfill)?.[0] || ''
     expect(invocation).toContain('--skip-prewarm')
-    expect(invocation).toContain('--skip-enrich')
   })
 
   it('reaches back far enough to cover the whole current Congress', () => {

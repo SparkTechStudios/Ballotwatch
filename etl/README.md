@@ -12,8 +12,8 @@ This document describes the Extract-Transform-Load (ETL) pipeline that syncs off
                                                                                 │
                                                                                 ▼
                                                                         ┌─────────────────┐
-                                                                        │   AI Enrich     │
-                                                                        │  (Summaries)    │
+                                                                        │     Explain     │
+                                                                        │ (AI, from text) │
                                                                         └─────────────────┘
 ```
 
@@ -62,7 +62,7 @@ Normalizes raw API data to our database schema.
 | (computed) | `id` | `{congress}-{type}-{number}` e.g., "118-hr-1234" |
 | `bill.title` | `title` | Direct; a vote-derived record carries a stub like `HR 1` until the bill detail is fetched |
 | `bill.introducedDate` | `introduced_at` | ISO date string, or null until the bill detail has been fetched (never guessed) |
-| (AI generated) | `summary` | Plain-English summary |
+| (none) | `summary` | Not read or written any more. Until December 2026 it held summaries AI guessed from the title |
 | (computed) | `source_url` | Congress.gov bill URL |
 
 #### Votes Table
@@ -105,7 +105,7 @@ December 2026 the Clerk used no other words than those above.
 
 **Key Behaviors**:
 - **Idempotent**: Running multiple times produces the same result
-- **Preserves Summaries**: Existing AI summaries are not overwritten
+- **Preserves Official Summaries**: A stored `crs_summary` is kept when the incoming record has none
 - **Preserves Real Titles and Dates**: A stub title (`HR 1`, `S 12`) from the vote feeds never overwrites a real title already stored, and a stored `introduced_at` is kept when the incoming record has none (`mergeBillRow` / `preferRealTitle`)
 - **Batch Processing**: Records processed in batches of 100
 - **Elections of the Speaker**: Each ballot is one insert, all rows or none. A ballot that is stored already is never added to: if it differs from what was read, the run reports it and leaves it alone. Who won is counted from these rows. `roll_calls.official_result` has Congress.gov's text for every such vote, "Elected Speaker Name", which names nobody
@@ -120,19 +120,14 @@ Runs after the load inside `npm run etl`: up to 50 bills per run, 750ms between 
 
 **Writes**: `crs_summary` from `/bill/{congress}/{type}/{number}/summaries` (most recent summary, HTML stripped); `title` (only when the stored one is a stub), `introduced_at`, and `policy_area` from `/bill/{congress}/{type}/{number}`.
 
-### 5. Enrich Phase (`enrichBillsWithAI.ts`)
+### 5. Explanation Phase (`preWarmBillExplanations.ts`)
 
-**Purpose**: Generate human-readable bill summaries using AI.
+**Purpose**: Write the plain-English explanation of a bill before its first reader opens it.
 
-**Safety Rules**:
-- ✅ Generates plain-English bill summaries
-- ✅ Generates topic tags (optional)
-- ❌ NEVER invents vote data
-- ❌ NEVER modifies factual records
-
-**AI Providers** (in order of preference):
-1. Anthropic Claude (claude-3-haiku)
-2. OpenAI (gpt-4o-mini)
+- AI reads the bill's official text from Congress.gov (`shared/billExplainer.js`, which also names the model). Nothing is written from a title.
+- One row per bill in `bill_explanations`, with what the AI read in `source_kind`. Facts and votes are never touched.
+- The API's `summary` is the official CRS summary, otherwise the first sentence of this explanation, otherwise null (`api/_lib/billSummary.js`).
+- Needs `OPENAI_API_KEY`. Without it the phase is skipped.
 
 ## Running the Pipeline
 
@@ -159,9 +154,6 @@ npm run etl:verbose
 
 # Fetch more history
 npm run etl -- --days 30
-
-# Only run AI enrichment
-npm run etl:enrich
 ```
 
 ## Repairing elections of the Speaker
@@ -310,20 +302,18 @@ providers stops starting new work by a deadline:
    request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a
    failed request is not retried past it. Bills listed but not yet detailed
    are written with list-only data; the CRS step fills them in later.
-6. CRS summaries, AI summaries, then explanation pre-warm (its own 20-minute
-   budget). None starts a new bill after the job deadline, 50 minutes after
-   the run began (`ETL_JOB_BUDGET_MINUTES`), and an AI summary request is not
-   retried past it.
+6. CRS summaries, then explanation pre-warm (its own 20-minute budget).
+   Neither starts a new bill after the job deadline, 50 minutes after the run
+   began (`ETL_JOB_BUDGET_MINUTES`).
 
 Each Congress.gov and senate.gov request gives up after 60 seconds
 (`CONGRESS_REQUEST_TIMEOUT_MS` in `utils.ts`, `SENATE_REQUEST_TIMEOUT_MS` in
 `extractHouseVotes.ts`), headers and body, instead of hanging until
-Cloudflare answers 502. So does each AI summary request
-(`AI_REQUEST_TIMEOUT_MS` in `enrichBillsWithAI.ts`). Work already running at
+Cloudflare answers 502. Work already running at
 a deadline can finish after it; 15 minutes after the job deadline
 (`WATCHDOG_GRACE_MINUTES`) the process ends itself with a log line, before
-the workflow's `timeout-minutes` (75). The `--enrich-only` and
-`--backfill-explanations` modes are long by design and have no watchdog.
+the workflow's `timeout-minutes` (75). The `--backfill-explanations` mode is
+long by design and has no watchdog.
 `ETL_TIME_LIMITS=off` turns every deadline and the watchdog off; the
 600-day procedural backfill (`etl-procedural-backfill.yml`, 180-minute
 limit) sets it. `retry()` asks again after its backoff wait, so no attempt
@@ -379,7 +369,7 @@ CREATE TABLE bills (
   id TEXT PRIMARY KEY,          -- e.g., "118-hr-1234"
   title TEXT NOT NULL,
   introduced_at DATE,
-  summary TEXT,                 -- AI-generated
+  summary TEXT,                 -- not used any more
   source_url TEXT NOT NULL
 );
 
@@ -420,7 +410,7 @@ WHERE chamber = 'senate' AND state = $state;
 
 ### Politician Profile (Recent Votes)
 ```sql
-SELECT v.*, b.title, b.summary
+SELECT v.*, b.title, b.crs_summary
 FROM votes v
 LEFT JOIN bills b ON v.bill_id = b.id
 WHERE v.politician_id = $politicianId
@@ -471,8 +461,7 @@ npm run etl
 | API | Limit | Handling |
 |-----|-------|----------|
 | Congress.gov | 5 req/sec | Built-in 200ms delay |
-| OpenAI | Varies | Exponential backoff |
-| Anthropic | Varies | Exponential backoff |
+| OpenAI | Varies | A bill that fails waits for the next run; a refused key or quota ends the phase |
 | Supabase | 1000 req/sec | Batch processing |
 
 ## Security Considerations

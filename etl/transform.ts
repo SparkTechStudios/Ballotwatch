@@ -268,7 +268,6 @@ function transformBill(
     // upsertBills never lets it overwrite a real title (see mergeBillRow).
     title: title || `${type.toUpperCase()} ${number}`,
     introduced_at: null, // Unknown from a vote record; the bill detail (extractIntroducedBills, fetchCRS, repairPlaceholderTitles) supplies it
-    summary: null, // Will be populated by AI enrichment
     crs_summary: null, // Will be populated by fetchCRS
     policy_area: null, // Will be populated by fetchCRS
     source_url: sourceUrl,
@@ -466,11 +465,6 @@ export function mergeTransformedData(
 
     // Merge bills (later data overwrites earlier)
     for (const [id, bill] of batch.bills) {
-      // Preserve existing summary if present
-      const existing = bills.get(id);
-      if (existing?.summary && !bill.summary) {
-        bill.summary = existing.summary;
-      }
       bills.set(id, bill);
     }
 

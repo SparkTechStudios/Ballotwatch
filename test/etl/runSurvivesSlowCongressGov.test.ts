@@ -17,7 +17,6 @@ const state = vi.hoisted(() => ({
   votesDeadline: null as null | number,
   introOptions: null as null | { deadline?: number },
   crsDeadline: null as null | number,
-  enrichDeadline: null as null | number,
   prewarmDeadline: null as null | number,
   introFails: false,
   termsFail: false,
@@ -129,13 +128,6 @@ vi.mock('../../etl/fetchCRS.js', () => ({
     return { errors: [] }
   },
 }))
-vi.mock('../../etl/enrichBillsWithAI.js', () => ({
-  enrichBillsWithSummaries: async (_config: unknown, _max: unknown, deadline: number) => {
-    state.events.push('ai summaries')
-    state.enrichDeadline = deadline
-    return { errors: [] }
-  },
-}))
 vi.mock('../../etl/preWarmBillExplanations.js', () => ({
   preWarmBillExplanations: async (_config: unknown, _max: unknown, deadline: number) => {
     state.events.push('pre-warm')
@@ -158,8 +150,7 @@ vi.mock('@supabase/supabase-js', () => ({
 }))
 
 const options = {
-  dryRun: false, enrichOnly: false, backfillExplanations: false,
-  skipEnrich: false, skipPrewarm: false, days: 7, verbose: false,
+  dryRun: false, backfillExplanations: false, skipPrewarm: false, days: 7, verbose: false,
 }
 const MINUTE = 60_000
 const workflowTimeout = Number(
@@ -177,7 +168,6 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.votesDeadline = null
     state.introOptions = null
     state.crsDeadline = null
-    state.enrichDeadline = null
     state.prewarmDeadline = null
     state.introFails = false
     state.termsFail = false
@@ -207,7 +197,6 @@ describe('daily ETL with a slow Congress.gov', () => {
       'introduced bills',
       'load bills',
       'crs',
-      'ai summaries',
       'pre-warm',
     ])
     expect(state.marked).toBe(1)
@@ -231,7 +220,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'introduced bills', 'load bills', 'crs', 'ai summaries', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
@@ -246,12 +235,12 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(result.errors).toContain('Routings upsert error: timeout')
   })
 
-  it('carries on past a bills write that throws: CRS, summaries and pre-warm run and the votes are marked fresh', async () => {
+  it('carries on past a bills write that throws: CRS and pre-warm run and the votes are marked fresh', async () => {
     state.billsLoad = 'throws'
     const { runETLPipeline } = await import('../../etl/run.js')
     const result = await runETLPipeline(options)
 
-    expect(state.events.slice(-3)).toEqual(['crs', 'ai summaries', 'pre-warm'])
+    expect(state.events.slice(-2)).toEqual(['crs', 'pre-warm'])
     expect(state.marked).toBe(1)
     expect(result.success).toBe(false)
     expect(result.errors).toContain('Bills load: fetch failed')
@@ -312,7 +301,6 @@ describe('daily ETL with a slow Congress.gov', () => {
 
     expect(start).toBeGreaterThanOrEqual(before)
     const jobDeadline = state.crsDeadline!
-    expect(state.enrichDeadline).toBe(jobDeadline)
     expect(state.prewarmDeadline).toBe(jobDeadline)
     expect(jobDeadline - start).toBe(50 * MINUTE)
     // Work already running at the deadline may finish after it; the process
