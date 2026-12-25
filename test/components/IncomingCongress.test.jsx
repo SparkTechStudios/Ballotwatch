@@ -21,6 +21,14 @@ describe('the page on the new Congress', () => {
   })
 
   it.each([
+    ['sherrod-brown', 'Succeeded Jon Husted.'],
+    ['annie-andrews', 'Elected to succeed Darline Graham.'],
+  ])('says on the profile of %s whether the seat has changed hands', (slug, line) => {
+    at(`/incoming-congress/${slug}`)
+    expect(screen.getByText(line)).toBeInTheDocument()
+  })
+
+  it.each([
     ['gabe-firment', 'https://clerk.house.gov/xml/lists/unofficial-120-member-elect-data.xml'],
     ['mary-peltola', 'https://employment.senate.gov/2026-senators-elect-resume-collection/'],
   ])('links the profile of %s to its own chamber\'s list', (slug, href) => {

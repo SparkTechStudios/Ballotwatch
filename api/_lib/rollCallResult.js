@@ -93,11 +93,15 @@ export function tallyFromStats(stats) {
 // A Senate tie the lists do not reach yet: the Vice President may have broken it.
 export const TIED = 'Tied'
 
+// The House puts a veto to the vote in the Constitution's words: "Passage,
+// Objections of the President To The Contrary Notwithstanding".
+const VETO = /overrid|veto|objections of the president/
+
 // What a Senate vote was about, and its two words: it succeeded, it failed.
 // The first match wins.
 const SENATE_WORDS = [
   [/cloture/, 'cloture', 'Cloture invoked', 'Cloture rejected'],
-  [/overrid|veto/, 'veto', 'Veto overridden', 'Veto sustained'],
+  [VETO, 'veto', 'Veto overridden', 'Veto sustained'],
   [/treaty|ratification/, 'treaty', 'Ratified', 'Not ratified'],
   [/\bmotion\b|proceed/, 'motion', 'Motion agreed to', 'Motion rejected'],
   [/decision of the chair/, 'ruling', 'Ruling upheld', 'Ruling overturned'],
@@ -178,7 +182,7 @@ export function deriveResult(question, yea, nay, chamber = null, description = n
     if (yea <= nay) return 'Cloture rejected'
     return null // majority but under 60 on a motion whose threshold we cannot tell
   }
-  if (q.includes('override') || q.includes('veto')) return twoThirds ? 'Veto overridden' : 'Veto sustained'
+  if (VETO.test(q)) return twoThirds ? 'Veto overridden' : 'Veto sustained'
   if (q.includes('treaty') || q.includes('ratification')) return twoThirds ? 'Ratified' : 'Not ratified'
   if (q.includes('suspend')) return twoThirds ? 'Passed' : 'Failed'
   if (/\bmotion\b/.test(q) || q.includes('proceed')) return yea > nay ? 'Motion agreed to' : 'Motion rejected'

@@ -368,7 +368,7 @@ const QUESTION_TERMS = [
   [/motion to proceed/i, 'motionToProceed'],
   [/nomination|confirmation/i, 'nomination'],
   [/quorum/i, 'quorum'],
-  [/veto/i, 'veto'],
+  [/veto|objections of the president/i, 'veto'],
   [/amendment/i, 'amendment'],
   [/providing for consideration|\brule\b/i, 'rule'],
 ]

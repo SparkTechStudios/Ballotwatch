@@ -14,9 +14,9 @@ export const senateRows = [
   ["MT", "Kurt Alme", "R", "Steve Daines", "Served as U.S. attorney for Montana."],
   ["NC", "Roy Cooper", "D", "Thom Tillis", "Served as governor of North Carolina."],
   ["NH", "Chris Pappas", "D", "Jeanne Shaheen", "Represented New Hampshire’s 1st District in the House."],
-  ["OH", "Sherrod Brown", "D", "Jon Husted", "Previously represented Ohio in both the U.S. House and Senate."],
+  ["OH", "Sherrod Brown", "D", "Jon Husted", "Returned to the Senate on December 15, 2026. Represented Ohio there from 2007 to 2025, and in the House before that."],
   ["OK", "Kevin Hern", "R", "Alan Armstrong", "Moved from the House to the Senate on November 30, 2026."],
-  ["SC", "Annie Andrews", "D", "Lindsey Graham", "Worked as a pediatrician in South Carolina."],
+  ["SC", "Annie Andrews", "D", "Darline Graham", "Worked as a pediatrician in South Carolina."],
   ["TX", "James Talarico", "D", "John Cornyn", "Taught middle school and served in the Texas House."],
   ["WY", "Harriet Hageman", "R", "Cynthia Lummis", "Represented Wyoming in the U.S. House."],
 ]
