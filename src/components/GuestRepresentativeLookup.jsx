@@ -7,6 +7,7 @@ import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
+import { countLookup, countLookupError } from '../services/lookupCount'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -57,8 +58,9 @@ export default function GuestRepresentativeLookup() {
   function showMatch(match, prompted) {
     setResult(match)
     const house = match.members.some(member => member.chamber === 'house')
-    const type = match.delegate ? 'delegate' : 'house'
-    if (match.members.length) recordPilotMatch(house ? type : 'senate', prompted)
+    const type = house ? (match.delegate ? 'delegate' : 'house') : match.members.length ? 'senate' : null
+    if (type) recordPilotMatch(type, prompted)
+    countLookup(match.zipOnly ? 'zip' : 'address', type)
   }
 
   useEffect(() => {
@@ -70,6 +72,7 @@ export default function GuestRepresentativeLookup() {
         if (cancelled) return
         if (!info?.state) {
           setError('Check your ZIP code or enter your street address.')
+          countLookup('zip', null)
           return
         }
         const { state, city = '' } = info
@@ -79,7 +82,9 @@ export default function GuestRepresentativeLookup() {
         const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
         if (!cancelled) showMatch({ state, district, delegate, members, zipOnly: true }, prompted)
       } catch {
-        if (!cancelled) setError('We could not load your representatives. Please try again.')
+        if (cancelled) return
+        setError('We could not load your representatives. Please try again.')
+        countLookupError('zip')
       } finally {
         if (!cancelled) {
           if (request.resumed) forgetZip()
@@ -112,6 +117,7 @@ export default function GuestRepresentativeLookup() {
       showMatch({ state, district, delegate, members, address: address.street && match ? address : null }, prompted)
     } catch {
       setError('We could not load your representatives. Please try again.')
+      countLookupError('address')
     } finally {
       submitting.current = false
       setPending(false)

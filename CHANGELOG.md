@@ -3,6 +3,21 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.0.1] - 2026-12-25
+
+### Added
+
+- BallotWatch now counts real people. Most page views come from automated browsers, so a visit counts as a person's the first time somebody moves the pointer, taps, scrolls or types.
+- Finished lookups are counted as a first one, a return in a later week, or another one in the same week. The browser keeps only the number of the week. No address, ZIP code or name is ever sent.
+- New accounts, sign-ins, shared bills and letters started from the home page are counted.
+- `npm run traffic` prints how many people came, came back, looked up their representatives, signed up, wrote and shared.
+
+### Changed
+
+- Page views are also counted by kind of page (every member page together, every vote page together), and only for the page a reader ends up on.
+- The counting script loads from an address Vercel makes up for every release, which is the package's standard since version 2. Common blocklists stopped the old fixed address.
+- The privacy notice lists every new event and field.
+
 ## [0.16.0.0] - 2026-12-25
 
 ### Added

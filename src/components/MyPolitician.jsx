@@ -15,6 +15,7 @@ import {
   clearUserAddress,
   getFavorites
 } from '../services/userService'
+import { countLookup, countLookupError } from '../services/lookupCount'
 import '../styles/MyPolitician.css'
 import Term from './Term'
 
@@ -55,6 +56,7 @@ function MyPolitician() {
 
   const findRepresentatives = async (addressData) => {
     const data = addressData || formData
+    const by = addressData ? 'saved' : 'address'
     if (!data.street || !data.state) {
       setError('Enter your street address and select a state.')
       return
@@ -95,14 +97,19 @@ function MyPolitician() {
         }
       }
 
+      let found = null
+      let failed = false
+
       // Fetch House rep and Senators in parallel
       const housePromise = resolvedDistrict !== null
         ? getHouseRepForDistrict(resolvedState, resolvedDistrict)
             .then(rep => {
               setHouseRep(rep)
               setLoadingHouse(false)
+              if (rep) found = 'house'
             })
             .catch(err => {
+              failed = true
               console.error('[MyPolitician] Error fetching House rep:', err)
               setLoadingHouse(false)
             })
@@ -112,15 +119,20 @@ function MyPolitician() {
         .then(sens => {
           setSenators(sens)
           setLoadingSenators(false)
+          if (sens.length) found ??= 'senate'
         })
         .catch(err => {
+          failed = true
           console.error('[MyPolitician] Error fetching Senators:', err)
           setLoadingSenators(false)
         })
 
       await Promise.all([housePromise, senatePromise])
+      if (!found && failed) countLookupError(by)
+      else countLookup(by, found)
 
     } catch (err) {
+      countLookupError(by)
       console.error('[MyPolitician] Error:', err)
       setError('We could not find your representatives. Check your address and try again.')
       setLoadingHouse(false)

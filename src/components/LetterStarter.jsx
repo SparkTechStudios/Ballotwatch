@@ -3,6 +3,8 @@ import { FEATURED_VOTE, senatorsToWrite } from '../data/featuredVote'
 import { toStateName } from '../utils/states'
 import { useTermStarted } from '../utils/useTermStarted'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
+import { measure } from '../utils/measure'
+import { voteRef } from '../utils/tellYourRepDraft'
 
 // The start of a message to a senator about the featured vote. It states the
 // recorded vote; the reader picks the side and writes the reason. Nothing is
@@ -23,6 +25,9 @@ function parts(v, view) {
 const opening = (p) => `${p.hello}\n\n${p.home} ${p.act} ${FEATURED_VOTE.billName}.\n\n${p.stance} `
 const letter = (p) => `${opening(p)}[your reason].\n\nThank you for your time.`
 const START_NOTE = 'You send it yourself, on the senator’s official page.'
+// Counted like a message started from a vote page (TellYourRep.jsx).
+const [chamber, congress, session, roll] = FEATURED_VOTE.id.split('-')
+const REF = voteRef({ congress, chamber, session, roll })
 
 export default function LetterStarter() {
   const started = useTermStarted()
@@ -34,6 +39,12 @@ export default function LetterStarter() {
   const [note, setNote] = useState(START_NOTE)
   const box = useRef(null)
   const drafts = useRef({}) // senator id -> the message as the reader left it
+  const counted = useRef(false)
+  function countStart(member) {
+    if (counted.current) return
+    counted.current = true
+    measure('draft_opened', { ref: REF, member })
+  }
 
   // Once typed in, a message is kept as it is, even when it was put back.
   function write(next) {
@@ -93,6 +104,7 @@ export default function LetterStarter() {
       try { copied = document.execCommand('copy') } catch { copied = false }
     }
     window.open(who.contact, '_blank', 'noopener')
+    measure('contact_page_opened', { ref: REF, member: who.id })
     setNote(copied ? 'Copied. Paste it into the page that just opened.' : 'Select the message and copy it, then paste it into the page that just opened.')
   }
 
@@ -104,17 +116,17 @@ export default function LetterStarter() {
       </figure>
       <form className="letter-form" onSubmit={submit}>
         <div className="letter-row">
-          <label className="letter-to">To <select value={who.id} aria-label="Senator" onChange={(e) => changeWho([...senators, ...kept].find((s) => s.id === e.target.value))}>
+          <label className="letter-to">To <select value={who.id} aria-label="Senator" onChange={(e) => { countStart(e.target.value); changeWho([...senators, ...kept].find((s) => s.id === e.target.value)) }}>
             {senators.map((s) => <option key={s.id} value={s.id}>{s.name}, {toStateName(s.state)}</option>)}
             {kept.map((s) => <option key={s.id} value={s.id}>{s.name} (left the Senate)</option>)}
           </select></label>
           <div className="segment" role="radiogroup" aria-label="Your view of this vote">
             {[['agree', 'I agree'], ['disagree', 'I disagree']].map(([value, label]) => (
-              <label key={value}><input type="radio" name="letter-view" value={value} checked={view === value} onChange={() => changeView(value)} /><span>{label}</span></label>
+              <label key={value}><input type="radio" name="letter-view" value={value} checked={view === value} onChange={() => { countStart(who.id); changeView(value) }} /><span>{label}</span></label>
             ))}
           </div>
         </div>
-        <textarea ref={box} rows={10} spellCheck aria-label="Your message" value={text} onChange={(e) => write(e.target.value)} />
+        <textarea ref={box} rows={10} spellCheck aria-label="Your message" value={text} onChange={(e) => { countStart(who.id); write(e.target.value) }} />
         <div className="letter-send">
           <button className="btn-primary" type="submit">Copy and open contact page</button>
           <p role="status">{note}</p>

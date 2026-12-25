@@ -6,6 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
 import { claimHeldAddress } from '../services/userService'
+import { countSignIn } from '../utils/measure'
 import SEO from './SEO'
 import '../styles/Auth.css'
 
@@ -109,11 +110,12 @@ function Auth() {
           setMessage(RESET_SENT_MESSAGE)
         }
       } else if (mode === 'signin') {
-        const { error } = await signIn(email, password)
+        const { data, error } = await signIn(email, password)
         if (error) {
           setError(friendlyAuthError(error))
         } else {
           claimHeldAddress(nextPath)
+          countSignIn(data?.user)
           navigate(nextPath)
         }
       } else {
@@ -122,6 +124,7 @@ function Auth() {
           setError(friendlyAuthError(error))
         } else if (data?.session) {
           claimHeldAddress(nextPath)
+          countSignIn(data.user)
           navigate(nextPath)
         } else {
           // Email confirmation is on: there is no session until the link is

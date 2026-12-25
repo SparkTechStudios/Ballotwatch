@@ -27,6 +27,9 @@ const { district, user } = vi.hoisted(() => ({
 vi.mock('../../src/services/district', async (importOriginal) => ({ ...(await importOriginal()), ...district }))
 vi.mock('../../src/services/userService', () => user)
 
+const { track } = vi.hoisted(() => ({ track: vi.fn() }))
+vi.mock('@vercel/analytics', () => ({ track }))
+
 import MyPolitician from '../../src/components/MyPolitician'
 
 const sens = [
@@ -36,6 +39,8 @@ const sens = [
 
 beforeEach(() => {
   Object.values(district).forEach((f) => f.mockReset())
+  track.mockReset()
+  localStorage.clear()
   district.getSenatorsForState.mockResolvedValue(sens)
   district.getHouseRepForDistrict.mockResolvedValue({ bioguideId: 'H1', name: 'Rep, House', chamber: 'house', party: 'R' })
 })
@@ -54,8 +59,10 @@ describe('MyPolitician — the saved address', () => {
     await waitFor(() => expect(district.getSenatorsForState).toHaveBeenCalledWith('VT'))
     expect(user.saveUserAddress).not.toHaveBeenCalled()
     await waitFor(() => expect(container.querySelector('form button[type="submit"]').disabled).toBe(false))
+    await waitFor(() => expect(track).toHaveBeenLastCalledWith('lookup_first', { by: 'saved', found: 'house' }))
     fireEvent.submit(container.querySelector('form'))
     expect(user.saveUserAddress).toHaveBeenCalledWith({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' })
+    await waitFor(() => expect(track).toHaveBeenLastCalledWith('lookup_again', { by: 'address', found: 'house' }))
   })
 })
 

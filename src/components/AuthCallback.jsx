@@ -6,6 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { markRecovery } from '../utils/recovery'
 import { claimHeldAddress } from '../services/userService'
+import { countSignIn } from '../utils/measure'
 import '../styles/Auth.css'
 
 // The client uses the PKCE flow, so the only valid callback carries ?code=.
@@ -50,7 +51,7 @@ function AuthCallback() {
         if (providerError) throw new Error('Sign-in was cancelled or refused by the provider. Please try again.')
 
         if (code) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
+          const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code)
           if (exchangeError) {
             if (VERIFIER_RE.test(exchangeError.message || '')) {
               // A used or foreign code: if this device already has a session
@@ -66,6 +67,7 @@ function AuthCallback() {
             throw exchangeError
           }
           claimHeldAddress(next)
+          if (!isResetPath(next)) countSignIn(data?.user)
         }
 
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()

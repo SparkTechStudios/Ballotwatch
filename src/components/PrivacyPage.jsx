@@ -151,9 +151,22 @@ function PrivacyPage() {
           <h2>Analytics</h2>
           <p>
             We use Vercel Web Analytics to count page views in aggregate. It is cookieless and does not build a
-            profile of you across sites. These are the only custom events, with every field each one carries:
+            profile of you across sites. These are the only custom events, with every field each one carries. None
+            of them ever carries an address, a ZIP code, your name or anything you typed:
           </p>
           <ul className="ip-bullets" data-testid="analytics-events">
+            <li>
+              <code>real_visit</code>: sent once when the site loads and someone moves the pointer, taps, scrolls or
+              types. It tells people apart from automated visits and carries nothing else.
+            </li>
+            <li>
+              <code>lookup_first</code>, <code>lookup_returned</code> and <code>lookup_again</code>: a finished lookup
+              of representatives. The name says whether it was this browser’s first, its first in a later week, or
+              another one in the same week. Each carries how you looked (ZIP code, street address or saved address)
+              and what was found (House member, delegate or Senate).
+            </li>
+            <li><code>lookup_no_match</code> and <code>lookup_error</code>: how you looked.</li>
+            <li><code>signed_up</code> and <code>signed_in</code>: whether it was with email or Google.</li>
             <li><code>draft_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
             <li><code>contact_page_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
             <li><code>message_sent_confirmed</code>: the vote or bill reference and the member’s Bioguide ID.</li>
@@ -161,6 +174,7 @@ function PrivacyPage() {
               <code>record_shared</code>: the member’s Bioguide ID and how the record card was shared (copy, native
               share, X, Bluesky, Facebook, or email). Never the share text.
             </li>
+            <li><code>bill_shared</code>: the bill and how it was shared (copy or native share).</li>
             <li>
               If you join the representative lookup study, <code>rep_pilot_start</code> and{' '}
               <code>rep_pilot_record_clicked</code> carry the study week. <code>rep_pilot_result</code> carries the
@@ -204,6 +218,7 @@ function PrivacyPage() {
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
               about, and when you marked it. Never the message text. Up to 200 entries.
             </li>
+            <li><code>bw-lookup-week</code>: a number for the week of your last lookup, so we can count how many people come back. Nothing about who or where.</li>
             <li><code>bw-theme</code>: your light or dark theme choice, set under Account when you are signed in.</li>
             <li>
               <code>bw-representative-pilot-v1</code> remembers your opt-in, the study start date, and which results

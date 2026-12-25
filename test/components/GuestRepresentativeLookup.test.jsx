@@ -52,7 +52,8 @@ describe('guest representative lookup', () => {
     expect(geocode).toHaveBeenCalledWith('123 Main St', 'New York', 'NY', '10001')
     expect(members).toHaveBeenCalledWith('NY', '7')
     expect(save).not.toHaveBeenCalled()
-    expect(track).not.toHaveBeenCalled()
+    // Counted without saying who or where. The study's own events need an invitation.
+    expect(track.mock.calls).toEqual([['lookup_first', { by: 'address', found: 'house' }]])
     const signUp = screen.getByRole('link', { name: 'Create an account to save' })
     fireEvent.click(signUp)
     // Only this sign-up carries the key to the address, and nothing else about it.
