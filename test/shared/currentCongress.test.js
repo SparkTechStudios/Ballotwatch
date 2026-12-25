@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
+import { getCurrentCongress, getCurrentSession, withinCongress } from '../../shared/congressCalendar.js'
 import { currentCongress as openDataCongress } from '../../shared/openData.js'
 import { currentCongress as alertsCongress } from '../../server/alerts/canonical'
 
@@ -28,6 +28,16 @@ describe('the current Congress around New Year', () => {
   it.each([
     ['2025-06-01T00:00:00Z', 1], ['2026-06-01T00:00:00Z', 2], ['2027-01-02T12:00:00Z', 2], ['2027-01-03T12:00:00Z', 1],
   ])('%s is in session %i', (day, session) => expect(getCurrentSession(new Date(day))).toBe(session))
+
+  // January 3, 2027, noon Eastern is 17:00 UTC.
+  it.each([
+    ['2026-12-01T12:00:00Z', 'public, s-maxage=900, stale-while-revalidate=86400'],
+    ['2027-01-03T16:30:00Z', 'public, s-maxage=900, stale-while-revalidate=900'],
+    ['2027-01-03T16:59:30Z', 'public, s-maxage=30, stale-while-revalidate=0'],
+    ['2027-01-03T17:00:00Z', 'public, s-maxage=900, stale-while-revalidate=86400'],
+  ])('a page made at %s is not handed out in the next Congress', (day, header) => {
+    expect(withinCongress('public, s-maxage=900, stale-while-revalidate=86400', new Date(day))).toBe(header)
+  })
 
   it('is what callers get when they pass no date', () => {
     vi.useFakeTimers()

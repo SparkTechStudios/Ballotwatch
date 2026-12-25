@@ -8,20 +8,25 @@ import { membersMarkdown } from './renderMembers.js'
 import { memberTallySentence, memberFaq } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
-import { recordHeadline, recordPath, recordSeatTitle } from '../../shared/memberRecord.js'
+import { recordHeadline, recordPath, recordSeatTitle, seatPlace } from '../../shared/memberRecord.js'
 import { memberPath } from '../../shared/memberSlug.js'
+import { serviceSentence } from '../../shared/memberService.js'
 import { resultBasis, resultMarkdown, RESULT_SOURCES, tieLine } from '../../shared/voteWords.js'
 
 function cell(s) {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim()
 }
 
+// "Senator, OH", "Former Senator, SC", "Senate, OH" while nobody can say.
+const seatEntry = (m) => `${recordSeatTitle(m) || (m.chamber === 'senate' ? 'Senate' : 'House')}, ${seatPlace(m)}`
+
 export function memberMarkdown(m) {
-  const seat = m.chamber === 'senate' ? `Senator, ${m.state}` : `Representative, ${m.state}${m.district ? `-${m.district}` : ''}`
+  const served = serviceSentence(m.service)
   const lines = [
     `# ${m.name}`,
     '',
-    `- Seat: ${seat}`,
+    `- Seat: ${seatEntry(m)}`,
+    ...(served ? [`- ${served}`] : []),
     `- Party: ${m.party}`,
     `- Bioguide ID: ${m.id}`,
     `- Canonical: ${SITE}${memberPath(m.id, m.name)}`,
@@ -34,7 +39,7 @@ export function memberMarkdown(m) {
   if (tally) lines.push('', tally)
   if (m.terms.length) {
     lines.push('', '## Terms', '')
-    for (const t of m.terms) lines.push(`- ${ord(t.congress)} Congress, ${t.chamber}, ${t.state}${t.district ? `-${t.district}` : ''}, ${t.term_start || ''}${t.term_end ? ` to ${t.term_end}` : ' to present'}`)
+    for (const t of m.terms) lines.push(`- ${[`${ord(t.congress)} Congress`, t.chamber, seatPlace(t), t.span].filter(Boolean).join(', ')}`)
   }
   lines.push('', `## Latest ${m.votes.length} votes`, '', '| Date | Roll call | Question | Bill | Vote | Source |', '|---|---|---|---|---|---|')
   for (const v of m.votes) {
@@ -57,15 +62,14 @@ export function memberMarkdown(m) {
 
 // Same facts as the record card, same template for every member.
 export function recordMarkdown(r) {
-  const seat = r.chamber === 'senate' ? `Senator, ${r.state}` : `${recordSeatTitle(r)}, ${r.state}${r.district ? `-${r.district}` : ''}`
   const lines = [
     `# ${recordHeadline(r)}`,
     '',
-    `- Seat: ${seat}`,
+    `- Seat: ${seatEntry(r)}`,
     `- Party: ${r.party}`,
     `- Bioguide ID: ${r.id}`,
   ]
-  if (r.servingSince && r.congress) lines.push(`- Serving in the ${ord(r.congress)} Congress since: ${r.servingSince}`)
+  if (r.serviceLine) lines.push(`- ${r.serviceLine}`)
   if (r.stats) lines.push(`- ${ord(r.stats.congress)} Congress: ${r.stats.total} roll calls, ${r.stats.cast} votes cast (${r.stats.yea} yea, ${r.stats.nay} nay, ${r.stats.present} present), ${r.stats.notVoting} not voting (${r.stats.notVotingPct}%)`)
   else lines.push('- Vote totals for the current Congress: not available yet')
   lines.push(`- Canonical: ${SITE}${recordPath(r.id, r.name)}`, `- Full record: ${SITE}${memberPath(r.id, r.name)}`)

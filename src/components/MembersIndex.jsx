@@ -59,6 +59,7 @@ export default function MembersIndex() {
               ? `${data.total} members with a recorded vote in the ${ordinalCongress(congress)} Congress. Each page lists the member's votes, linked to the official roll call.`
               : failed ? 'The list could not be loaded. Try again in a moment.' : 'Loading the list of members.'}
           </p>
+          {data?.note && <p className="ip-lede">{data.note}</p>}
         </div>
       </section>
       {groups && MEMBER_GROUPS.filter(([key]) => groups[key]?.length).map(([key, label]) => (

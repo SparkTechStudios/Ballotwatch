@@ -22,7 +22,8 @@ export function renderMembersBody(data) {
   return chrome(`<div class="bw info-page ip-wide members-index">
   <section class="ip-hero sky"><div class="ip-inner">
     <h1 class="ip-title">${escapeHtml(MEMBERS_H1)}</h1>
-    <p class="ip-lede">${data.total} members with a recorded vote in the ${escapeHtml(ordinalCongress(data.congress))} Congress. Each page lists the member's votes, linked to the official roll call.</p>
+    <p class="ip-lede">${data.total} members with a recorded vote in the ${escapeHtml(ordinalCongress(data.congress))} Congress. Each page lists the member's votes, linked to the official roll call.</p>${data.note ? `
+    <p class="ip-lede">${escapeHtml(data.note)}</p>` : ''}
   </div></section>
 ${sections}
 </div>`)
@@ -59,7 +60,7 @@ export function membersJsonLd(data) {
 
 // The compact list the React page reads from #__bw_page.
 export function membersPageData(data) {
-  return { kind: 'members', congress: data.congress, total: data.total, updatedAt: data.updatedAt || null, members: data.members }
+  return { kind: 'members', congress: data.congress, total: data.total, note: data.note, updatedAt: data.updatedAt || null, members: data.members }
 }
 
 export function renderMembersPage(shell, data) {
@@ -76,7 +77,7 @@ export function renderMembersPage(shell, data) {
 }
 
 export function membersMarkdown(data) {
-  const lines = [`# ${MEMBERS_H1}`, '', `${data.total} members with a recorded vote in the ${ordinalCongress(data.congress)} Congress.`, '', `- Canonical: ${SITE}/members`]
+  const lines = [`# ${MEMBERS_H1}`, '', `${data.total} members with a recorded vote in the ${ordinalCongress(data.congress)} Congress.${data.note ? ` ${data.note}` : ''}`, '', `- Canonical: ${SITE}/members`]
   for (const [key, label] of MEMBER_GROUPS) {
     const list = data.groups[key] || []
     if (!list.length) continue

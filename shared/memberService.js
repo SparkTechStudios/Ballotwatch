@@ -20,6 +20,9 @@ import { getSeatedCongress } from './congressCalendar.js'
 /** What etl/memberTerms.ts writes into `source` for a row the public list stands behind. */
 export const TERMS_LIST = 'congress_legislators'
 
+/** The columns the rule reads. */
+export const TERM_COLUMNS = 'congress, chamber, state, district, party, term_start, term_end, source'
+
 // Terms end on January 3, the next ones can begin a few days later, and a
 // member who moves to the other chamber can spend some days between seats.
 // Since 1973 no such pause was longer than 12 days, and the shortest real break

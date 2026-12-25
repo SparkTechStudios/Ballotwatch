@@ -27,6 +27,7 @@ import { parseRollCallId, rollCallPath, saneTally, tallyFromStats, deriveResult,
 import { isPlaceholderTitle } from '../api/_lib/indexGate.js'
 import { memberPath } from './memberSlug.js'
 import { isAtLargeState, isDelegateJurisdiction } from './atLargeStates.js'
+import { congressFirstDay, longDate, memberService, serviceSentence } from './memberService.js'
 
 export const RECORD_VOTE_LIMIT = 10
 // The database dates votes by day and a chamber can vote dozens of times in
@@ -124,12 +125,14 @@ export function shapeRecordVote(v, rollCall, rcStats) {
   }
 }
 
-// The term for the member's latest Congress: the open term first, then the
-// newest. member_congress_terms has one row per Congress served.
-function currentTermOf(terms) {
-  const list = [...(terms || [])].sort((a, b) =>
-    (Number(b.congress) || 0) - (Number(a.congress) || 0) || String(b.term_start || '').localeCompare(String(a.term_start || '')))
-  return list.find((t) => !t.term_end) || list[0] || null
+// The seat somebody holds, or held last. It comes from their terms once the
+// dates say which that is, and from their profile until then: that one has no
+// district, so the newest term supplies it.
+export function seatOf(member, service) {
+  const { seat, status } = service
+  const from = status === 'unknown' ? { ...member, district: member.district ?? seat?.district } : seat
+  const district = from.chamber === 'house' ? houseDistrict(from.state, from.district) : null
+  return { chamber: from.chamber, state: from.state, district }
 }
 
 export function congressGovMemberUrl(id) { return `https://www.congress.gov/member/${id}` }
@@ -152,11 +155,13 @@ export function chamberVotesUrl(chamber) {
  *   rollCalls      roll_calls rows for those votes (id, question, description, bill_id)
  *   rollCallStats  roll_call_stats rows for those votes
  *   updatedAt      the ETL's last successful run
+ *   now            today; who serves depends on it
  */
-export function shapeMemberRecord({ member, terms = [], stats = null, votes = [], voteCount = null, rollCalls = [], rollCallStats = [], updatedAt = null }) {
+export function shapeMemberRecord({ member, terms = [], stats = null, votes = [], voteCount = null, rollCalls = [], rollCallStats = [], updatedAt = null, now = new Date() }) {
   if (!member) return null
   const id = String(member.id).toUpperCase()
-  const term = currentTermOf(terms)
+  const { seat, ...service } = memberService(terms, now)
+  const { chamber, state, district } = seatOf(member, { ...service, seat })
   const rcById = new Map((rollCalls || []).map((r) => [r.id, r]))
   const statsById = new Map((rollCallStats || []).map((r) => [r.roll_call_id, r]))
 
@@ -166,20 +171,20 @@ export function shapeMemberRecord({ member, terms = [], stats = null, votes = []
     .map((v) => shapeRecordVote(v, rcById.get(v.roll_call_id), statsById.get(v.roll_call_id)))
 
   const count = voteCount ?? recentVotes.length
-  const district = member.chamber === 'house' ? houseDistrict(member.state, member.district ?? term?.district ?? null) : null
   const recordStats = shapeRecordStats(stats)
 
   return {
     kind: 'record',
     id,
     name: member.name,
-    chamber: member.chamber,
-    state: member.state,
-    district: district == null || district === '' ? null : String(district),
+    chamber,
+    state,
+    district,
     party: member.party,
     photo_url: member.photo_url || null,
-    congress: recordStats?.congress || Number(term?.congress) || null,
-    servingSince: term?.term_start || null,
+    congress: recordStats?.congress || Number(seat?.congress) || null,
+    service,
+    serviceLine: recordServiceLine(service),
     stats: recordStats,
     voteCount: count,
     recentVotes,
@@ -188,7 +193,7 @@ export function shapeMemberRecord({ member, terms = [], stats = null, votes = []
     sources: {
       congressGov: congressGovMemberUrl(id),
       bioguide: bioguideUrl(id),
-      chamberVotes: chamberVotesUrl(member.chamber),
+      chamberVotes: chamberVotesUrl(chamber),
     },
     updatedAt: updatedAt || null,
   }
@@ -221,9 +226,55 @@ export function houseSeatTitle(state) {
   return isDelegateJurisdiction(state) ? 'Delegate' : 'Representative'
 }
 
-export function recordSeatTitle(r) {
-  if (r.chamber === 'senate') return 'Senator'
-  return houseSeatTitle(r.state)
+const seatTitle = (m) => (m.chamber === 'senate' ? 'Senator' : houseSeatTitle(m.state))
+const chamberName = (m) => (m.chamber === 'senate' ? 'Senate' : 'House')
+const withArticle = (place) => (/^(District of|Northern|U\.S\. Virgin)/.test(place) ? `the ${place}` : place)
+
+// The words below follow `service` (memberService.js): "Former" for somebody
+// who left, and only the chamber's name while nobody can say whether they
+// serve.
+
+/** "Senator", "Former Senator"; '' while nobody can say. */
+export function recordSeatTitle(m) {
+  const status = m.service?.status
+  return status === 'unknown' ? '' : `${status === 'left' ? 'Former ' : ''}${seatTitle(m)}`
+}
+
+/**
+ * The line under a name: "U.S. Senator for Ohio", "U.S. Representative for
+ * California's 11th district", "Former U.S. Senator for South Carolina",
+ * "U.S. Senate, Ohio".
+ */
+export function seatLine(m, stateName) {
+  const state = withArticle(stateName(m.state))
+  const place = m.district ? `${state}'s ${ordinalCongress(m.district)} district` : state
+  const status = m.service?.status
+  return status === 'unknown' ? `U.S. ${chamberName(m)}, ${place}` : `${status === 'left' ? 'Former ' : ''}U.S. ${seatTitle(m)} for ${place}`
+}
+
+/** The same inside a sentence: "U.S. Representative for California district 11", "former U.S. Senator from Ohio". */
+export function seatPhrase(m, stateName) {
+  const at = m.district ? ` district ${m.district}` : m.chamber === 'house' && isAtLargeState(m.state) ? ' (at large)' : ''
+  const place = `${withArticle(stateName(m.state))}${at}`
+  const status = m.service?.status
+  return status === 'unknown'
+    ? `U.S. ${chamberName(m)}, ${place}`
+    : `${status === 'left' ? 'former ' : ''}U.S. ${seatTitle(m)} ${m.chamber === 'senate' ? 'from' : 'for'} ${place}`
+}
+
+/** "CA-11", "SC". At-large and delegate seats are the state alone: "AK", "DC". */
+export function seatPlace({ chamber, state, district }) {
+  const number = chamber === 'house' ? houseDistrict(state, district) : null
+  return number ? `${state}-${number}` : state
+}
+
+// The record card counts votes in one Congress, so it says since when the
+// member serves in that one: "Serving in the 119th Congress since January 3,
+// 2025." Somebody with a break, or who left, gets the sentence every page has.
+function recordServiceLine(service) {
+  if (service.status !== 'serving' || service.earlier.length) return serviceSentence(service)
+  const first = congressFirstDay(service.seated)
+  return `Serving in the ${ordinalCongress(service.seated)} Congress since ${longDate(service.since > first ? service.since : first)}.`
 }
 
 // "D-CA-11", "R-TX"
@@ -253,15 +304,12 @@ export function recordDate(d) {
 
 // One factual sentence for meta descriptions and share text.
 export function recordSummary(r, stateName = (s) => s) {
-  const seat = r.chamber === 'senate'
-    ? `U.S. Senator from ${stateName(r.state)}`
-    : `U.S. ${recordSeatTitle(r)} for ${stateName(r.state)}${r.district ? ` district ${r.district}` : isAtLargeState(r.state) ? ' (at large)' : ''}`
   const s = r.stats
   const facts = s
     ? `${ordinalCongress(s.congress)} Congress: voted on ${s.cast} of ${s.total} roll calls, not voting on ${s.notVoting}.`
     : (r.voteCount ? `${r.voteCount} recorded votes.` : 'No recorded votes yet.')
   const latest = r.recentVotes.length ? ` The ${r.recentVotes.length} most recent votes, each linked to the official roll call.` : ''
-  return `${r.name}, ${seat}. ${facts}${latest}`
+  return `${r.name}, ${seatPhrase(r, stateName)}. ${facts}${latest}`
 }
 
 // The per-member share image (api/og.js, edge): 1200x630 with name, party,

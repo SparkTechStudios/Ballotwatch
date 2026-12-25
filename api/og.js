@@ -18,6 +18,7 @@ import {
 import { fetchRecordCardData } from "./_lib/recordCard.js";
 import { partyLetter, recordSeatTitle } from "../shared/memberRecord.js";
 import { parseMemberSegment } from "../shared/memberSlug.js";
+import { withinCongress } from "../shared/congressCalendar.js";
 import { STATE_NAMES } from "../src/utils/states.js";
 // Element factory in the shape satori expects: { type, props: { ...props, children } }.
 function h(type, props, ...children) {
@@ -155,7 +156,7 @@ const PARTY = { D: "Democrat", R: "Republican", I: "Independent" };
 export function renderRecordCard(assets, r) {
   const s = r.stats;
   const place = `${STATE_NAMES[r.state] || r.state}${r.chamber === "house" && r.district ? ` district ${r.district}` : ""}`;
-  const seat = [PARTY[partyLetter(r.party)], recordSeatTitle(r), place].filter(Boolean).join(" \xB7 ");
+  const seat = [PARTY[partyLetter(r.party)], recordSeatTitle(r) || (r.chamber === "senate" ? "Senate" : "House"), place].filter(Boolean).join(" \xB7 ");
   const updated = r.updatedAt ? `Data through ${sentenceDate(formatDate(r.updatedAt))}` : "";
   const name = clamp(r.name, 40);
   return card(
@@ -185,7 +186,7 @@ export default async function handler(request) {
         return void 0;
       });
       element = record ? renderRecordCard(assets, record) : renderFallback(assets);
-      if (!record) cache = CACHE_FALLBACK;
+      cache = record ? withinCongress(CACHE_OK) : CACHE_FALLBACK;
     } else {
       const billId = url.searchParams.get("bill");
       const data = billId ? await withTimeout(fetchCardData(billId), DATA_TIMEOUT_MS, "bill") : null;
