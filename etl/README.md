@@ -201,6 +201,35 @@ repair is for the raw table and anything reading Postgres directly (and for
 `persist_historical_roll_call`, which refuses to merge when a stored
 `source_url` differs from the one passed in).
 
+`etl/memberTerms.ts` keeps the dates in `member_congress_terms` right: since
+when each member serves, and until when. They come from the public-domain list
+of members at https://unitedstates.github.io/congress-legislators/ (no key).
+One row per member, Congress, chamber and stretch of service; `term_end` stays
+empty while the member serves. A row the list stands behind has
+`congress_legislators` in `source`, and `shared/memberService.js` calls nobody
+"serving" without it. The nightly run looks at the Congress that sits and the
+one before it. The first fill is run by hand, and until it has run the nightly
+run writes nothing:
+
+```bash
+npx tsx --env-file=.env etl/memberTerms.ts            # look: counts and examples per kind of change
+npx tsx --env-file=.env etl/memberTerms.ts --write    # save the whole table to a file here, then write
+```
+
+Looking needs `SUPABASE_URL` and any key that can read; writing needs
+`SUPABASE_SERVICE_ROLE_KEY`. Do not run it while the daily run is going. It
+never deletes a row, a row the list does not know keeps its dates, and a second
+run changes nothing. It writes nothing at all when the list cannot be read, is
+too short, or would end more terms than can be true (`reasonToStop`). When
+Congress has just turned over (noon Eastern on January 3 of an odd year), run
+"Daily ETL Pipeline" once by hand that afternoon and again that evening, so the
+site does not have to wait for the next morning to say who serves.
+
+Adding a row, or moving its `term_start`, sets off the trigger
+`sync_politician_on_term_change` (migration 009), which copies a one-letter
+party and a district into `politicians`. The step puts those rows back right
+after each write.
+
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
 full archive plus the current Congress, with `manifest.json` and a
@@ -239,12 +268,14 @@ providers stops starting new work by a deadline:
 2. Write them: politicians, the bills they name, roll calls, member votes.
 3. Compute member and roll-call stats for those votes, then write
    `last_successful_run`.
-4. List bills introduced or updated in the last 100 days and fetch their
+4. Bring the dates in `member_congress_terms` in line with the public list of
+   members (`memberTerms.ts`). A failure is a warning; the votes are already in.
+5. List bills introduced or updated in the last 100 days and fetch their
    details, then write them with routings and cosponsors. No new Congress.gov
    request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a
    failed request is not retried past it. Bills listed but not yet detailed
    are written with list-only data; the CRS step fills them in later.
-5. CRS summaries, AI summaries, then explanation pre-warm (its own 20-minute
+6. CRS summaries, AI summaries, then explanation pre-warm (its own 20-minute
    budget). None starts a new bill after the job deadline, 50 minutes after
    the run began (`ETL_JOB_BUDGET_MINUTES`), and an AI summary request is not
    retried past it.
