@@ -104,8 +104,37 @@ final class MemberServiceTests: XCTestCase {
         XCTAssertEqual(CongressAPI.putRight(try listed(["OTHER"]), congress: 120, isFull: true, services: services).map(\.bioguideID), ["OTHER"])
     }
 
+    /// Congress.gov does not answer. For a Congress with no members yet that is
+    /// common: it took 5 to 15 seconds, or failed, on December 25, 2026.
+    private final class SilentCongress: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { request.url?.path.contains("/member/congress/") == true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 504, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        override func stopLoading() {}
+    }
+
+    private func date(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+
+    func testALookupInANewCongressGoesOnWithoutCongressGov() async throws {
+        URLProtocol.registerClass(SilentCongress.self)
+        defer { URLProtocol.unregisterClass(SilentCongress.self) }
+        let found = try await CongressAPI.members(state: "NV", now: date("2027-01-03T17:30:00Z"))
+        XCTAssertEqual(found.congress, 120)
+        XCTAssertTrue(found.members.isEmpty)
+        XCTAssertFalse(found.isFull, "so our own dates are asked, and the note is shown")
+        // At any other time it says that it failed.
+        for day in ["2026-12-25T15:00:00Z", "2027-06-01T15:00:00Z"] {
+            do {
+                _ = try await CongressAPI.members(state: "NV", now: date(day))
+                XCTFail("no error on \(day)")
+            } catch {}
+        }
+    }
+
     func testANewCongressIsNewForSixtyDays() {
-        let date = { ISO8601DateFormatter().date(from: $0)! }
         XCTAssertFalse(CongressAPI.isNew(at: date("2027-01-03T16:59:59Z")))
         XCTAssertTrue(CongressAPI.isNew(at: date("2027-01-03T17:00:00Z")))
         XCTAssertTrue(CongressAPI.isNew(at: date("2027-03-04T16:00:00Z")))

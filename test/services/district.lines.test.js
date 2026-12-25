@@ -61,11 +61,13 @@ describe('the lines an address is looked up on', () => {
   })
 
   it.each([
+    ['cannot be read', null, undefined],
     ['is empty', 0, undefined],
     ['is still being filled', 200, 'NEW10'],
     ['is whole', 535, 'NEW10'],
   ])('are the new ones from then on, while the new list %s', async (_, count, member) => {
-    get.mockImplementation(congressGov(count))
+    if (count === null) get.mockRejectedValue(new Error('down'))
+    else get.mockImplementation(congressGov(count))
     const found = await lookUp('Austin', 'TX')
     expect(found).toEqual({ state: 'TX', district: '10' })
     expect(asked).toEqual(['Current_Current'])
@@ -87,7 +89,8 @@ describe('the lines an address is looked up on', () => {
     expect(asked).toEqual(['Current_Current', 'ACS2025_Current'])
   })
 
-  it('are not guessed when the member list cannot be read', async () => {
+  it.each(['2026-12-25T15:00:00Z', '2027-06-01T15:00:00Z'])('are not guessed when the member list cannot be read (%s)', async (day) => {
+    vi.setSystemTime(new Date(day))
     get.mockRejectedValue(new Error('down'))
     await expect(lookUp('Austin', 'TX')).rejects.toThrow('down')
     expect(asked).toEqual([])

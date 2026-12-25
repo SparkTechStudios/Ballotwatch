@@ -149,6 +149,24 @@ describe('the first days of the 120th Congress', () => {
     expect((await lookUp('WA', '9')).senators).toEqual(['Cantwell, Maria'])
   })
 
+  // On December 25, 2026 Congress.gov took 5 to 15 seconds to say that the
+  // 120th Congress has no members yet, or gave no answer at all.
+  it('goes on with our own dates when Congress.gov does not answer, and does not wait long for it', async () => {
+    at('2027-01-03T18:00:00Z')
+    terms.push(...washington(120, '2027-01-03'))
+    mocks.get.mockRejectedValue(new Error('timeout of 8000ms exceeded'))
+    expect(await lookUp('WA', '9')).toEqual({ house: null, senators: ['Cantwell, Maria', 'Murray, Patty'], note: NOTE })
+    expect((await everybody()).map((m) => m.bioguideId)).toEqual(['C000127', 'M001111'])
+    expect(mocks.get.mock.calls.every(([, { timeout }]) => timeout > 0 && timeout <= 10_000)).toBe(true)
+  })
+
+  it.each(['2026-12-25T15:00:00Z', '2027-06-01T15:00:00Z'])('fails without Congress.gov at any other time (%s)', async (day) => {
+    at(day)
+    mocks.get.mockRejectedValue(new Error('Request failed with status code 504'))
+    await expect(lookUp('WA', '9')).rejects.toThrow('504')
+    expect(mocks.get.mock.calls[0][1].timeout).toBeUndefined()
+  })
+
   it('offers nobody from the old Congress when our dates cannot be read', async () => {
     at('2027-01-03T18:00:00Z')
     down = true

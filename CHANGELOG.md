@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One rule decides who serves in Congress, for the website, the pages the server sends, Markdown, structured data, record cards, share images, the members index, the open data, the MCP tools and the iPhone app. Where nobody can say, a page names the chamber and claims nothing.
 - Somebody who left is "Former U.S. Senator for South Carolina", with the years they served. Their voting record stays in full.
 - Congress history says when each term ran ("2023 to 2025"), and gives the day when a member joined or left in between.
-- On January 3, 2027 the old Congress ends at noon in Washington. From that minute no lookup and no list offers its members, and district lines change with them. Members of the new Congress appear as soon as Congress.gov or our own dates have them. Until they are complete, pages say that we are still updating who serves.
+- On January 3, 2027 the old Congress ends at noon in Washington. From that minute no lookup and no list offers its members, and district lines change with them. Members of the new Congress appear as soon as Congress.gov or our own dates have them. If Congress.gov gives no answer in those days, lookups go on with our own dates. Until the list is complete, pages say that we are still updating who serves.
 - In the MCP tools, `serving_since` is the first day of service without a break, no longer the start of the Congress. `serving` is null while nobody can say.
 - In the open data, `serving_current_congress` is empty while nobody can say, and the notes on `reason_for_end` say that we never fill it in.
 

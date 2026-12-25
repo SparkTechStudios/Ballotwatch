@@ -84,12 +84,17 @@ enum CongressAPI {
     /// Members of a state in the Congress that sits now, and whether
     /// Congress.gov has listed that whole Congress yet. `currentMember=true`
     /// keeps former members out.
-    static func members(state: String) async throws -> (congress: Int, members: [MemberSummary], isFull: Bool) {
-        let congress = currentCongress
-        async let members = memberList("member/congress/\(congress)/\(state)", limit: 250).members
-        var isFull = true
-        if isNew() { isFull = try await memberList("member/congress/\(congress)", limit: 1).pagination?.count ?? 0 >= fullList }
-        return (congress, try await members, isFull)
+    static func members(
+        state: String, now: Date = Date()
+    ) async throws -> (congress: Int, members: [MemberSummary], isFull: Bool) {
+        let congress = sitting(at: now), list = "member/congress/\(congress)"
+        guard isNew(at: now) else { return (congress, try await memberList("\(list)/\(state)", limit: 250).members, true) }
+        // While nobody is listed in a Congress yet, Congress.gov takes 5 to 15
+        // seconds to say so, or gives no answer. Then our own dates go on alone.
+        async let members = try? memberList("\(list)/\(state)", limit: 250, wait: 8).members
+        async let count = try? memberList(list, limit: 1, wait: 8).pagination?.count
+        guard let listed = await members, let total = await count else { return (congress, [], false) }
+        return (congress, listed, total >= fullList)
     }
 
     /// Congress.gov's list can be days late. The dates we keep ourselves put it
@@ -111,7 +116,9 @@ enum CongressAPI {
         }
     }
 
-    static func memberList(_ path: String, limit: Int, offset: Int = 0) async throws -> MemberListResponse {
+    static func memberList(
+        _ path: String, limit: Int, offset: Int = 0, wait: TimeInterval = 60
+    ) async throws -> MemberListResponse {
         var components = URLComponents(
             url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false
         )!
@@ -120,7 +127,7 @@ enum CongressAPI {
             .init(name: "limit", value: String(limit)),
             .init(name: "offset", value: String(offset)),
         ]
-        let (data, response) = try await URLSession.shared.data(from: components.url!)
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: components.url!, timeoutInterval: wait))
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw PostgRESTError.http(
                 status: (response as? HTTPURLResponse)?.statusCode ?? -1,

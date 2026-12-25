@@ -3,17 +3,28 @@ import { seatedCongress } from '../../shared/censusVintage.js'
 import { congressFirstDay, newCongressNote } from '../../shared/memberService.js'
 import { getServices } from './memberTerms'
 
+const FIRST_DAYS_MS = 60 * 24 * 60 * 60 * 1000
+const isNew = (congress) => Date.now() - Date.parse(congressFirstDay(congress)) < FIRST_DAYS_MS
+
+// While nobody is listed in a Congress yet, Congress.gov takes 5 to 15 seconds
+// to say so, or gives no answer.
+const NEW_CONGRESS_WAIT_MS = 8000
+
 /**
  * Congress.gov's list of everyone who sits in Congress now, page by page. Each
  * Congress has its own address there, so no cache on the way can mix two of
- * them.
+ * them. In the first days of a Congress no answer means no list yet: our own
+ * dates go on alone (putRight).
  */
 export async function openMemberList(api, limit) {
   const congress = seatedCongress()
   const services = getServices() // for putRight, asked for at the same time
-  const page = async (offset) =>
-    (await api.get(`/member/congress/${congress}`, { params: { limit, offset, currentMember: true } })).data
-  return { congress, services, page, first: await page(0) }
+  const page = async (offset, options) =>
+    (await api.get(`/member/congress/${congress}`, { params: { limit, offset, currentMember: true }, ...options })).data
+  const first = isNew(congress)
+    ? await page(0, { timeout: NEW_CONGRESS_WAIT_MS }).catch(() => ({ members: [] }))
+    : await page(0)
+  return { congress, services, page, first }
 }
 
 // 535 seats and six delegates, less a few empty ones. A shorter list is still
@@ -53,11 +64,8 @@ export async function putRight({ congress, services: asked, members }) {
   }))
 }
 
-const FIRST_DAYS_MS = 60 * 24 * 60 * 60 * 1000
-
 /** What to say next to a list of members while a new Congress is still being filled in; '' otherwise. */
 export function listNote(members) {
   const congress = seatedCongress()
-  const isNew = Date.now() - Date.parse(congressFirstDay(congress)) < FIRST_DAYS_MS
-  return isNew && members.length < COMPLETE ? newCongressNote(congress) : ''
+  return isNew(congress) && members.length < COMPLETE ? newCongressNote(congress) : ''
 }
