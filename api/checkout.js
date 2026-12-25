@@ -16,6 +16,7 @@ const PLAN_PRICES = {
   consumer: process.env.STRIPE_PRICE_ID, // Existing $2/mo consumer plan
 }
 
+const PAID = 'This account already has a paid plan.'
 const refuse = (error) => new Response(JSON.stringify({ error }), {
   status: 409,
   headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -122,7 +123,7 @@ async function route(req) {
 
     // A second subscription would charge the same account twice. The free API plan has no subscription_id.
     if (account.subscription_id && ['active', 'past_due'].includes(account.subscription_status)) {
-      return refuse('This account already has a paid plan')
+      return refuse(PAID)
     }
     let customerId = account.stripe_customer_id
 
@@ -176,11 +177,11 @@ async function route(req) {
       .sort((a, b) => b.created - a.created || (b.id > a.id ? 1 : -1))
     for (const other of older) await closeSession(stripe, other.id)
     const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 }).autoPagingToArray({ limit: 10000 })
-    // One whose first payment never went through could still be paid. If it just was, this fails and nothing is sold.
-    for (const { id, status } of subscriptions) if (status === 'incomplete') await stripe.subscriptions.cancel(id)
-    if (subscriptions.some(({ status }) => ['active', 'trialing', 'past_due'].includes(status))) {
+    const paid = subscriptions.some(({ status }) => ['active', 'trialing', 'past_due'].includes(status))
+    // A first payment that has not gone through yet still can, for up to a day. Then Stripe drops it.
+    if (paid || subscriptions.some(({ status }) => status === 'incomplete')) {
       await closeSession(stripe, newest.id)
-      return refuse('This account already has a paid plan')
+      return refuse(paid ? PAID : 'An earlier payment has not finished yet. Try again tomorrow.')
     }
     if (newest.metadata?.plan !== metadata.plan) return refuse('You just opened another payment page. Continue there, or try again.')
 

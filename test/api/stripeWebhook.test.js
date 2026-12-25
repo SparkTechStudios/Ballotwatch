@@ -65,11 +65,6 @@ vi.mock('stripe', () => ({
     }
     subscriptions = {
       list: ({ customer, status }) => pages(stripe.subs.filter((s) => s.customer === customer && status === 'all').reverse(), () => stripe.beforeAnswer?.()),
-      cancel: async (id) => {
-        const sub = stripe.subs.find((s) => s.id === id)
-        if (sub.status === 'canceled') throw new Error('No such subscription')
-        sub.status = 'canceled'
-      },
     }
   },
 }))
@@ -308,10 +303,12 @@ describe('checkout', () => {
     for (const [i, asked] of ['pro', 'starter'].entries()) expect(answers[i].status).toBe(asked === plan ? 200 : 409)
   })
 
-  it('cancels a subscription whose first payment never went through, before selling another', async () => {
+  it('sells nothing while an earlier payment can still go through, and touches no subscription', async () => {
     const sub = subscribe('sub_1', 'incomplete')
+    expect((await checkout()).status).toBe(409)
+    expect([sub.status, openPages()]).toEqual(['incomplete', []])
+    sub.status = 'incomplete_expired'
     expect((await checkout()).status).toBe(200)
-    expect(sub.status).toBe('canceled')
   })
 
   it('closes every older page, also more than a hundred', async () => {
