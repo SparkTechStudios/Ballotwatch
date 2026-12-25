@@ -64,8 +64,9 @@ function expectNoSubmissionAnywhere(container) {
 
 function expectAnonymousEvents(typedText = '') {
   for (const [name, props] of analytics.track.mock.calls) {
-    expect(['draft_opened', 'contact_page_opened']).toContain(name)
-    expect(Object.keys(props).sort()).toEqual(['member', 'ref'])
+    const lookup = name.startsWith('lookup_')
+    if (!lookup) expect(['draft_opened', 'contact_page_opened']).toContain(name)
+    expect(Object.keys(props).sort()).toEqual(lookup ? ['by', 'found'] : ['member', 'ref'])
     const blob = JSON.stringify(props)
     expect(blob).not.toMatch(/Main St|94110|San Francisco|Dear|record/i)
     if (typedText) expect(blob).not.toContain(typedText)
@@ -184,8 +185,10 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     fireEvent.click(screen.getByRole('radio', { name: /Adam Schiff/ }))
     expect(textarea().value).toBe('My own words only.')
 
-    expect(analytics.track.mock.calls.map((c) => c[0])).toEqual(['draft_opened', 'draft_opened', 'draft_opened'])
-    expect(analytics.track.mock.calls.map((c) => c[1].member)).toEqual(['P000197', 'P000145', 'S001150'])
+    const events = (kind) => analytics.track.mock.calls.filter(([name]) => name.startsWith(kind))
+    expect(events('draft_opened').map((c) => c[1].member)).toEqual(['P000197', 'P000145', 'S001150'])
+    expect(events('lookup_')).toEqual([['lookup_first', { by: 'saved', found: 'house' }]])
+    expect(analytics.track).toHaveBeenCalledTimes(4)
     expectAnonymousEvents('My own words only.')
     expectNoSubmissionAnywhere(container)
   })
@@ -210,8 +213,23 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     expect(JSON.parse(localStorage.getItem('userData')).address).toEqual({ street: '', city: '', state: 'AK', zip: '99501' })
     expect(textarea().value).toContain('I am a constituent in AK-AL.')
     expect(analytics.track).toHaveBeenCalledWith('draft_opened', { ref: 'bill:119-hr-1', member: 'B001323' })
+    expect(analytics.track).toHaveBeenCalledWith('lookup_first', { by: 'zip', found: 'house' })
     expectAnonymousEvents()
     expectNoSubmissionAnywhere(container)
+  })
+
+  // Value: protects=the count of lookups, BallotWatch's main number; fails_when=this form's lookups are missing from it, or a failure reads as nobody found;
+  //   why_new=only the two lookup pages were counted; seam=the analytics call
+  it.each([
+    ['nobody found', () => Promise.resolve(null), 'lookup_no_match'],
+    ['a failure', () => Promise.reject(new Error('down')), 'lookup_error'],
+  ])('counts a lookup that ends with %s', async (_, answer, event) => {
+    lookups.findMembersForAddress.mockImplementation(answer)
+    render(<TellYourRep context={{ kind: 'bill', ref: 'bill:119-hr-1', label: 'H.R. 1', title: 'A bill', href: '/bill/119/hr/1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Write to your representative/ }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'ZIP code' }), { target: { value: '99501' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
+    await waitFor(() => expect(analytics.track.mock.calls).toEqual([[event, { by: 'zip' }]]))
   })
 
   it('falls back to the website, then the phone, when no contact page can be derived', () => {

@@ -4,11 +4,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { track } = vi.hoisted(() => ({ track: vi.fn() }))
-vi.mock('@vercel/analytics', () => ({ track, pageview: vi.fn() }))
+vi.mock('@vercel/analytics', () => ({ track }))
 
 import { countRealVisit, countSignIn, countSignUp } from '../../src/utils/measure'
 
-beforeEach(() => { track.mockReset(); sessionStorage.clear() })
+beforeEach(() => { track.mockReset(); localStorage.clear() })
 afterEach(() => vi.restoreAllMocks())
 
 describe('real visits', () => {
@@ -36,7 +36,7 @@ describe('the address sent with everything that is counted', () => {
     window.history.replaceState(null, '', path)
     Object.defineProperty(document, 'referrer', { configurable: true, value: referrer })
     const { trimAddress } = await import('../../src/utils/measure')
-    return (type, to) => trimAddress({ type, url: site + to }).url.slice(site.length)
+    return (type, to) => trimAddress({ type, url: site + to })?.url.slice(site.length)
   }
   afterEach(() => { window.history.replaceState(null, '', '/'); delete document.referrer })
 
@@ -44,8 +44,10 @@ describe('the address sent with everything that is counted', () => {
     ['/auth/callback?code=SECRET&next=%2Fmy-representative%3Fkept%3Dkey#access_token=x', '/auth/callback'],
     ['/auth?next=%2Fmy-representative%3Fkept%3Dkey', '/auth'],
     ['/bill/119/hr/1?utm_source=tiktok&zip=05401&ref=news&utm_foo=x', '/bill/119/hr/1?ref=news&utm_source=tiktok'],
-    ['/this-week?ref=name%40example.org&utm_campaign=1%20Main%20St%2C%20Burlington', '/this-week'],
-    ['/politician/V000081-nydia%20vel%C3%A1zquez', '/politician/V000081-nydia%20vel%C3%A1zquez'],
+    ['/this-week?ref=05401&utm_source=me%40example.org&utm_campaign=1+Main+St&utm_content=Jane+Doe&utm_term=who+is+my+senator', '/this-week'],
+    ['/politician/V000081-nydia-velazquez/record', '/politician/V000081-nydia-velazquez/record'],
+    ['/blog/jane%40example.org', '/blog/[slug]'],
+    ['/bill/119/hr/1%20Main%20St', '/bill/[congress]/[billType]/[number]'],
   ])('%s', async (from, to) => {
     const sent = await arrive('/')
     expect(sent('event', from)).toBe(to)
@@ -63,8 +65,17 @@ describe('the address sent with everything that is counted', () => {
     ['android-app://com.google.android.gm/', 'android-app://com.google.android.gm/'],
     ['', ''],
   ])('keeps only the site a visit came from: %s', async (referrer, kept) => {
-    await arrive('/', referrer)
+    const sent = await arrive('/', referrer)
     expect(document.referrer).toBe(kept)
+    expect(sent('pageview', '/privacy')).toBe('/privacy')
+  })
+
+  it('counts nothing, and breaks nothing, when the browser does not let the page shorten that site', async () => {
+    vi.resetModules()
+    vi.stubGlobal('document', Object.freeze({ referrer: 'https://search.example.com/find?q=who+is+my+senator' }))
+    const { trimAddress } = await import('../../src/utils/measure')
+    expect(trimAddress({ type: 'pageview', url: `${site}/privacy` })).toBeNull()
+    vi.unstubAllGlobals()
   })
 })
 
@@ -97,7 +108,9 @@ describe('new accounts and sign-ins', () => {
 
   it('counts a new Google account once, also when it signs in again within a minute', () => {
     const again = (minutes) => countSignIn({ provider_token: 't', user: { created_at: at(3), last_sign_in_at: at(3 + minutes) } })
-    again(0.02); again(0.6)
+    again(0.02)
+    sessionStorage.clear() // another tab
+    again(0.6)
     expect(track.mock.calls.map(([name]) => name)).toEqual(['signed_up', 'signed_in'])
   })
 

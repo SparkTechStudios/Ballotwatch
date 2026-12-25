@@ -26,6 +26,8 @@ beforeEach(() => {
     const z = String(url).match(/zippopotam\.us\/us\/(\d{5})/)?.[1]
     if (z === '00000') throw Object.assign(new Error('Not Found'), { response: { status: 404 } })
     if (z === '05401') throw Object.assign(new Error('Unavailable'), { response: { status: 503 } })
+    if (z === '10001') return { data: {} }
+    if (z === '09001') return { data: { places: [{ 'state abbreviation': '', 'place name': 'APO AE' }] } }
     if (!z || !zippo[z]) throw new Error(`unexpected GET ${url}`)
     const [state, place] = zippo[z]
     return { data: { places: [{ 'state abbreviation': state, 'place name': place }] } }
@@ -64,7 +66,9 @@ describe('ZIP lookup', () => {
 
   it.each([
     ['a ZIP code that does not exist', '00000', /Check your ZIP code/, 'lookup_no_match'],
+    ['a military ZIP code, which has no state', '09001', /Check your ZIP code/, 'lookup_no_match'],
     ['a ZIP code service that is down', '05401', /could not load your representatives/, 'lookup_error'],
+    ['a ZIP code service that answers nothing', '10001', /could not load your representatives/, 'lookup_error'],
   ])('tells %s apart', async (_, zip, message, event) => {
     open(zip)
     expect(await screen.findByText(message)).toBeTruthy()

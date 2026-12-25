@@ -119,7 +119,8 @@ Came back in a later week to look up their representatives: ${report.returnedToL
 ${table}
 
 People are added up day by day: someone who came on three days counts three times.
-Coming back counts at most once a week for each browser.
+Coming back counts at most once a week for each browser. My Representatives
+looks up a saved address by itself when it is opened, and that counts too.
 
 Lookups: ${report.lookups} (${report.firstLookups} first ones), no match ${report.lookupsWithoutMatch}, failed ${report.lookupErrors}
 Accounts: ${report.newAccounts} created, ${report.signIns} sign-ins

@@ -13,6 +13,8 @@ import {
 } from '../utils/tellYourRepDraft'
 import { getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
+import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
+import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { BRAND } from '../config/brand'
 import { SENT_EVENT, findSend, forgetSend, recordSend } from '../utils/sentMessages'
 import '../styles/TellYourRep.css'
@@ -20,8 +22,8 @@ import '../styles/TellYourRep.css'
 // "Tell your rep": a hand-off, not a sender. We prefill a factual
 // outline, the person writes the message, copies it, and opens the office's
 // own contact page. Nothing here submits a form, sends mail, or stores the
-// text. The only thing counted is an anonymous event with the record
-// reference and the member's bioguide id.
+// text. Counted, anonymously: an event with the record reference and the
+// member's bioguide id, and that a lookup ended (services/lookupCount.js).
 
 const CHAMBER_NAME = { house: 'House', senate: 'Senate' }
 
@@ -123,6 +125,7 @@ export default function TellYourRep({ context, members }) {
   }, [pageMembers?.map((m) => m.bioguideId).join(',')])
 
   const resolve = async (address, { save }) => {
+    const by = !save ? 'saved' : address.street ? 'address' : 'zip'
     setLookup({ status: 'loading' })
     setStatus('Finding your members of Congress…')
     try {
@@ -132,6 +135,7 @@ export default function TellYourRep({ context, members }) {
         setLookup({ status: 'error', message: "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
         setShowLocationForm(true)
         setStatus('No members found for that location.')
+        countLookup(by, null)
         return
       }
       const sorted = sortForContext(result.members, context)
@@ -143,11 +147,13 @@ export default function TellYourRep({ context, members }) {
       if (save) {
         saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' })
       }
+      countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state)))
     } catch {
       if (!mounted.current) return
       setLookup({ status: 'error', message: "We couldn't look up your members right now. Try again in a moment." })
       setShowLocationForm(true)
       setStatus('Lookup failed.')
+      countLookupError(by)
     }
   }
 

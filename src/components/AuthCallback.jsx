@@ -6,7 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { markRecovery } from '../utils/recovery'
 import { claimHeldAddress } from '../services/userService'
-import { countPage, countSignIn } from '../utils/measure'
+import { countSignIn } from '../utils/measure'
 import '../styles/Auth.css'
 
 // The client uses the PKCE flow, so the only valid callback carries ?code=.
@@ -87,9 +87,12 @@ function AuthCallback() {
     return () => { cancelled = true }
   }, [location.search, location.hash, navigate, next])
 
-  // Most readers pass through. This page counts as one only when it stops them.
+  // Most readers pass through here. When the page has to stop one, its history
+  // entry says so, and Measurement.jsx counts it like any other page.
   const stopped = Boolean(error) || needsSignIn
-  useEffect(() => { if (stopped) countPage('/auth/callback') }, [stopped])
+  useEffect(() => {
+    if (stopped && !location.state?.stopped) navigate(location, { replace: true, state: { stopped: true } })
+  }, [stopped, location, navigate])
 
   const isReset = isResetPath(next)
 

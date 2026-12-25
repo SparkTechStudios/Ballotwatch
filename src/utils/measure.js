@@ -1,4 +1,5 @@
-import { pageview, track } from '@vercel/analytics'
+import { track } from '@vercel/analytics'
+import { countedPath } from './pageKind'
 
 // Everything BallotWatch counts besides page views goes through here. An event
 // is a name and a few fixed labels: never an address, a ZIP code, a person's
@@ -13,15 +14,15 @@ export function measure(name, fields) {
   }
 }
 
-// The labels a link uses to name its source. A label is a short plain word, so
-// an email address or a sentence in its place is dropped.
+// The labels a link uses to name its source. A label is one word that starts
+// with a letter. A number, a sentence or an email address in its place is dropped.
 const LABELS = ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
 function sourceLabels(address) {
   const given = new URL(address).searchParams
   const kept = new URLSearchParams()
   for (const name of LABELS) {
     const value = given.get(name)
-    if (value && /^[\w.~+ -]{1,60}$/.test(value)) kept.set(name, value)
+    if (value && /^[a-z][\w.-]{0,39}$/i.test(value)) kept.set(name, value)
   }
   return kept.toString()
 }
@@ -30,11 +31,16 @@ function sourceLabels(address) {
 // came from, which Vercel's script takes from document.referrer, without the
 // page or the search on that site.
 let arrivedWith = ''
+let cameFrom = ''
 if (typeof window !== 'undefined') {
   arrivedWith = sourceLabels(window.location.href)
-  const link = document.referrer && new URL(document.referrer)
-  const from = link && `${link.protocol}//${link.host}/`
-  Object.defineProperty(document, 'referrer', { configurable: true, get: () => from })
+  try {
+    const link = document.referrer && new URL(document.referrer)
+    cameFrom = link && `${link.protocol}//${link.host}/`
+    Object.defineProperty(document, 'referrer', { configurable: true, get: () => cameFrom })
+  } catch {
+    // This browser does not let a page change it. trimAddress() sees to the rest.
+  }
 }
 
 // Vercel's script sends the whole address of a page with everything it counts.
@@ -43,7 +49,9 @@ if (typeof window !== 'undefined') {
 // arrived with, also when it is a page the reader was sent on to.
 // (index.html keeps the address out of the request's own Referer header.)
 export function trimAddress(event) {
+  if (document.referrer !== cameFrom) return null // count nothing rather than send a search
   const url = new URL(event.url)
+  url.pathname = countedPath(url.pathname)
   url.hash = ''
   url.search = sourceLabels(event.url)
   if (event.type === 'pageview') {
@@ -51,15 +59,6 @@ export function trimAddress(event) {
     arrivedWith = ''
   }
   return { ...event, url: url.href }
-}
-
-// For a page that passes readers on, and counts itself when one has to stay.
-export function countPage(path) {
-  try {
-    pageview({ route: path, path })
-  } catch {
-    // As above.
-  }
 }
 
 const SIGNS_OF_A_PERSON = ['pointermove', 'pointerdown', 'wheel', 'keydown']
@@ -92,13 +91,13 @@ export function countSignUp(user) {
 }
 
 // Google makes the account on the way, so the first sign-in with Google is a
-// sign-up. This tab remembers which one it counted, so that signing out and in
-// again right away is not a second.
+// sign-up. The browser remembers which one it counted, so that signing out and
+// in again right away is not a second.
 const COUNTED_ACCOUNT_KEY = 'bw-counted-account'
 function countedBefore(made) {
   try {
-    if (sessionStorage.getItem(COUNTED_ACCOUNT_KEY) === made) return true
-    sessionStorage.setItem(COUNTED_ACCOUNT_KEY, made)
+    if (localStorage.getItem(COUNTED_ACCOUNT_KEY) === made) return true
+    localStorage.setItem(COUNTED_ACCOUNT_KEY, made)
   } catch {
     // Without storage the minute above has to do.
   }

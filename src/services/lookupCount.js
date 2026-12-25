@@ -8,9 +8,15 @@ const LOOKUP_WEEK_KEY = 'bw-lookup-week'
 const WEEK = 7 * 24 * 60 * 60 * 1000
 const A_MONDAY = Date.UTC(2026, 0, 5)
 
+/** What a lookup found: the House seat when there is one, else the senators, else nobody. */
+export function seatFound(members, delegate) {
+  if (members.some((member) => member.chamber === 'house')) return delegate ? 'delegate' : 'house'
+  return members.length ? 'senate' : null
+}
+
 /**
  * One finished lookup. `by`: 'zip', 'address' or 'saved'.
- * `found`: 'house', 'delegate', 'senate', or null when nobody matched.
+ * `found`: what seatFound() says.
  */
 export function countLookup(by, found) {
   if (!found) return measure('lookup_no_match', { by })

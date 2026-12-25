@@ -164,7 +164,7 @@ function PrivacyPage() {
             </li>
             <li>
               <code>lookup_first</code>, <code>lookup_returned</code> and <code>lookup_again</code>: a finished lookup
-              of representatives. The name says whether it was this browser’s first, its first in a later week, or
+              of representatives, on any page. The name says whether it was this browser’s first, its first in a later week, or
               any other. Each carries how you looked (ZIP code, street address or saved address) and what was found
               (House member, delegate or Senate).
             </li>
@@ -173,9 +173,9 @@ function PrivacyPage() {
               <code>signed_up</code> and <code>signed_in</code>: an account was created, or somebody signed in. Each
               carries whether it was with email or Google.
             </li>
-            <li><code>draft_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
-            <li><code>contact_page_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
-            <li><code>message_sent_confirmed</code>: the vote or bill reference and the member’s Bioguide ID.</li>
+            <li><code>draft_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
+            <li><code>contact_page_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
+            <li><code>message_sent_confirmed</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
             <li>
               <code>record_shared</code>: the member’s Bioguide ID and how the record card was shared (copy, native
               share, X, Bluesky, Facebook, or email). Never the share text.
@@ -224,6 +224,7 @@ function PrivacyPage() {
               about, and when you marked it. Never the message text. Up to 200 entries.
             </li>
             <li><code>bw-lookup-week</code>: a number for the week of your last lookup, so we can count how many people come back. Nothing about who or where.</li>
+            <li><code>bw-counted-account</code>: when an account you made here with Google was created, so that it is counted once.</li>
             <li><code>bw-theme</code>: your light or dark theme choice, set under Account when you are signed in.</li>
             <li>
               <code>bw-representative-pilot-v1</code> remembers your opt-in, the study start date, and which results
@@ -245,8 +246,7 @@ function PrivacyPage() {
           <p>
             Session storage (cleared when you close the tab) holds the ZIP code you enter on the home page until the
             lookup page reads and removes it (<code>bw-pending-zip</code>, ignored after 30 minutes), that you opened a
-            password reset link (<code>bw-recovery</code>), when an account you just made here with Google was created,
-            so it is counted once (<code>bw-counted-account</code>), and whether you dismissed the shutdown banner
+            password reset link (<code>bw-recovery</code>), and whether you dismissed the shutdown banner
             (<code>shutdownBannerDismissed</code>). Stripe may set its own cookies on its pages when you pay. Google may do the same if Google sign-in is
             offered and you use it.
           </p>

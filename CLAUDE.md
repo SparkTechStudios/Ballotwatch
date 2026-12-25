@@ -77,8 +77,9 @@ Key routing rules:
   address out of request headers.
 - A page that sends some readers on (sign-in, an account page) counts only for
   readers who stay: `staysHere` in `Measurement.jsx`. A lookup counts when its
-  answer is on the screen, once. Weeks start on Monday, UTC, in the site and in
-  the report.
+  answer is on the screen, once, in every form that finds a reader's members
+  (`countLookup`). Weeks start on Monday, UTC, in the site and in the report.
+- A route with a parameter needs its pattern in `src/utils/pageKind.js`.
 - One event per action, sent when it is finished. Do not add an event for
   something a page view already shows.
 - Never remove, gate or rename an event, or `<Measurement />`, unless the founder

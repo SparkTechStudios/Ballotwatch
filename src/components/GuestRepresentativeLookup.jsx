@@ -7,7 +7,7 @@ import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
-import { countLookup, countLookupError } from '../services/lookupCount'
+import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -64,8 +64,7 @@ export default function GuestRepresentativeLookup() {
 
   function showMatch(match, prompted) {
     setResult(match)
-    const house = match.members.some(member => member.chamber === 'house')
-    const type = house ? (match.delegate ? 'delegate' : 'house') : match.members.length ? 'senate' : null
+    const type = seatFound(match.members, match.delegate)
     if (type) recordPilotMatch(type, prompted)
     countLookup(match.zipOnly ? 'zip' : 'address', type)
   }

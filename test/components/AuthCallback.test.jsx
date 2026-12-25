@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 
-const { track, pageview } = vi.hoisted(() => ({ track: vi.fn(), pageview: vi.fn() }))
-vi.mock('@vercel/analytics', () => ({ track, pageview }))
+const { track } = vi.hoisted(() => ({ track: vi.fn() }))
+vi.mock('@vercel/analytics', () => ({ track }))
 
 import AuthCallback from '../../src/components/AuthCallback'
 import { getUserAddress, holdAddress } from '../../src/services/userService'
@@ -26,10 +26,14 @@ function AuthPage() {
   return <div>{`Sign in page ${loc.pathname}${loc.search}`}</div>
 }
 
+let place
+function Place() { place = useLocation(); return null }
+
 function renderAt(path) {
   return render(
     <HelmetProvider>
       <MemoryRouter initialEntries={[path]}>
+        <Place />
         <Routes>
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/auth" element={<AuthPage />} />
@@ -84,22 +88,23 @@ describe('AuthCallback', () => {
     localStorage.clear()
   })
 
-  // Value: protects=the count of sign-ins; fails_when=one that did not finish counts, or a reader who passes through counts as a page view;
+  // Value: protects=the count of sign-ins; fails_when=one that did not finish counts, or a page that stopped a reader does not say so to Measurement.jsx;
   //   why_new=sign-ins were not counted; seam=the analytics call
   it('counts a sign-in once it has finished, and this page only when it stops the reader', async () => {
-    track.mockReset(); pageview.mockReset()
+    track.mockReset()
     authMock.exchangeCodeForSession.mockResolvedValue({ data: { session: { user: {} } }, error: null })
     renderAt('/auth/callback?code=c&next=%2Fbriefings')
     expect(await screen.findByText('Briefings destination')).toBeInTheDocument()
     expect(track.mock.calls).toEqual([['signed_in', { method: 'email' }]])
-    expect(pageview).not.toHaveBeenCalled()
+    expect(place.state).toBeNull()
     cleanup(); track.mockReset()
 
     authMock.getSession.mockResolvedValue({ data: { session: null }, error: null })
     renderAt('/auth/callback?code=c&next=%2Fbriefings')
     expect(await screen.findByText('Sign-in did not finish. Please try again.')).toBeInTheDocument()
     expect(track).not.toHaveBeenCalled()
-    expect(pageview.mock.calls).toEqual([[{ route: '/auth/callback', path: '/auth/callback' }]])
+    expect([place.pathname + place.search, place.state]).toEqual(['/auth/callback?code=c&next=%2Fbriefings', { stopped: true }])
+    expect(authMock.exchangeCodeForSession).toHaveBeenCalledTimes(2) // once each time the page opened
   })
 
   it('ignores tokens in the URL hash and shows an error', async () => {

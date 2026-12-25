@@ -2,13 +2,14 @@
 //   fails_when=a redirect counts twice (also with a slow session), a page is missed, or a new route has no kind; why_new=views were counted by address only; seam=window.va
 import { readFileSync, readdirSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 
 const auth = vi.hoisted(() => ({ user: null, loading: false }))
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => auth }))
 
-import Measurement, { ACCOUNT_PAGES, pageKind } from '../../src/components/Measurement'
+import Measurement, { ACCOUNT_PAGES } from '../../src/components/Measurement'
+import { pageKind } from '../../src/utils/pageKind'
 
 let go
 function Page() { go = useNavigate(); return null }
@@ -66,6 +67,17 @@ describe('page views', () => {
     rerender(app()); await settle()
     act(() => go('/privacy', { replace: true })); await settle()
     expect(views()).toEqual([['/privacy', '/privacy']])
+  })
+
+  it('counts a sign-in that had to stop like any other page, also with Back and Forward', async () => {
+    const at = '/auth/callback?code=c'
+    open(at); await settle()
+    expect(views()).toEqual([])
+    const counted = (...paths) => waitFor(() => expect(views().map(([path]) => path)).toEqual(paths))
+    act(() => go(at, { replace: true, state: { stopped: true } })); await counted('/auth/callback')
+    act(() => go('/auth')); await counted('/auth/callback', '/auth')
+    act(() => go(-1)); await counted('/auth/callback', '/auth', '/auth/callback')
+    act(() => go(1)); await counted('/auth/callback', '/auth', '/auth/callback', '/auth')
   })
 
   it('counts the sign-in page for a reader who has to sign in there', async () => {
