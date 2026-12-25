@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
+import { CONGRESS_PROXY_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 import { seatedCongress } from '../../shared/censusVintage.js'
 import { FUNDING, deadlineEnd, nextDeadline as findNextDeadline } from '../../shared/funding.js'
 
@@ -393,7 +393,7 @@ export const fetchAppropriationsBills = async (congress = seatedCongress()) => {
   for (const type of billTypes) {
     try {
       const response = await shutdownApi.get(`/bill/${congress}/${type}`, {
-        params: { limit: 250, sort: 'updateDate+desc' }
+        params: { limit: 250, sort: LAST_UPDATED_FIRST }
       })
       const bills = response.data.bills || []
       allBills.push(...bills)

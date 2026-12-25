@@ -5,7 +5,7 @@ import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
 
-import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, installProxyPaths } from './apiProxy'
+import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
 // Requests go through the same-origin proxy, which adds the API key server-side.
 const BASE_URL = CONGRESS_PROXY_BASE
@@ -400,7 +400,7 @@ export const getRecentBills = async (limit = 20) => {
     const response = await congressApi.get('/bill', {
       params: {
         limit,
-        sort: 'updateDate+desc'
+        sort: LAST_UPDATED_FIRST
       }
     })
     const bills = response.data.bills || []
@@ -663,7 +663,7 @@ async function fetchBillsSearch(options = {}) {
     const parts = await Promise.all(
       Array.from({ length: Math.ceil(limit / PER_REQUEST) }, (_, i) => i * PER_REQUEST).map((start) =>
         congressApi.get(endpoint, {
-          params: { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start, sort: 'updateDate+desc' },
+          params: { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start, sort: LAST_UPDATED_FIRST },
         })),
     )
     const [response] = parts
@@ -873,7 +873,7 @@ const NOTABLE_CACHE_TTL = 30 * 60 * 1000
 
 async function fetchNotableBills(congress) {
   const response = await congressApi.get(`/bill/${congress}`, {
-    params: { limit: 250, sort: 'updateDate+desc' }
+    params: { limit: 250, sort: LAST_UPDATED_FIRST }
   })
   const bills = response.data.bills || []
 

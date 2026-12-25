@@ -75,7 +75,7 @@ describe('Congress bills request fan-out regression', () => {
     expect(firstResult).toEqual(secondResult)
     expect(mocks.axiosGet).toHaveBeenCalledTimes(1)
     expect(mocks.axiosGet).toHaveBeenCalledWith('/bill/119', {
-      params: { limit: 20, offset: 0, sort: 'updateDate+desc' },
+      params: { limit: 20, offset: 0, sort: 'updateDate desc' },
     })
     expect(mocks.supabaseIn).toHaveBeenCalledWith('id', ['119-hr-10', '119-s-20'])
     expect(firstResult.bills[0].sponsors).toEqual([expect.objectContaining({
