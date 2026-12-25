@@ -275,6 +275,11 @@ daily run is going. It refuses when it finds a number that cannot be true
 deletes in one statement, writes no other column, and a second run finds
 nothing to do. Keep the file: it is the only copy.
 
+`etl/deleteTitleExplanations.ts` does the same, once, for the 9,394 long
+explanations in `bill_explanations` that gpt-4o-mini guessed from titles between
+May and August 2026 (`prompt_version` 2). It takes the same options, saves whole
+rows, and refuses any other number, because nothing writes such rows any more.
+
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
 full archive plus the current Congress, with `manifest.json` and a
