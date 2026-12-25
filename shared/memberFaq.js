@@ -39,8 +39,9 @@ export function memberTally(m) {
   return { congress: s.congress, total, yea, nay, present, notVoting }
 }
 
-function tallyCounts(t) {
-  return `${t.yea} yea, ${t.nay} nay, ${t.present} present, ${t.notVoting} not voting`
+// Pages say yes and no (`plain`); the Markdown copy keeps the official words.
+function tallyCounts(t, plain) {
+  return `${t.yea} ${plain ? 'yes' : 'yea'}, ${t.nay} ${plain ? 'no' : 'nay'}, ${t.present} present, ${t.notVoting} not voting`
 }
 
 function votesPhrase(t) {
@@ -53,21 +54,21 @@ function seatCode(m) {
   return [party, seat].filter(Boolean).join('-')
 }
 
-export function memberTallySentence(m) {
+export function memberTallySentence(m, { plain = false } = {}) {
   const t = memberTally(m)
   if (!t) return ''
   const code = seatCode(m)
-  return `${m.name}${code ? ` (${code})` : ''} has ${votesPhrase(t)}: ${tallyCounts(t)}.`
+  return `${m.name}${code ? ` (${code})` : ''} has ${votesPhrase(t)}: ${tallyCounts(t, plain)}.`
 }
 
-export function memberFaq(m) {
+export function memberFaq(m, { plain = false } = {}) {
   const t = memberTally(m)
   if (!t) return []
   const cong = `${ordinal(t.congress)} Congress`
   return [
     {
       q: `How did ${m.name} vote in the ${cong}?`,
-      a: `${m.name} has ${votesPhrase(t)}: ${tallyCounts(t)}.`,
+      a: `${m.name} has ${votesPhrase(t)}: ${tallyCounts(t, plain)}.`,
     },
     {
       q: `How many votes has ${m.name} missed?`,
@@ -80,8 +81,9 @@ export function memberFaq(m) {
   ]
 }
 
+// The same words as the questions printed on the page.
 export function memberFaqJsonLd(m) {
-  const faq = memberFaq(m)
+  const faq = memberFaq(m, { plain: true })
   if (!faq.length) return null
   return {
     '@context': 'https://schema.org',

@@ -26,6 +26,7 @@ import { memberRef } from '../utils/tellYourRepDraft'
 import { bioguideFromSegment, memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
 import { getMemberFaqFacts } from '../services/memberRecord'
 import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/PoliticianDetail.css'
 import Term, { InfoDot } from './Term'
 
@@ -190,10 +191,7 @@ function PoliticianDetail() {
   }
 
   const formatCoverageDate = (value) => {
-    if (!value) return null
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return null
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    return recordDate(value) || null
   }
 
   if (loading) {
@@ -292,8 +290,8 @@ function PoliticianDetail() {
 
   // Keep the slug the server redirected to; only build one when the visit was by bare id.
   const seoPath = parseMemberSegment(routeSegment)?.slug ? `/politician/${routeSegment}` : memberPath(bioguideId, displayName)
-  const tallySentence = faqFacts ? memberTallySentence(faqFacts) : ''
-  const faq = faqFacts ? memberFaq(faqFacts) : []
+  const tallySentence = faqFacts ? memberTallySentence(faqFacts, { plain: true }) : ''
+  const faq = faqFacts ? memberFaq(faqFacts, { plain: true }) : []
   const tenureItems = buildTenureTimeline()
 
   return (

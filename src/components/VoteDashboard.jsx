@@ -5,6 +5,7 @@ import { getMemberDashboardData } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
 import { sayPosition } from '../../shared/voteWords.js'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/VoteDashboard.css'
 
 // ┌─────────────────────────────────────────────────────────────────────┐
@@ -110,10 +111,8 @@ function getProceduralTitle(vote) {
   if (q && q.trim()) return q.trim()
   if (vote.bill?.title) return vote.bill.title
   if (vote.voted_at) {
-    const date = new Date(vote.voted_at)
-    if (!isNaN(date.getTime())) {
-      return `Vote on ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
-    }
+    const date = recordDate(vote.voted_at)
+    if (date) return `Vote on ${date}`
   }
   return 'Vote'
 }
@@ -230,11 +229,7 @@ function VoteDashboard({ bioguideId }) {
     }
   }
 
-  const formatDate = (dateString) => {
-    if (!dateString) return ''
-    const date = new Date(dateString)
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-  }
+  const formatDate = (dateString) => recordDate(dateString)
 
   const getVoteClass = (position) => {
     const pos = position?.toLowerCase()

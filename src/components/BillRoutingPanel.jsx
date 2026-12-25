@@ -8,6 +8,7 @@ import {
 } from '../services/billsDb'
 import { COMMITTEE_GLOSSARY } from '../../etl/data/committees'
 import { InfoDot } from './Term'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillRoutingPanel.css'
 
 /**
@@ -54,8 +55,7 @@ function activityBadge(activityType) {
 }
 
 function formatDate(d) {
-  if (!d) return null
-  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return recordDate(d) || null
 }
 
 export default function BillRoutingPanel({ billId, onOpenMethodology }) {

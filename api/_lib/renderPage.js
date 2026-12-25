@@ -132,7 +132,7 @@ export function memberMeta(m) {
 export { memberTally, memberTallySentence, memberFaq }
 
 function memberFaqHtml(m) {
-  const faq = memberFaq(m)
+  const faq = memberFaq(m, { plain: true })
   if (!faq.length) return ''
   return `<section class="pol-editorial pol-faq" aria-labelledby="pol-faq-h"><h2 class="pol-section-title" id="pol-faq-h">Questions About ${escapeHtml(m.name)}</h2>${faq.map(({ q, a }) => `<div class="pol-faq-item"><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></div>`).join('')}</section>`
 }
@@ -206,7 +206,7 @@ export function renderMemberBills(bills) {
 export function renderMemberBody(m) {
   const meta = memberMeta(m)
   const stats = m.stats
-  const tally = memberTallySentence(m)
+  const tally = memberTallySentence(m, { plain: true })
   const seat = m.chamber === 'senate'
     ? `U.S. Senator for ${stateName(m.state)}`
     : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? `'s ${String(m.district) === '0' ? 'at-large' : ordinal(m.district)} district` : ''}`

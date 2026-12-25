@@ -42,7 +42,7 @@ describe('narrateVotes', () => {
     }]
 
     await expect(narrateVotes(annotated)).resolves.toEqual({
-      narrations: ['Voted YES on H.R. 42 Test Act — matched the party majority (Yea).'],
+      narrations: ['Voted YES on H.R. 42 Test Act, which matched the party majority (Yes).'],
       degraded: false,
     })
   })

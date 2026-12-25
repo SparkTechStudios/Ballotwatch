@@ -17,8 +17,8 @@ function templateNarration(vote, matched, partyDirection) {
     return `Voted ${pos} on ${title}.`
   }
   const dir = matched ? 'matched' : 'differed from'
-  const ref = partyDirection === 1 ? 'the party majority (Yea)' : 'the party majority (Nay)'
-  return `Voted ${pos} on ${title} — ${dir} ${ref}.`
+  const ref = partyDirection === 1 ? 'the party majority (Yes)' : 'the party majority (No)'
+  return `Voted ${pos} on ${title}, which ${dir} ${ref}.`
 }
 
 /**

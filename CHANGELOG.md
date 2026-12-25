@@ -19,10 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Vote pages lead with the bill's name, the count and how each party voted. Long lists show the first 24 members and a "Show all" button; the full list is still in the page the server sends.
 - The home page reads from BallotWatch's own database and no longer waits for Congress.gov.
 - The site icon is the Capitol on blue.
+- Member pages, record cards, bill pages and the signed-in tools (members, bills, map, funding, alerts, briefings, API keys) have the same look. The record card lists ten votes in rows, each with the count and a large Yes or No. The bill page reads top to bottom: what the bill does, what has happened, the votes, the sponsors, the text. Its history opens with five steps and a button for the rest.
 - The weekly briefing email and the bill share page use the new colours and type. Their contents are the same.
 
 ### Fixed
 
+- Votes, bill actions and introduction dates show the official day. Readers in the United States saw them one day early on member and bill pages.
 - Party counts on vote pages no longer add independents to the Democrats when each member's vote is known.
 - Pages sent to readers without JavaScript have the same header and layout as the app.
 

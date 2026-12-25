@@ -15,6 +15,7 @@ import { billRef, congressGovBillUrl, formatDate as formatLongDate } from '../ut
 import { SHOW_BILL_ALERTS } from '../config/features'
 import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
 import { congressImageUrl, congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -186,12 +187,7 @@ function BillDetail() {
   }
 
   const formatDate = (dateString) => {
-    if (!dateString) return ''
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    })
+    return recordDate(dateString)
   }
 
   const getStatusInfo = () => {

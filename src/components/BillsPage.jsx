@@ -12,6 +12,7 @@ import {
 } from '../utils/congressUtil'
 import SponsorFilterPill from './SponsorFilterPill'
 import { InfoDot } from './Term'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillsPage.css'
 
 // Feature flag (per outside-voice D16). Off by default; flip
@@ -559,8 +560,7 @@ function partyAbbrev(party) {
 }
 
 function formatDate(d) {
-  if (!d) return ''
-  return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return recordDate(d)
 }
 
 function BillRow({ bill, onClick }) {
