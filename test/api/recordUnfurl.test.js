@@ -63,6 +63,9 @@ function metas(html, key) {
 }
 
 describe('record card link preview (prerendered HTML)', () => {
+  // The member in it serves in the 119th Congress.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
     db.reset(); _resetEtlMetaCache()
     process.env.PRERENDER_SHELL_FROM_ORIGIN = '1'
