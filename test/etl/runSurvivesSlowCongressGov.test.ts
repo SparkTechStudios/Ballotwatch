@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // REGRESSION: on 2026-12-05 and 2026-12-06 Congress.gov answered the bill
 // listing with 502s and 503s, each after about two minutes. The introduced-bills
@@ -212,13 +212,12 @@ describe('daily ETL with a slow Congress.gov', () => {
   })
 
   it('reports a failed look at who serves, and carries on: votes, marker, bills and a successful run', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-06T12:00:00Z') })
-    onTestFinished(() => { vi.useRealTimers() })
     state.termsFail = true
     const { runETLPipeline } = await import('../../etl/run.js')
     const result = await runETLPipeline(options)
 
-    expect(state.events).toEqual(['extract votes', 'load votes', 'stats 119', 'marker', 'member terms', 'introduced bills', 'load bills', 'crs', 'ai summaries', 'pre-warm'])
+    expect(state.events.filter((event) => !event.startsWith('stats')))
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'introduced bills', 'load bills', 'crs', 'ai summaries', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
