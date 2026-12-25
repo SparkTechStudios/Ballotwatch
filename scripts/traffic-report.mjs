@@ -118,7 +118,8 @@ Came back in a later week to look up their representatives: ${report.returnedToL
   Week of     People  Lookups  Came back
 ${table}
 
-People are added up day by day: someone who came on three days counts three times.
+People are browsers in which somebody moved, tapped, scrolled or typed, added up day
+by day: one that came on three days counts three times. It is an estimate.
 Coming back counts at most once a week for each browser. My Representatives
 looks up a saved address by itself when it is opened, and that counts too.
 

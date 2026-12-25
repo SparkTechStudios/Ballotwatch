@@ -82,6 +82,12 @@ describe('MyPolitician — a lookup that is still running', () => {
     expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'house' }]])
   })
 
+  it('counts a delegate as one, as the other lookups do', async () => {
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'DC', district: '98' })
+    renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
+    await waitFor(() => expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'delegate' }]]))
+  })
+
   it('shows and counts nothing after the address is cleared', async () => {
     let answer
     district.getCongressionalDistrict.mockReturnValue(new Promise((resolve) => { answer = resolve }))

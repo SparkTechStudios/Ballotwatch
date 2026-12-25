@@ -9,7 +9,7 @@ const auth = vi.hoisted(() => ({ user: null, loading: false }))
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => auth }))
 
 import Measurement, { ACCOUNT_PAGES } from '../../src/components/Measurement'
-import { pageKind } from '../../src/utils/pageKind'
+import { countedPath, pageKind } from '../../src/utils/pageKind'
 
 let go
 function Page() { go = useNavigate(); return null }
@@ -110,6 +110,18 @@ describe('kinds of page', () => {
     expect(routes.length).toBeGreaterThan(40)
     for (const route of routes) {
       expect(pageKind(route.replace(/:\w+/g, 'x1'))).toBe(route.replace(/:(\w+)/g, '[$1]'))
+    }
+  })
+
+  it('counts a real address as it is, so each member, bill, vote and article can be told apart', () => {
+    const real = {
+      bioguideId: 'V000081-nydia-velazquez', congress: '119', billType: 'hconres', number: '10545', chamber: 'senate', session: '2', roll: '340',
+      code: 'hsag00', momentSlug: 'aca-passage-2009', deskId: '24', sessionId: '0b0f6c1e-1f7a-4e0e-9d8e-2f1c5a7b9c3d',
+    }
+    const slugs = { '/blog/:slug': 'why-voter-turnout-drops-midterms', '/methodology/:slug': 'corrections', '/incoming-congress/:slug': 'gabe-firment' }
+    for (const route of routes) {
+      const address = route.replace(/:(\w+)/g, (_, name) => real[name] || slugs[route])
+      expect(countedPath(address)).toBe(address)
     }
   })
 })

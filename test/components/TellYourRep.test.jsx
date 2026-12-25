@@ -232,6 +232,27 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     await waitFor(() => expect(analytics.track.mock.calls).toEqual([[event, { by: 'zip' }]]))
   })
 
+  it('counts a lookup when its answer is seen: not while the panel is closed, once when it is opened again, never after leaving', async () => {
+    const context = { kind: 'bill', ref: 'bill:119-hr-1', label: 'H.R. 1', title: 'A bill', href: '/bill/119/hr/1' }
+    let answer
+    lookups.findMembersForAddress.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const searchAndClose = async () => {
+      const page = render(<TellYourRep context={context} />)
+      fireEvent.click(screen.getByRole('button', { name: /Write to your representative/ }))
+      fireEvent.change(await screen.findByRole('textbox', { name: 'ZIP code' }), { target: { value: '99501' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      await act(async () => answer(null))
+      expect(analytics.track).not.toHaveBeenCalled()
+      return page
+    }
+    ;(await searchAndClose()).unmount()
+    await searchAndClose()
+    const toggle = screen.getByRole('button', { name: /Write to your representative/ })
+    for (let i = 0; i < 3; i += 1) fireEvent.click(toggle) // open, close, open
+    expect(analytics.track.mock.calls).toEqual([['lookup_no_match', { by: 'zip' }]])
+  })
+
   it('falls back to the website, then the phone, when no contact page can be derived', () => {
     const { unmount } = render(<TellYourRep context={{ kind: 'member', ref: 'member:X1', label: 'Jane Doe' }} members={[{ bioguideId: 'X1', name: 'Jane Doe', chamber: 'Senate', state: 'ZZ', officialWebsiteUrl: 'https://janedoe.example' }]} />)
     fireEvent.click(screen.getByRole('button', { name: 'Write to Senator Doe' }))

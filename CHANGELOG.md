@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- The counting script no longer gets what follows the question mark in a page's address, which on sign-in links is a one-time code, neither in what it sends nor in the header of its requests. Only the labels a link uses to name its source (`ref` and the five `utm_` ones, one word each) go along. An address with anything but letters, digits and dashes is counted by its kind of page. Of the site a visit came from the script gets the name, not the page or a search.
+- The counting script no longer gets what follows the question mark in a page's address, which on sign-in links is a one-time code, neither in what it sends nor in the header of its requests. Only the labels a link uses to name its source (`ref` and the five `utm_` ones, one word each) go along. An address with a part that looks like nothing on this site is counted by its kind of page. Of the site a visit came from the script gets the name, not the page or a search.
 - When the ZIP code service is down, the lookup and "Write to your representative" say so instead of asking you to check your ZIP code.
 - Clearing your address while My Representatives is still searching clears it for good. The results used to appear anyway.
 

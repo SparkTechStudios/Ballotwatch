@@ -46,7 +46,12 @@ describe('the address sent with everything that is counted', () => {
     ['/bill/119/hr/1?utm_source=tiktok&zip=05401&ref=news&utm_foo=x', '/bill/119/hr/1?ref=news&utm_source=tiktok'],
     ['/this-week?ref=05401&utm_source=me%40example.org&utm_campaign=1+Main+St&utm_content=Jane+Doe&utm_term=who+is+my+senator', '/this-week'],
     ['/politician/V000081-nydia-velazquez/record', '/politician/V000081-nydia-velazquez/record'],
+    ['/this-week?ref=ZIP-05401&utm_source=chatgpt.com&utm_campaign=jan-3', '/this-week?utm_source=chatgpt.com&utm_campaign=jan-3'],
     ['/blog/jane%40example.org', '/blog/[slug]'],
+    ['/blog/05401', '/blog/[slug]'],
+    ['/blog/123-Main-St', '/blog/[slug]'],
+    ['/blog/Jane_Doe', '/blog/[slug]'],
+    ['/politician/jane-doe', '/politician/[bioguideId]'],
     ['/bill/119/hr/1%20Main%20St', '/bill/[congress]/[billType]/[number]'],
   ])('%s', async (from, to) => {
     const sent = await arrive('/')

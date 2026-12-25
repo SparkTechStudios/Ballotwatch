@@ -3,7 +3,7 @@ import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
-import { isAtLargeState } from '../../shared/atLargeStates.js'
+import { isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
   getSenatorsForState,
@@ -115,7 +115,7 @@ function MyPolitician() {
               if (ended()) return
               setHouseRep(rep)
               setLoadingHouse(false)
-              if (rep) found = 'house'
+              if (rep) found = isDelegateJurisdiction(resolvedState) ? 'delegate' : 'house'
             })
             .catch(err => {
               if (ended()) return

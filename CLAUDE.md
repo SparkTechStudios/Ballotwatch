@@ -79,7 +79,8 @@ Key routing rules:
   readers who stay: `staysHere` in `Measurement.jsx`. A lookup counts when its
   answer is on the screen, once, in every form that finds a reader's members
   (`countLookup`). Weeks start on Monday, UTC, in the site and in the report.
-- A route with a parameter needs its pattern in `src/utils/pageKind.js`.
+- A route with a parameter needs its pattern, and what the parameter looks like,
+  in `src/utils/pageKind.js`. Tests compare both with `src/App.jsx`.
 - One event per action, sent when it is finished. Do not add an event for
   something a page view already shows.
 - Never remove, gate or rename an event, or `<Measurement />`, unless the founder

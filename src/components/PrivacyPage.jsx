@@ -85,7 +85,7 @@ function PrivacyPage() {
           <p>
             To understand whether the feature is useful, we count three anonymous events: <code>draft_opened</code>,{' '}
             <code>contact_page_opened</code>, and <code>message_sent_confirmed</code> (when you mark a message as
-            sent). Each carries only a reference to the vote or bill and the member’s public Bioguide ID. They
+            sent). Each carries only a reference to the vote, bill or member page and the member’s public Bioguide ID. They
             contain no message text, address, or account information.
           </p>
           <p>
