@@ -3,6 +3,18 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.1.2] - 2026-12-25
+
+### Added
+
+- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before a Google sign-up.
+- The privacy notice has a section on the iPhone app: what it sends, what it keeps on the phone and what it stores with an account.
+- The plain-text view of both pages (`Accept: text/markdown`) and the served page carry the date of the last change. The iPhone app will show that text before an account is made.
+
+### Fixed
+
+- Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
+
 ## [0.16.1.1] - 2026-12-25
 
 ### Fixed
