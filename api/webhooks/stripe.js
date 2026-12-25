@@ -2,6 +2,70 @@ import Stripe from 'stripe'
 import { supabaseAdmin } from '../_lib/supabase.js'
 import { getHeader, readTextBody } from '../_lib/request.js'
 
+const MONTHLY_LIMITS = { starter: 10000, pro: 100000, enterprise: 0 } // 0 = unlimited
+
+// Stripe has more states than the database keeps (organizations_subscription_status_check).
+const STATUS = {
+  active: 'active',
+  trialing: 'active',
+  past_due: 'past_due',
+  canceled: 'canceled',
+  incomplete_expired: 'canceled',
+}
+
+// Every read and write goes through here. A failed one must fail the webhook, so Stripe sends the event again.
+async function run(query) {
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return data
+}
+
+async function findOwner(metadata, customer) {
+  const { org_id: orgId, supabase_user_id: userId } = metadata
+  const lookups = orgId ? [['organizations', 'id', orgId]]
+    : userId ? [['profiles', 'id', userId]]
+      : [['organizations', 'stripe_customer_id', customer], ['profiles', 'stripe_customer_id', customer]]
+  for (const [table, column, value] of lookups) {
+    const row = await run(supabaseAdmin.from(table).select('id, subscription_id').eq(column, value).maybeSingle())
+    if (row) return { table, ...row }
+  }
+  return null
+}
+
+// Events can arrive late, twice or out of order, so none of them is taken at its word. Each one only says which
+// subscription to look at: Stripe is asked how it stands now, and that is what gets saved.
+async function syncSubscription(stripe, id, sessionMetadata = {}) {
+  const checkedAt = new Date().toISOString()
+  const subscription = await stripe.subscriptions.retrieve(id)
+  const metadata = { ...sessionMetadata, ...subscription.metadata }
+  const owner = await findOwner(metadata, subscription.customer)
+  if (!owner) {
+    console.error(`No account for Stripe subscription ${subscription.id}`)
+    return
+  }
+
+  const status = STATUS[subscription.status] || 'inactive'
+  // The end of an old subscription says nothing about the one that replaced it.
+  if (status !== 'active' && owner.subscription_id && owner.subscription_id !== subscription.id) return
+
+  const periodEnd = subscription.current_period_end ?? subscription.items?.data?.[0]?.current_period_end
+  const row = {
+    stripe_customer_id: subscription.customer,
+    subscription_id: subscription.id,
+    subscription_status: status,
+    current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+    billing_checked_at: checkedAt,
+    updated_at: new Date().toISOString(),
+  }
+  if (owner.table === 'organizations' && metadata.plan in MONTHLY_LIMITS) {
+    row.plan = metadata.plan
+    row.monthly_limit = MONTHLY_LIMITS[metadata.plan]
+  }
+  // Two events handled at once: the one that asked Stripe last wins.
+  await run(supabaseAdmin.from(owner.table).update(row).eq('id', owner.id).or(`billing_checked_at.is.null,billing_checked_at.lte.${checkedAt}`))
+  console.log(`Subscription ${subscription.id} is ${status} (${owner.table} ${owner.id})`)
+}
+
 async function route(req) {
   if (req.method !== 'POST') {
     return new Response('Method not allowed', { status: 405 })
@@ -35,159 +99,19 @@ async function route(req) {
   console.log(`Processing Stripe event: ${event.type}`)
 
   try {
+    const object = event.data.object
     switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object
-        const userId = session.metadata?.supabase_user_id
-        const orgId = session.metadata?.org_id
-
-        if (!userId && !orgId) break
-
-        const subscription = await stripe.subscriptions.retrieve(session.subscription)
-
-        if (orgId) {
-          // B2B org subscription
-          const plan = session.metadata?.plan || 'starter'
-          const limits = { starter: 10000, pro: 100000, enterprise: 0 } // 0 = unlimited
-          await supabaseAdmin
-            .from('organizations')
-            .update({
-              stripe_customer_id: session.customer,
-              subscription_id: subscription.id,
-              subscription_status: 'active',
-              plan,
-              monthly_limit: limits[plan] ?? 10000,
-              current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', orgId)
-
-          console.log(`Activated B2B subscription for org ${orgId} (${plan})`)
-        } else if (userId) {
-          // Consumer subscription (existing flow)
-          await supabaseAdmin
-            .from('profiles')
-            .update({
-              stripe_customer_id: session.customer,
-              subscription_id: subscription.id,
-              subscription_status: 'active',
-              current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', userId)
-
-          console.log(`Activated consumer subscription for user ${userId}`)
-        }
+      case 'checkout.session.completed':
+        if (object.subscription) await syncSubscription(stripe, object.subscription, object.metadata || {})
         break
-      }
-
-      case 'customer.subscription.updated': {
-        const subscription = event.data.object
-        const customerId = subscription.customer
-
-        // Try B2B org first
-        const { data: org } = await supabaseAdmin
-          .from('organizations')
-          .select('id')
-          .eq('stripe_customer_id', customerId)
-          .single()
-
-        if (org) {
-          await supabaseAdmin
-            .from('organizations')
-            .update({
-              subscription_status: subscription.status === 'active' ? 'active' : subscription.status,
-              current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', org.id)
-          console.log(`Updated B2B subscription for org ${org.id}: ${subscription.status}`)
-        } else {
-          // Fall back to consumer profile
-          const { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .select('id')
-            .eq('stripe_customer_id', customerId)
-            .single()
-
-          if (profile) {
-            await supabaseAdmin
-              .from('profiles')
-              .update({
-                subscription_status: subscription.status === 'active' ? 'active' : subscription.status,
-                current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', profile.id)
-            console.log(`Updated consumer subscription for user ${profile.id}: ${subscription.status}`)
-          }
-        }
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted':
+        await syncSubscription(stripe, object.id)
         break
-      }
-
-      case 'customer.subscription.deleted': {
-        const subscription = event.data.object
-        const customerId = subscription.customer
-
-        const { data: org } = await supabaseAdmin
-          .from('organizations')
-          .select('id')
-          .eq('stripe_customer_id', customerId)
-          .single()
-
-        if (org) {
-          await supabaseAdmin
-            .from('organizations')
-            .update({ subscription_status: 'canceled', updated_at: new Date().toISOString() })
-            .eq('id', org.id)
-          console.log(`Canceled B2B subscription for org ${org.id}`)
-        } else {
-          const { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .select('id')
-            .eq('stripe_customer_id', customerId)
-            .single()
-
-          if (profile) {
-            await supabaseAdmin
-              .from('profiles')
-              .update({ subscription_status: 'canceled', updated_at: new Date().toISOString() })
-              .eq('id', profile.id)
-            console.log(`Canceled consumer subscription for user ${profile.id}`)
-          }
-        }
-        break
-      }
-
       case 'invoice.payment_failed': {
-        const invoice = event.data.object
-        const customerId = invoice.customer
-
-        const { data: org } = await supabaseAdmin
-          .from('organizations')
-          .select('id')
-          .eq('stripe_customer_id', customerId)
-          .single()
-
-        if (org) {
-          await supabaseAdmin
-            .from('organizations')
-            .update({ subscription_status: 'past_due', updated_at: new Date().toISOString() })
-            .eq('id', org.id)
-        } else {
-          const { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .select('id')
-            .eq('stripe_customer_id', customerId)
-            .single()
-
-          if (profile) {
-            await supabaseAdmin
-              .from('profiles')
-              .update({ subscription_status: 'past_due', updated_at: new Date().toISOString() })
-              .eq('id', profile.id)
-          }
-        }
+        // Newer Stripe versions keep the subscription one level down.
+        const id = object.subscription ?? object.parent?.subscription_details?.subscription
+        if (id) await syncSubscription(stripe, id)
         break
       }
     }

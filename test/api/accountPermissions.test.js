@@ -13,6 +13,7 @@ vi.mock('@supabase/supabase-js', () => {
       select: () => q,
       eq: (k, v) => (filters.push([k, v]), q),
       is: (k, v) => (filters.push([k, v]), q),
+      or: () => q,
       single: async () => ({ data: find(), error: null }),
       maybeSingle: async () => ({ data: find(), error: null }),
       insert: (row) => ((write = { name, op: 'insert', row }), q),
@@ -37,7 +38,7 @@ vi.mock('stripe', () => ({
     customers = { create: stripe.customers }
     checkout = { sessions: { create: stripe.sessions } }
     webhooks = { constructEvent: () => stripe.event }
-    subscriptions = { retrieve: async () => ({ id: 'sub_1', current_period_end: 1800000000 }) }
+    subscriptions = { retrieve: async () => ({ id: 'sub_1', status: 'active', customer: 'cus_1', current_period_end: 1800000000, metadata: {} }) }
   },
 }))
 

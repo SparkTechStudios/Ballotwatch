@@ -79,14 +79,15 @@ async function route(req) {
     )
 
     // Look up existing Stripe customer
-    let customerId = null
+    let account
 
     if (orgId) {
-      const { data: org } = await supabaseAdmin
+      const { data: org, error } = await supabaseAdmin
         .from('organizations')
-        .select('stripe_customer_id, owner_id')
+        .select('stripe_customer_id, owner_id, subscription_id, subscription_status')
         .eq('id', orgId)
         .maybeSingle()
+      if (error) throw new Error(error.message)
       // Same answer for "not yours" and "doesn't exist", so IDs can't be probed.
       if (!org || org.owner_id !== user.id) {
         return new Response(JSON.stringify({ error: 'Organization not found' }), {
@@ -94,15 +95,25 @@ async function route(req) {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
       }
-      customerId = org.stripe_customer_id
+      account = org
     } else {
-      const { data: profile } = await supabaseAdmin
+      const { data: profile, error } = await supabaseAdmin
         .from('profiles')
-        .select('stripe_customer_id')
+        .select('stripe_customer_id, subscription_id, subscription_status')
         .eq('id', user.id)
         .single()
-      customerId = profile?.stripe_customer_id
+      if (error) throw new Error(error.message)
+      account = profile
     }
+
+    // A second subscription would charge the same account twice. The free API plan has no subscription_id.
+    if (account.subscription_id && ['active', 'past_due'].includes(account.subscription_status)) {
+      return new Response(JSON.stringify({ error: 'This account already has a paid plan' }), {
+        status: 409,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    let customerId = account.stripe_customer_id
 
     // Create Stripe customer if needed
     if (!customerId) {
@@ -112,18 +123,12 @@ async function route(req) {
       })
       customerId = customer.id
 
-      // Save customer ID
-      if (orgId) {
-        await supabaseAdmin
-          .from('organizations')
-          .update({ stripe_customer_id: customerId })
-          .eq('id', orgId)
-      } else {
-        await supabaseAdmin
-          .from('profiles')
-          .update({ stripe_customer_id: customerId })
-          .eq('id', user.id)
-      }
+      // Save customer ID. Stop here if that fails: nobody should pay for an account we cannot find again.
+      const { error } = await supabaseAdmin
+        .from(orgId ? 'organizations' : 'profiles')
+        .update({ stripe_customer_id: customerId })
+        .eq('id', orgId || user.id)
+      if (error) throw new Error(error.message)
     }
 
     const metadata = orgId
@@ -138,6 +143,8 @@ async function route(req) {
       success_url: `${returnUrl}?session_id={CHECKOUT_SESSION_ID}&success=true`,
       cancel_url: `${returnUrl}?canceled=true`,
       metadata,
+      // Later events carry only the subscription, so it has to say whose it is too.
+      subscription_data: { metadata },
     })
 
     return new Response(JSON.stringify({ url: session.url }), {

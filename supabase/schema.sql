@@ -412,6 +412,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   subscription_status TEXT DEFAULT 'inactive', -- 'active', 'inactive', 'canceled', 'past_due'
   subscription_id TEXT,
   current_period_end TIMESTAMPTZ,
+  billing_checked_at TIMESTAMPTZ, -- when Stripe was last asked
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -487,6 +488,7 @@ CREATE TABLE IF NOT EXISTS organizations (
     CHECK (plan IN ('free', 'starter', 'pro', 'enterprise')),
   monthly_limit INTEGER DEFAULT 10000,
   current_period_end TIMESTAMPTZ,
+  billing_checked_at TIMESTAMPTZ, -- when Stripe was last asked
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
