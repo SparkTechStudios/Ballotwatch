@@ -3,6 +3,34 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.0] - 2026-12-26
+
+### Added
+
+- Every bill of this Congress has its sponsor, cosponsors, committees, policy area and the day it was introduced, as soon as the official record has them. Until now BallotWatch knew the sponsor of one bill in four, and one cosponsor in six. The facts come from the bill status files Congress publishes every day on govinfo.gov, free and without a key.
+- 126 bills BallotWatch did not have, most of them from October 2026.
+- `npx tsx --env-file=.env etl/billFacts.ts`, which fills all this in the first time. It only counts what would change until it is told to `--write`, it saves what it takes to go back, and `--undo` goes back. The nightly import writes nothing from the files until that has run once.
+
+### Changed
+
+- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov only for bills the files do not have yet, so it takes about 25 minutes instead of 45.
+- The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
+- Where a member's page as search engines read it, its Markdown and the MCP tools count the bills a member sponsored or cosponsored, they say since when: January 2025.
+- The day a committee got a bill is the day the bill was sent there, in Washington. It used to be the day of the last thing the committee did. A committee keeps its own line when one of its subcommittees has the bill.
+- Writing explanations of bills may take 17 minutes a night, not 20. That is what the longer imports left it, so a shorter import does not mean more paid explanations.
+
+### Fixed
+
+- 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
+- Bills have all their cosponsors. We read only the first 20 of each.
+- 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
+- `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
+- "Load more" in the bills list neither repeats nor skips bills introduced on the same day.
+
+### Removed
+
+- From the nightly import: listing every bill touched in the last 100 days, and asking for the details of up to 1,000 of them.
+
 ## [0.16.4.0] - 2026-12-26
 
 ### Added
