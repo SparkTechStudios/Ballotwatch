@@ -3,6 +3,13 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.1.3] - 2026-12-26
+
+### Fixed
+
+- The Bills page opens with the bills where something happened last. It used to sort only the 20 bills whose pages Congress.gov had touched last, so "Latest action" could open with a year-old bill. It now reads 500 before it sorts, and shows 20 at a time.
+- Every list from Congress.gov comes in the order that was asked for. The site sent the order in a form that Congress.gov ignores, without an error: the Bills page, the notable bills and the shutdown tracker's funding bills all read a random part of the list.
+
 ## [0.16.1.2] - 2026-12-25
 
 ### Added
