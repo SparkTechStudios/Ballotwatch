@@ -152,7 +152,7 @@ final class VoteGistTests: XCTestCase {
     }
     func testSenateAmendmentStoredWithoutAQuestionIsNamed() {
         let call = RollCall(id: "senate-119-1-564", billID: "119-s-2296", question: nil,
-                            description: "Curtis Amdt. No. 3697; To require a review of the methodologies.", votedAt: nil, createdAt: nil)
+                            description: "Curtis Amdt. No. 3697; To require a review of the methodologies.", votedAt: nil, createdAt: nil, officialResult: "Rejected")
         let stats = RollCallStats(rollCallID: call.id, demYea: 1, demNay: 46, repYea: 50, repNay: nil, indYea: nil, indNay: nil)
         let item = ProfileVote(vote: row(nil).vote, call: call, stats: stats, fallbackTitle: nil)
         XCTAssertEqual(item.result, "Amendment failed 51 to 46.")   // it needed 60
