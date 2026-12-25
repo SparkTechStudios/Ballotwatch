@@ -3,6 +3,39 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.3.0] - 2026-12-26
+
+### Added
+
+- When each member of Congress started, and when they left. The nightly import reads both from congress-legislators, a public-domain list that volunteers keep, for everyone who has served since 1973. A member who joins, leaves or moves to the other chamber is in our data the morning after the list has it.
+- `npx tsx --env-file=.env etl/memberTerms.ts`, which fills in these dates the first time. It only counts what would change until it is told to `--write`, and it saves the whole table first. The nightly import leaves the table alone until that has run once.
+- A member who came back says so: "Serving since December 15, 2026. Served before from 1993 to 2025."
+- In the MCP tools, `get_member` and `get_member_record` say in `service` how long somebody has served or did serve. `get_member_record` adds `served_until`.
+
+### Changed
+
+- One rule decides who serves in Congress, for the website, the pages the server sends, Markdown, structured data, record cards, share images, the members index, the open data, the MCP tools and the iPhone app. Where nobody can say, a page names the chamber and claims nothing.
+- Somebody who left is "Former U.S. Senator for South Carolina", with the years they served. Their voting record stays in full.
+- Congress history says when each term ran ("2023 to 2025"), and gives the day when a member joined or left in between.
+- On January 3, 2027 the old Congress ends at noon in Washington. From that minute no lookup and no list offers its members, and district lines change with them. Members of the new Congress appear as soon as Congress.gov or our own dates have them. Until they are complete, pages say that we are still updating who serves.
+- In the MCP tools, `serving_since` is the first day of service without a break, no longer the start of the Congress. `serving` is null while nobody can say.
+- In the open data, `serving_current_congress` is empty while nobody can say, and the notes on `reason_for_end` say that we never fill it in.
+
+### Fixed
+
+- People who left no longer look like members. Lindsey Graham, Jon Husted and 18 others had "Serving since", "Current term" and a button to write to them.
+- Saved representatives who left are called "Former Senator" or "Former Representative".
+- Past terms no longer say "to present".
+- Delegates are called Delegate, and Puerto Rico's member Resident Commissioner, on pages, on cards, in letters and in the iPhone app. A seat for a whole state or territory no longer reads "DC-0".
+- Campaign money also loads on the pages of delegates.
+
+### Removed
+
+- For somebody who left: the letter tool, the office address, the phone number, the official website, and the job title in structured data.
+- The old Congress's member list as a stand-in while the new one is being filled, on the website and in the iPhone app.
+- The heading "Left office or replaced during recorded votes" in the members index. It says "Former Members".
+- `etl/backfillHistorical.ts` no longer writes over the terms we already have. It would wipe the dates.
+
 ## [0.16.1.0] - 2026-12-26
 
 ### Added
