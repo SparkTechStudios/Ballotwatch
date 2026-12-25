@@ -4,7 +4,7 @@
 
 import { supabaseAdmin } from './supabase.js'
 import { parseBillId, formatBillNumber } from './billCard.js'
-import { parseRollCallId, deriveResult, resultKind, saneTally, tallyFromStats, voteSourceUrl } from './rollCallResult.js'
+import { parseRollCallId, deriveResult, resultKind, saneTally, succeeded, tallyFromStats, voteSourceUrl } from './rollCallResult.js'
 import { memberGate, rollCallGate, billGate, explanationMatchesBill, isPlaceholderTitle } from './indexGate.js'
 import { getDataUpdatedAt } from './etlMeta.js'
 import { MAX_ROLL_CALL_ROWS, EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION, congressGovMemberUrl, bioguideUrl } from './site.js'
@@ -207,7 +207,7 @@ export async function getRecordPage(bioguideId) {
   let rollCallStats = []
   if (ids.length) {
     const [rcRes, rcsRes] = await Promise.all([
-      supabaseAdmin.from('roll_calls').select('id, question, description, bill_id').in('id', ids),
+      supabaseAdmin.from('roll_calls').select('id, question, description, bill_id, official_result').in('id', ids),
       supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', ids),
     ])
     rollCalls = must(rcRes, 'roll_calls') || []
@@ -225,7 +225,7 @@ export async function getRollCallPage(rollCallId) {
   const id = rollCallId.toLowerCase()
 
   const [{ data: rc }, { data: stats }, { data: memberVotes }, updatedAt] = await Promise.all([
-    supabaseAdmin.from('roll_calls').select('id, bill_id, question, description, voted_at, updated_at').eq('id', id).maybeSingle(),
+    supabaseAdmin.from('roll_calls').select('id, bill_id, question, description, voted_at, official_result, updated_at').eq('id', id).maybeSingle(),
     supabaseAdmin.from('roll_call_stats').select('dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').eq('roll_call_id', id).maybeSingle(),
     supabaseAdmin.from('votes')
       .select('position, source_url, voted_at, politicians:politician_id ( id, name, party, state, district, chamber )')
@@ -257,7 +257,7 @@ export async function getRollCallPage(rollCallId) {
   const sane = tally ? saneTally(tally.yea, tally.nay, parsed.chamber) : false
   const countedYeaNay = rows.length ? counted.yea + counted.nay : null
   const gate = rollCallGate({ yea: tally?.yea ?? null, nay: tally?.nay ?? null, countedYeaNay: hasStats ? countedYeaNay : null, sane })
-  const result = tally && sane ? deriveResult(rc.question, tally.yea, tally.nay, parsed.chamber, rc.description, id) : null
+  const result = tally && sane ? deriveResult(rc.question, tally.yea, tally.nay, parsed.chamber, rc.description, rc.official_result) : null
 
   const votes = rows
     .map((v) => ({ position: v.position, member: v.politicians }))
@@ -280,6 +280,7 @@ export async function getRollCallPage(rollCallId) {
     } : null,
     result,
     resultKind: resultKind(result),
+    resultOfficial: succeeded(rc.official_result) !== null,
     votes,
     source_url: voteSourceUrl(id, rows[0]?.source_url),
     indexable: gate.indexable,
@@ -295,7 +296,7 @@ export async function getBillPage(billId) {
 
   const [{ data: bill }, { data: rcs }, { data: explanation }, updatedAt] = await Promise.all([
     supabaseAdmin.from('bills').select('id, title, introduced_at, summary, crs_summary, policy_area, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, updated_at').eq('id', id).maybeSingle(),
-    supabaseAdmin.from('roll_calls').select('id, question, description, voted_at').eq('bill_id', id).order('voted_at', { ascending: false, nullsFirst: false }),
+    supabaseAdmin.from('roll_calls').select('id, question, description, voted_at, official_result').eq('bill_id', id).order('voted_at', { ascending: false, nullsFirst: false }),
     supabaseAdmin.from('bill_explanations').select('paragraphs, bill_title, key_points, source_kind, source_label, source_date, source_url').eq('bill_key', id).eq('model', EXPLANATION_MODEL).eq('prompt_version', EXPLANATION_PROMPT_VERSION).maybeSingle(),
     lastRun(),
   ])
@@ -312,7 +313,7 @@ export async function getBillPage(billId) {
     const meta = parseRollCallId(r.id)
     const t = tallyFromStats(statsById.get(r.id))
     const ok = t.yea != null && saneTally(t.yea, t.nay, meta?.chamber)
-    const result = ok ? deriveResult(r.question, t.yea, t.nay, meta?.chamber, r.description, r.id) : null
+    const result = ok ? deriveResult(r.question, t.yea, t.nay, meta?.chamber, r.description, r.official_result) : null
     rollCalls.push({ id: r.id, chamber: meta?.chamber || null, question: r.question, voted_at: r.voted_at, tally: ok ? { yea: t.yea, nay: t.nay } : null, result, resultKind: resultKind(result) })
   }
 
@@ -362,7 +363,7 @@ const HOME_RECENT = 5
 export async function getHomeVotes() {
   const rcs = must(
     await supabaseAdmin.from('roll_calls')
-      .select('id, bill_id, question, description, voted_at')
+      .select('id, bill_id, question, description, voted_at, official_result')
       .not('voted_at', 'is', null)
       .order('voted_at', { ascending: false })
       .limit(HOME_SCAN),
@@ -384,7 +385,7 @@ export async function getHomeVotes() {
     const meta = parseRollCallId(r.id)
     const t = tallyFromStats(statsById.get(r.id))
     const sane = saneTally(t.yea, t.nay, meta.chamber)
-    const result = sane ? deriveResult(r.question, t.yea, t.nay, meta.chamber, r.description, r.id) : null
+    const result = sane ? deriveResult(r.question, t.yea, t.nay, meta.chamber, r.description, r.official_result) : null
     const b = r.bill_id ? billsById.get(r.bill_id) : null
     return {
       id: r.id,
@@ -399,6 +400,7 @@ export async function getHomeVotes() {
       tally: sane ? { yea: t.yea, nay: t.nay } : null,
       result,
       resultKind: resultKind(result),
+      resultOfficial: succeeded(r.official_result) !== null,
     }
   })
   const latest = shaped.find((r) => r.tally) || null

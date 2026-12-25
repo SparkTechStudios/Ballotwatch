@@ -137,7 +137,7 @@ describe('renderMarkdown', () => {
 
     const rc = renderMarkdown(rollCall)
     expect(rc).toContain('- Tally: 380 yea, 40 nay, 15 not voting')
-    expect(rc).toContain('- Result (derived from tally and question): Passed')
+    expect(rc).toContain('- Result (only what the tally proves): Passed')
     expect(rc).toContain('| [Nancy Pelosi](https://www.ballotwatch.io/politician/P000197-nancy-pelosi) | Democratic CA-11 | Nay |')
 
     const b = renderMarkdown(bill)

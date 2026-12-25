@@ -33,23 +33,24 @@ search.
 ## Derived Fields
 
 BallotWatch stores the record as ingested. One field is added when a page is
-made: a roll call's result. The server, the website, the MCP tools and the open
-data all take it from `api/_lib/rollCallResult.js`; the iPhone app follows the
-same rule. The API and MCP tools label this field `result_derived`.
+made: a roll call's result, in the site's own words ("Motion agreed to"). The
+server, the website, the MCP tools and the open data all take it from
+`api/_lib/rollCallResult.js`; the iPhone app follows the same rule. The API and
+MCP tools label this field `result_derived`.
 
-House: worked out from the question and the tally. Suspension of the rules and
-veto overrides need two-thirds of those voting, everything else a simple
-majority; a tie fails.
+The outcome is the chamber's own, because a count cannot say it. Passage and
+amendments in the Senate sometimes need 60 votes by agreement, and the Vice
+President can break a tie. The nightly import reads it from the vote lists of
+Congress.gov (House) and the Senate
+(`https://www.senate.gov/legislative/LIS/roll_call_lists/`) and stores the
+chamber's word, such as "Agreed to", in `roll_calls.official_result`. The lists
+cover the whole Congress, so a later correction arrives by itself. A tied
+question that succeeded did so by the Vice President's vote; a ruling of the
+chair is the exception, because it stands on a tie.
 
-Senate: the outcome in the Senate's own vote lists
-(`https://www.senate.gov/legislative/LIS/roll_call_lists/`), because a count
-cannot say it. Passage and amendments sometimes need 60 votes by agreement, and
-the Vice President can break a tie. `npm run data:senate-results` reads the
-lists and writes `shared/senateResults.generated.js`, which records the last
-roll call of each list and the day it was read. For a tie that succeeded it also
-reads the vote's own record, to check that the Vice President broke it.
-
-A Senate vote newer than those lists says only what its count proves:
+Until the import has read a vote, its result is only what the count proves. In
+the House that is a simple majority, or two-thirds for suspension of the rules
+and veto overrides; a tie fails. In the Senate:
 
 - More no than yes: it failed.
 - A yes majority on a nomination, or on cloture for one: it succeeded.
@@ -57,10 +58,6 @@ A Senate vote newer than those lists says only what its count proves:
   amendment or suspending a rule: it succeeded.
 - A tie: "Tied", with a link to the official record.
 - Any other yes majority under 60: no result, only the count.
-
-Caveat: The lists have to be read again after the Senate votes. Storing the
-official result in the ETL would end that; see the roll-call result item in
-`TODOS.md`.
 
 ## District Lookup
 

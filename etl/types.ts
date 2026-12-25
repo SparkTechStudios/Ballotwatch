@@ -244,6 +244,9 @@ export interface TransformedData {
   bills: Map<string, Bill>;
   rollCalls: Map<string, RollCall>;
   votes: Vote[];
+  // How every listed roll call ended, in the chamber's own word, by roll-call
+  // id (VoteExtractReport); emitted only by the votes phase.
+  officialResults?: Map<string, string>;
   // Optional bill-enrichment data; emitted only by extractIntroducedBills.
   // Persisted in strict order (bills → routings → cosponsors) per eng-review D19.
   billCommitteeRoutings?: BillCommitteeRouting[];

@@ -686,7 +686,7 @@ final class BillDetailModel: ObservableObject {
             // are double-counted).
             guard FloorVotes.isSane(yea: s.totalYea, nay: s.totalNay, chamber: chamber) else { return nil }
             let result = FloorVotes.deriveResult(question: call.question, yea: s.totalYea, nay: s.totalNay, chamber: chamber,
-                                                 description: call.description, rollCallID: call.id)
+                                                 description: call.description, officialResult: call.officialResult)
             let parties: [PartySplit.Count] = [
                 .init(party: .republican, yes: s.repYea ?? 0, no: s.repNay ?? 0),
                 .init(party: .democrat, yes: s.demYea ?? 0, no: s.demNay ?? 0),

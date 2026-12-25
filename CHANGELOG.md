@@ -3,6 +3,23 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.1.0] - 2026-12-25
+
+### Added
+
+- Every vote keeps its official result. The nightly import reads how each vote ended, in the House Clerk's and the Senate's own words, for the whole Congress, and stores it with the vote. A later correction by the House or the Senate arrives by itself.
+- The MCP tool `get_roll_call` says with `result_official` whether the result is the official one.
+
+### Changed
+
+- House results are the Clerk's too. They used to be worked out from the question and the count.
+- The website, the server, the API, the MCP tools, the open data and the iPhone app all show the stored result. A vote the import has not read yet still says only what its count proves.
+- The foot of a vote page says which official record the result comes from.
+
+### Removed
+
+- `npm run data:senate-results` and the list it wrote. Nobody has to run anything after the Senate votes anymore.
+
 ## [0.16.0.3] - 2026-12-25
 
 ### Added

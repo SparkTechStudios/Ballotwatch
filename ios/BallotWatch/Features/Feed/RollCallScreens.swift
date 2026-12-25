@@ -234,7 +234,7 @@ private struct RollCallPage: View {
             .padding(.top, 12)
             .accessibilityHidden(true)
 
-            if let line = FloorVotes.tieLine(rollCallID: rc.id, result: rc.result, yea: tally.yea, nay: tally.nay) {
+            if let line = FloorVotes.tieLine(chamber: rc.meta.chamber, result: rc.result, yea: tally.yea, nay: tally.nay) {
                 Text(line)
                     .font(Typo.inter(16))
                     .foregroundStyle(theme.text)
@@ -382,7 +382,7 @@ private struct RollCallPage: View {
     private var colophon: some View {
         var methodology = AttributedString("Methodology")
         methodology.link = Config.siteURL.appendingPathComponent("methodology")
-        return (Text("Data from Congress.gov, the House Clerk, and the Senate. \(FloorVotes.resultSource(rollCallID: rc.id)) ")
+        return (Text("Data from Congress.gov, the House Clerk, and the Senate. \(FloorVotes.resultSource(chamber: rc.meta.chamber, official: rc.resultOfficial)) ")
             + Text(methodology))
             .font(Typo.inter(13))
             .foregroundStyle(theme.textMuted)
@@ -560,6 +560,8 @@ struct RollCallData: Sendable {
     let tally: Tally?
     let party: PartySplit?
     let result: String?
+    /// The result is the chamber's own, not only what the count proves.
+    let resultOfficial: Bool
     let sourceURL: URL?
     let votes: [MemberVote]
 }
@@ -627,7 +629,8 @@ final class RollCallModel: ObservableObject {
             if let t = tally, !FloorVotes.isSane(yea: t.yea, nay: t.nay, chamber: meta.chamber) { tally = nil }
 
             let result = tally.flatMap {
-                FloorVotes.deriveResult(question: call.question, yea: $0.yea, nay: $0.nay, chamber: meta.chamber, description: call.description, rollCallID: id)
+                FloorVotes.deriveResult(question: call.question, yea: $0.yea, nay: $0.nay, chamber: meta.chamber, description: call.description,
+                                        officialResult: call.officialResult)
             }
 
             let party = stats.map {
@@ -645,6 +648,7 @@ final class RollCallModel: ObservableObject {
                 id: id, meta: meta,
                 question: call.question?.floorNonEmpty, description: call.description?.floorNonEmpty,
                 votedAt: votedAt, bill: bill, tally: tally, party: party, result: result,
+                resultOfficial: FloorVotes.officialOutcome(call.officialResult) != nil,
                 sourceURL: source, votes: members
             ))
         } catch {

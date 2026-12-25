@@ -33,7 +33,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
-- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A Senate roll call's result (Passed, Rejected, ...) is the one in the Senate's official record; a House result is derived from the tally and the question.
+- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate; until that has been read, only what the count proves.
 - Bill explanations marked as AI-written summarize the official CRS summary; quote the CRS summary for anything precise.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 
@@ -50,7 +50,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - MCP server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json
 - Human page: https://www.ballotwatch.io/open#download
 
-BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested; the only derived field is a House roll call's result, computed from the tally and the question. Senate results come from the Senate's official record. Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
+BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
 
 ## Canonical URLs
 
@@ -194,7 +194,7 @@ Columns:
 
 ## roll_calls: Roll-call votes
 
-Every recorded roll call with the question, the bill, the yea/nay tally by party, and the result: the official outcome for a Senate vote, worked out from the tally and the question for a House vote. Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.
+Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.
 Files: roll_calls.csv.gz, roll_calls.ndjson.gz; per Congress: roll_calls-{congress}.csv.gz, roll_calls-{congress}.ndjson.gz
 Primary key: id
 Foreign keys: bill_id -> bills.id
@@ -330,7 +330,7 @@ List the open-data bulk files (latest snapshot manifest). The manifest of the la
 
 Endpoint: https://www.ballotwatch.io/mcp. Transport: Streamable HTTP, stateless, no auth (same per-IP limits as the API). POST JSON-RPC 2.0 with Content-Type: application/json and Accept: application/json, text/event-stream. A plain GET returns a JSON manifest.
 Server: ballotwatch 1.1.1. Server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json.
-Instructions the server sends: BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call "result_derived" is the Senate's official outcome on a Senate vote, and computed from the tally and question on a House vote. Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.
+Instructions the server sends: BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call "result_derived" is the official outcome in plain words, or only what the tally proves until that has been read (get_roll_call says which in "result_official"). Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.
 
 ## find_representatives (Find representatives)
 
@@ -400,7 +400,7 @@ Arguments:
 
 ## get_roll_call (Get roll call)
 
-One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote newer than our copy of the official results, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie.
+One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie.
 Arguments:
   - congress (integer, required, min 1, max 200): Congress number, 1 to 200, e.g. 119 for the 119th Congress (2025-2026)
   - chamber (one of house|senate, required): Chamber, lowercase: "house" or "senate"

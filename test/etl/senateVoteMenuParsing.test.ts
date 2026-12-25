@@ -38,7 +38,7 @@ const PLAIN_VOTE = `<vote>
       <title>A joint resolution</title>
     </vote>`
 
-const menuXml = (body: string) => `<vote_summary><votes>${body}</votes></vote_summary>`
+const menuXml = (session: number, body: string) => `<vote_summary><congress>119</congress><session>${session}</session><votes>${body}</votes></vote_summary>`
 
 const voteDetailXml = `<roll_call_vote>
   <vote_date>${iso}</vote_date>
@@ -81,9 +81,9 @@ function installFetchStub() {
     }
     if (url.includes('/v3/house-vote')) return res({ houseRollCallVotes: [] }, true)
     if (url.includes('vote_menu_119_2.xml')) {
-      return res(menuXml(`${EN_BLOC_VOTE}${PLAIN_VOTE}`), false)
+      return res(menuXml(2, `${EN_BLOC_VOTE}${PLAIN_VOTE}`), false)
     }
-    if (url.includes('vote_menu_')) return res(menuXml(''), false)
+    if (url.includes('vote_menu_')) return res(menuXml(1, ''), false)
     if (url.includes('roll_call_votes')) {
       fetched.push(url)
       return res(voteDetailXml, false)

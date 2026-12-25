@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { parseRollCallId, parseBill, sane } from './floorVotes'
-import { deriveResult, voteSourceUrl } from '../../api/_lib/rollCallResult.js'
+import { deriveResult, succeeded, voteSourceUrl } from '../../api/_lib/rollCallResult.js'
 import { isPlaceholderTitle } from '../../api/_lib/indexGate.js'
 
 // Matches api/_lib/site.js MAX_ROLL_CALL_ROWS: 435 + 100 plus slack.
@@ -41,6 +41,7 @@ export function fromPrerender(data) {
     tally: data.tally || null,
     party: data.party || null,
     result: data.result || null,
+    resultOfficial: data.resultOfficial === true,
     sourceUrl: data.source_url || null,
     votes: (data.votes || []).map((v) => ({ position: v.position, member: v.member })),
   }
@@ -60,7 +61,7 @@ export async function getRollCall({ congress, chamber, session, roll }) {
   if (!meta) return null
 
   const [{ data: rc }, { data: stats }, { data: rows }] = await Promise.all([
-    supabase.from('roll_calls').select('id, bill_id, question, description, voted_at').eq('id', id).maybeSingle(),
+    supabase.from('roll_calls').select('id, bill_id, question, description, voted_at, official_result').eq('id', id).maybeSingle(),
     supabase.from('roll_call_stats').select('dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').eq('roll_call_id', id).maybeSingle(),
     supabase.from('votes').select('position, source_url, voted_at, politicians:politician_id ( id, name, party, state, district )').eq('roll_call_id', id).limit(MAX_ROLL_CALL_ROWS),
   ])
@@ -81,7 +82,7 @@ export async function getRollCall({ congress, chamber, session, roll }) {
     ? { yea: statYea, nay: statNay, present: counted.present, notVoting: counted.notVoting }
     : (members.length ? counted : null)
   const trusted = tally ? sane(tally.yea, tally.nay, meta.chamber) : false
-  const result = trusted ? deriveResult(rc.question, tally.yea, tally.nay, meta.chamber, rc.description, id) : null
+  const result = trusted ? deriveResult(rc.question, tally.yea, tally.nay, meta.chamber, rc.description, rc.official_result) : null
 
   return {
     id,
@@ -97,6 +98,7 @@ export async function getRollCall({ congress, chamber, session, roll }) {
       ind: { yea: stats.ind_yea || 0, nay: stats.ind_nay || 0 },
     } : null,
     result,
+    resultOfficial: succeeded(rc.official_result) !== null,
     sourceUrl: voteSourceUrl(id, members[0]?.source_url),
     votes: members
       .map((r) => ({ position: r.position, member: r.politicians }))

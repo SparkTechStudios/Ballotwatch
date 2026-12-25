@@ -368,8 +368,8 @@ enum MembersIndustry {
 /// Web `resultKind` in api/_lib/rollCallResult.js; the result word itself is
 /// `FloorVotes.deriveResult`, shared by every screen.
 enum MembersRollCallResult {
-    static func derive(question: String?, description: String?, yea: Int, nay: Int, chamber: Chamber?, rollCallID: String?) -> String? {
-        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: chamber, description: description, rollCallID: rollCallID)
+    static func derive(question: String?, description: String?, yea: Int, nay: Int, chamber: Chamber?, officialResult: String?) -> String? {
+        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: chamber, description: description, officialResult: officialResult)
     }
 
     static func passed(_ result: String) -> Bool { FloorVotes.succeeded(result) == true }

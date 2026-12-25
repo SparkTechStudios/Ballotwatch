@@ -136,7 +136,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'roll_calls',
     title: 'Roll-call votes',
-    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the result: the official outcome for a Senate vote, worked out from the tally and the question for a House vote. Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.',
+    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.',
     scopes: ['all', 'congress'],
     primaryKey: ['id'],
     foreignKeys: [{ fields: 'bill_id', reference: { resource: 'bills', fields: 'id' } }],

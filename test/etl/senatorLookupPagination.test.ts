@@ -56,7 +56,7 @@ const senator = {
   terms: { item: [{ chamber: 'Senate', startYear: 2025 }] },
 }
 
-const voteMenuXml = `<vote_summary><votes><vote>
+const voteMenuXml = `<vote_summary><congress>${CONGRESS}</congress><session>${SESSION}</session><votes><vote>
   <vote_number>207</vote_number>
   <vote_date>${voteDay}</vote_date>
   <issue>S.J.Res. 180</issue>

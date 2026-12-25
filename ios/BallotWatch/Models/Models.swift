@@ -297,12 +297,16 @@ struct RollCall: Codable, Identifiable, Hashable, Sendable {
     let description: String?
     let votedAt: String?
     let createdAt: String?
+    /// How the vote ended, in the chamber's own words ("Agreed to", "Not
+    /// Sustained"), or nil until the import has read it.
+    var officialResult: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, question, description
         case billID = "bill_id"
         case votedAt = "voted_at"
         case createdAt = "created_at"
+        case officialResult = "official_result"
     }
 
     var meta: RollCallMeta? { RollCallMeta(id: id) }

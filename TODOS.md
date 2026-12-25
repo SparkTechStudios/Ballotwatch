@@ -50,12 +50,6 @@
 ## ~~Apply the anonymous-usage migration in production~~
 **Status:** Done 2026-09-05. `20260905170000_anonymous_api_usage.sql` (creates the B2B API tables that had never existed in production) and `20260905190000_api_grants_hardening.sql` (column-level grants so a signed-in user cannot set their own plan) are applied to the linked project.
 
-## Persist the official roll-call result from the ETL
-**Priority:** High
-**Blocked by:** Nothing
-**Context:** Senate results come from the Senate's own lists through a generated file (`npm run data:senate-results`, `shared/senateResults.generated.js`), so someone has to run it after the Senate votes; until then a new vote says only what its count proves (`deriveResult` in `api/_lib/rollCallResult.js`). House results are still worked out from the tally and the question. The ETL already extracts the official `result` string from the House and Senate XML (`etl/extractHouseVotes.ts`) and drops it in `etl/transform.ts`.
-**What to do:** Add `roll_calls.result TEXT`, persist it in the ETL with the Senate's tie breaker, backfill the 119th, and prefer it everywhere `deriveResult` runs; then the generated file can go. Until then, run the script every day the Senate votes, for example from the daily ETL workflow.
-
 ## One-off CRS summary and policy-area backfill across the archive
 **Priority:** Medium
 **Blocked by:** Nothing (v0.6.1.0 stopped the loader nulling these columns)

@@ -149,12 +149,11 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
   zero and no larger than the chamber (435 / 100). Some ingested
   `roll_call_stats` rows double-count party columns; those are suppressed. Where
   the batch job lags, counts are recomputed from individual votes instead.
-- **Senate results are the official ones.** `SenateResults.generated.swift`
-  holds how each roll call ended, from the Senate's own lists; the website's
-  script writes it (`npm run data:senate-results`). A vote newer than the lists
-  says only what its count proves, and a tie says "Tied".
-- **House results use real thresholds.** Suspension of the rules needs
-  two-thirds, everything else a simple majority, and a tie fails.
+- **Results are the official ones.** `roll_calls.official_result` holds how each
+  vote ended, in the words of the House Clerk and the Senate; the nightly import
+  fills it. A Senate vote without it says only what its count proves, and a tie
+  says "Tied". A House vote without it uses the real thresholds: two-thirds to
+  suspend the rules or override a veto, otherwise a simple majority.
 - **Placeholder bill titles are hidden.** Titles that merely repeat the bill
   number show as the number alone.
 - **Independence** counts only Yea/Nay votes where a party breakdown exists.

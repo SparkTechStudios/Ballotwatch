@@ -204,7 +204,7 @@ export function rollCallRow(id: string, rc: Row | undefined, stats: StatsRow | u
     rep_nay: sane ? stats!.rep_nay ?? 0 : null,
     ind_yea: sane ? stats!.ind_yea ?? 0 : null,
     ind_nay: sane ? stats!.ind_nay ?? 0 : null,
-    result: sane ? deriveResult(question, yea, nay, p.chamber, description, id) : null,
+    result: sane ? deriveResult(question, yea, nay, p.chamber, description, (rc?.official_result as string) ?? null) : null,
     page_url: `${SITE_ORIGIN}${rollCallPath(id)}`,
     source_url: officialRollCallUrl(id) ?? fallback.source_url ?? null,
   };
@@ -496,7 +496,7 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
   // 6. roll_calls: every id in roll_calls or referenced by a vote.
   {
     const rcs = new Map<string, Row>();
-    for await (const page of paginate(client, 'roll_calls', 'id, bill_id, question, description, voted_at', { orderBy: ['id'], pageSize })) {
+    for await (const page of paginate(client, 'roll_calls', 'id, bill_id, question, description, voted_at, official_result', { orderBy: ['id'], pageSize })) {
       for (const r of page) rcs.set(String(r.id).toLowerCase(), r);
     }
     const stats = new Map<string, StatsRow>();

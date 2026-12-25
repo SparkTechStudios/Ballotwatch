@@ -213,7 +213,7 @@ function RollCallPage() {
       </section>
 
       <footer className="rc-colophon">
-        Data from Congress.gov, the House Clerk, and the Senate. {resultSource(rc.id)}{' '}
+        Data from Congress.gov, the House Clerk, and the Senate. {resultSource(rc)}{' '}
         <Link to="/methodology">Methodology</Link> · <Link to="/glossary">Glossary</Link> · <a href="/llms.txt">For agents</a>
       </footer>
     </article>

@@ -86,22 +86,36 @@ final class FloorVoteRulesTests: XCTestCase {
         XCTAssertEqual(Glossary.termForQuestion(question), "veto")
     }
 
-    // MARK: Senate results come from the official record
+    // MARK: The outcome is the chamber's own, once the import has read it
 
-    private func senate(_ question: String?, _ yea: Int, _ nay: Int, _ description: String?, id: String = "senate-119-2-4999") -> String? {
-        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: .senate, description: description, rollCallID: id)
+    private func senate(_ question: String?, _ yea: Int, _ nay: Int, _ description: String?, official: String? = nil) -> String? {
+        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: .senate, description: description, officialResult: official)
     }
 
-    func testOfficialSenateResults() {
-        XCTAssertEqual(senate("On the Nomination", 50, 50, "Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense", id: "senate-119-1-15"), "Confirmed")
-        XCTAssertEqual(senate("On Passage of the Bill", 50, 50, "H.R. 1, as Amended; A bill to provide for reconciliation.", id: "senate-119-1-372"), "Passed")
-        XCTAssertEqual(senate("On Passage of the Bill", 55, 45, "Upon Reconsideration, H.R. 5371; A bill making continuing appropriations.", id: "senate-119-1-535"), "Failed")
-        XCTAssertEqual(senate("On the Joint Resolution", 50, 50, "S. J. Res. 82; A joint resolution.", id: "senate-119-1-654"), "Failed on a tie")
+    func testOfficialResults() {
+        XCTAssertEqual(senate("On the Nomination", 50, 50, "Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense", official: "Confirmed"), "Confirmed")
+        XCTAssertEqual(senate("On Passage of the Bill", 50, 50, "H.R. 1, as Amended; A bill to provide for reconciliation.", official: "Passed"), "Passed")
+        XCTAssertEqual(senate("On Passage of the Bill", 55, 45, "Upon Reconsideration, H.R. 5371; A bill making continuing appropriations.", official: "Rejected"), "Failed")
+        XCTAssertEqual(senate("On the Joint Resolution", 50, 50, "S. J. Res. 82; A joint resolution.", official: "Rejected"), "Failed on a tie")
         // Stored without a question: the description says what it was.
-        XCTAssertEqual(senate(nil, 50, 50, "Graham Amdt. No. 2848; To improve the bill.", id: "senate-119-1-370"), "Amendment agreed to")
-        XCTAssertEqual(senate(nil, 56, 44, "Motion to Waive Section 313(b)(1)(D) of the CBA Re: Cornyn Amdt. No. 2705; To reduce the FMAP.", id: "senate-119-1-342"), "Motion rejected")
-        XCTAssertEqual(senate(nil, 53, 47, "Motion to Invoke Cloture on Husted Amdt. No. 4732; To require photo ID.", id: "senate-119-2-73"), "Cloture rejected")
-        XCTAssertEqual(senate("On the Point of Order", 50, 50, "Is the Point of Order Well Taken Re: To the Privilege Status of S.J. Res. 98 ; A joint resolution.", id: "senate-119-2-9"), "Point of order upheld")
+        XCTAssertEqual(senate(nil, 50, 50, "Graham Amdt. No. 2848; To improve the bill.", official: "Agreed to"), "Amendment agreed to")
+        XCTAssertEqual(senate(nil, 56, 44, "Motion to Waive Section 313(b)(1)(D) of the CBA Re: Cornyn Amdt. No. 2705; To reduce the FMAP.", official: "Rejected"), "Motion rejected")
+        XCTAssertEqual(senate(nil, 53, 47, "Motion to Invoke Cloture on Husted Amdt. No. 4732; To require photo ID.", official: "Rejected"), "Cloture rejected")
+        XCTAssertEqual(senate("On the Point of Order", 50, 50, "Is the Point of Order Well Taken Re: To the Privilege Status of S.J. Res. 98 ; A joint resolution.", official: "Well Taken"), "Point of order upheld")
+        // The House's word wins over the count too, and the words stay ours.
+        let house = { FloorVotes.deriveResult(question: $0, yea: $1, nay: $2, chamber: .house, officialResult: $3) }
+        XCTAssertEqual(house("On Passage", 236, 188, "Failed"), "Failed")
+        XCTAssertEqual(house("On Motion to Suspend the Rules and Pass", 280, 150, "Failed"), "Failed")
+        XCTAssertEqual(house("On Agreeing to the Amendment", 215, 215, "Failed"), "Failed on a tie")
+        XCTAssertEqual(house("On Motion to Recommit", 210, 212, " Failed "), "Motion rejected")
+    }
+
+    func testOnlyAWordWeKnowSettlesAVote() {
+        XCTAssertEqual(FloorVotes.officialOutcome("Not Sustained"), false)
+        XCTAssertEqual(FloorVotes.officialOutcome("Agreed to"), true)
+        // An election of a Speaker has a name there.
+        for word in ["Johnson (LA)", "", nil] { XCTAssertNil(FloorVotes.officialOutcome(word)) }
+        XCTAssertNil(senate("On Passage of the Bill", 55, 45, nil, official: "Something new"))
     }
 
     func testNewSenateVoteSaysOnlyWhatItsCountProves() {
@@ -121,10 +135,14 @@ final class FloorVoteRulesTests: XCTestCase {
     }
 
     func testTieLineNamesTheVicePresidentOnlyWhereTheRecordDoes() {
-        XCTAssertEqual(FloorVotes.tieLine(rollCallID: "senate-119-1-15", result: "Confirmed", yea: 50, nay: 50), "The Vice President broke the tie.")
-        XCTAssertNil(FloorVotes.tieLine(rollCallID: "senate-119-1-654", result: "Failed on a tie", yea: 50, nay: 50))
-        XCTAssertNil(FloorVotes.tieLine(rollCallID: "senate-119-1-16", result: "Cloture invoked", yea: 61, nay: 39))
-        XCTAssertEqual(FloorVotes.tieLine(rollCallID: "senate-119-2-4999", result: FloorVotes.tied, yea: 50, nay: 50),
+        let line = { FloorVotes.tieLine(chamber: $0, result: $1, yea: $2, nay: $3) }
+        XCTAssertEqual(line(.senate, "Confirmed", 50, 50), "The Vice President broke the tie.")
+        XCTAssertNil(line(.senate, "Failed on a tie", 50, 50))
+        XCTAssertNil(line(.senate, "Cloture invoked", 61, 39))
+        // A ruling of the chair stands on a tie by itself.
+        XCTAssertNil(line(.senate, "Ruling upheld", 50, 50))
+        XCTAssertNil(line(.house, "Failed on a tie", 215, 215))
+        XCTAssertEqual(line(.senate, FloorVotes.tied, 50, 50),
                        "The official record says whether the Vice President broke the tie.")
     }
 
@@ -150,7 +168,7 @@ final class FloorVoteRulesTests: XCTestCase {
             let numbers = vote.split(whereSeparator: { "- ".contains($0) }).compactMap { Int($0) }
             let expected = !["Rejected", "Not Sustained"].contains(official)
             let id = "senate-119-\(numbers[0])-\(numbers[1])"
-            let result = senate(question, numbers[2], numbers[3], description, id: id)
+            let result = senate(question, numbers[2], numbers[3], description, official: official)
             XCTAssertEqual(result.flatMap(FloorVotes.succeeded), expected, "\(id) \(official): \(result ?? "nil")")
             // Without the record, the count may say nothing but never the opposite.
             let counted = FloorVotes.deriveResult(question: question, yea: numbers[2], nay: numbers[3], chamber: .senate, description: description)

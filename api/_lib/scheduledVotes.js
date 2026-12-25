@@ -31,7 +31,7 @@ export async function withRecordedVotes(schedule) {
   if (!billIds.length) return schedule
 
   const calls = (await read(supabaseAdmin.from('roll_calls')
-    .select('id, bill_id, question, description, voted_at')
+    .select('id, bill_id, question, description, voted_at, official_result')
     .like('id', 'house-%')
     .in('bill_id', billIds)
     .gte('voted_at', covered.map((w) => w.week).sort()[0])))
@@ -54,7 +54,7 @@ export async function withRecordedVotes(schedule) {
       question: call.question,
       on_passage: ON_PASSAGE.test(call.question),
       tally: sane ? { yea, nay } : null,
-      result: sane ? deriveResult(call.question, yea, nay, 'House', call.description, call.id) : null,
+      result: sane ? deriveResult(call.question, yea, nay, 'House', call.description, call.official_result) : null,
       path: rollCallPath(call.id),
       source_url: officialRollCallUrl(call.id),
     }

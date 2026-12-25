@@ -25,6 +25,7 @@ import type {
   ETLConfig,
 } from './types.js';
 import { logger, chunk, preferRealTitle } from './utils.js';
+import { succeeded } from '../api/_lib/rollCallResult.js';
 
 // =============================================================================
 // SUPABASE CLIENT
@@ -123,6 +124,14 @@ export async function loadToSupabase(
   const linkResult = await fillVoteBillIds(supabase, Array.from(data.rollCalls.values()));
   if (linkResult.count > 0) logger.info(`Linked ${linkResult.count} votes to their roll call's bill`);
   for (const message of linkResult.errors) logger.warn(message);
+
+  // Without its official result a vote says only what its count proves, and
+  // the next run tries again: a warning too.
+  if (data.officialResults) {
+    const saved = await saveOfficialResults(supabase, data.officialResults);
+    if (saved.count > 0) logger.info(`Saved the official result of ${saved.count} roll calls`);
+    for (const message of saved.errors) logger.warn(message);
+  }
 
   // Bill enrichment (sponsor/routings/cosponsors) — strict order per eng-review D19.
   // bills upsert above must complete BEFORE we touch routings or cosponsors,
@@ -458,6 +467,45 @@ async function upsertRollCalls(
     }
   }
 
+  return result;
+}
+
+/**
+ * Saves how each roll call ended, in the chamber's own word, where the stored
+ * word is missing or another one. The lists cover the whole Congress, so a
+ * vote loaded earlier gets its word too, and a correction by the chamber
+ * arrives by itself.
+ */
+export async function saveOfficialResults(
+  supabase: SupabaseClient,
+  officialResults: Map<string, string>
+): Promise<LoadOperationResult> {
+  const result: LoadOperationResult = { count: 0, errors: [] };
+  const byWord = new Map<string, string[]>();
+  for (const batch of chunk([...officialResults.keys()], 100)) {
+    const { data, error } = await supabase.from('roll_calls').select('id, official_result').in('id', batch);
+    if (error) {
+      result.errors.push(`Official results: reading roll calls: ${error.message}`);
+      continue;
+    }
+    for (const { id, official_result } of data ?? []) {
+      const word = officialResults.get(id)!;
+      if (word !== official_result) byWord.set(word, [...(byWord.get(word) ?? []), id]);
+    }
+  }
+  for (const [word, ids] of byWord) {
+    // An election has a name here. Any other word the site does not know has
+    // to be sorted by a person: until then the count decides.
+    if (succeeded(word) === null) logger.warn(`Official result "${word}" (${ids.join(', ')}) is not in SUCCEEDED or FAILED, api/_lib/rollCallResult.js`);
+    for (const batch of chunk(ids, 100)) {
+      const { count, error } = await supabase
+        .from('roll_calls')
+        .update({ official_result: word }, { count: 'exact' })
+        .in('id', batch);
+      if (error) result.errors.push(`Official results: saving "${word}": ${error.message}`);
+      else result.count += count ?? 0;
+    }
+  }
   return result;
 }
 
