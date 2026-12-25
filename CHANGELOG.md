@@ -3,7 +3,7 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
-## [0.16.1.0] - 2026-12-26
+## [0.16.1.0] - 2026-12-25
 
 ### Added
 
