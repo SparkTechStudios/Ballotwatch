@@ -15,7 +15,6 @@ import '../styles/ShutdownTracker.css'
 
 function ShutdownTracker() {
   const [risk, setRisk] = useState(null)
-  const [countdown, setCountdown] = useState(null)
   const [apiBills, setApiBills] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -26,12 +25,7 @@ function ShutdownTracker() {
       setLoading(true)
       setError(null)
 
-      const riskData = calculateShutdownRisk()
-      setRisk(riskData)
-
-      if (riskData.nextDeadline) {
-        setCountdown(getCountdown(riskData.nextDeadline.date))
-      }
+      setRisk(calculateShutdownRisk())
 
       try {
         const bills = await fetchAppropriationsBills()
@@ -50,12 +44,7 @@ function ShutdownTracker() {
   useEffect(() => {
     loadData()
 
-    const interval = setInterval(() => {
-      const { nextDeadline } = calculateShutdownRisk()
-      if (nextDeadline) {
-        setCountdown(getCountdown(nextDeadline.date))
-      }
-    }, 60000)
+    const interval = setInterval(() => setRisk(calculateShutdownRisk()), 60000)
 
     return () => clearInterval(interval)
   }, [])
@@ -67,6 +56,7 @@ function ShutdownTracker() {
     committee: 'In Committee',
     introduced: 'Introduced',
     cr: 'Covered by CR',
+    ended: 'Stopgap Ended',
     not_introduced: 'Not Yet Introduced',
     lapsed: 'Funding Lapsed'
   }
@@ -78,6 +68,7 @@ function ShutdownTracker() {
     committee: 'Being reviewed by a congressional committee before a full vote.',
     introduced: 'Formally submitted to Congress but not yet reviewed by a committee.',
     cr: 'Covered by a Continuing Resolution, a temporary measure that funds the government at last year\'s spending levels.',
+    ended: 'The temporary funding this page knows about has run out. What came after it is not listed here yet.',
     not_introduced: 'No bill has been introduced yet for this area of spending.',
     lapsed: 'Funding has expired. This part of the government is unfunded.'
   }
@@ -104,13 +95,15 @@ function ShutdownTracker() {
     )
   }
 
-  const bills = FUNDING_DEADLINES.appropriationsBills
+  const countdown = risk.nextDeadline && getCountdown(risk.nextDeadline.date)
+  const stale = !countdown || countdown.expired
+
+  const bills = FUNDING_DEADLINES.appropriationsBills.map((b) => (stale && b.status === 'cr' ? { ...b, status: 'ended' } : b))
   const billsSigned = bills.filter(b => b.status === 'signed').length
   const billsPassedBoth = bills.filter(b => b.status === 'passed_both').length
-  const billsPassedOne = bills.filter(b => b.status === 'passed_one').length
+  const billsPassedOne = bills.filter(b => b.status === 'passed_one' || b.passed).length
 
   const billsCR = bills.filter(b => b.status === 'cr').length
-  const stale = Boolean(countdown?.expired)
 
   return (
     <div className="shutdown-tracker fadeInUp">
@@ -140,7 +133,7 @@ function ShutdownTracker() {
         )}
 
         {/* Countdown */}
-        {!stale && countdown && risk?.nextDeadline && (
+        {!stale && (
           <section className="shutdown-countdown">
             <h2>Next Funding Deadline</h2>
             <div className="countdown__display">
@@ -177,7 +170,7 @@ function ShutdownTracker() {
         )}
 
         {/* Status Card */}
-        {!stale && risk && (
+        {!stale && (
           <section className="shutdown-status-card">
             <div className="status-card__header">
               <h2>Current Status</h2>
@@ -222,10 +215,12 @@ function ShutdownTracker() {
               <span className="progress-stat__number">{billsPassedOne}</span>
               <InfoTip tag="span" text="This bill has passed either the House or the Senate, but still needs to pass the other chamber." className="progress-stat__label">Passed one chamber</InfoTip>
             </div>
-            <div className="progress-stat">
-              <span className="progress-stat__number">{billsCR}</span>
-              <span className="progress-stat__label"><Term id="continuingResolution" label="Continuing resolution (CR)">Covered by CR</Term></span>
-            </div>
+            {!stale && (
+              <div className="progress-stat">
+                <span className="progress-stat__number">{billsCR}</span>
+                <span className="progress-stat__label"><Term id="continuingResolution" label="Continuing resolution (CR)">Covered by CR</Term></span>
+              </div>
+            )}
           </div>
           <div className="progress-bar">
             <div className="progress-bar__track">
@@ -265,6 +260,7 @@ function ShutdownTracker() {
                     {bill.description && (
                       <p className="approp-bill-card__desc">{bill.description}</p>
                     )}
+                    {bill.passed && <p className="approp-bill-card__desc">{bill.passed}</p>}
                   </div>
                 )}
                 <button type="button" className="approp-bill-card__toggle btn-text" aria-expanded={expandedBill === i}>

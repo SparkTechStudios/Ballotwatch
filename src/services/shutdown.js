@@ -258,8 +258,9 @@ export const SHUTDOWN_HISTORY = [
 ]
 
 // Current fiscal year funding deadlines and appropriations bills. Amounts are last year's base funding, which the stopgap
-// continues: "FY 2026 Enacted" in the Committee for a Responsible Federal Budget's Appropriations Watch (June 11, 2026).
-// It gives none for Homeland Security.
+// continues: "FY 2026 Enacted" in the Committee for a Responsible Federal Budget's Appropriations Watch (December 14, 2026).
+// Its amount for Homeland Security is its own estimate, so that one is left out. `passed` is the chamber that passed a
+// bill of its own, from the same page.
 export const FUNDING_DEADLINES = {
   ...FUNDING,
   amountsYear: 2026,
@@ -268,6 +269,7 @@ export const FUNDING_DEADLINES = {
       name: 'Agriculture, Rural Development, Food and Drug Administration',
       shortName: 'Agriculture',
       status: 'cr',
+      passed: 'The House passed this bill on June 4, 2026, by 213 to 210. The Senate has not voted on it.',
       searchTerms: ['agriculture appropriation', 'rural development appropriation'],
       fundingAmount: '$26.7 billion',
       description: 'Funds the Department of Agriculture, Food and Drug Administration, rural development loans and grants, food safety inspections, agricultural research, the Supplemental Nutrition Assistance Program (SNAP) administration, and the Commodity Futures Trading Commission.'
@@ -286,7 +288,7 @@ export const FUNDING_DEADLINES = {
       status: 'cr',
       searchTerms: ['defense appropriation', 'department of defense appropriation'],
       fundingAmount: '$838.7 billion',
-      description: 'The largest of the 12 bills. Funds military personnel, operations and maintenance, weapons procurement, research and development, and military construction for the Army, Navy, Air Force, Marine Corps, and Space Force. Does not include the Department of Energy\'s nuclear weapons programs.'
+      description: 'The largest of the 12 bills. Funds military personnel, operations and maintenance, weapons procurement, and research and development for the Army, Navy, Air Force, Marine Corps, and Space Force. Does not include the Department of Energy\'s nuclear weapons programs.'
     },
     {
       name: 'Energy and Water Development',
@@ -332,7 +334,7 @@ export const FUNDING_DEADLINES = {
       shortName: 'Legislative Branch',
       status: 'signed',
       searchTerms: ['legislative branch appropriation'],
-      fundingAmount: '$7.2 billion',
+      fundingAmount: '$7.3 billion',
       description: 'Funds the operations of Congress itself, the Library of Congress, the Government Accountability Office (GAO), the Congressional Budget Office (CBO), the Capitol Police, and the Architect of the Capitol.'
     },
     {
@@ -347,6 +349,7 @@ export const FUNDING_DEADLINES = {
       name: 'National Security, Department of State, and Related Programs',
       shortName: 'National Security-State',
       status: 'cr',
+      passed: 'The House passed this bill on July 15, 2026, by 217 to 209. The Senate has not voted on it.',
       searchTerms: ['national security department of state appropriation'],
       fundingAmount: '$50.0 billion',
       description: 'Funds the State Department, foreign aid, diplomatic operations, embassy security, international peacekeeping, global health programs (including PEPFAR), foreign military financing, and contributions to international organizations like the UN.'
@@ -423,10 +426,11 @@ export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = 
   const nextDeadline = findNextDeadline(deadlines)
 
   if (!nextDeadline) {
+    // Every listed deadline is settled, so the list has nothing to say about today.
     return {
-      level: 'funded',
+      level: 'unknown',
       score: 0,
-      summary: 'The government is fully funded for the current fiscal year.',
+      summary: 'The next funding deadline is not known yet.',
       daysUntilDeadline: null,
       billsSigned: 0,
       nextDeadline: null
@@ -463,7 +467,7 @@ export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = 
   let progressScore = 0
   bills.forEach(bill => {
     if (bill.status === 'signed') billsSigned++
-    progressScore += (statusScores[bill.status] || 12)
+    progressScore += (statusScores[bill.status] ?? 12)
   })
 
   // Normalize progress score to 0-50 range

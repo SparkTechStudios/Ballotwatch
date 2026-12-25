@@ -9,14 +9,17 @@ export const FUNDING = {
   lastUpdated: '2026-12-25',
   // The newest spending law this page takes into account.
   latestLaw: '119-163',
-  // The last day covered. Funding runs out when that day ends.
+  // The last day covered. Funding runs out when that day ends in Washington. `settled` means that what happened next is
+  // known and described here: only set it then, because the page counts down to the first deadline without it.
   deadlines: [
     {
       date: '2026-09-30',
+      settled: true,
       description: 'FY2026 funding ended. A stopgap signed September 2 (Public Law 119-103) kept the government open.',
     },
     {
       date: '2026-12-11',
+      settled: true,
       description: 'The first FY2027 stopgap ended. The law signed December 12 (Public Law 119-163) extended it, and funded the Legislative Branch, Military Construction and Veterans Affairs for the whole year.',
     },
     {
@@ -30,7 +33,11 @@ export const FUNDING = {
   ],
 }
 
-export const deadlineEnd = (date) => new Date(`${date}T23:59:59`)
+const hourInWashington = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' })
 
-/** The first deadline after the last update. Once it has passed, nobody has checked what happened next. */
-export const nextDeadline = ({ deadlines, lastUpdated }) => deadlines.find((d) => d.date > lastUpdated) || null
+/** The last second of that day in Washington, wherever the reader is. */
+export const deadlineEnd = (date) =>
+  ['-04:00', '-05:00'].map((zone) => new Date(`${date}T23:59:59${zone}`)).find((end) => hourInWashington.format(end) === '23')
+
+/** The deadline to count down to. Once it has passed, nobody has checked what happened next. */
+export const nextDeadline = ({ deadlines }) => deadlines.find((d) => !d.settled) || null
