@@ -18,11 +18,13 @@
 
 import { chrome, escapeHtml, injectIntoShell, fmtDate, clampText, ordinal } from './renderPage.js'
 import { tiedLink, voteSummary, voteHeading } from './renderHome.js'
-import { rollCallPath } from './rollCallResult.js'
+import { parseRollCallId, rollCallPath } from './rollCallResult.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { BRAND } from '../../src/config/brand.js'
 import { SENATE_NOTE } from './floorSchedule.js'
 import { resultMarkdown } from '../../shared/voteWords.js'
+import { NO_VOTE_YET, SCHEDULE_LINE, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
+import { congressGovBillUrl } from '../../src/utils/tellYourRepDraft.js'
 
 const name = BRAND.name
 const e = escapeHtml
@@ -85,10 +87,41 @@ function publishedWeeks(schedule) {
   return out
 }
 
+// True when a listed bill has not been checked for a vote: the lookup failed.
+// A checked bill has `recorded_vote`, null when there is none.
+const votesNotChecked = (weeks) => weeks.some((w) => w.shown.some((i) => i.bill_id && i.recorded_vote === undefined))
+
+// What the record says about a scheduled bill's vote, in parts, for the page
+// and its Markdown. A vote on a step (an amendment, sending the bill back) is
+// named, because its result is not the bill's.
+function scheduledVoteParts({ bill_id: billId, recorded_vote: v }, { say, count, link }) {
+  if (v) {
+    return [
+      !v.on_passage && v.question && say(v.question),
+      say(v.result || `Voted on ${weekLabel(v.voted_at)}`),
+      v.tally && count(v.tally),
+      link(`House roll call ${parseRollCallId(v.roll_call_id).roll}`, v.path),
+    ].filter(Boolean)
+  }
+  const bill = billId && congressGovBillUrl(...billId.split('-'))
+  return [v === null && NO_VOTE_YET, bill && link('Congress.gov', bill)].filter(Boolean)
+}
+
+const HTML = {
+  say: e,
+  count: (t) => `${t.yea} yes, ${t.nay} no`,
+  link: (text, href) => `<a href="${e(href)}"${href.startsWith('/') ? '' : ' rel="noopener noreferrer"'}>${e(text)}</a>`,
+}
+const MARKDOWN = {
+  say: mdCell,
+  count: (t) => `${t.yea} yea, ${t.nay} nay`,
+  link: (text, href) => `[${text}](${href.startsWith('/') ? SITE : ''}${href})`,
+}
+
 function scheduledItemHtml(item) {
   const label = item.label || 'No number'
-  const num = item.bill_path ? `<a href="${e(item.bill_path)}">${e(label)}</a>` : e(label)
-  return `<li><p>${e(item.title || 'Untitled floor item')}</p><p>${num}${item.category ? ` · ${e(item.category)}` : ''} · Not voted on yet</p></li>`
+  const num = item.bill_path ? HTML.link(label, item.bill_path) : e(label)
+  return `<li><p>${e(item.title || 'Untitled floor item')}</p><p>${[num, item.category && e(item.category), ...scheduledVoteParts(item, HTML)].filter(Boolean).join(' · ')}</p></li>`
 }
 
 function recordedItemHtml(v) {
@@ -132,8 +165,8 @@ export function renderThisWeekBody(data) {
       <div class="twof-grid">
         <div class="twof-col twof-col--scheduled">
           <h2 class="twof-col-title">Scheduled</h2>
-          <p class="twof-col-sub">Coming up. The House may vote on these this week.</p>
-          ${scheduled}
+          <p class="twof-col-sub">${e(SCHEDULE_LINE)}</p>
+          ${votesNotChecked(weeks) ? `<p class="twof-note">${e(VOTES_NOT_CHECKED)}</p>` : ''}${scheduled}
           <p class="twof-footnote">${e(SENATE_NOTE)}</p>
         </div>
         <div class="twof-col twof-col--recorded">
@@ -165,13 +198,16 @@ export function thisWeekMarkdown(data) {
   const lines = [`# ${THIS_WEEK_H1}`, '', THIS_WEEK_LEDE, '', `- Canonical: ${SITE}${THIS_WEEK_PATH}`]
   if (data.updatedAt) lines.push(`- Data updated: ${data.updatedAt}`)
   lines.push('', '## Scheduled in the House', '')
+  if (weeks.length) lines.push(SCHEDULE_LINE, '')
+  if (votesNotChecked(weeks)) lines.push(VOTES_NOT_CHECKED, '')
   if (!data.schedule) lines.push(`The House floor schedule could not be loaded. The official copy is at ${HOUSE_FLOOR_HOME}.`)
   else if (!weeks.length) lines.push(`No floor schedule is published for this week. Check ${HOUSE_FLOOR_HOME}.`)
   for (const w of weeks) {
     lines.push(`### Week of ${w.week}`, '')
     for (const item of w.shown) {
       const label = item.label || 'No number'
-      lines.push(`- ${item.bill_path ? `[${mdCell(label)}](${SITE}${item.bill_path})` : mdCell(label)}: ${mdCell(item.title || 'Untitled floor item')} (not voted on yet)`)
+      const vote = scheduledVoteParts(item, MARKDOWN).join(', ')
+      lines.push(`- ${item.bill_path ? `[${mdCell(label)}](${SITE}${item.bill_path})` : mdCell(label)}: ${mdCell(item.title || 'Untitled floor item')}${vote ? ` (${vote})` : ''}`)
     }
     if (w.hidden > 0) lines.push(`- ${w.hidden} more: ${w.sourceUrl}`)
     lines.push('')

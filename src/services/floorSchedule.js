@@ -21,6 +21,9 @@ function normalizeItem(raw, week) {
     tellRepHref: billHref ? `${billHref}#tell-your-rep` : null,
     week: week.week,
     sourceUrl: week.source_url,
+    // The House's vote on it since the week began: null when there is none,
+    // undefined when it could not be checked.
+    vote: raw.recorded_vote,
   }
 }
 
@@ -44,7 +47,7 @@ export function normalizeSchedule(body) {
 /**
  * Returns { chamber:'House', senateNote, weeks:[{ week, status, congress,
  * sourceUrl, updatedAt, items:[{ id, label, title, category, billId, billHref,
- * tellRepHref, week, sourceUrl }] }] } or null when the schedule couldn't be
+ * tellRepHref, week, sourceUrl, vote }] }] } or null when the schedule couldn't be
  * loaded. `weeks[0]` is this week; `weeks[1]`, when present, is next week.
  * `status` is 'published', 'not_published', or 'unavailable'.
  */

@@ -111,6 +111,20 @@ describe('/this-week and /developers prerender', () => {
     expect(res.body).toContain('This Week On The Floor')
   })
 
+  it('keeps the schedule when the votes on its bills cannot be read, and says neither "voted" nor "not voted"', async () => {
+    const [week] = schedule.weeks
+    const bills = { ...schedule, weeks: [{ ...week, congress: 119, items: [{ ...week.items[0], bill_id: '119-hr-1234' }] }] }
+    mocks.loadFloorSchedule.mockResolvedValue({ allFailed: false, data: bills })   // the stand-in database answers nothing
+    mocks.getHomeVotes.mockResolvedValue(votes)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = makeRes()
+    await handler(req({ kind: 'this-week' }), res)
+    log.mockRestore()
+    expect(res.body).toContain('Housing &lt;Affordability&gt; Act')
+    expect(res.body).toContain('We couldn’t check for votes on these bills right now.')
+    expect(res.body).not.toMatch(/No recorded vote yet|Not voted on yet/)
+  })
+
   it('answers Accept: text/markdown for /this-week and /developers', async () => {
     mocks.loadFloorSchedule.mockResolvedValue({ allFailed: false, data: schedule })
     mocks.getHomeVotes.mockResolvedValue(votes)

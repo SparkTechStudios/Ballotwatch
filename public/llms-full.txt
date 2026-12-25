@@ -77,7 +77,7 @@ The app pages need a free account in the browser: your saved representatives, th
 
 - Base: https://www.ballotwatch.io/api/v1
 - OpenAPI: https://www.ballotwatch.io/openapi.yaml
-- Endpoints: /members, /members/{bioguide_id}, /members/{bioguide_id}/votes, /members/{bioguide_id}/stats, /bills, /bills/{id}, /votes, /votes/{roll_call_id}, /stats, /search?q=, /datasets (the open-data manifest), /floor/schedule (House weekly floor schedule, this week and next, parsed from docs.house.gov; the Senate publishes no equivalent)
+- Endpoints: /members, /members/{bioguide_id}, /members/{bioguide_id}/votes, /members/{bioguide_id}/stats, /bills, /bills/{id}, /votes, /votes/{roll_call_id}, /stats, /search?q=, /datasets (the open-data manifest), /floor/schedule (House weekly floor schedule, this week and next, parsed from docs.house.gov, with the House's recorded vote on each bill; the Senate publishes no equivalent)
 - Ids: bioguide ids like P000197; bill ids like 119-hr-1; roll-call ids like house-119-2-295 (chamber-congress-session-roll)
 - Limits: 60 requests per minute and 5,000 per day per IP without a key. A free key (sign in at https://www.ballotwatch.io/developers/keys, no payment) raises this to 600 per minute with no monthly cap. Send it as `Authorization: Bearer bw_live_...`. Over the limit you get 429 with `Retry-After`.
 - Every response carries `meta.data_updated_at`; single records carry a `Link: <official source>; rel="canonical"` header.
@@ -318,7 +318,7 @@ Parameters:
 
 ## GET /api/v1/floor/schedule
 
-Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
+Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
 Parameters:
   - week (query, string, date): Any real date (YYYY-MM-DD) from 2010 to 60 days ahead, in the week to fetch; returns only that week. Defaults to this week and next.
 

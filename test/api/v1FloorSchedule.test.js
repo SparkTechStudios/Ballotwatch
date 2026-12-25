@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 
-const m = vi.hoisted(() => ({ insert: vi.fn(), maybeSingle: vi.fn() }))
+const m = vi.hoisted(() => ({ insert: vi.fn(), maybeSingle: vi.fn(), votes: vi.fn() }))
 vi.mock('../../api/_lib/supabase.js', () => ({
   supabaseAdmin: {
     from: (table) => {
       if (table === 'etl_metadata') return { select: () => ({ eq: () => ({ maybeSingle: m.maybeSingle }) }) }
       if (table === 'api_usage') return { insert: m.insert }
+      if (table === 'roll_calls') return { select: () => ({ like: () => ({ in: () => ({ gte: m.votes }) }) }) }
+      if (table === 'roll_call_stats') return { select: () => ({ in: async () => ({ data: [{ roll_call_id: 'house-119-2-290', dem_yea: 200, rep_yea: 180, rep_nay: 40 }] }) }) }
       throw new Error(`unexpected table ${table}`)
     },
   },
@@ -36,6 +38,7 @@ describe('GET /api/v1/floor/schedule', () => {
     _resetMemory(); _resetEtlMetaCache(); _resetFloorScheduleMemo()
     m.insert.mockReset(); m.maybeSingle.mockReset()
     m.maybeSingle.mockResolvedValue({ data: { value: '2026-09-15T10:00:00.000Z' } })
+    m.votes.mockReset().mockResolvedValue({ data: [] })
     m.insert.mockImplementation(() => ({ then: (r) => { r({ error: null }); return { catch() {} } } }))
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-09-16T15:00:00Z'))
@@ -71,9 +74,27 @@ describe('GET /api/v1/floor/schedule', () => {
       bill_id: '119-s-283',
       bill_path: '/bill/119/s/283',
       added_at: '2026-09-08T13:06:15.623',
+      recorded_vote: null,
     })
     expect(nextWeek).toMatchObject({ week: '2026-09-21', status: 'not_published', items: [] })
     expect(m.insert).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '/v1/floor/schedule', status_code: 200 }))
+  })
+
+  it('gives a bill the House voted on its vote, and leaves the votes out, cached briefly, when they cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(FIXTURE)))
+    m.votes.mockResolvedValue({ data: [{ id: 'house-119-2-290', bill_id: '119-s-283', question: 'On Motion to Suspend the Rules and Pass', description: null, voted_at: '2026-09-15' }] })
+    const url = '/api/v1/floor/schedule?week=2026-09-16'
+    const first = (r) => JSON.parse(r.body).data.weeks[0].items[0]
+    expect(first(await get(url)).recorded_vote).toMatchObject({ roll_call_id: 'house-119-2-290', tally: { yea: 380, nay: 40 }, result: 'Passed' })
+
+    m.votes.mockResolvedValue({ data: null, error: { message: 'down' } })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = await get(url)
+    log.mockRestore()
+    expect(r.statusCode).toBe(200)
+    expect(first(r)).toMatchObject({ label: 'S. 283' })
+    expect(first(r)).not.toHaveProperty('recorded_vote')
+    expect(r.h.get('cache-control')).toBe('public, s-maxage=30')
   })
 
   it('omits items the schedule marks as removed', async () => {

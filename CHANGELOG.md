@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - When the Vice President broke a tie in the Senate, the vote page says so. There are eight such votes in the 119th Congress, each checked against the Senate's own record.
 - `npm run data:senate-results` reads the Senate's vote lists and writes how every roll call ended for the website, the server and the iPhone app. Run it after the Senate votes.
+- `GET /api/v1/floor/schedule` gives each bill a `recorded_vote`: the House's latest vote on passage since that week began, otherwise its latest vote on the bill, or null.
 
 ### Changed
 
@@ -20,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Senate results are the official ones. All 999 Senate votes of the 119th Congress now agree with the Senate's lists. 27 said the opposite, such as Pete Hegseth's confirmation ("Rejected") and the 2025 tax law, H.R. 1 ("Failed on a tie"), and 232 had no result.
+- This Week, on the website and in the iPhone app, says what happened to the bills on the House's schedule: the result, the count and a link to the vote, or "No recorded vote yet" with a link to the bill on Congress.gov. Every bill used to say "Not voted on yet", also when the House had already decided it. When the votes cannot be checked, the page says neither.
 
 ## [0.16.0.0] - 2026-12-25
 

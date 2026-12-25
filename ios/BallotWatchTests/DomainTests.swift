@@ -152,6 +152,25 @@ final class FloorVoteRulesTests: XCTestCase {
         XCTAssertEqual(checked, 999)
     }
 
+    // MARK: The House schedule
+
+    func testScheduleKeepsNoVoteApartFromNotChecked() throws {
+        let json = """
+        {"data":{"weeks":[{"week":"2026-12-21","status":"published","source_url":"https://docs.house.gov/floor/","items":[
+          {"item_id":1,"label":"S. 2440","bill_id":"119-s-2440","recorded_vote":{"roll_call_id":"house-119-2-381","voted_at":"2026-12-21","question":"On Motion to Suspend the Rules and Pass","on_passage":true,"tally":{"yea":159,"nay":173},"result":"Failed","path":"/vote/119/house/2/381","source_url":"https://clerk.house.gov/Votes/2026381"}},
+          {"item_id":"2","label":"S. 4035","bill_id":"119-s-4035","recorded_vote":null},
+          {"item_id":"3","label":"S. 1262","bill_id":"119-s-1262"}
+        ]}]}}
+        """
+        let items = try XCTUnwrap(try FloorSchedule.parse(Data(json.utf8))).weeks[0].items
+        XCTAssertEqual(items.map(\.id), ["2026-12-21:1:0", "2026-12-21:2:1", "2026-12-21:3:2"])
+        let vote = try XCTUnwrap(try XCTUnwrap(items[0].vote))
+        XCTAssertEqual(vote.result, "Failed")
+        XCTAssertEqual(vote.tally, .init(yea: 159, nay: 173))
+        XCTAssertEqual(items[1].vote, .some(nil), "Null means checked, and no recorded vote yet")
+        XCTAssertEqual(items[2].vote, .none, "A missing field means nobody could check")
+    }
+
     func testSuspensionNeedsTwoThirds() {
         // 280/420 is exactly two-thirds — passes.
         XCTAssertEqual(

@@ -133,6 +133,8 @@
   text-decoration: none;
 }
 .twof-src:hover { color: var(--ink-2); text-decoration: underline; }
+/* The two official links wrap as a pair. */
+.twof-srcs { display: inline-flex; flex-wrap: wrap; gap: 2px var(--space-4); }
 
 .twof-tally {
   font-variant-numeric: tabular-nums;
