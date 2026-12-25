@@ -1,14 +1,14 @@
 // Value: protects=the count of real people and new accounts, and what a page address may give away;
-//   fails_when=a script-made event counts as a person, a returning reader counts as a new account, or a sign-in code leaves the site;
+//   fails_when=a script-made event counts as a person, a returning reader counts as a new account, or a sign-in code, a search or an email address leaves the site;
 //   why_new=nothing told people from machines, and Vercel's script sends whole addresses; seam=window events + the analytics call
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { track } = vi.hoisted(() => ({ track: vi.fn() }))
 vi.mock('@vercel/analytics', () => ({ track, pageview: vi.fn() }))
 
-import { countRealVisit, countSignIn, countSignUp, trimAddress } from '../../src/utils/measure'
+import { countRealVisit, countSignIn, countSignUp } from '../../src/utils/measure'
 
-beforeEach(() => track.mockReset())
+beforeEach(() => { track.mockReset(); sessionStorage.clear() })
 afterEach(() => vi.restoreAllMocks())
 
 describe('real visits', () => {
@@ -29,14 +29,42 @@ describe('real visits', () => {
 })
 
 describe('the address sent with everything that is counted', () => {
+  const site = 'https://www.ballotwatch.io'
+  // A fresh start of the site at an address, coming from another site.
+  const arrive = async (path, referrer = '') => {
+    vi.resetModules()
+    window.history.replaceState(null, '', path)
+    Object.defineProperty(document, 'referrer', { configurable: true, value: referrer })
+    const { trimAddress } = await import('../../src/utils/measure')
+    return (type, to) => trimAddress({ type, url: site + to }).url.slice(site.length)
+  }
+  afterEach(() => { window.history.replaceState(null, '', '/'); delete document.referrer })
+
   it.each([
     ['/auth/callback?code=SECRET&next=%2Fmy-representative%3Fkept%3Dkey#access_token=x', '/auth/callback'],
     ['/auth?next=%2Fmy-representative%3Fkept%3Dkey', '/auth'],
-    ['/bill/119/hr/1?utm_source=tiktok&zip=05401&ref=news', '/bill/119/hr/1?utm_source=tiktok&ref=news'],
+    ['/bill/119/hr/1?utm_source=tiktok&zip=05401&ref=news&utm_foo=x', '/bill/119/hr/1?ref=news&utm_source=tiktok'],
+    ['/this-week?ref=name%40example.org&utm_campaign=1%20Main%20St%2C%20Burlington', '/this-week'],
     ['/politician/V000081-nydia%20vel%C3%A1zquez', '/politician/V000081-nydia%20vel%C3%A1zquez'],
-  ])('%s', (from, to) => {
-    const event = { type: 'event', url: `https://www.ballotwatch.io${from}`, payload: { name: 'signed_in' } }
-    expect(trimAddress(event)).toEqual({ ...event, url: `https://www.ballotwatch.io${to}` })
+  ])('%s', async (from, to) => {
+    const sent = await arrive('/')
+    expect(sent('event', from)).toBe(to)
+  })
+
+  it('gives the first page counted the labels the visit arrived with, and no other', async () => {
+    const sent = await arrive('/all?ref=mail&utm_source=news&code=SECRET')
+    expect(sent('event', '/auth?next=%2Fall')).toBe('/auth')
+    expect(sent('pageview', '/auth?next=%2Fall')).toBe('/auth?ref=mail&utm_source=news')
+    expect(sent('pageview', '/privacy')).toBe('/privacy')
+  })
+
+  it.each([
+    ['https://search.example.com/find?q=who+is+my+senator', 'https://search.example.com/'],
+    ['android-app://com.google.android.gm/', 'android-app://com.google.android.gm/'],
+    ['', ''],
+  ])('keeps only the site a visit came from: %s', async (referrer, kept) => {
+    await arrive('/', referrer)
+    expect(document.referrer).toBe(kept)
   })
 })
 
@@ -60,10 +88,21 @@ describe('new accounts and sign-ins', () => {
     ['the first time with Google', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(0.2) } }, 'signed_up', 'google'],
     ['with Google again, ten minutes later', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(10) } }, 'signed_in', 'google'],
     ['through the confirmation email', { user: { created_at: at(0), confirmed_at: at(0.5), last_sign_in_at: at(0.5) } }, 'signed_in', 'email'],
+    ['with Google, on a clock that went backwards', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(-1) } }, 'signed_in', 'google'],
     ['with a password, right after confirming', { user: { created_at: at(0), confirmed_at: at(10), last_sign_in_at: at(11) } }, 'signed_in', 'email'],
-    ['with nothing known', undefined, 'signed_in', 'email'],
   ])('counts a sign-in %s', (_, session, name, method) => {
     countSignIn(session)
     expect(track.mock.calls).toEqual([[name, { method }]])
+  })
+
+  it('counts a new Google account once, also when it signs in again within a minute', () => {
+    const again = (minutes) => countSignIn({ provider_token: 't', user: { created_at: at(3), last_sign_in_at: at(3 + minutes) } })
+    again(0.02); again(0.6)
+    expect(track.mock.calls.map(([name]) => name)).toEqual(['signed_up', 'signed_in'])
+  })
+
+  it('counts nothing without a session', () => {
+    countSignIn(null)
+    expect(track).not.toHaveBeenCalled()
   })
 })

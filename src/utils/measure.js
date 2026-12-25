@@ -13,15 +13,43 @@ export function measure(name, fields) {
   }
 }
 
+// The labels a link uses to name its source. A label is a short plain word, so
+// an email address or a sentence in its place is dropped.
+const LABELS = ['ref', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content']
+function sourceLabels(address) {
+  const given = new URL(address).searchParams
+  const kept = new URLSearchParams()
+  for (const name of LABELS) {
+    const value = given.get(name)
+    if (value && /^[\w.~+ -]{1,60}$/.test(value)) kept.set(name, value)
+  }
+  return kept.toString()
+}
+
+// Read before any redirect: the labels this visit arrived with. And the site it
+// came from, which Vercel's script takes from document.referrer, without the
+// page or the search on that site.
+let arrivedWith = ''
+if (typeof window !== 'undefined') {
+  arrivedWith = sourceLabels(window.location.href)
+  const link = document.referrer && new URL(document.referrer)
+  const from = link && `${link.protocol}//${link.host}/`
+  Object.defineProperty(document, 'referrer', { configurable: true, get: () => from })
+}
+
 // Vercel's script sends the whole address of a page with everything it counts.
 // A sign-in address carries a one-time code and where the reader was headed, so
-// only the labels a link gives its own source are sent: ?ref= and ?utm_source=.
+// only the labels go along. The first page counted gets the ones the visit
+// arrived with, also when it is a page the reader was sent on to.
+// (index.html keeps the address out of the request's own Referer header.)
 export function trimAddress(event) {
   const url = new URL(event.url)
-  for (const name of [...url.searchParams.keys()]) {
-    if (!/^(ref|utm_[a-z]+)$/.test(name)) url.searchParams.delete(name)
-  }
   url.hash = ''
+  url.search = sourceLabels(event.url)
+  if (event.type === 'pageview') {
+    if (!url.search) url.search = arrivedWith
+    arrivedWith = ''
+  }
   return { ...event, url: url.href }
 }
 
@@ -52,20 +80,36 @@ export function countRealVisit() {
 }
 
 // Both times come from the account server, so a wrong clock here changes nothing.
-const sameMinute = (made, now) => Date.parse(now) - Date.parse(made) < 60_000
+function justMade(user, now) {
+  const age = Date.parse(now) - Date.parse(user.created_at)
+  return age >= 0 && age < 60_000
+}
 
 // Creating an account by email. An address that already has one gets an answer
 // without identities, and one that was never confirmed gets its old date.
 export function countSignUp(user) {
-  if (!user?.identities?.length) return
-  if (sameMinute(user.created_at, user.last_sign_in_at || user.confirmation_sent_at)) measure('signed_up', { method: 'email' })
+  if (user?.identities?.length && justMade(user, user.last_sign_in_at || user.confirmation_sent_at)) measure('signed_up', { method: 'email' })
 }
 
-// A finished sign-in. Google makes the account on the way, so the first one with
-// Google is a sign-up. An email account was counted when it was created.
+// Google makes the account on the way, so the first sign-in with Google is a
+// sign-up. This tab remembers which one it counted, so that signing out and in
+// again right away is not a second.
+const COUNTED_ACCOUNT_KEY = 'bw-counted-account'
+function countedBefore(made) {
+  try {
+    if (sessionStorage.getItem(COUNTED_ACCOUNT_KEY) === made) return true
+    sessionStorage.setItem(COUNTED_ACCOUNT_KEY, made)
+  } catch {
+    // Without storage the minute above has to do.
+  }
+  return false
+}
+
+// A finished sign-in. An email account was counted when it was created.
 export function countSignIn(session) {
-  const google = Boolean(session?.provider_token)
-  const { created_at: made, last_sign_in_at: now } = session?.user || {}
-  if (google && sameMinute(made, now)) measure('signed_up', { method: 'google' })
+  if (!session) return
+  const google = Boolean(session.provider_token)
+  const user = session.user || {}
+  if (google && justMade(user, user.last_sign_in_at) && !countedBefore(user.created_at)) measure('signed_up', { method: 'google' })
   else measure('signed_in', { method: google ? 'google' : 'email' })
 }

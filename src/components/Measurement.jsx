@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { matchPath, matchRoutes, useLocation } from 'react-router-dom'
+import { matchRoutes, useLocation } from 'react-router-dom'
 import { Analytics } from '@vercel/analytics/react'
 import { useAuth } from '../context/AuthContext'
 import { isGatedPath } from '../config/access'
@@ -40,10 +40,11 @@ export function pageKind(pathname) {
 export const ACCOUNT_PAGES = ['/developers/keys', '/developers/usage']
 
 function staysHere(pathname, user, loading) {
-  const at = (path) => Boolean(matchPath(path, pathname))
+  // Matched the way <Routes> does: any case, a trailing slash, encoded letters.
+  const at = (...paths) => Boolean(matchRoutes(paths.map((path) => ({ path })), pathname))
   if (at('/auth/callback')) return false
   if (at('/auth')) return !loading && !user
-  if (isGatedPath(pathname) || ACCOUNT_PAGES.some(at)) return Boolean(user)
+  if (isGatedPath(pathname) || at(...ACCOUNT_PAGES)) return Boolean(user)
   return true
 }
 

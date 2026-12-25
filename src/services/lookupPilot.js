@@ -7,7 +7,7 @@ const localDate = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric',
 })
 
-export function easternDay(now = new Date()) {
+function easternDay(now = new Date()) {
   const parts = Object.fromEntries(localDate.formatToParts(now).map(({ type, value }) => [type, value]))
   return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))
 }

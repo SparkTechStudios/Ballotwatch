@@ -1,9 +1,9 @@
 import { measure } from '../utils/measure'
-import { easternDay } from './lookupPilot'
 
 // BallotWatch's main number is how many people come back in a later week to look
 // up who represents them. This browser remembers only the week of its last
-// lookup, and an event says only which of the three this one was.
+// lookup, and an event says only which of the three this one was. Weeks start on
+// Monday, UTC, because that is how `npm run traffic` can read them.
 const LOOKUP_WEEK_KEY = 'bw-lookup-week'
 const WEEK = 7 * 24 * 60 * 60 * 1000
 const A_MONDAY = Date.UTC(2026, 0, 5)
@@ -15,7 +15,7 @@ const A_MONDAY = Date.UTC(2026, 0, 5)
 export function countLookup(by, found) {
   if (!found) return measure('lookup_no_match', { by })
   const count = () => {
-    const week = String(Math.floor((easternDay() - A_MONDAY) / WEEK))
+    const week = String(Math.floor((Date.now() - A_MONDAY) / WEEK))
     let last = week
     try {
       const saved = localStorage.getItem(LOOKUP_WEEK_KEY)
@@ -29,9 +29,10 @@ export function countLookup(by, found) {
     else if (last === week) measure('lookup_again', { by, found })
     else measure('lookup_returned', { by, found })
   }
-  // Two tabs can finish a lookup at the same moment. One waits for the other.
-  if (navigator.locks) void navigator.locks.request(LOOKUP_WEEK_KEY, count).catch(() => {})
-  else count()
+  // Two tabs can finish a lookup at the same moment. Where the browser can do
+  // that, one waits for the other; where it cannot or will not, count right away.
+  const inTurn = async () => navigator.locks.request(LOOKUP_WEEK_KEY, count)
+  inTurn().catch(count)
 }
 
 export function countLookupError(by) {

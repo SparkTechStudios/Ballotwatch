@@ -217,7 +217,7 @@ const TRACKED_EVENTS = [
   'draft_opened', 'contact_page_opened', 'message_sent_confirmed', 'record_shared',
   'rep_pilot_start', 'rep_pilot_record_clicked', 'rep_pilot_result',
 ]
-const SESSION_KEYS = ['shutdownBannerDismissed', 'bw-pending-zip', 'bw-recovery']
+const SESSION_KEYS = ['shutdownBannerDismissed', 'bw-pending-zip', 'bw-recovery', 'bw-counted-account']
 const STORAGE_KEYS = ['userData', 'bw-lookup-week', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'bw-representative-pilot-v1']
 
 function sourceFiles(dir) {
@@ -265,6 +265,7 @@ describe('privacy notice matches what the code does', () => {
     for (const key of STORAGE_KEYS) expect(storage).toContain(key)
     for (const key of SESSION_KEYS) { expect(container.textContent).toContain(key); expect(storage).not.toContain(key) }
     expect(storage).toMatch(/Never the message text/)
+    expect(storage).toContain('sb-…-auth-token-code-verifier') // written by the sign-in library
   })
 
   it('every literal storage key in src/ is in the reviewed list', () => {

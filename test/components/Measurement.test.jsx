@@ -58,7 +58,7 @@ describe('page views', () => {
   })
 
   // However long the session takes to load.
-  it.each(['/auth?next=%2Fprivacy', '/auth/callback?code=c&next=%2Fprivacy'])('does not count %s for a reader it sends on', async (at) => {
+  it.each(['/auth?next=%2Fprivacy', '/%61uth/?next=%2Fprivacy', '/auth/callback?code=c&next=%2Fprivacy'])('does not count %s for a reader it sends on', async (at) => {
     auth.loading = true
     const { rerender } = open(at); await settle()
     expect(views()).toEqual([])
@@ -87,6 +87,8 @@ describe('page views', () => {
     open('/privacy?code=c'); await settle()
     const [, trim] = window.va.mock.calls.find(([type]) => type === 'beforeSend')
     expect(trim({ type: 'pageview', url: 'https://x.test/privacy?code=c' }).url).toBe('https://x.test/privacy')
+    // The requests' own Referer header names only the site.
+    expect(readFileSync('index.html', 'utf8')).toMatch(/<head>\s*<meta charset="UTF-8" \/>\s*<!--[^>]*-->\s*<meta name="referrer" content="strict-origin" \/>/)
   })
 })
 

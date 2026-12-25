@@ -72,10 +72,13 @@ Key routing rules:
   other event goes through `measure()` in `src/utils/measure.js`, with its name
   written out. Name each event and field on the privacy page. Never send an
   address, a ZIP code, a person's name or typed text. Page addresses go out
-  without their query string, except `ref` and `utm_…` (`trimAddress`).
+  without their query string, except `ref` and the `utm_` labels
+  (`trimAddress`), and `<meta name="referrer">` in `index.html` keeps the
+  address out of request headers.
 - A page that sends some readers on (sign-in, an account page) counts only for
   readers who stay: `staysHere` in `Measurement.jsx`. A lookup counts when its
-  answer is on the screen, once.
+  answer is on the screen, once. Weeks start on Monday, UTC, in the site and in
+  the report.
 - One event per action, sent when it is finished. Do not add an event for
   something a page view already shows.
 - Never remove, gate or rename an event, or `<Measurement />`, unless the founder

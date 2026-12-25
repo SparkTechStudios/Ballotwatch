@@ -152,9 +152,10 @@ function PrivacyPage() {
           <p>
             We use Vercel Web Analytics to count page views in aggregate. It is cookieless and does not build a
             profile of you across sites. A page is counted without what follows the question mark in its address,
-            except the labels a link uses to name its source (<code>ref</code> and <code>utm_…</code>). These are the
-            only custom events, with every field each one carries. None of them ever carries an address, a ZIP code,
-            your name or anything you typed:
+            except the labels a link uses to name its source (<code>ref</code> and <code>utm_…</code>). Of the site
+            that linked here only its name is counted, never the page or a search. These are the only custom events,
+            with every field each one carries. None of them ever carries an address, a ZIP code, your name or
+            anything you typed:
           </p>
           <ul className="ip-bullets" data-testid="analytics-events">
             <li>
@@ -230,7 +231,11 @@ function PrivacyPage() {
               week three.
             </li>
             <li><code>chamber_scrubber_taught_v1</code>: that you have seen the chamber chart hint.</li>
-            <li>Your signed-in session (Supabase’s <code>sb-…-auth-token</code>), only if you sign in.</li>
+            <li>
+              Your signed-in session (Supabase’s <code>sb-…-auth-token</code>), only if you sign in. While a sign-up,
+              a Google sign-in or a password reset is under way, also its one-time code,{' '}
+              <code>sb-…-auth-token-code-verifier</code>.
+            </li>
             <li>
               Cached copies of public data so pages load faster: campaign-finance lookups (<code>fec_…</code>),
               voting-pattern analyses (<code>vpa_…</code>, <code>vpa_index</code>), and bill editorial summaries
@@ -240,7 +245,8 @@ function PrivacyPage() {
           <p>
             Session storage (cleared when you close the tab) holds the ZIP code you enter on the home page until the
             lookup page reads and removes it (<code>bw-pending-zip</code>, ignored after 30 minutes), that you opened a
-            password reset link (<code>bw-recovery</code>), and whether you dismissed the shutdown banner
+            password reset link (<code>bw-recovery</code>), when an account you just made here with Google was created,
+            so it is counted once (<code>bw-counted-account</code>), and whether you dismissed the shutdown banner
             (<code>shutdownBannerDismissed</code>). Stripe may set its own cookies on its pages when you pay. Google may do the same if Google sign-in is
             offered and you use it.
           </p>

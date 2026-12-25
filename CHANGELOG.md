@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - BallotWatch now counts real people. Most page views come from automated browsers, so a visit counts as a person's the first time somebody moves the pointer, taps, scrolls or types.
-- Finished lookups are counted as a first one, a return in a later week, or another one in the same week. The browser keeps only the number of the week. No address, ZIP code or name is ever sent.
+- Finished lookups are counted as a first one, a return in a later week, or any other. The browser keeps only the number of the week. No address, ZIP code or name is ever sent.
 - New accounts, sign-ins, shared bills and letters started from the home page are counted.
 - `npm run traffic` prints, week by week, how many people came, looked up their representatives and came back, and what else they did.
 
@@ -20,7 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- The counting script no longer gets what follows the question mark in a page's address, which on sign-in links is a one-time code. Only the labels a link uses to name its source (`ref` and `utm_…`) are sent.
+- The counting script no longer gets what follows the question mark in a page's address, which on sign-in links is a one-time code, neither in what it sends nor in the header of its requests. Only the labels a link uses to name its source (`ref` and the five `utm_` ones) go along. Of the site a visit came from it gets the name, not the page or a search.
+- When the ZIP code service is down, the lookup says so instead of asking you to check your ZIP code.
 - Clearing your address while My Representatives is still searching clears it for good. The results used to appear anyway.
 
 ## [0.16.0.0] - 2026-12-25

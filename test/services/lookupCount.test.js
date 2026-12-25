@@ -10,42 +10,42 @@ import { countLookup, countLookupError } from '../../src/services/lookupCount'
 
 const names = () => track.mock.calls.map(([name]) => name)
 const on = (iso) => vi.setSystemTime(new Date(iso))
+const look = async (...lookup) => { countLookup(...lookup); await vi.advanceTimersByTimeAsync(0) }
 
 beforeEach(() => { vi.useFakeTimers(); track.mockReset(); localStorage.clear() })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('counting lookups', () => {
-  it('counts one return per later week, with weeks that start on Monday in Washington', () => {
-    on('2026-12-25T15:00:00Z'); countLookup('zip', 'senate') // Friday
-    on('2026-12-27T23:00:00Z'); countLookup('address', 'house') // Sunday, same week
-    on('2026-12-28T04:30:00Z'); countLookup('address', 'house') // still Sunday evening in Washington
-    on('2026-12-28T15:00:00Z'); countLookup('saved', 'house') // Monday
-    on('2026-12-29T15:00:00Z'); countLookup('saved', 'house')
-    on('2027-01-20T15:00:00Z'); countLookup('zip', 'delegate') // weeks later
-    expect(names()).toEqual(['lookup_first', 'lookup_again', 'lookup_again', 'lookup_returned', 'lookup_again', 'lookup_returned'])
+  it('counts one return per later week, with weeks that start on Monday, UTC', async () => {
+    on('2026-12-25T15:00:00Z'); await look('zip', 'senate') // Friday
+    on('2026-12-27T23:59:00Z'); await look('address', 'house') // Sunday, same week
+    on('2026-12-28T00:01:00Z'); await look('saved', 'house') // Monday
+    on('2026-12-29T15:00:00Z'); await look('saved', 'house')
+    on('2027-01-20T15:00:00Z'); await look('zip', 'delegate') // weeks later
+    expect(names()).toEqual(['lookup_first', 'lookup_again', 'lookup_returned', 'lookup_again', 'lookup_returned'])
     expect(track.mock.calls[0]).toEqual(['lookup_first', { by: 'zip', found: 'senate' }])
   })
 
-  it('does not count a failed lookup as one', () => {
+  it('does not count a failed lookup as one', async () => {
     on('2026-12-25T15:00:00Z')
-    countLookup('zip', null)
+    await look('zip', null)
     countLookupError('address')
-    countLookup('zip', 'senate')
+    await look('zip', 'senate')
     expect(track.mock.calls).toEqual([
       ['lookup_no_match', { by: 'zip' }], ['lookup_error', { by: 'address' }], ['lookup_first', { by: 'zip', found: 'senate' }],
     ])
   })
 
-  it('never counts a return, or a first lookup, that this browser cannot remember', () => {
+  it('never counts a return, or a first lookup, that this browser cannot remember', async () => {
     localStorage.setItem('bw-lookup-week', '40')
     on('2026-12-25T15:00:00Z')
     const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
-    countLookup('zip', 'senate')
-    countLookup('zip', 'senate')
+    await look('zip', 'senate')
+    await look('zip', 'senate')
     full.mockRestore()
-    countLookup('zip', 'senate')
+    await look('zip', 'senate')
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    countLookup('zip', 'senate')
+    await look('zip', 'senate')
     expect(names()).toEqual(['lookup_again', 'lookup_again', 'lookup_returned', 'lookup_again'])
   })
 
@@ -54,14 +54,23 @@ describe('counting lookups', () => {
     on('2026-12-25T15:00:00Z')
     const waiting = []
     vi.stubGlobal('navigator', { locks: { request: async (_, run) => { waiting.push(run) } } })
-    countLookup('zip', 'senate'); countLookup('address', 'house')
+    await look('zip', 'senate'); await look('address', 'house')
     expect(track).not.toHaveBeenCalled()
     waiting.forEach((run) => run())
     expect(names()).toEqual(['lookup_returned', 'lookup_again'])
   })
 
-  it('never breaks the page when analytics fails', () => {
+  it.each([
+    ['rejects', () => Promise.reject(new Error('refused'))],
+    ['throws', () => { throw new Error('refused') }],
+  ])('still counts, once, when the browser %s the wait', async (_, request) => {
+    vi.stubGlobal('navigator', { locks: { request } })
+    await look('zip', 'senate')
+    expect(names()).toEqual(['lookup_first'])
+  })
+
+  it('never breaks the page when analytics fails', async () => {
     track.mockImplementation(() => { throw new Error('no analytics') })
-    expect(() => countLookup('zip', 'senate')).not.toThrow()
+    await expect(look('zip', 'senate')).resolves.toBeUndefined()
   })
 })

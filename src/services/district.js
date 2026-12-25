@@ -146,7 +146,10 @@ export const getDistrictFromAddress = async (address) => {
       }
     }
 
-    return null
+    // The service answers 404 for a ZIP code that does not exist. Anything else
+    // is a failure of the service, not of what the reader typed.
+    if (error.response?.status === 404) return null
+    throw new Error('The ZIP code service did not answer.')
   }
 }
 
