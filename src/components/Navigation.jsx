@@ -53,10 +53,12 @@ function Navigation() {
   // The landing page is marketing: it never shows signed-in state.
   const signedIn = Boolean(user) && location.pathname !== '/'
 
+  // Any move closes them: another page, the same link again, or Back to
+  // another spot on this page.
   useEffect(() => {
     setMenuOpen(false)
     setAccountOpen(false)
-  }, [location.pathname])
+  }, [location])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -65,10 +67,22 @@ function Navigation() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  // The mobile menu is a full-screen sheet: lock the page behind it and close
-  // it on Escape, returning focus to the menu button.
+  // The mobile menu is a full-screen sheet: the page behind it neither scrolls
+  // nor takes focus, and Escape closes it, returning focus to the menu button.
+  // On a wide window (broadsheet.css) there is no sheet, so it closes there too.
   useEffect(() => {
     if (!menuOpen) return undefined
+    const masthead = burgerRef.current.closest('.bw-masthead')
+    // Everything outside the masthead, up to <body>: glossary bubbles live there.
+    const behind = []
+    for (let el = masthead; el !== document.body; el = el.parentElement) {
+      behind.push(...[...el.parentElement.children].filter((other) => other !== el && !other.inert))
+    }
+    behind.forEach((el) => { el.inert = true })
+    masthead.querySelector('#site-nav a').focus()
+    const wide = window.matchMedia?.('(min-width: 941px)')
+    const close = () => setMenuOpen(false)
+    wide?.addEventListener('change', close)
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setMenuOpen(false)
@@ -79,6 +93,8 @@ function Navigation() {
     document.body.classList.add('nav-sheet-open')
     return () => {
       document.removeEventListener('keydown', onKey)
+      wide?.removeEventListener('change', close)
+      behind.forEach((el) => { el.inert = false })
       document.body.classList.remove('nav-sheet-open')
     }
   }, [menuOpen])
@@ -129,7 +145,7 @@ function Navigation() {
             ))}
             <div className="topnav-foot">
               {accountLink('topnav-account-mobile')}
-              <Link className="btn-primary topnav-cta-mobile" to={cta.to} onClick={() => setMenuOpen(false)}>{cta.label}</Link>
+              <Link className="btn-primary topnav-cta-mobile" to={cta.to}>{cta.label}</Link>
             </div>
           </nav>
 

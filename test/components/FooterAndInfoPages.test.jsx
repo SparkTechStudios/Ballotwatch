@@ -6,8 +6,9 @@ import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 vi.mock('@vercel/analytics/react', () => ({ Analytics: () => null }))
+const auth = vi.hoisted(() => ({ user: null }))
 vi.mock('../../src/context/AuthContext', () => ({
-  useAuth: () => ({ user: null, profile: null, loading: false, isSubscribed: false }),
+  useAuth: () => ({ user: auth.user, profile: null, loading: false, isSubscribed: false }),
 }))
 
 import App from '../../src/App'
@@ -22,7 +23,7 @@ import { DATA_SOURCES } from '../../src/data/infoPages'
 import { METHODOLOGY_PAGES } from '../../src/data/openSource'
 import { BRAND } from '../../src/config/brand'
 
-afterEach(cleanup)
+afterEach(() => { cleanup(); auth.user = null })
 
 function renderAt(path, ui = <App />) {
   return render(
@@ -56,6 +57,17 @@ describe('site-wide footer', () => {
     const exploreLinks = [...explore.querySelectorAll('a')]
     expect(exploreLinks.at(-1).textContent).toBe('Sign in')
     expect(exploreLinks.at(-1).getAttribute('href')).toBe('/auth')
+  })
+
+  it('asks nobody to sign in who has, except on the landing page, which shows no signed-in state', () => {
+    auth.user = { id: 'u1' }
+    const signIn = (path) => {
+      const { container, unmount } = renderAt(path)
+      const found = [...container.querySelectorAll('footer.footer a')].filter((a) => a.textContent === 'Sign in').length
+      unmount()
+      return found
+    }
+    expect([signIn('/about'), signIn('/')]).toEqual([0, 1])
   })
 
   // Extended by /ship test coverage audit (2026-11-17).

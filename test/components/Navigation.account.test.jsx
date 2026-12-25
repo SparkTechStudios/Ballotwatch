@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 // The masthead lists public pages only. Signed out: a "Sign in" text link that
 // returns to the current page, and "Find my reps" opens signup.
@@ -17,12 +17,14 @@ import Navigation from '../../src/components/Navigation'
 
 function Where() {
   const loc = useLocation()
-  return <output data-testid="where">{loc.pathname}</output>
+  const navigate = useNavigate()
+  return <output data-testid="where" onClick={() => navigate(-1)}>{loc.pathname}</output>
 }
 
-function renderAt(path) {
+// The last path is the page the reader is on; the ones before it are behind Back.
+function renderAt(...paths) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={paths}>
       <Navigation />
       <Routes><Route path="*" element={<Where />} /></Routes>
     </MemoryRouter>,
@@ -39,6 +41,44 @@ const accountLinks = (c) => [...c.querySelectorAll('.nav-account, .topnav-accoun
 const cta = (c) => c.querySelector('.topbar-right a.btn-primary')
 
 describe('Navigation', () => {
+  it('the open phone menu keeps focus: the page behind it is inert until it closes', () => {
+    const { container, getByRole, getByTestId } = renderAt('/about')
+    const page = getByTestId('where')
+    const bubble = document.body.appendChild(document.createElement('span'))   // where Term.jsx puts a definition
+    fireEvent.click(getByRole('button', { name: 'Open menu' }))
+    expect(page.inert).toBe(true)
+    expect(bubble.inert).toBe(true)
+    expect(container.querySelector('.bw-masthead').inert).not.toBe(true)
+    expect(document.activeElement.textContent).toBe('How it works')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(page.inert).toBe(false)
+    expect(bubble.inert).toBe(false)
+    expect(document.activeElement).toBe(getByRole('button', { name: 'Open menu' }))
+    bubble.remove()
+  })
+
+  it.each([['The government', '/government'], ['Find my reps', '/find-my-representative'], ['BallotWatch home', '/']])(
+    'the open phone menu closes on a link to the page the reader is on: %s', (name, path) => {
+      const { getByRole, getAllByRole, getByTestId } = renderAt(path)
+      fireEvent.click(getByRole('button', { name: 'Open menu' }))
+      getAllByRole('link', { name }).forEach((link) => {
+        if (!document.querySelector('.open-mobile')) fireEvent.click(getByRole('button', { name: 'Open menu' }))
+        fireEvent.click(link)
+        expect(document.querySelector('.open-mobile')).toBe(null)
+        expect(getByTestId('where').inert).toBe(false)
+        expect(document.body.classList.contains('nav-sheet-open')).toBe(false)
+      })
+    })
+
+  it('the open phone menu closes when Back only changes the spot on the page', () => {
+    const { getByRole, getByTestId } = renderAt('/open', '/open#download')
+    fireEvent.click(getByRole('button', { name: 'Open menu' }))
+    expect(document.querySelector('.open-mobile')).not.toBe(null)
+    fireEvent.click(getByTestId('where'))
+    expect(document.querySelector('.open-mobile')).toBe(null)
+    expect(getByTestId('where').inert).toBe(false)
+  })
+
   it('signed out: Sign in returns to the current page and Find my reps opens the lookup', () => {
     const { container } = renderAt('/vote/119/house/2/295?x=1')
     const links = accountLinks(container)
