@@ -3,7 +3,7 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
-## [0.16.0.1] - 2026-12-25
+## [0.16.0.3] - 2026-12-25
 
 ### Added
 
@@ -23,6 +23,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Senate results are the official ones. All 999 Senate votes of the 119th Congress now agree with the Senate's lists. 27 said the opposite, such as Pete Hegseth's confirmation ("Rejected") and the 2025 tax law, H.R. 1 ("Failed on a tie"), and 232 had no result.
 - This Week, on the website and in the iPhone app, says what happened to the bills on the House's schedule: the result, the count and a link to the vote, or "No recorded vote yet" with a link to the bill on Congress.gov. Every bill used to say "Not voted on yet", also when the House had already decided it. When the votes cannot be checked, the page says neither.
 - The page on the new Congress lists every new House member. Two from Louisiana were missing: Gabe Firment (5th District) and Blake Miguez (6th), both elected December 12. The House Clerk's list of December 17 is now the first House source, and a test compares the page with it.
+
+## [0.16.0.1] - 2026-12-25
+
+### Added
+
+- BallotWatch now counts real people. Most page views come from automated browsers, so a visit counts as a person's the first time somebody moves the pointer, taps, scrolls or types.
+- Finished lookups are counted as a first one, a return in a later week, or any other, on the lookup pages and in "Write to your representative" on vote and bill pages. The browser keeps only the number of the week. No address, ZIP code or name is ever sent.
+- New accounts, sign-ins, shared bills and letters started from the home page are counted.
+- `npm run traffic` prints, week by week, how many people came, looked up their representatives and came back, and what else they did.
+
+### Changed
+
+- Page views are also counted by kind of page (every member page together, every vote page together), and only for the page a reader ends up on. A page that sends a reader on, to sign in or back to where they were headed, is no longer counted as well.
+- The counting script loads from an address Vercel makes up for every release, which is the package's standard since version 2. Common blocklists stopped the old fixed address.
+- The privacy notice lists every new event and field, and everything the site keeps for one tab.
+
+### Fixed
+
+- The counting script no longer gets what follows the question mark in a page's address, which on sign-in links is a one-time code, neither in what it sends nor in the header of its requests. Only the labels a link uses to name its source (`ref` and the five `utm_` ones, one word each) go along. An address with a part that looks like nothing on this site is counted by its kind of page. Of the site a visit came from the script gets the name, not the page or a search.
+- When the ZIP code service is down, the lookup and "Write to your representative" say so instead of asking you to check your ZIP code.
+- Clearing your address while My Representatives is still searching clears it for good. The results used to appear anyway.
 
 ## [0.16.0.0] - 2026-12-25
 

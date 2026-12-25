@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { getBillDetails, getBillText, getBillActions, getBillCosponsors, getBillCommittees, getVoteTalliesFromActions, explainBillFromOfficialSummary, officialSummaryParagraphs } from '../services/congress'
 import { getBillDisplayTitle, formatBillId } from '../utils/billTitle'
 import { copyTextToClipboard } from '../utils/clipboard'
+import { measure } from '../utils/measure'
 import Term, { InfoDot } from './Term'
 import SEO from './SEO'
 import BillRoutingPanel, { StatusPillWithSurvival } from './BillRoutingPanel'
@@ -106,6 +107,7 @@ function BillDetail() {
     if (navigator.share) {
       try {
         await navigator.share({ title: shareTitle, url: shareUrl })
+        measure('bill_shared', { bill: billIdFrom(congress, billType, number), channel: 'native' })
         return
       } catch (err) {
         if (err?.name === 'AbortError') return
@@ -113,6 +115,7 @@ function BillDetail() {
     }
 
     const copied = await copyTextToClipboard(shareUrl)
+    if (copied) measure('bill_shared', { bill: billIdFrom(congress, billType, number), channel: 'copy' })
     setShareLabel(copied ? 'Link copied' : 'Copy failed')
     setTimeout(() => setShareLabel('Share'), 2000)
   }
