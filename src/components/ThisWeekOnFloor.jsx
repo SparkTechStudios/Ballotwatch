@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { getFloorSchedule, SENATE_NOTE } from '../services/floorSchedule'
 import { getRecentFloorVotes, rollCallHref } from '../services/floorVotes'
 import { officialRollCallUrl, parseRollCallId, resultKind, TIED } from '../../api/_lib/rollCallResult.js'
-import { NO_VOTE_YET, SCHEDULE_LINE, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
+import { NO_VOTE_YET, SCHEDULE_LINE, tellRepLine, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
 import { congressGovBillUrl } from '../utils/tellYourRepDraft'
 import { InfoDot } from './Term'
 import '../styles/ThisWeekOnFloor.css'
@@ -70,9 +70,7 @@ function ScheduledRow({ item }) {
       <div className="twof-row-foot">
         {item.vote && <ScheduledVote vote={item.vote} />}
         {item.vote === null && <span className="twof-state twof-state--pending">{NO_VOTE_YET}</span>}
-        {item.vote === null && item.tellRepHref && (
-          <Link className="twof-tell" to={item.tellRepHref}>Tell your rep before the vote</Link>
-        )}
+        {item.tellRepHref && <Link className="twof-tell" to={item.tellRepHref}>{tellRepLine(item.vote)}</Link>}
         <span className="twof-srcs">
           {congressUrl && <a className="twof-src" href={congressUrl} target="_blank" rel="noopener noreferrer">Congress.gov</a>}
           <a className="twof-src" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">docs.house.gov</a>

@@ -124,20 +124,21 @@ const SENATE_WORDS = [
 // Bills, amendments and motions can each be put to a 60-vote test by agreement,
 // and nothing we store says when one was. So a yes majority under 60 proves
 // nothing, except on a nomination.
-function countProves(kind, subject, description, yea, nay) {
+function countProves(kind, question, subject, description, yea, nay) {
   if (yea === nay) return TIED
   // A ruling can stand on fewer yes than no, and a point of order can be asked
   // either way round.
   if (['ruling', 'point', 'other'].includes(kind)) return null
   if (nay > yea) return false
   const twoThirds = kind === 'veto' || kind === 'treaty'
-    || (kind === 'motion' && /^(\S+ ){0,2}motion to suspend\b/.test(subject))
+    || (kind === 'motion' && [question, subject].some((text) => /^(\S+ ){0,2}motion to suspend\b/.test(text)))
     || (kind === 'measure' && /proposing an amendment to the constitution/i.test(description))
   if (twoThirds) return yea * 3 >= (yea + nay) * 2
   // "Motion to Invoke Cloture: Jane Doe to be Under Secretary of State". A
-  // resolution about nominations is not one.
-  const nominee = kind === 'nomination' || (['cloture', 'motion'].includes(kind)
-    && (/\bnominations?\b/.test(subject) || (/\bto be\b/.test(subject) && !/\b(h\.? ?r|s|res)\.? ?\d/.test(subject))))
+  // resolution about nominations is not one, so only the words before the first
+  // bill or resolution count.
+  const lead = subject.split(/\b(?:h\.? ?r|s|res)\.? ?\d/)[0]
+  const nominee = kind === 'nomination' || (['cloture', 'motion'].includes(kind) && /\bnominations?\b|\bto be\b/.test(lead))
   return nominee || yea >= 60 ? true : null
 }
 
@@ -147,7 +148,7 @@ function senateResult(question, yea, nay, description, official) {
   const subject = String(description || '').split(';')[0].toLowerCase()
   const asked = String(question || '').toLowerCase() || subject
   const [, kind, yes, no] = SENATE_WORDS.find(([re]) => re.test(asked))
-  const passed = official ?? countProves(kind, subject, description, yea, nay)
+  const passed = official ?? countProves(kind, asked, subject, description, yea, nay)
   if (passed == null || passed === TIED) return passed
   if (!passed && kind === 'measure' && yea === nay) return 'Failed on a tie'
   return passed ? yes : no
