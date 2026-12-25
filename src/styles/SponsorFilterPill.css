@@ -1,100 +1,23 @@
-/* SponsorFilterPill: a filter control that opens a member search. The
-   control itself is the shared `.btn-toggle` (App.css); this file adds the
-   dropdown and its rows. Tokens only. */
-
+/* SponsorFilterPill: a filter control that opens a member search. The control
+   is the shared `.btn-toggle` (App.css) at the height of the search row; this
+   file adds the dropdown and its rows. */
 .sponsor-pill-container { position: relative; display: inline-block; }
+.sponsor-pill-container .sponsor-pill { min-height: 60px; padding: 0 24px; background: var(--surface-dim); font-size: 18px; }
+.sponsor-pill-label { color: var(--ink-2); font-weight: 500; }
+.sponsor-pill-name { color: var(--ink); font-weight: 650; }
+.sponsor-pill-clear { display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -4px -12px -4px 4px; border-radius: 50%; color: var(--ink-2); font-size: 20px; line-height: 1; cursor: pointer; user-select: none; }
+.sponsor-pill-clear:hover { background: var(--fill-soft); color: var(--ink); }
 
-.sponsor-pill-container .sponsor-pill { min-height: 44px; }
+.sponsor-pill-dropdown { position: absolute; z-index: 60; top: 100%; left: 0; width: 360px; max-width: calc(100vw - 40px); margin-top: 8px; padding: 12px; border-radius: var(--r-card); background: var(--surface-raised); box-shadow: var(--shadow-broad-lg); animation: sponsor-pill-fade-in .15s ease-out; }
+@keyframes sponsor-pill-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.sponsor-pill-listbox { max-height: 320px; margin: 8px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.sponsor-pill-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 14px; border-radius: 16px; cursor: pointer; }
+.sponsor-pill-row:hover, .sponsor-pill-row-focused { background: var(--surface-dim); }
+.sponsor-pill-row-name { flex: 1; overflow: hidden; color: var(--ink); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
+.sponsor-pill-row-party, .sponsor-pill-row-state { color: var(--ink-2); font-size: 16px; }
 
-.sponsor-pill-label { color: var(--ink-2); font-weight: 400; }
-.sponsor-pill-name { color: var(--ink); font-weight: 600; }
-
-.sponsor-pill-clear {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin: -4px -8px -4px 2px;
-  color: var(--ink-2);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  border-radius: 50%;
-  user-select: none;
-}
-.sponsor-pill-clear:hover { color: var(--ink); background: var(--fill-soft); }
-
-/* Dropdown */
-.sponsor-pill-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  margin-top: 6px;
-  padding: 8px;
-  width: 320px;
-  max-width: calc(100vw - 40px);
-  background: var(--surface-raised);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow);
-  z-index: 60;
-  animation: sponsor-pill-fade-in 150ms ease-out;
-}
-@keyframes sponsor-pill-fade-in {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.sponsor-pill-dropdown .sponsor-pill-input { min-height: 44px; }
-
-.sponsor-pill-listbox {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  max-height: 280px;
-  overflow-y: auto;
-}
-
-.sponsor-pill-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  min-height: 44px;
-  border-radius: var(--r-input);
-  cursor: pointer;
-  transition: background 100ms ease-out;
-}
-.sponsor-pill-row:hover,
-.sponsor-pill-row-focused { background: var(--surface-dim); }
-
-.sponsor-pill-row-name {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink);
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Party is a coloured letter. */
-.sponsor-pill-row-party { font-size: 14px; font-weight: 600; }
-.sponsor-pill-row-party.party-tag-dem { color: var(--party-dem); }
-.sponsor-pill-row-party.party-tag-rep { color: var(--party-rep); }
-.sponsor-pill-row-party.party-tag-ind { color: var(--party-ind); }
-
-.sponsor-pill-row-state { font-size: 14px; color: var(--ink-2); }
-
-/* Non-selectable rows: loading, empty, error */
-.sponsor-pill-loading,
-.sponsor-pill-empty,
-.sponsor-pill-error {
-  cursor: default;
-  color: var(--ink-2);
-  font-size: 16px;
-}
-.sponsor-pill-loading:hover,
-.sponsor-pill-empty:hover,
-.sponsor-pill-error:hover { background: transparent; }
+/* Rows that say something instead of offering a choice */
+.sponsor-pill-loading, .sponsor-pill-empty, .sponsor-pill-error { color: var(--ink-2); font-size: 17px; cursor: default; }
+.sponsor-pill-loading:hover, .sponsor-pill-empty:hover, .sponsor-pill-error:hover { background: transparent; }
 .sponsor-pill-error { color: var(--error); }
+@media (max-width: 760px) { .sponsor-pill-container, .sponsor-pill-container .sponsor-pill { width: 100%; } }

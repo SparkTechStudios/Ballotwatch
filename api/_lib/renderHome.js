@@ -13,7 +13,10 @@ import { SITE_ORIGIN as SITE } from './site.js'
 import { staticPageTitle } from './staticPages.js'
 import { staticContent } from './staticContent.js'
 import { BRAND } from '../../src/config/brand.js'
+import { CTA_LABEL, lookupHref } from '../../src/config/cta.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
+import { FEATURED_VOTE, FEATURED_VOTES } from '../../src/data/featuredVote.js'
+import { newSenatorsCopy } from '../../src/data/newCongress.js'
 import {
   HOME_TITLE, HOME_DESCRIPTION, HOME_ABOUT, HOME_FEATURES, HOME_LINKS, DEFAULT_OG_IMAGE, homeJsonLd,
   HOME_H1, HOME_MISSION,
@@ -23,7 +26,7 @@ import {
 
 export function voteSummary(v) {
   const parts = []
-  if (v.tally) parts.push(`${v.tally.yea} yea, ${v.tally.nay} nay`)
+  if (v.tally) parts.push(`${v.tally.yea} yes, ${v.tally.nay} no`)
   if (v.result) parts.push(v.result)
   return parts.join(' · ')
 }
@@ -90,6 +93,30 @@ export function recentVotesHtml(list, { more = true } = {}) {
     </section>`
 }
 
+// The vote the page opens with (Landing.jsx draws it as 100 portraits).
+function featuredVoteHtml() {
+  const v = FEATURED_VOTE
+  const names = (side) => FEATURED_VOTES.filter((s) => s.vote === side)
+  const absent = names('absent').length
+  return `<section class="home-copy" aria-labelledby="home-vote-h">
+      <h2 id="home-vote-h">${escapeHtml(v.title)}</h2>
+      <p class="home-vote-meta">The ${escapeHtml(v.chamber)}, ${escapeHtml(v.date)}</p>
+      <p class="home-vote-question">${names('yes').length} yes, ${names('no').length} no${absent ? `, ${absent} did not vote` : ''}</p>
+      <h3>What The Bill Does</h3>
+      ${v.does.map(([lead, rest]) => `<p><b>${escapeHtml(lead)}</b>${escapeHtml(rest)}</p>`).join('')}
+      <p>Plain English summary, written by AI from the <a href="${v.billPath}">bill text</a>. Count from the <a href="${escapeHtml(v.source)}">official Senate record</a>.</p>
+      <p><a href="${v.path}">See the full vote</a></p>
+    </section>`
+}
+
+function newSenatorsHtml() {
+  const copy = newSenatorsCopy()
+  return `<section class="home-copy" aria-labelledby="home-incoming-h">
+      <h2 id="home-incoming-h">${escapeHtml(copy.title)}</h2>
+      <p>${escapeHtml(copy.body)} <a href="/incoming-congress">${escapeHtml(copy.link)}</a></p>
+    </section>`
+}
+
 export function renderHomeBody(data) {
   const votes = data.votes
   const latest = votes?.latest || null
@@ -99,20 +126,27 @@ export function renderHomeBody(data) {
   const faq = LANDING_FAQ.map(({ q, a }) => `<div class="home-faq-item"><h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p></div>`).join('')
   const links = HOME_LINKS.map((l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`).join(' · ')
 
+  // "Congress, <span>In Plain English.</span>": the second half drops to its own line on a phone.
+  const heroTitle = escapeHtml(HOME_H1).replace(/, (.+)$/, ', <span>$1</span>')
+
   return chrome(`<div class="bw landing">
-  <section class="hero">
+  <section class="hero sky">
     <div class="hero-inner">
-      <h1 class="hero-title">${escapeHtml(HOME_H1)}</h1>
+      <h1 class="hero-title">${heroTitle}</h1>
       <p class="hero-mission">${escapeHtml(HOME_MISSION)}</p>
-      <p><a class="btn-primary" href="/auth?mode=signup&amp;next=%2Ffind-my-representative">Find my reps</a></p>
+      <form class="zip-field" action="/find-my-representative"><input name="zip" placeholder="ZIP code" aria-label="ZIP code" disabled /><a class="btn-primary" href="${escapeHtml(lookupHref(''))}">${escapeHtml(CTA_LABEL)}</a></form>
+      <p class="zip-field-note"></p>
     </div>
+    <div class="hero-building"><picture><source media="(max-width: 760px)" srcset="/sky/capitol-phone.webp" /><img src="/sky/capitol-2000.webp" srcset="/sky/capitol-2000.webp 2000w, /sky/capitol-3360.webp 3360w" sizes="max(107vw, 1500px)" width="3360" height="2799" alt="The United States Capitol under a deep blue sky" /></picture></div>
   </section>
+  ${featuredVoteHtml()}
   ${latest ? latestVoteHtml(latest) : ''}
   ${recent.length ? recentVotesHtml(recent, { more: false }) : ''}
   <section class="home-features" aria-labelledby="home-features-h">
     <h2 id="home-features-h">Members and Votes</h2>
     <ul>${features}</ul>
   </section>
+  ${newSenatorsHtml()}
   <section class="home-faq" aria-labelledby="home-faq-h">
     <h2 id="home-faq-h">Common Questions</h2>
     ${faq}
@@ -185,9 +219,15 @@ export function renderStaticPage(shell, data) {
   // Pages whose content is a list of facts carry their full text; the rest
   // carry the headline and opening paragraph.
   const content = staticContent(data.path)
-  const body = chrome(`<div class="bw info-page">
-  <section class="ip-hero"><div class="ip-inner">
-    <h1>${escapeHtml(data.page.h1)}</h1>
+  const h1 = `<h1>${escapeHtml(data.page.h1)}</h1>`
+  // /open keeps its own header (with its buttons and facts): the title goes
+  // inside it, so the page has one header like the one React draws.
+  const ownHeader = '<div class="open-hero-copy">'
+  const body = chrome(content?.html.includes(ownHeader)
+    ? `<div class="open-page">${content.html.replace(ownHeader, `${ownHeader}${h1}`)}</div>`
+    : `<div class="bw info-page">
+  <section class="ip-hero sky"><div class="ip-inner">
+    ${h1}
     <p class="ip-lede">${escapeHtml(data.page.lede)}</p>
   </div></section>
 ${content ? content.html : ''}

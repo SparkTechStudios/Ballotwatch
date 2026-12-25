@@ -1,474 +1,110 @@
-/* Shutdown tracker (/shutdown-tracker). Sections are separated by space;
-   status is a coloured word. Buttons come from App.css. */
-.shutdown-tracker__container {
-  max-width: 1100px;
-  margin: 0 auto;
-}
-
-.shutdown-tracker section {
-  margin-top: 72px;
-}
-
-.shutdown-tracker h2 {
-  font-size: clamp(28px, 3.4vw, 40px);
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-  margin: 0 0 24px;
-}
-
-/* Header */
-.shutdown-tracker__header h1 {
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin: 0 0 16px;
-}
-
-.shutdown-tracker__header p {
-  color: var(--ink-2);
-  font-size: 17px;
-  max-width: 70ch;
-  margin: 0;
-}
-
-.last-updated {
-  margin-top: 8px;
-  font-size: 15px;
-  color: var(--ink-3);
-}
-
-/* Loading and error */
-.shutdown-loading,
-.shutdown-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 50vh;
-  gap: 16px;
-  color: var(--ink-2);
-}
-
-.shutdown-tracker .loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid var(--rule);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-/* Countdown */
-.countdown__units {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.countdown__unit {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.countdown__number {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(40px, 6vw, 64px);
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1;
-}
-
-.countdown__separator {
-  font-family: var(--mono);
-  font-size: clamp(40px, 6vw, 64px);
-  line-height: 1;
-  color: var(--ink-3);
-}
-
-.countdown__label {
-  font-size: 15px;
-  color: var(--ink-2);
-}
-
-.countdown__expired {
-  font-size: clamp(20px, 2vw, 24px);
-  font-weight: 600;
-  color: var(--error);
-}
-
-.countdown__description {
-  color: var(--ink-2);
-  font-size: 16px;
-  line-height: 1.6;
-  margin: 20px 0 0;
-}
-
-.countdown__description strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.countdown__explainer {
-  margin-top: 16px;
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  max-width: 70ch;
-}
-
-/* Current status */
-.status-card__header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-bottom: 16px;
-}
-
-.status-card__header h2 {
-  margin: 0;
-}
-
-.status-badge {
-  font-size: clamp(20px, 2vw, 24px);
-  font-weight: 600;
-}
-
-.status-badge--funded { color: var(--success); }
-.status-badge--low { color: var(--ink); }
-.status-badge--moderate,
-.status-badge--high { color: var(--warning); }
-.status-badge--critical,
-.status-badge--shutdown { color: var(--error); }
-
-.status-card__summary {
-  color: var(--ink);
-  font-size: 17px;
-  line-height: 1.6;
-  max-width: 70ch;
-  margin: 0 0 24px;
-}
-
-.risk-meter {
-  max-width: 720px;
-}
-
-.risk-meter__track {
-  height: 10px;
-  background: var(--surface-dim);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.risk-meter__fill {
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.4s ease;
-}
-
-.risk-meter__fill--funded { background: var(--success); }
-.risk-meter__fill--low { background: var(--ink-2); }
-.risk-meter__fill--moderate,
-.risk-meter__fill--high { background: var(--warning); }
-.risk-meter__fill--critical,
-.risk-meter__fill--shutdown { background: var(--error); }
-
-.risk-meter__labels {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 8px;
-  font-size: 14px;
-  color: var(--ink-3);
-}
-
-.risk-explainer {
-  margin-top: 24px;
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  max-width: 70ch;
-}
-
-.risk-explainer strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-/* Legislative progress */
-.progress-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px;
-  margin-bottom: 32px;
-}
-
-.progress-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.progress-stat__number {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 40px;
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1;
-}
-
-.progress-stat__label {
-  font-size: 15px;
-  color: var(--ink-2);
-}
-
-.progress-bar {
-  max-width: 720px;
-}
-
-.progress-bar__track {
-  height: 10px;
-  background: var(--surface-dim);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.progress-bar__fill {
-  height: 100%;
-  background: var(--success);
-  border-radius: 999px;
-  transition: width 0.4s ease;
-}
-
-/* The twelve appropriations bills: a plain two-column list. */
-.approp-bills-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 36px 56px;
-}
-
-.approp-bill-card {
-  cursor: pointer;
-  min-width: 0;
-}
-
-.approp-bill-card__header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-bottom: 4px;
-}
-
-.approp-bill-card__short {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0;
-}
-
-.approp-bill-card__status {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.approp-bill-card__status--signed { color: var(--success); }
-.approp-bill-card__status--passed_both,
-.approp-bill-card__status--passed_one { color: var(--accent); }
-.approp-bill-card__status--committee { color: var(--warning); }
-.approp-bill-card__status--lapsed { color: var(--error); }
-
-.approp-bill-card__name {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.5;
-  margin: 0;
-}
-
-.approp-bill-card .approp-bill-card__toggle {
-  margin-top: 4px;
-  min-height: 44px;
-  font-size: 16px;
-}
-
-.approp-bill-card__details {
-  margin-top: 4px;
-}
-
-.approp-bill-card__funding {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.approp-bill-card__funding-label {
-  font-size: 15px;
-  color: var(--ink-2);
-}
-
-.approp-bill-card__funding-amount {
-  font-family: var(--mono);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.approp-bill-card__desc {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  margin: 0;
-}
-
-/* Section notes (source lines under a heading) */
-.shutdown-tracker .section-note {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin: -12px 0 24px;
-}
-
-/* Related legislation from Congress.gov: a data table, hairline between rows. */
-.api-bill-item {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  padding: 14px 0;
-  align-items: baseline;
-}
-
-.api-bill-item + .api-bill-item {
-  box-shadow: inset 0 1px 0 var(--rule);
-}
-
-.api-bill-item__type {
-  font-family: var(--mono);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.api-bill-item__title {
-  font-size: 16px;
-  color: var(--ink);
-  line-height: 1.5;
-}
-
-.api-bill-item__action {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.5;
-}
-
-/* Funding deadlines */
-.deadlines-timeline {
-  display: grid;
-  gap: 28px;
-}
-
-.deadline-content {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-}
-
-.deadline-date {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.deadline-status-tag {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-
-.deadline-status-tag--active { color: var(--error); }
-
-.deadline-desc {
-  flex-basis: 100%;
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  margin: 0;
-}
-
-/* History */
-.history-timeline {
-  display: grid;
-  gap: 36px;
-  max-width: 760px;
-}
-
-.timeline-dates {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink-2);
-  margin-bottom: 4px;
-}
-
-.timeline-duration {
-  font-family: var(--sans);
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink-2);
-}
-
-.timeline-duration--major {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.timeline-details strong {
-  display: block;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.timeline-details p {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  margin: 4px 0 6px;
-}
-
-.timeline-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 20px;
-  font-size: 14px;
-  color: var(--ink-3);
-}
-
-@media (max-width: 768px) {
-  .shutdown-tracker section { margin-top: 56px; }
-  .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .approp-bills-grid { grid-template-columns: 1fr; }
-  .api-bill-item { grid-template-columns: 1fr; gap: 4px; }
-  .countdown__units { gap: 10px; }
-}
+/* Shutdown tracker (/shutdown-tracker). The countdown and the counts are the
+   page; sections are separated by space; status is a coloured word. Buttons
+   come from App.css. */
+.shutdown-tracker__container { max-width: 1080px; margin: 0 auto; color: var(--ink-2); }
+.shutdown-tracker section { margin-top: clamp(88px, 10vw, 152px); }
+.shutdown-tracker h2 { margin: 0 0 clamp(32px, 3.8vw, 56px); color: var(--ink); font-size: clamp(36px, 4.8vw, 68px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
+.shutdown-tracker .section-note { margin: calc(clamp(32px, 3.8vw, 56px) * -1 + 16px) 0 clamp(32px, 3.8vw, 56px); font-size: 18px; }
+
+.shutdown-tracker__header { margin-top: clamp(0px, 2vw, 32px); }
+.shutdown-tracker__header h1 { max-width: 10em; margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(46px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; text-wrap: balance; }
+.shutdown-tracker__header p { max-width: 36em; margin: 24px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
+.last-updated { margin-top: 10px; color: var(--ink-3); font-size: 17px; }
+
+.shutdown-loading, .shutdown-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 50vh; color: var(--ink-2); font-size: 18px; }
 
 /* Shown instead of the countdown and status once the hand-kept deadlines have passed. */
-.shutdown-stale {
-  max-width: 70ch;
-  margin: 0 0 var(--space-8);
-  padding: 16px 20px;
-  border-radius: var(--r-card);
-  background: var(--surface-dim);
-  font-size: 17px;
-  line-height: 1.55;
-  color: var(--ink);
+.shutdown-stale { max-width: 760px; margin: clamp(40px, 4.4vw, 64px) 0 0; padding: 24px 30px; border-radius: 24px; background: var(--surface-dim); color: var(--ink); font-size: 19px; line-height: 1.45; letter-spacing: -0.012em; }
+
+/* ============ COUNTDOWN ============ */
+.countdown__units { display: flex; flex-wrap: wrap; gap: 28px clamp(36px, 6vw, 92px); }
+.countdown__unit { display: flex; flex-direction: column; gap: 20px; }
+.countdown__number { margin-left: -.03em; color: var(--ink); font-size: clamp(76px, 14vw, 212px); font-weight: 680; line-height: .78; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.countdown__separator { display: none; }
+.countdown__label { font-size: 20px; letter-spacing: -0.015em; }
+.countdown__expired { color: var(--error); font-size: clamp(28px, 3.2vw, 46px); font-weight: 650; letter-spacing: -0.043em; }
+.countdown__description { max-width: 32em; margin: clamp(40px, 4.4vw, 64px) 0 0; color: var(--ink); font-size: clamp(21px, 2vw, 28px); font-weight: 550; line-height: 1.28; letter-spacing: -0.03em; }
+.countdown__description strong { font-weight: 650; }
+.countdown__explainer, .risk-explainer { max-width: 42em; margin-top: 24px; font-size: 18px; line-height: 1.55; }
+
+/* ============ STATUS ============ */
+.status-card__header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-bottom: clamp(24px, 2.6vw, 36px); }
+.shutdown-tracker .status-card__header h2 { margin: 0; }
+.status-badge { font-size: clamp(36px, 4.8vw, 68px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
+.status-badge--funded { color: var(--success); }
+.status-badge--low { color: var(--ink-3); }
+.status-badge--moderate, .status-badge--high { color: var(--warning); }
+.status-badge--critical, .status-badge--shutdown { color: var(--error); }
+.status-card__summary { max-width: 32em; margin: 0; color: var(--ink); font-size: clamp(21px, 2vw, 28px); font-weight: 550; line-height: 1.28; letter-spacing: -0.03em; }
+.risk-meter { margin-top: clamp(36px, 4vw, 56px); }
+.risk-meter__track, .progress-bar__track { height: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
+.risk-meter__fill, .progress-bar__fill { height: 100%; border-radius: 7px; transition: width .4s var(--ease); }
+.risk-meter__fill--funded, .progress-bar__fill { background: var(--success); }
+.risk-meter__fill--low { background: var(--ink-3); }
+.risk-meter__fill--moderate, .risk-meter__fill--high { background: var(--warning); }
+.risk-meter__fill--critical, .risk-meter__fill--shutdown { background: var(--error); }
+.risk-meter__labels { display: flex; justify-content: space-between; margin-top: 14px; font-size: 17px; }
+.risk-explainer strong { color: var(--ink); font-weight: 650; }
+
+/* ============ PROGRESS ============ */
+.progress-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px clamp(24px, 3.4vw, 48px); margin-bottom: clamp(40px, 4.4vw, 60px); }
+.progress-stat { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.progress-stat__number { margin-left: -.03em; color: var(--ink); font-size: clamp(64px, 8vw, 120px); font-weight: 680; line-height: .82; letter-spacing: -0.055em; }
+.progress-stat__label { font-size: 18px; line-height: 1.35; }
+
+/* The twelve appropriations bills: two open columns, no cards. */
+.approp-bills-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px clamp(40px, 6vw, 88px); }
+.approp-bill-card { min-width: 0; cursor: pointer; }
+.approp-bill-card__header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; }
+.approp-bill-card__short { margin: 0; color: var(--ink); font-size: clamp(22px, 2vw, 29px); font-weight: 650; line-height: 1.15; letter-spacing: -0.038em; }
+.approp-bill-card__status { color: var(--ink-3); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.approp-bill-card__status--signed { color: var(--success); }
+.approp-bill-card__status--passed_both, .approp-bill-card__status--passed_one { color: var(--accent); }
+.approp-bill-card__status--committee { color: var(--warning); }
+.approp-bill-card__status--lapsed { color: var(--error); }
+.approp-bill-card__name { margin: 6px 0 0; font-size: 17px; line-height: 1.45; }
+.approp-bill-card .approp-bill-card__toggle { min-height: 44px; font-size: 16px; }
+.approp-bill-card__details { margin-top: 14px; }
+.approp-bill-card__funding { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 8px; }
+.approp-bill-card__funding-label { color: var(--ink-3); font-size: 17px; }
+.approp-bill-card__funding-amount { color: var(--ink); font-size: 24px; font-weight: 650; letter-spacing: -0.04em; }
+.approp-bill-card__desc { margin: 0; font-size: 17px; line-height: 1.5; }
+
+/* Related legislation from Congress.gov */
+.api-bills-list { display: grid; gap: clamp(28px, 2.8vw, 38px); }
+.api-bill-item { display: grid; grid-template-columns: 104px minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 28px; align-items: baseline; }
+.api-bill-item__type { color: var(--ink-3); font-size: 17px; font-weight: 600; }
+.api-bill-item__title { color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.22; letter-spacing: -0.026em; }
+.api-bill-item__action { font-size: 17px; line-height: 1.45; }
+
+/* ============ DEADLINES, HISTORY ============ */
+.deadlines-timeline { display: grid; gap: clamp(32px, 3.2vw, 44px); }
+.deadline-content { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+.deadline-date { color: var(--ink); font-size: clamp(24px, 2.2vw, 31px); font-weight: 650; line-height: 1.12; letter-spacing: -0.042em; }
+.deadline-status-tag { color: var(--ink-3); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.deadline-status-tag--active { color: var(--error); }
+.deadline-desc { flex: 0 0 100%; margin: 6px 0 0; font-size: 18px; line-height: 1.5; }
+
+.history-timeline { display: grid; gap: clamp(44px, 4.6vw, 64px); }
+.timeline-content { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 8px clamp(28px, 4vw, 60px); align-items: baseline; }
+.timeline-dates { color: var(--ink-3); font-size: 17px; line-height: 1.4; }
+/* How long it lasted is the number that matters. */
+.timeline-duration { display: block; margin-bottom: 4px; color: var(--ink-2); font-size: clamp(27px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.045em; }
+.timeline-duration--major { color: var(--ink); }
+.timeline-dates { display: flex; flex-direction: column; }
+.timeline-duration { order: -1; }
+.timeline-details strong { display: block; color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); font-weight: 650; line-height: 1.2; letter-spacing: -0.034em; }
+.timeline-details p { max-width: 42em; margin: 6px 0 10px; font-size: 18px; line-height: 1.5; }
+.timeline-meta { display: flex; flex-wrap: wrap; gap: 2px 24px; color: var(--ink-3); font-size: 16px; }
+
+@media (max-width: 860px) {
+  .progress-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .approp-bills-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .api-bill-item, .timeline-content { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .countdown__units { gap: 20px 24px; }
+  .countdown__label { font-size: 17px; }
+  .progress-stat__label { font-size: 17px; }
+  .shutdown-stale { padding: 22px; border-radius: 22px; font-size: 18px; }
 }

@@ -1,442 +1,183 @@
-/* Bill page. api/_lib/renderPage.js server-renders the same class names, so
-   every rule here must style that markup too: do not rename a class without
-   changing it there. Buttons come from App.css; this file is layout and type. */
-.bill-detail {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 32px 24px 96px;
-  animation: fadeIn 0.4s ease-out;
-}
+/* Bill page. The title on the sky, then the plain-English explanation as the
+   centrepiece, then progress, votes, the people behind it and the text.
+   api/_lib/renderPage.js server-renders the same class names, so every rule
+   here must style that markup too: do not rename a class without changing it
+   there. Buttons come from App.css. */
+.main-content:has(.bill-detail) { max-width: calc(1080px + var(--gutter) * 2); padding-left: var(--gutter); padding-right: var(--gutter); }
+.bill-detail { width: 100%; color: var(--ink-2); animation: fadeIn .4s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* MASTHEAD: the title leads; the bill number, Congress and status sit under
-   it. `order` keeps that true for the server-rendered markup as well. */
-.bill-masthead {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 56px;
-}
-.bill-masthead-title { order: 1; }
-.bill-id-row { order: 2; }
-.bill-masthead-byline { order: 3; }
-.bill-masthead-actions { order: 4; }
-
-.bill-masthead-title {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: clamp(32px, 4.6vw, 56px);
-  line-height: 1.05;
-  letter-spacing: -0.035em;
-  margin: 0 0 20px;
-  max-width: 24ch;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.bill-id-row {
-  display: flex;
-  gap: 6px 18px;
-  align-items: baseline;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-  font-size: 15px;
-}
-.bill-masthead-id {
-  font-family: var(--mono);
-  font-size: 15px;
-  color: var(--accent);
-  font-weight: 600;
-}
-.bill-masthead-congress { font-size: 15px; color: var(--ink-2); }
-
-/* Status is a coloured word, not a chip. */
-.bill-status-pill { font-size: 15px; font-weight: 600; }
-.bill-status-pill-dot { display: none; }
-.bill-status-pill.status-enacted,
-.bill-status-pill.status-passed-both { color: var(--success); }
-.bill-status-pill.status-passed { color: var(--info); }
-.bill-status-pill.status-committee { color: var(--warning); }
-.bill-status-pill.status-introduced,
-.bill-status-pill.status-progress { color: var(--ink-2); }
+/* ============ THE BILL, ON THE SKY ============
+   The title leads; the number, Congress and status sit under it. `order`
+   keeps that true for the server's markup, which prints them first. */
+.app .bill-detail .bill-masthead.sky { display: flex; flex-direction: column; align-items: center; padding-left: 0; padding-right: 0; }
+.bill-masthead-title { order: 1; overflow-wrap: break-word; }
+.bill-id-row { order: 2; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; margin-top: clamp(18px, 1.8vw, 26px); font-size: clamp(19px, 1.6vw, 24px); font-weight: 600; line-height: 1.4; letter-spacing: -0.02em; }
+/* Dots only where the row always fits on one line; the byline wraps, so space
+   does the work there and no line ends in a stray dot. */
+.bill-id-row > *:not(:last-child)::after { content: "\00B7"; margin: 0 .45em; font-weight: 400; }
+.bill-masthead-byline > span { display: inline-block; max-width: 100%; margin: 0 .55em; }
+.app .bill-detail .bill-masthead.sky .bill-masthead-byline { order: 3; max-width: 46em; margin: 8px 0 0; font-size: 18px; line-height: 1.5; text-wrap: balance; }
+.bill-masthead-byline strong { font-weight: 600; }
+.bill-byline-sponsor, .bw .bill-byline-sponsor { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+.bill-masthead-actions { order: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: clamp(24px, 2.4vw, 36px); }
+.bill-masthead-actions:empty { display: none; }
 .bill-status-pill[role="button"] { cursor: pointer; }
+.bill-status-pill-dot { display: none; }
 
-.bill-masthead-byline {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.65;
-  margin: 0;
-  max-width: 70ch;
-}
-.bill-masthead-byline strong { color: var(--ink); font-weight: 600; }
-.bill-byline-sponsor { color: var(--ink); font-weight: 600; text-decoration: none; }
-.bill-byline-sponsor:hover { color: var(--accent); }
-.bill-byline-party { font-weight: 600; font-size: 15px; margin-left: 6px; }
-.bill-byline-party.party-tag-dem { color: var(--party-dem); }
-.bill-byline-party.party-tag-rep { color: var(--party-rep); }
-.bill-byline-party.party-tag-ind { color: var(--party-ind); }
-.bill-byline-mono { font-family: var(--mono); font-size: 15px; }
-
-.bill-masthead-actions {
-  display: flex;
-  gap: 4px 24px;
-  margin-top: 16px;
-  flex-wrap: wrap;
-}
-
-/* LAYOUT */
-.bill-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 72px;
-  align-items: start;
-}
-.bill-main { min-width: 0; }
-
-/* THE EXPLANATION: one annotation block, marked by its left rule. */
-.bill-ai-card {
-  border-left: 3px solid var(--info);
-  padding: 4px 0 4px 28px;
-  margin-bottom: 32px;
-  max-width: 72ch;
-}
-.bill-ai-label {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: clamp(22px, 2.4vw, 28px);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  margin: 0 0 8px;
-}
-.bill-ai-byline {
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink-3);
-  margin: 0 0 20px;
-}
-.bill-ai-byline:empty { display: none; }
-.bill-ai-byline a { color: var(--accent); }
-.bill-ai-prose p {
-  font-size: 17px;
-  line-height: 1.7;
-  color: var(--ink);
-  margin: 0 0 18px;
-}
-.bill-ai-prose p:last-child { margin-bottom: 0; }
-.bill-ai-loading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-2);
-  font-size: 16px;
-  padding: 12px 0;
-}
-.bill-ai-points-title {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 20px;
-  margin: 28px 0 12px;
-  color: var(--ink);
-}
-.bill-ai-points { margin: 0; padding-left: 20px; }
-.bill-ai-points li {
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink);
-  margin-bottom: 8px;
-}
-.bill-ai-points li::marker { color: var(--info); }
-
-/* OFFICIAL SUMMARY (folded) */
-.bill-summary-block { margin-bottom: 32px; max-width: 72ch; }
-.bill-summary-block summary {
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--accent);
-  list-style: none;
-  user-select: none;
-}
-.bill-summary-block summary::-webkit-details-marker { display: none; }
-.bill-summary-block summary:hover { color: var(--accent-hover); }
-.bill-summary-body {
-  font-size: 16px;
-  line-height: 1.7;
-  color: var(--ink);
-  max-width: 72ch;
-}
-.bill-summary-block .bill-summary-body { margin-top: 8px; }
-.bill-summary-body p { margin: 0 0 12px; }
-
-/* SECTIONS: space separates them. */
-.bill-editorial-section { padding: 28px 0; }
-/* Only the server-rendered page uses this, as a section's plain heading. */
-.bill-section-label {
-  font-family: var(--display);
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 12px;
-}
+/* ============ THE EXPLANATION ============ */
+.bill-ai-card { display: grid; }
+.bill-ai-card > *, .bill-ai-prose > * { min-width: 0; }
+.bill-ai-label,
 .bill-section-title {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: clamp(24px, 2.8vw, 32px);
-  line-height: 1.1;
-  letter-spacing: -0.025em;
-  margin: 0 0 20px;
+  margin: 0;
   color: var(--ink);
-}
-.bill-section-loading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-2);
-  font-size: 16px;
-}
-
-/* VOTE TALLIES */
-.bill-tally-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.bill-tally-card {
-  background: var(--surface);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  padding: 24px;
-  min-width: 0;
-}
-.bill-tally-chamber {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 2px;
-}
-.bill-tally-date {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--ink-3);
-  margin-bottom: 14px;
-}
-.bill-tally-result {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 24px;
-  line-height: 1.1;
-}
-.bill-tally-result.passed { color: var(--success); }
-.bill-tally-result.failed { color: var(--error); }
-/* Server-rendered tally line: the result is a word in the line, not a headline. */
-.rc-mono .bill-tally-result { font: inherit; font-weight: 600; }
-.bill-tally-card a { color: var(--accent); }
-
-.bill-tally-bar {
-  display: flex;
-  height: 8px;
-  border-radius: 4px;
-  overflow: hidden;
-  margin-bottom: 10px;
-  background: var(--surface-dim);
-}
-.bill-tally-bar-yea { background: var(--success); }
-.bill-tally-bar-nay { background: var(--error); }
-.bill-tally-bar-other { background: var(--ink-3); }
-.bill-tally-counts {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink-2);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-/* TIMELINE: date, then what happened. */
-.bill-timeline { display: grid; gap: 16px; max-width: 80ch; }
-.bill-tl-item {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 16px;
-  align-items: baseline;
-}
-.bill-tl-date {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.bill-tl-item.recent .bill-tl-date { color: var(--ink); font-weight: 600; }
-.bill-tl-text {
-  font-size: 16px;
-  color: var(--ink);
-  line-height: 1.5;
-}
-.bill-tl-code {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink-3);
-  margin-left: 8px;
-}
-
-/* RAIL: plain groups, separated by space. */
-.bill-rail {
-  position: sticky;
-  top: 92px;
-  align-self: start;
-  display: grid;
-  gap: 40px;
-}
-.bill-rail-card { min-width: 0; }
-.bill-rail-h3 {
-  font-family: var(--sans);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink-2);
-  margin: 0 0 8px;
-}
-
-/* Watch this bill (BillWatchControl.jsx): the rail's one raised card. */
-.bill-watch-card {
-  background: var(--surface);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  padding: 24px;
-}
-.bill-watch-card h3 { font-family: var(--display); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--ink); }
-.bill-watch-card h3.bill-watch-status { color: var(--success); }
-.bill-watch-card > p { font-size: 16px; color: var(--ink-2); line-height: 1.55; margin: 0 0 16px; }
-.bill-watch-options { display: grid; gap: 4px; margin: 0 0 16px; }
-.bill-watch-options label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; font-weight: 400; color: var(--ink); cursor: pointer; }
-.bill-watch-options input { width: 18px; height: 18px; accent-color: var(--accent); }
-.bill-watch-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.bill-watch-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 16px; }
-.bill-watch-footer a { color: var(--accent); text-decoration: none; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
-.bill-watch-footer button { background: none; border: 0; color: var(--ink-3); cursor: pointer; padding: 0; min-height: 44px; font-size: 16px; }
-.bill-watch-footer button:hover { color: var(--error); }
-.bill-watch-card > p.bill-watch-error,
-.bill-watch-card > p.bill-watch-saved { font-size: 16px; margin: 10px 0; }
-.bill-watch-card > p.bill-watch-error { color: var(--error); }
-.bill-watch-card > p.bill-watch-saved { color: var(--success); }
-
-.bill-sp-name {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 20px;
-  line-height: 1.2;
-  margin: 0 0 4px;
-  color: var(--ink);
-  text-decoration: none;
-  display: block;
-}
-.bill-sp-name:hover { color: var(--accent); }
-.bill-sp-meta { font-size: 15px; color: var(--ink-2); }
-
-.bill-cosp-breakdown { font-size: 15px; margin-bottom: 4px; }
-.bill-cosp-row { display: flex; justify-content: space-between; padding: 4px 0; }
-.bill-cosp-party { font-weight: 600; }
-.bill-cosp-party.party-tag-dem { color: var(--party-dem); }
-.bill-cosp-party.party-tag-rep { color: var(--party-rep); }
-.bill-cosp-party.party-tag-ind { color: var(--party-ind); }
-.bill-cosp-count { font-family: var(--mono); color: var(--ink); }
-
-.bill-rail .bill-cosp-toggle { min-height: 44px; font-size: 16px; }
-
-.bill-cosp-list {
-  margin-top: 4px;
-  display: flex;
-  flex-direction: column;
-  max-height: 320px;
-  overflow-y: auto;
-}
-.bill-cosp-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  font-size: 15px;
-  color: var(--ink);
-  text-decoration: none;
-  padding: 7px 0;
-}
-.bill-cosp-item:hover { color: var(--accent); }
-.bill-cosp-item-party { font-weight: 600; font-size: 14px; }
-.bill-cosp-item-party.party-tag-dem { color: var(--party-dem); }
-.bill-cosp-item-party.party-tag-rep { color: var(--party-rep); }
-.bill-cosp-item-party.party-tag-ind { color: var(--party-ind); }
-
-.bill-committee-item { padding: 4px 0; font-size: 15px; }
-.bill-committee-chamber { font-size: 14px; color: var(--ink-3); }
-.bill-committee-name { color: var(--ink); }
-
-.bill-text-version {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 0;
-  text-decoration: none;
-  color: var(--ink);
-  font-size: 16px;
-}
-.bill-text-version:hover { color: var(--accent); }
-.bill-tv-type { font-weight: 500; }
-.bill-tv-date {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-
-/* LOADING & ERROR */
-.bill-detail-loading, .bill-detail-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 24px;
+  font-size: clamp(36px, 5.2vw, 76px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.045em;
   text-align: center;
 }
-.bill-detail-loading p { color: var(--ink-2); margin-top: 16px; }
+.bill-ai-byline { max-width: 44em; margin: clamp(16px, 1.6vw, 22px) auto 0; color: var(--ink-3); font-size: 17px; line-height: 1.45; text-align: center; text-wrap: balance; }
+.bill-ai-byline:empty { display: none; }
+.bill-ai-byline a { color: var(--accent); text-underline-offset: .18em; text-decoration-thickness: 1px; }
+.bill-ai-loading { display: flex; align-items: center; justify-content: center; gap: 14px; padding: clamp(40px, 5vw, 72px) 0; font-size: 18px; }
 
-/* MOBILE */
-@media (max-width: 900px) {
-  .bill-layout { grid-template-columns: 1fr; gap: 48px; }
-  .bill-rail { position: static; }
+/* What it is, then what it does, then the detail at reading size. The prose
+   gives up its box so its first paragraph can stand above the points. */
+.bill-ai-prose { display: contents; }
+.bill-ai-card { grid-template-columns: minmax(0, 1fr); max-width: 920px; margin: 0 auto; }
+.bill-ai-prose p { order: 3; width: 100%; max-width: 720px; margin: 22px 0 0; font-size: 19px; line-height: 1.58; }
+.bill-ai-prose p:first-child { margin-top: clamp(44px, 5vw, 72px); }
+.bill-ai-prose.has-lead p:first-child, .bill-ai-prose:not([id]) p:first-child {
+  order: 1;
+  max-width: none;
+  color: var(--ink);
+  font-size: clamp(27px, 3.3vw, 46px);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.038em;
+  text-wrap: pretty;
 }
+.bill-ai-prose.has-lead p:nth-child(2), .bill-ai-prose:not([id]) p:nth-child(2) { margin-top: clamp(48px, 5.6vw, 80px); }
+.bill-ai-card > .bill-summary-more { order: 4; }
+.bill-ai-points-title { order: 1; margin: clamp(56px, 6.4vw, 92px) 0 0; color: var(--ink-3); font-size: clamp(20px, 1.8vw, 25px); font-weight: 600; letter-spacing: -0.026em; }
+.bill-ai-points { order: 2; display: grid; gap: clamp(20px, 2.2vw, 30px); margin: clamp(20px, 2.2vw, 30px) 0 0; padding: 0; list-style: none; }
+.bill-ai-points li { color: var(--ink); font-size: clamp(22px, 2.4vw, 34px); font-weight: 600; line-height: 1.17; letter-spacing: -0.034em; text-wrap: balance; }
+.bill-summary-more { justify-self: start; min-height: 44px; margin: 16px 0 0; }
+
+/* The official summary, folded */
+.bill-summary-block { max-width: 920px; margin: 40px auto 0; }
+.bill-summary-block summary { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--accent); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; list-style: none; cursor: pointer; }
+.bill-summary-block summary::-webkit-details-marker { display: none; }
+.bill-summary-block summary:hover { color: var(--accent-hover); }
+.bill-summary-body { max-width: 920px; margin: 0 auto; font-size: 18px; line-height: 1.6; }
+.bill-summary-body > * { max-width: 720px; }
+.bill-summary-block .bill-summary-body { margin-top: 12px; }
+.bill-summary-body p { margin: 0 0 14px; }
+
+/* ============ SECTIONS ============ */
+.bill-editorial-section { margin-top: clamp(96px, 11vw, 168px); }
+.bill-section-label { max-width: 920px; margin: 0 auto 20px; color: var(--ink); font-size: clamp(25px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; }
+.bill-section-title { margin-bottom: clamp(44px, 5vw, 72px); }
+.bill-section-loading { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 18px; }
+.bill-editorial-section > p { text-align: center; font-size: 18px; }
+
+/* PROGRESS: the date, then what happened. The newest step is in ink. */
+.bill-timeline { display: grid; gap: clamp(24px, 2.4vw, 32px); max-width: 920px; margin: 0 auto; }
+.bill-tl-item { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 28px; align-items: baseline; }
+.bill-tl-date { color: var(--ink-3); font-size: 18px; letter-spacing: -0.012em; }
+.bill-tl-text { font-size: 19px; line-height: 1.42; letter-spacing: -0.012em; overflow-wrap: break-word; }
+.bill-tl-item.recent .bill-tl-date { color: var(--ink); font-weight: 650; }
+.bill-tl-item.recent .bill-tl-text { color: var(--ink); font-size: clamp(22px, 2vw, 28px); font-weight: 600; line-height: 1.2; letter-spacing: -0.032em; }
+.bill-tl-code { margin-left: 10px; color: var(--ink-3); font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.bill-detail .bill-tl-more { display: flex; margin: clamp(40px, 4vw, 56px) auto 0; }
+
+/* VOTES: two numbers and one bar, as on the vote page. */
+.bill-tally-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: clamp(64px, 7vw, 96px) clamp(48px, 7vw, 104px); margin: 0; padding: 0; list-style: none; }
+.bill-tally-card { width: 100%; max-width: 520px; min-width: 0; margin: 0 auto; }
+.bill-tally-chamber { color: var(--ink); font-size: clamp(24px, 2.1vw, 30px); font-weight: 650; line-height: 1.15; letter-spacing: -0.038em; }
+.bill-tally-date { margin-top: 4px; color: var(--ink-3); font-size: 17px; }
+.bill-tally-question { margin-top: 2px; font-size: 17px; }
+.bill-tally-question a { color: var(--accent); text-decoration: none; }
+.bill-tally-question a:hover { color: var(--accent-hover); }
+.bill-tally-counts { display: flex; flex-wrap: wrap; gap: 20px clamp(28px, 4vw, 52px); margin-top: 32px; color: var(--ink); font-size: clamp(22px, 2.2vw, 30px); font-weight: 680; line-height: 1; letter-spacing: -0.045em; }
+.bill-tally-counts b { margin: 0 .03em 0 -.03em; font-size: clamp(64px, 7.6vw, 108px); font-weight: 680; line-height: .8; letter-spacing: -0.055em; }
+.bill-tally-bar { display: flex; gap: 4px; height: 14px; margin-top: 28px; }
+.bill-tally-bar > div { min-width: 6px; border-radius: 7px; }
+.bill-tally-bar-yea { background: var(--accent); }
+.bill-tally-bar-nay { background: var(--ink); }
+.bill-tally-bar-other { background: var(--rule-strong); }
+.bill-tally-other { margin-top: 16px; color: var(--ink-3); font-size: 17px; }
+.bill-tally-result-row { display: flex; align-items: baseline; gap: 4px; margin-top: 16px; }
+.bill-tally-result { font-size: clamp(22px, 2vw, 28px); font-weight: 650; line-height: 1.15; letter-spacing: -0.036em; }
+.bill-tally-result.passed { color: var(--success); }
+.bill-tally-result.failed { color: var(--error); }
+
+/* THE PEOPLE BEHIND IT, AND THE TEXT: two columns, one left edge each. */
+.bill-pair { max-width: 920px; margin-left: auto; margin-right: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 72px clamp(40px, 6vw, 88px); align-items: start; }
+.bill-pair-title { margin: 0 0 28px; color: var(--ink); font-size: clamp(29px, 3.2vw, 46px); font-weight: 650; line-height: 1.04; letter-spacing: -0.044em; }
+.bill-face { display: block; object-fit: cover; object-position: 50% 12%; background: var(--surface-dim); }
+.bill-sponsor { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 24px; align-items: center; }
+.bill-sponsor .bill-face { width: 132px; height: 161px; border-radius: 24px; }
+.bill-sp-name { display: block; color: var(--ink); font-size: clamp(23px, 2.1vw, 30px); font-weight: 650; line-height: 1.12; letter-spacing: -0.038em; text-decoration: none; }
+.bill-sp-name:hover { color: var(--accent); }
+.bill-sp-meta { margin-top: 6px; font-size: 18px; }
+
+.bill-cosp-breakdown { display: flex; flex-wrap: wrap; gap: 20px 40px; margin: 0 0 32px; padding: 0; list-style: none; font-size: 18px; }
+.bill-cosp-count { display: block; margin: 0 0 12px -.03em; color: var(--ink); font-size: clamp(56px, 6vw, 88px); font-weight: 680; line-height: .84; letter-spacing: -0.055em; }
+.bill-cosp-list { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 22px 40px; }
+.bill-cosp-item { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; align-items: center; color: var(--ink-2); font-size: 16px; line-height: 1.3; text-decoration: none; }
+.bill-cosp-item .bill-face { width: 56px; height: 56px; border-radius: 50%; }
+.bill-cosp-item b { display: block; color: var(--ink); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.bill-cosp-item:hover b { color: var(--accent); }
+
+.bill-committee-item + .bill-committee-item { margin-top: 20px; }
+.bill-committee-name { color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.024em; }
+.bill-committee-chamber { margin-top: 2px; color: var(--ink-3); font-size: 17px; }
+.bill-text-version { display: grid; gap: 2px; min-height: 44px; color: var(--accent); text-decoration: none; }
+.bill-text-version + .bill-text-version { margin-top: 20px; }
+.bill-tv-type { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.024em; }
+.bill-text-version:hover .bill-tv-type { color: var(--accent-hover); }
+.bill-tv-date { color: var(--ink-3); font-size: 17px; }
+
+/* Watch this bill (BillWatchControl.jsx): one soft block under the explanation. */
+.bill-watch-card { max-width: 920px; margin: 56px auto 0; padding: 32px; border-radius: var(--r-sheet); background: var(--surface-dim); }
+.bill-watch-card h3 { margin: 0 0 8px; color: var(--ink); font-size: 26px; font-weight: 650; letter-spacing: -0.038em; }
+.bill-watch-card h3.bill-watch-status { color: var(--success); }
+.bill-watch-card > p { margin: 0 0 20px; font-size: 18px; line-height: 1.5; }
+.bill-watch-options { display: grid; margin: 0 0 20px; }
+.bill-watch-options label { display: flex; align-items: center; gap: 12px; min-height: 48px; color: var(--ink); font-size: 18px; font-weight: 500; cursor: pointer; }
+.bill-watch-options input { width: 20px; height: 20px; accent-color: var(--accent); }
+.bill-watch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.bill-watch-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; font-size: 17px; }
+.bill-watch-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.bill-watch-footer button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 17px; cursor: pointer; }
+.bill-watch-footer button:hover { color: var(--error); }
+.bill-watch-card > p.bill-watch-error { margin: 12px 0; color: var(--error); }
+.bill-watch-card > p.bill-watch-saved { margin: 12px 0; color: var(--success); }
+
+/* Writing about it: the one centred button between the votes and the people. */
+.bill-detail .yw { margin: clamp(64px, 7vw, 104px) auto 0; }
+.bill-detail .tyr { margin-top: clamp(64px, 7vw, 104px); text-align: center; }
+.bill-detail .yw + .tyr { margin-top: 40px; }
+.bill-detail .tyr-panel { margin-left: auto; margin-right: auto; text-align: left; }
+.bill-detail > .rc-colophon { margin-top: clamp(96px, 11vw, 168px); }
+
+/* ============ LOADING AND ERROR ============ */
+.bill-detail-loading, .bill-detail-error { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; padding: 80px 0; text-align: center; }
+.bill-detail-loading p { margin-top: 16px; color: var(--ink-2); font-size: 18px; }
+
 @media (max-width: 760px) {
-  .bill-detail { padding: 24px 20px 64px; }
-  .bill-masthead { margin-bottom: 40px; }
-  .bill-ai-card { padding-left: 18px; margin-bottom: 24px; }
-  .bill-ai-prose p { font-size: 16px; }
-  .bill-tally-grid { grid-template-columns: 1fr; gap: 12px; }
-  .bill-tl-item { grid-template-columns: 1fr; gap: 2px; }
+  .main-content:has(.bill-detail) { padding-left: 20px; padding-right: 20px; }
+  .bill-ai-prose p { font-size: 18px; }
+  .bill-id-row { font-size: 18px; gap: 0 .9em; }
+  .bill-id-row > *:not(:last-child)::after { content: none; }
+  .bill-tl-item { grid-template-columns: minmax(0, 1fr); }
+  .bill-tl-date { font-size: 17px; }
+  .bill-tl-text { font-size: 18px; }
+  .bill-pair { grid-template-columns: minmax(0, 1fr); }
+  .bill-sponsor { grid-template-columns: 108px minmax(0, 1fr); gap: 18px; }
+  .bill-sponsor .bill-face { width: 108px; height: 132px; border-radius: 20px; }
+  .bill-watch-card { padding: 24px 20px; border-radius: 24px; }
 }
-
-/* A status word or vote result followed by its ⓘ (Term.jsx). */
-.bill-status-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.bill-tally-result-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 14px;
-}
-
-/* Opens the rest of a long official summary. */
-.bill-summary-more { margin-top: 4px; min-height: 44px; }

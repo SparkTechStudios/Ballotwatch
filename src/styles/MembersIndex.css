@@ -1,13 +1,19 @@
-/* /members: the public list of every member with a recorded vote. Layout only;
-   type, color and spacing come from InfoPage.css and the App.css tokens. */
-.members-index .mi-count { color: var(--ink-3); margin: 0 0 16px; }
+/* /members: the public list of every member with a recorded vote: a face, a
+   name and a seat. Type, colour and spacing come from InfoPage.css and the
+   App.css tokens. */
+.members-index h2 { text-align: center; }
+.members-index .mi-count { margin: -8px 0 clamp(32px, 4vw, 52px); color: var(--ink-3); text-align: center; }
 .members-index .mi-list {
-  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 22px clamp(32px, 4vw, 56px);
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px 32px;
+  list-style: none;
 }
-.members-index .mi-list a { font-weight: 600; }
-.members-index .mi-meta { color: var(--ink-3); display: block; font-size: 14px; }
+.members-index .mi-list li { display: grid; grid-template-columns: 56px 1fr; column-gap: 14px; align-content: center; min-height: 56px; line-height: 1.3; }
+.members-index .mi-face { grid-row: 1 / 3; display: block; width: 56px; height: 56px; object-fit: cover; object-position: 50% 12%; border-radius: 50%; background: var(--surface-dim); outline: 1px solid rgba(16, 22, 31, .08); outline-offset: -1px; }
+.members-index .mi-list li > a:not([class]) { align-self: end; color: var(--ink); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.members-index .mi-list li > a:not([class]):hover { text-decoration: none; color: var(--accent); }
+.members-index .mi-more { display: flex; justify-content: center; margin-top: 48px; }
+.members-index .mi-meta { display: block; text-wrap: balance; color: var(--ink-2); font-size: 16px; }

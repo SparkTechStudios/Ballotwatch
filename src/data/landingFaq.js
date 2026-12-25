@@ -6,7 +6,7 @@ export const LANDING_FAQ = [
   },
   {
     q: 'Can I check a vote without creating an account?',
-    a: 'Yes. Individual votes and member records are public. You need a free account to find your representatives by address or browse bills.',
+    a: 'Yes. Individual votes and member records are public. So is finding your representatives. A free account lets you save them and browse every bill.',
   },
   {
     q: 'Does a yes vote mean the bill passed?',

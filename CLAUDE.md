@@ -44,7 +44,9 @@ Key routing rules:
   them. The members list (`/all`) is on it by the founder's decision
   (2026-11-17); do not take it off without asking. `/this-week` is public,
   is not in the nav, and is shown on the landing (founder, 2026-11-17). `ProtectedRoute` and `RequireAuth` are legacy
-  aliases; do not wrap new routes in them. `test/shared/access.test.js` and
+  aliases; do not wrap new routes in them. The ZIP and address lookup (`/find-my-representative`) is public: a ZIP
+  shows its people right away (founder, 2026-12-25, replacing the 2026-12-11
+  account rule). `test/shared/access.test.js` and
   `test/components/AccessGate.test.jsx` cover the list.
 - `GET /api/v1/*` and `/mcp` must keep working without a key. Limits live in
   `api/_lib/auth.js` and `api/_lib/rateLimit.js`.

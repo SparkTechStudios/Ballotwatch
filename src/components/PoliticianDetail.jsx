@@ -26,6 +26,7 @@ import { memberRef } from '../utils/tellYourRepDraft'
 import { bioguideFromSegment, memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
 import { getMemberFaqFacts } from '../services/memberRecord'
 import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/PoliticianDetail.css'
 import Term, { InfoDot } from './Term'
 
@@ -144,14 +145,6 @@ function PoliticianDetail() {
     }
   }
 
-  const partyClass = (party) => {
-    if (!party) return 'party-tag-ind'
-    const p = party.toLowerCase()
-    if (p.startsWith('d') || p.includes('democrat')) return 'party-tag-dem'
-    if (p.startsWith('r') || p.includes('republican')) return 'party-tag-rep'
-    return 'party-tag-ind'
-  }
-
   const partyShort = (party) => {
     if (!party) return ''
     const p = party.toLowerCase()
@@ -164,12 +157,6 @@ function PoliticianDetail() {
     const termsArray = getTermsArray(terms)
     if (termsArray.length === 0) return null
     return [...termsArray].sort((a, b) => (b.startYear || 0) - (a.startYear || 0))[0]
-  }
-
-  const splitName = (full) => {
-    if (!full) return { first: '', rest: '' }
-    const parts = full.trim().split(' ')
-    return { first: parts[0], rest: parts.slice(1).join(' ') }
   }
 
   const yearFromDate = (value) => {
@@ -204,10 +191,7 @@ function PoliticianDetail() {
   }
 
   const formatCoverageDate = (value) => {
-    if (!value) return null
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return null
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    return recordDate(value) || null
   }
 
   if (loading) {
@@ -248,24 +232,17 @@ function PoliticianDetail() {
   // Title (Senator vs Representative)
   const title = chamber?.toLowerCase().includes('senate') ? 'U.S. Senator' : 'U.S. Representative'
 
-  const { first: firstName, rest: restName } = splitName(displayName)
+  // One line for the seat: "U.S. Senator for North Dakota",
+  // "U.S. Representative for California's 11th district".
+  const seatLine = !chamber?.toLowerCase().includes('senate') && stateName && district
+    ? `${title} for ${stateName}'s ${ordinal(district)} district`
+    : [title, stateName].filter(Boolean).join(' for ')
 
-  // Build factual standfirst from real data
-  const buildStandfirst = () => {
-    const pieces = []
-    if (firstTermYear && firstTermYear !== Infinity) {
-      const yrs = new Date().getFullYear() - firstTermYear
-      pieces.push(`Serving since ${firstTermYear}${yrs > 0 ? `, ${yrs} year${yrs !== 1 ? 's' : ''} in Congress` : ''}.`)
-    }
-    if (chamber?.toLowerCase().includes('senate')) {
-      pieces.push(`Represents ${stateName} in the U.S. Senate.`)
-    } else if (stateName && district) {
-      pieces.push(`Represents ${stateName}'s ${ordinal(district)} congressional district.`)
-    } else if (stateName) {
-      pieces.push(`Represents ${stateName} in the U.S. House.`)
-    }
-    return pieces.join(' ')
-  }
+  // The seat is named in the line above, so this says only how long.
+  const yearsServed = new Date().getFullYear() - firstTermYear
+  const standfirst = firstTermYear && firstTermYear !== Infinity
+    ? `Serving since ${firstTermYear}${yearsServed > 0 ? `, ${yearsServed} year${yearsServed !== 1 ? 's' : ''} in Congress` : ''}.`
+    : ''
 
   // Build tenure timeline from per-Congress history when available, with the
   // Congress.gov member terms as a fallback for local/offline data.
@@ -313,9 +290,8 @@ function PoliticianDetail() {
 
   // Keep the slug the server redirected to; only build one when the visit was by bare id.
   const seoPath = parseMemberSegment(routeSegment)?.slug ? `/politician/${routeSegment}` : memberPath(bioguideId, displayName)
-  const standfirst = buildStandfirst()
-  const tallySentence = faqFacts ? memberTallySentence(faqFacts) : ''
-  const faq = faqFacts ? memberFaq(faqFacts) : []
+  const tallySentence = faqFacts ? memberTallySentence(faqFacts, { plain: true }) : ''
+  const faq = faqFacts ? memberFaq(faqFacts, { plain: true }) : []
   const tenureItems = buildTenureTimeline()
 
   return (
@@ -337,8 +313,8 @@ function PoliticianDetail() {
         }}
       />
 
-      {/* MASTHEAD */}
-      <header className="pol-masthead">
+      {/* MASTHEAD: the member, on the sky */}
+      <header className="pol-masthead sky sky-plain">
         <div className="pol-photo-wrap">
           {!imageError ? (
             <img
@@ -354,68 +330,20 @@ function PoliticianDetail() {
           )}
         </div>
         <div className="pol-lede">
-          <h1 className="pol-name">
-            <span className="pol-name-first">{firstName}</span>
-            {restName && ' '}
-            {restName}
-            {party && <span className={`pol-party-tag ${partyClass(party)}`}>{partyShort(party)}</span>}
-            {party && <InfoDot id="party" />}
-          </h1>
-          <div className="pol-kicker">{title}{currentTerm?.congress ? ` · ${currentTerm.congress}th Congress` : ''}</div>
+          <h1 className="pol-name">{displayName}</h1>
+          <p className="pol-kicker">{seatLine}{party && <span className="pol-party"><span> · </span>{partyShort(party)}<InfoDot id="party" /></span>}</p>
           {standfirst && <p className="pol-standfirst">{standfirst}</p>}
-          {tallySentence && <p className="pol-tally">{tallySentence}</p>}
-          {SHOW_SPONSOR_FILTER && bioguideId && (
-            <SponsorActivityBadge bioguideId={bioguideId} />
-          )}
-          <dl className="pol-meta-grid">
-            {chamber && (
-              <>
-                <dt><Term id="chamber">Chamber</Term></dt>
-                <dd>{chamber}</dd>
-              </>
-            )}
-            <dt>State</dt>
-            <dd>{stateName}{stateAbbr ? <> <span className="pol-meta-mono">{stateAbbr}{district ? `-${district}` : ''}</span></> : null}{district ? <InfoDot id="district" /> : null}</dd>
-            {firstTermYear && firstTermYear !== Infinity && (
-              <>
-                <dt>In office</dt>
-                <dd>Since <span className="pol-meta-mono">{firstTermYear}</span> · {termCount} term{termCount !== 1 ? 's' : ''}</dd>
-              </>
-            )}
-            {member.birthYear && (
-              <>
-                <dt>Born</dt>
-                <dd><span className="pol-meta-mono">{member.birthYear}</span></dd>
-              </>
-            )}
-            {member.addressInformation?.officeAddress && (
-              <>
-                <dt>Office</dt>
-                <dd>{member.addressInformation.officeAddress}</dd>
-              </>
-            )}
-            {member.addressInformation?.phoneNumber && (
-              <>
-                <dt>Phone</dt>
-                <dd>
-                  <a href={`tel:${member.addressInformation.phoneNumber}`} className="pol-meta-link">
-                    <span className="pol-meta-mono">{member.addressInformation.phoneNumber}</span>
-                  </a>
-                </dd>
-              </>
-            )}
-          </dl>
           <div className="pol-actions">
-            <Link to={`${seoPath}/record`} className="pol-action-btn btn-outline btn-sm">
+            <Link to={`${seoPath}/record`} className="pol-action-btn btn-primary">
               Record in 60 seconds
             </Link>
             {member.officialWebsiteUrl && (
-              <a href={member.officialWebsiteUrl} target="_blank" rel="noopener noreferrer" className="pol-action-btn btn-outline btn-sm">
+              <a href={member.officialWebsiteUrl} target="_blank" rel="noopener noreferrer" className="pol-action-btn btn-outline">
                 Official website
               </a>
             )}
             {member.url && (
-              <a href={member.url} target="_blank" rel="noopener noreferrer" className="pol-action-btn btn-outline btn-sm">
+              <a href={member.url} target="_blank" rel="noopener noreferrer" className="pol-action-btn btn-outline">
                 Congress.gov
               </a>
             )}
@@ -423,25 +351,73 @@ function PoliticianDetail() {
         </div>
       </header>
 
-      <YouWroteNotes member={bioguideId} />
-      <TellYourRep
-        context={{
-          kind: 'member',
-          ref: memberRef(bioguideId),
-          label: displayName,
-          href: seoPath,
-        }}
-        members={[{
-          bioguideId,
-          name: displayName,
-          lastName: member.lastName,
-          chamber,
-          state: stateAbbr,
-          district,
-          officialWebsiteUrl: member.officialWebsiteUrl,
-          phone: member.addressInformation?.phoneNumber,
-        }]}
-      />
+      <div className="pol-intro">
+        <div className="pol-say">
+          {tallySentence && <p className="pol-tally">{tallySentence}</p>}
+          {SHOW_SPONSOR_FILTER && bioguideId && (
+            <SponsorActivityBadge bioguideId={bioguideId} />
+          )}
+          <YouWroteNotes member={bioguideId} />
+          <TellYourRep
+            context={{
+              kind: 'member',
+              ref: memberRef(bioguideId),
+              label: displayName,
+              href: seoPath,
+            }}
+            members={[{
+              bioguideId,
+              name: displayName,
+              lastName: member.lastName,
+              chamber,
+              state: stateAbbr,
+              district,
+              officialWebsiteUrl: member.officialWebsiteUrl,
+              phone: member.addressInformation?.phoneNumber,
+            }]}
+          />
+        </div>
+        <dl className="pol-meta-grid">
+          {chamber && (
+            <div>
+              <dt><Term id="chamber">Chamber</Term></dt>
+              <dd>{chamber}{currentTerm?.congress ? `, ${currentTerm.congress}th Congress` : ''}</dd>
+            </div>
+          )}
+          <div>
+            <dt>State</dt>
+            <dd>{stateName}{stateAbbr ? ` (${stateAbbr}${district ? `-${district}` : ''})` : null}{district ? <InfoDot id="district" /> : null}</dd>
+          </div>
+          {firstTermYear && firstTermYear !== Infinity && (
+            <div>
+              <dt>In office</dt>
+              <dd>Since {firstTermYear} · {termCount} term{termCount !== 1 ? 's' : ''}</dd>
+            </div>
+          )}
+          {member.birthYear && (
+            <div>
+              <dt>Born</dt>
+              <dd>{member.birthYear}</dd>
+            </div>
+          )}
+          {member.addressInformation?.officeAddress && (
+            <div>
+              <dt>Office</dt>
+              <dd>{member.addressInformation.officeAddress}</dd>
+            </div>
+          )}
+          {member.addressInformation?.phoneNumber && (
+            <div>
+              <dt>Phone</dt>
+              <dd>
+                <a href={`tel:${member.addressInformation.phoneNumber}`} className="pol-meta-link">
+                  {member.addressInformation.phoneNumber}
+                </a>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
 
       <VotingRecordSummary
         bioguideId={bioguideId}
@@ -465,7 +441,7 @@ function PoliticianDetail() {
             {tenureItems.map((t, i) => (
               <div key={`${t.congress || t.years}-${i}`} className={`pol-tenure-item ${t.isLast ? '' : 'pol-tenure-past'}`}>
                 <div className="pol-tenure-year">{t.years}</div>
-                <div className="pol-tenure-title">{t.congressLabel || t.chamber}</div>
+                <div className="pol-tenure-title">{t.congressLabel?.replace(` (${t.years})`, '') || t.chamber}</div>
                 <div className="pol-tenure-note">{t.isCurrent ? 'Current term' : t.note || t.chamber}</div>
               </div>
             ))}

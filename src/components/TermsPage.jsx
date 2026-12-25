@@ -26,7 +26,7 @@ function TermsPage() {
         path="/terms"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">Terms Of Use</h1>
           <p className="ip-lede">

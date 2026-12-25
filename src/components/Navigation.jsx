@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import AccountSheet from './AccountSheet'
 import { useAuth } from '../context/AuthContext'
 import { BRAND } from '../config/brand'
-import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
+import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { CTA_LABEL, lookupHref } from '../config/cta'
 import '../styles/Navigation.css'
 
@@ -32,9 +32,11 @@ function signInHref(location) {
   return `/auth?next=${encodeURIComponent(`${location.pathname}${location.search}${location.hash || ''}`)}`
 }
 
-function ctaHref(location, user) {
+// The lookup, from every page. On /auth, a reader sent on from the lookup goes
+// back to it exactly as they left it (a study invitation is in its address).
+function ctaHref(location) {
   const next = authNext(location)
-  return next && !user ? `/auth?mode=signup&next=${encodeURIComponent(next)}` : lookupHref(user, location.search)
+  return next?.split('?')[0] === GUEST_LOOKUP_PATH ? next : lookupHref(location.search)
 }
 
 function Navigation() {
@@ -44,6 +46,9 @@ function Navigation() {
   const [accountOpen, setAccountOpen] = useState(false)
   const { user, signOut } = useAuth()
   const burgerRef = useRef(null)
+  // Clear over the sky at the top of a page, white once the reader moves
+  // (broadsheet.css); on a page without a sky header it changes nothing.
+  const [scrolled, setScrolled] = useState(false)
 
   // The landing page is marketing: it never shows signed-in state.
   const signedIn = Boolean(user) && location.pathname !== '/'
@@ -52,6 +57,13 @@ function Navigation() {
     setMenuOpen(false)
     setAccountOpen(false)
   }, [location.pathname])
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   // The mobile menu is a full-screen sheet: lock the page behind it and close
   // it on Escape, returning focus to the menu button.
@@ -83,7 +95,7 @@ function Navigation() {
     try { await signOut() } catch { /* the session is cleared either way */ }
   }
 
-  const cta = { to: ctaHref(location, user), label: CTA_LABEL }
+  const cta = { to: ctaHref(location), label: CTA_LABEL }
 
   const openAccount = () => {
     setMenuOpen(false)
@@ -97,7 +109,7 @@ function Navigation() {
   ))
 
   return (
-    <div className="bw bw-masthead">
+    <div className={`bw bw-masthead ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="topbar-wrap">
         <div className="topbar">
           <Link className="brand" to="/" aria-label={`${BRAND.name} home`}>

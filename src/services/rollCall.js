@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { deriveResult, parseRollCallId, parseBill, sane } from './floorVotes'
 import { voteSourceUrl } from '../../api/_lib/rollCallResult.js'
+import { isPlaceholderTitle } from '../../api/_lib/indexGate.js'
 
 // Matches api/_lib/site.js MAX_ROLL_CALL_ROWS: 435 + 100 plus slack.
 const MAX_ROLL_CALL_ROWS = 600
@@ -68,7 +69,7 @@ export async function getRollCall({ congress, chamber, session, roll }) {
   let bill = null
   if (rc.bill_id) {
     const { data } = await supabase.from('bills').select('id, title, source_url').eq('id', rc.bill_id).maybeSingle()
-    bill = { ...billFromId(rc.bill_id), title: data?.title || null, source_url: data?.source_url || null }
+    bill = { ...billFromId(rc.bill_id), title: data?.title && !isPlaceholderTitle(data.title) ? data.title : null, source_url: data?.source_url || null }
   }
 
   const members = (rows || []).filter((r) => r.politicians)

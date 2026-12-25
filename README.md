@@ -32,7 +32,7 @@ Congress.gov ETL, public API routes, methodology docs, and sample civic datasets
 
 Reading the record needs no account: the ZIP lookup on the homepage, every
 member profile and record card, every bill and roll call, This week, the
-public API, and `/mcp`. The app pages need a free account: My representatives,
+public API, and `/mcp`. The app pages need a free account: My representatives (saved),
 the members list (`/all`), the Bills browser, the district map, the shutdown
 tracker, campaign-finance comparison, AI Congress, and committee pages. The list
 lives in `shared/access.js` and is enforced by `src/components/AccessGate.jsx`.

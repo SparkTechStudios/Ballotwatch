@@ -51,9 +51,12 @@ export function formatDate(dateStr) {
   const d = new Date(dateStr)
   if (Number.isNaN(d.getTime())) return ''
   return d
-    .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
     .toUpperCase()
 }
+
+// "DEC 24, 2026" (formatDate) as a sentence writes it: "Dec 24, 2026".
+export const sentenceDate = (date) => (date ? date.charAt(0) + date.slice(1).toLowerCase() : '')
 
 export function clamp(s, n) {
   if (!s) return ''

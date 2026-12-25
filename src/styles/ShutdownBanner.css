@@ -1,75 +1,14 @@
 /* Shutdown risk line (ShutdownBanner.jsx): one quiet line on a soft fill.
    The level is a coloured word; nothing else carries colour. */
-.shutdown-banner {
-  width: 100%;
-  z-index: 1001;
-  background: var(--surface-dim);
-  color: var(--ink);
-  font-size: 16px;
-  line-height: 1.4;
-}
-
-.shutdown-banner__content {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 2px 8px 2px 24px;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.shutdown-banner__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 12px;
-}
-
-.shutdown-banner__text strong {
-  font-weight: 600;
-}
-
-.shutdown-banner__countdown {
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.shutdown-banner__link {
-  color: var(--accent);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-
-.shutdown-banner__link:hover {
-  color: var(--accent-hover);
-}
-
-.shutdown-banner__dismiss {
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  background: none;
-  border: none;
-  border-radius: var(--r-icon);
-  color: var(--ink-2);
-  font-size: 22px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.shutdown-banner__dismiss:hover {
-  background: var(--fill-soft);
-  color: var(--ink);
-}
+.shutdown-banner { position: relative; z-index: 1001; width: 100%; background: var(--surface-dim); color: var(--ink); font-size: 17px; line-height: 1.4; letter-spacing: -0.01em; }
+.shutdown-banner__content { display: flex; align-items: center; gap: 24px; min-height: 52px; padding: 2px clamp(8px, 1.8vw, 28px) 2px clamp(20px, 2.6vw, 40px); }
+.shutdown-banner__text { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 0 16px; min-width: 0; }
+.shutdown-banner__text strong { font-weight: 650; }
+.shutdown-banner__countdown { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.shutdown-banner__link { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.shutdown-banner__link:hover { color: var(--accent-hover); }
+.shutdown-banner__dismiss { display: inline-grid; flex-shrink: 0; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-icon); background: none; color: var(--ink-2); font-size: 26px; line-height: 1; cursor: pointer; }
+.shutdown-banner__dismiss:hover { background: var(--fill-soft); color: var(--ink); }
 
 /* Risk level: the word takes the colour. */
 .shutdown-banner--funded .shutdown-banner__level { color: var(--success); }
@@ -79,9 +18,4 @@
 .shutdown-banner--critical .shutdown-banner__level,
 .shutdown-banner--shutdown .shutdown-banner__level { color: var(--error); }
 
-@media (max-width: 768px) {
-  .shutdown-banner__content {
-    padding-left: 20px;
-    gap: 8px;
-  }
-}
+@media (max-width: 760px) { .shutdown-banner__content { gap: 8px; } .shutdown-banner { font-size: 16px; } }

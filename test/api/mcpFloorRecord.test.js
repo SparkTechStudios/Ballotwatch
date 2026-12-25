@@ -11,6 +11,7 @@ vi.mock('../../api/_lib/roster.js', async (original) => ({ ...(await original())
 import { getFloorSchedule, getMemberRecord } from '../../api/_lib/mcpTools.js'
 import { _resetFloorScheduleMemo, SENATE_NOTE } from '../../api/_lib/floorSchedule.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
+import { RECORD_VOTE_READ } from '../../shared/memberRecord.js'
 
 const FIXTURE = readFileSync(resolve(process.cwd(), 'test/fixtures/houseFloor/20260914.xml'), 'utf8')
 const NOT_FOUND_HTML = '<HTML><body><span id="Label1">The requested file was not found.</span></body></HTML>'
@@ -143,7 +144,7 @@ describe('get_member_record', () => {
     expect(out.recent_votes[1]).toMatchObject({ position: 'Nay', result: null, bill: null, source_url: 'https://clerk.house.gov/Votes/2026249' })
     // The card never reads campaign-finance tables.
     expect(db.tables().some((t) => /fec|donor|contribution|donation/i.test(t))).toBe(false)
-    expect(db.ops('votes', 'limit')).toEqual([['limit', 10], ['limit', 1]])
+    expect(db.ops('votes', 'limit')).toEqual([['limit', RECORD_VOTE_READ], ['limit', 1]])
     expect(db.calls.filter((call) => call.table === 'votes')[1].ops).toEqual([
       ['select', 'voted_at'], ['eq', 'politician_id', 'P000197'], ['gte', 'voted_at', '2025-01-03'],
       ['order', 'voted_at', { ascending: true }], ['limit', 1],

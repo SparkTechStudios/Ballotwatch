@@ -4,88 +4,106 @@
   box-sizing: border-box;
 }
 
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('/fonts/hanken-grotesk-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/geist-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
   /* ==========================================================
-     BallotWatch Design System — see DESIGN.md
-     Light theme = warm paper. Both the editorial broadsheet
-     token names (--ink, --rule, --serif…) and the original
-     token names (--text-primary, --border…) are defined here
-     and mirrored in [data-theme="dark"] so the whole app is
-     theme-aware.
+     BallotWatch design system, "Big Sky" (DESIGN.md, 2026-12-25).
+     White pages, one sky blue taken from the Capitol photograph,
+     one typeface. The older token names (--text-primary, --border,
+     --serif) are kept as aliases so every page reads one palette.
      ========================================================== */
 
   /* Surfaces */
-  --silver: #E3E7EB;
-  --bg: #FAFAF7;
-  --bg-tint: #F4F2EC;
-  /* Selected toggle / icon-button hover fill: reads on paper and on cards. */
-  --fill-soft: rgba(26, 26, 24, 0.06);
+  --bg: #FFFFFF;
+  --bg-tint: #F2F5F8;
+  /* Selected toggle / icon-button hover fill: reads on white and on cards. */
+  --fill-soft: rgba(16, 22, 31, 0.06);
   --surface: #FFFFFF;
   --surface-raised: #FFFFFF;
-  /* Quiet fill for inputs, hover and segmented controls. */
-  --surface-dim: #F3F2ED;
+  /* Quiet fill for inputs, hover, question rows and segmented controls. */
+  --surface-dim: #F2F5F8;
   /* A raised surface's own outline only, never a divider between things. */
-  --card-edge: #ECEAE4;
+  --card-edge: #E3E9EF;
   /* Behind a sheet, drawer or modal. */
-  --scrim: rgba(20, 20, 15, 0.38);
+  --scrim: rgba(6, 22, 48, 0.5);
 
-  /* Ink (broadsheet) + legacy text aliases */
-  --ink: #1A1A18;
-  --ink-2: #6B6861;
-  /* --ink-3 is the lightest grey allowed to carry text (AA 4.5:1 on --bg). */
-  --ink-3: #6D6B63;
-  --text-primary: #1A1A18;
-  --text-secondary: #6B6861;
-  --text-muted: #6D6B63;
+  /* Ink + text aliases. --ink-3 is the lightest grey allowed to carry text
+     (AA 4.5:1 on --bg and on --surface-dim). */
+  --ink: #10161F;
+  --ink-2: #48515E;
+  --ink-3: #5F6875;
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted: var(--ink-3);
 
-  /* Accent */
-  --accent: #1D4ED8;
-  --accent-hover: #1E40AF;
-  --accent-soft: rgba(29, 78, 216, 0.08);
-  --accent-subtle: rgba(29, 78, 216, 0.08);
+  /* The one accent: the photograph's own sky. */
+  --accent: #0155AE;
+  --accent-hover: #01458F;
+  --accent-soft: rgba(1, 85, 174, 0.08);
+  --accent-subtle: rgba(1, 85, 174, 0.08);
 
-  /* Rules / borders (broadsheet) + legacy aliases */
-  --rule: #E8E6E1;
-  --rule-strong: #1A1A18;
-  --rule-light: #F0EEEA;
-  --border: #E8E6E1;
-  --border-light: #F0EEEA;
+  /* The sky itself (page headers, the hero, the closing band). The same in
+     both themes: it is a photograph, not a surface. */
+  --sky: #0155AE;
+  --sky-top: #00479F;   /* the first row of the photograph, so a taller header continues it */
+  --sky-night: #01284F; /* the same blue in shade: a button standing on the sky */
+
+  /* Rules / borders + aliases */
+  --rule: #E3E9EF;
+  --rule-strong: rgba(16, 22, 31, 0.22);
+  --rule-light: #EDF1F5;
+  --border: var(--rule);
+  --border-light: var(--rule-light);
 
   /* Semantic */
-  --error: #DC2626;
-  --error-subtle: rgba(220, 38, 38, 0.08);
-  --success: #16A34A;
-  --success-subtle: rgba(22, 163, 74, 0.08);
-  --warning: #B45309;
-  --warning-subtle: rgba(180, 83, 9, 0.08);
-  --info: #0284C7;
-  --info-subtle: rgba(2, 132, 199, 0.08);
+  --error: #BC2A2A;
+  --error-subtle: rgba(188, 42, 42, 0.08);
+  --success: #137A45;
+  --success-subtle: rgba(19, 122, 69, 0.08);
+  --warning: #A34E08;
+  --warning-subtle: rgba(163, 78, 8, 0.08);
+  --info: #0155AE;
+  --info-subtle: rgba(1, 85, 174, 0.08);
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
-  --shadow: 0 1px 2px rgba(26,26,24,0.04), 0 8px 24px -12px rgba(26,26,24,0.12);
-  --shadow-broad-lg: 0 2px 4px rgba(26,26,24,0.05), 0 24px 48px -20px rgba(26,26,24,0.22);
+  --shadow-sm: 0 1px 2px rgba(16, 22, 31, 0.06);
+  --shadow-md: 0 2px 10px rgba(16, 22, 31, 0.08);
+  --shadow-lg: 0 8px 28px rgba(16, 22, 31, 0.1);
+  --shadow: 0 1px 2px rgba(16, 22, 31, 0.05), 0 14px 40px rgba(16, 22, 31, 0.08);
+  --shadow-broad-lg: 0 1px 2px rgba(16, 22, 31, 0.05), 0 18px 48px rgba(16, 22, 31, 0.14);
 
-  /* Radii (broadsheet) + legacy aliases */
-  --r-sm: 6px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  /* Every button, toggle and chip-shaped control is a pill (design rules,
-     2026-11-14). Inputs 12px, cards 16px, sheets and modals 24px. */
+  /* Radii + aliases. Buttons are pills; inputs 14px, cards 24px, sheets and
+     media 32px. */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 24px;
   --r-btn: 999px;
   --r-toggle: 999px;
   --r-icon: 999px;
-  --r-input: 12px;
-  --r-card: 16px;
-  --r-sheet: 24px;
-  --radius-sm: 6px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --r-input: 14px;
+  --r-card: 24px;
+  --r-sheet: 32px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
 
   /* Space between landing and info-page sections. Space is the separator. */
-  --section-y: clamp(72px, 10vw, 136px);
+  --section-y: clamp(96px, 11vw, 168px);
+  --nav-h: 68px;
+  --gutter: clamp(20px, 4vw, 56px);
+  --ease: cubic-bezier(.2, .6, .2, 1);
 
   /* Spacing scale (8px base) */
   --space-1: 4px;
@@ -97,70 +115,62 @@
   --space-7: 40px;
   --space-8: 48px;
 
-  /* Party colors — secondary, not dominant */
+  /* Party colours: maps, the chamber and the one-letter tag only. */
   --dem: #2563EB;
-  --rep: #DC2626;
-  --ind: #5A574F;
-  --party-dem: #2563EB;
-  --party-rep: #DC2626;
-  --party-ind: #5A574F;
+  --rep: #C92A2A;
+  --ind: #48515E;
+  --party-dem: var(--dem);
+  --party-rep: var(--rep);
+  --party-ind: var(--ind);
 
   /* Layout */
   --maxw: 1180px;
 
-  /* Typography */
-  /* Inter for display AND body (variable, optical sizing); Geist Mono for
-     data and code. --serif is the display token; the name is historical.
-     --accent-serif is kept so older rules resolve, but it is plain Inter now:
-     headlines carry no italic accent words. */
-  --serif: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Typography: one family for everything readable; Geist Mono for code and
+     dense data. --serif is the display token; the name is historical. */
+  --sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --serif: var(--sans);
   --accent-serif: var(--sans);
-  --display: var(--serif);
+  --display: var(--sans);
   --mono: 'Geist Mono', 'SF Mono', ui-monospace, monospace;
-  --font-display: var(--serif);
+  --font-display: var(--sans);
   --font-body: var(--sans);
-  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-mono: var(--mono);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #111110;
-  --bg-tint: #1A1A18;
-  --fill-soft: rgba(232, 230, 225, 0.09);
-  --surface: #1C1C1A;
-  --surface-raised: #242422;
-  --surface-dim: #222220;
-  --card-edge: #2A2A27;
-  --scrim: rgba(0, 0, 0, 0.55);
+  --bg: #0B1119;
+  --bg-tint: #111A25;
+  --fill-soft: rgba(226, 235, 245, 0.1);
+  --surface: #131C27;
+  --surface-raised: #1A2533;
+  --surface-dim: #17212D;
+  --card-edge: #243140;
+  --scrim: rgba(0, 0, 0, 0.6);
 
-  --ink: #E8E6E1;
-  --ink-2: #9C9789;
-  --ink-3: #8C8A84;
-  --text-primary: #E8E6E1;
-  --text-secondary: #9C9789;
-  --text-muted: #8C8A84;
+  --ink: #EAF0F6;
+  --ink-2: #A9B4C1;
+  --ink-3: #909CAA;
 
-  --accent: #5B8DEF;
-  --accent-hover: #7BA3F3;
-  --accent-soft: rgba(91, 141, 239, 0.12);
-  --accent-subtle: rgba(91, 141, 239, 0.12);
+  --accent: #74B3FF;
+  --accent-hover: #9AC8FF;
+  --accent-soft: rgba(116, 179, 255, 0.14);
+  --accent-subtle: rgba(116, 179, 255, 0.14);
 
-  --rule: #2A2A27;
-  --rule-strong: #5C5A54;
-  --rule-light: #232320;
-  --border: #2A2A27;
-  --border-light: #232320;
+  --rule: #243140;
+  --rule-strong: rgba(226, 235, 245, 0.3);
+  --rule-light: #1C2734;
 
-  --success: #34C77B;
-  --success-subtle: rgba(52, 199, 123, 0.12);
-  --warning: #D9962B;
-  --warning-subtle: rgba(217, 150, 43, 0.12);
-  --error: #EF5B5B;
-  --error-subtle: rgba(239, 91, 91, 0.12);
-  --info: #3DA8E0;
-  --info-subtle: rgba(61, 168, 224, 0.12);
+  --success: #45C486;
+  --success-subtle: rgba(69, 196, 134, 0.14);
+  --warning: #E3A24A;
+  --warning-subtle: rgba(227, 162, 74, 0.14);
+  --error: #F27C7C;
+  --error-subtle: rgba(242, 124, 124, 0.14);
+  --info: #74B3FF;
+  --info-subtle: rgba(116, 179, 255, 0.14);
 
   --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 12px 28px -14px rgba(0,0,0,0.6);
   --shadow-broad-lg: 0 2px 6px rgba(0,0,0,0.4), 0 28px 56px -22px rgba(0,0,0,0.7);
@@ -168,12 +178,9 @@
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.5);
 
-  --dem: #60A5FA;
-  --rep: #F87171;
-  --ind: #B4B2AC;
-  --party-dem: #60A5FA;
-  --party-rep: #F87171;
-  --party-ind: #B4B2AC;
+  --dem: #6AAEFF;
+  --rep: #F48080;
+  --ind: #B4BEC9;
 }
 
 /* Defeat any host-injected `html, body { background: none }` reset and keep
@@ -184,7 +191,8 @@ html body { background: var(--bg); }
 html {
   scroll-behavior: smooth;
   font-family: var(--sans);
-  font-optical-sizing: auto;
+  scroll-padding-top: var(--nav-h);
+  -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -194,24 +202,28 @@ body {
   -moz-osx-font-smoothing: grayscale;
   background: var(--bg);
   color: var(--text-primary);
-  line-height: 1.6;
-  font-size: 16px;
+  line-height: 1.55;
+  font-size: 17px;
   font-weight: 400;
-  transition: background 0.35s ease, color 0.35s ease;
+  text-rendering: optimizeLegibility;
+  /* Full-width bands are drawn wider than their column. */
+  overflow-x: clip;
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
-  line-height: 1.2;
   color: var(--text-primary);
 }
 
-/* Inter 600 headlines with tight tracking (DESIGN.md Typography). Zero
-   specificity, so a page rule that sets its own size or weight still wins. */
-:where(h1, h2, h3, h4, h5, h6) { font-weight: 600; }
-:where(h1) { letter-spacing: -0.03em; }
-:where(h2) { letter-spacing: -0.025em; }
-:where(h3) { letter-spacing: -0.01em; }
+/* Heavy, tight headlines (DESIGN.md Typography). Zero specificity, so a page
+   rule that sets its own size or weight still wins. */
+:where(h1, h2, h3, h4, h5, h6) { font-weight: 650; text-wrap: balance; }
+:where(h1) { letter-spacing: -0.05em; }
+:where(h2) { letter-spacing: -0.045em; }
+:where(h3) { letter-spacing: -0.03em; }
+
+:where(h1) { font-size: clamp(40px, 6vw, 76px); line-height: 1; }
+:where(h2) { font-size: clamp(28px, 3.2vw, 42px); line-height: 1.05; }
 
 p { font-weight: 400; }
 label { font-weight: 500; }
@@ -238,10 +250,9 @@ button, input, select, textarea, optgroup {
   width: 100%;
   margin: 0 auto;
   padding: 3rem 2rem;
-  animation: fadeInUp 0.4s ease-out;
 }
 
-/* Redesigned broadsheet pages manage their own full-bleed layout. */
+/* Broadsheet pages manage their own full-bleed layout. */
 .main-content:has(.landing),
 .main-content:has(.members-register),
 .main-content:has(.bills-desk),
@@ -325,13 +336,13 @@ select {
 }
 
 /* ============ BUTTONS ============
-   One button system for the whole site (DESIGN.md, 2026-11-14).
-   - .btn-primary   solid civic-blue pill, the one main action per view
+   One button system for the whole site (DESIGN.md, 2026-12-25).
+   - .btn-primary   solid sky-blue pill, the one main action per view
    - .btn-outline   outlined pill, a secondary action beside a primary
    - .btn-secondary quiet accent text action (no box); .btn-ghost and
                     .btn-tertiary are legacy aliases of it
    - .btn-text      the same text action, inline (no padding / min-height)
-   - .btn-sm        15px / 40px variant
+   - .btn-sm        16px / 44px variant
    - .btn-toggle    filters, chamber toggles, segmented controls
                     (selected = .is-active / aria-pressed / aria-selected)
    - .btn-icon      40px round icon-only button (burger, close)
@@ -354,29 +365,29 @@ select {
   justify-content: center;
   gap: 8px;
   font-family: var(--sans);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
   text-transform: none;
   text-decoration: none;
   white-space: nowrap;
-  padding: 13px 26px;
-  min-height: 48px;
+  padding: 14px 28px;
+  min-height: 52px;
   border: none;
   border-radius: var(--r-btn);
   background: none;
   box-shadow: none;
   color: var(--accent);
   cursor: pointer;
-  transition: background-color .15s ease, color .15s ease, transform .15s ease, border-color .15s ease;
+  transition: background-color .2s, color .2s, transform .2s var(--ease), box-shadow .2s;
 }
 
 .btn-primary { background: var(--accent); color: #fff; }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); color: #fff; transform: translateY(-1px); }
 
-.btn-outline { color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule-strong); }
-.btn-outline:hover:not(:disabled) { background: var(--fill-soft); transform: translateY(-1px); }
+.btn-outline { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--rule-strong); }
+.btn-outline:hover:not(:disabled) { background: var(--ink); color: var(--bg); box-shadow: inset 0 0 0 1.5px var(--ink); transform: translateY(-1px); }
 
 .btn-secondary,
 .btn-ghost,
@@ -398,8 +409,8 @@ select {
 }
 .btn-text { padding: 0; min-height: 0; }
 
-.btn-sm { font-size: 15px; min-height: 40px; padding-top: 9px; padding-bottom: 9px; }
-.btn-primary.btn-sm, .btn-outline.btn-sm { padding-left: 18px; padding-right: 18px; }
+.btn-sm { font-size: 16px; min-height: 44px; padding-top: 10px; padding-bottom: 10px; }
+.btn-primary.btn-sm, .btn-outline.btn-sm { padding-left: 22px; padding-right: 22px; }
 
 .btn:disabled,
 .btn-primary:disabled,
@@ -417,14 +428,14 @@ select {
   justify-content: center;
   gap: 6px;
   font-family: var(--sans);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 550;
   line-height: 1.2;
-  letter-spacing: 0;
+  letter-spacing: -0.01em;
   text-transform: none;
   white-space: nowrap;
-  padding: 8px 16px;
-  min-height: 40px;
+  padding: 10px 18px;
+  min-height: 44px;
   border: none;
   border-radius: var(--r-toggle);
   background: none;
@@ -468,19 +479,28 @@ select {
 .btn-toggle:focus-visible,
 .btn-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ============ FIELDS ============
-   One input look everywhere: soft fill, no border, 12px radius, 16px text,
+   One input look everywhere: soft fill, no border, 14px radius, 18px text,
    an accent ring on focus. Add `.field` to an input, select or textarea. */
 .field {
   width: 100%;
-  min-height: 52px;
-  padding: 0 16px;
+  min-height: 56px;
+  padding: 0 18px;
   border: none;
   border-radius: var(--r-input);
   background: var(--surface-dim);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 16px;
+  font-size: 18px;
   outline: none;
   transition: box-shadow .15s ease, background-color .15s ease;
 }
@@ -502,32 +522,7 @@ textarea.field { padding: 14px 16px; min-height: 120px; line-height: 1.5; }
 .gate-loading .gate-loading-title { height: 44px; width: 60%; margin-bottom: 12px; border-radius: 12px; }
 .gate-loading .short { width: 70%; }
 
-/* ============ CLOSING CALL TO ACTION ============
-   The band every public interior page ends on (src/components/ClosingCta.jsx). */
-.closing-cta {
-  padding: var(--section-y) clamp(20px, 5vw, 56px) clamp(40px, 6vw, 72px);
-  background: var(--bg);
-}
-.closing-cta-band {
-  max-width: var(--maxw);
-  margin: 0 auto;
-  padding: clamp(48px, 6vw, 80px) 24px;
-  text-align: center;
-  border-radius: clamp(24px, 3vw, 40px);
-  background: var(--silver);
-}
-[data-theme="dark"] .closing-cta-band { background: var(--surface-dim); }
-.closing-cta h2 {
-  font-size: clamp(30px, 4.4vw, 56px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  max-width: 20ch;
-  margin: 0 auto 32px;
-  color: var(--ink);
-}
-
-/* Reduced motion: no animation or transition anywhere. The landing's floor
-   ticker has its own static fallback. */
+/* Reduced motion: no animation or transition anywhere. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
@@ -582,8 +577,7 @@ textarea.field { padding: 14px 16px; min-height: 120px; line-height: 1.5; }
     padding: 1.5rem 20px;
   }
 
-  h1 { font-size: 2rem; }
-  h2 { font-size: 1.5rem; }
+  :root { --nav-h: 64px; }
 }
 
 /* Focus ring for keyboard users only. */
@@ -602,7 +596,7 @@ textarea.field { padding: 14px 16px; min-height: 120px; line-height: 1.5; }
   color: inherit;
 }
 
-/* Dark mode: the accent fill is light (#5B8DEF), so a white label fails AA;
-   use a dark label there. */
+/* Dark mode: the accent fill is light, so a white label fails AA; use a dark
+   label there. */
 :root[data-theme="dark"] .btn-primary,
-:root[data-theme="dark"] .btn-primary:hover:not(:disabled) { color: #0B1220; }
+:root[data-theme="dark"] .btn-primary:hover:not(:disabled) { color: #071325; }

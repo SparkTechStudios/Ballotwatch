@@ -49,9 +49,14 @@ const COLUMNS = [
     links: [
       { label: 'About', to: '/about' },
       { label: 'Contact', to: '/contact' },
+      { label: 'GitHub', href: GITHUB_URL, external: true },
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
       { label: 'Privacy', to: '/privacy' },
       { label: 'Terms', to: '/terms' },
-      { label: 'GitHub', href: GITHUB_URL, external: true },
     ],
   },
 ]
@@ -69,19 +74,7 @@ function Footer() {
     <div className="bw bw-footer">
       <footer className="footer">
         <div className="footer-inner">
-          <div className="footer-main">
-            {/* The mark and the name, as in the masthead. No button here: the
-                closing band above the footer carries the one primary action
-                (founder, 2026-11-17). */}
-            <div className="footer-brand">
-              <Link className="footer-home" to="/" aria-label={`${BRAND.name} home`}>
-                <span className="brand-mark"><img src="/capitol-logo.svg" alt="" /></span>
-                <span className="footer-wordmark">{BRAND.name}</span>
-              </Link>
-              <p className="footer-tag">How Congress voted, in plain English, linked to the official record.</p>
-              <p className="footer-free">Free, nonpartisan and open source.</p>
-            </div>
-            <div className="footer-cols">
+          <div className="footer-cols">
             {COLUMNS.map((col) => (
               <nav className="footer-col" key={col.title} aria-label={col.title}>
                 <h4>{col.title}</h4>
@@ -92,9 +85,13 @@ function Footer() {
                 </ul>
               </nav>
             ))}
-            </div>
           </div>
+          {/* The mark and the small print. No button and no tagline here: the
+              closing band above carries the one primary action. */}
           <div className="footer-bottom">
+            <Link className="footer-home" to="/" aria-label={`${BRAND.name} home`}>
+              <span className="brand-mark"><img src="/capitol-logo.svg" alt="" /></span>
+            </Link>
             <p className="footer-studio">
               <img src="/sparktech-studios.svg" width="24" height="24" alt="" />
               &copy; {new Date().getFullYear()} SparkTech Studios

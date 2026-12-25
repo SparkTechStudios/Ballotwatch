@@ -210,6 +210,7 @@ describe('member tally sentence and FAQ', () => {
     expect(memberTallySentence(member)).toBe('Nancy Pelosi (D-CA-11) has 890 recorded roll-call votes in the 119th Congress: 400 yea, 380 nay, 0 present, 110 not voting.')
     const html = renderPage(shell, member)
     expect(html).toContain('<p class="pol-standfirst pol-tally">Nancy Pelosi (D-CA-11) has 890 recorded roll-call votes')
+    expect(html).toContain('400 yes, 380 no, 0 present, 110 not voting.') // pages say yes and no; Markdown keeps yea and nay
     expect(html.indexOf('pol-tally')).toBeGreaterThan(html.indexOf('<h1 class="pol-name">'))
     // One tally on the page: the description-style standfirst is not repeated.
     const body = html.slice(html.indexOf('<article class="pol">'))
@@ -252,7 +253,7 @@ describe('member tally sentence and FAQ', () => {
       expect(visible).toContain(`<h3>${q.name.replace(/'/g, '&#39;')}</h3>`)
       expect(visible).toContain(q.acceptedAnswer.text.replace(/'/g, '&#39;'))
     }
-    expect(faq.mainEntity[0].acceptedAnswer.text).toContain('400 yea, 380 nay, 0 present, 110 not voting')
+    expect(faq.mainEntity[0].acceptedAnswer.text).toContain('400 yes, 380 no, 0 present, 110 not voting')
     expect(faq.mainEntity[1].acceptedAnswer.text).toContain('110 not-voting entries among 890')
     expect(memberJsonLd(member)[0]['@type']).toBe('Person')
     expect(memberFaq({ ...member, stats: null })).toEqual([])

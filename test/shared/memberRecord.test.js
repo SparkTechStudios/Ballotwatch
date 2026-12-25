@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   shapeMemberRecord, shapeRecordStats, normalizePosition, recordBill, recordPath,
-  recordSummary, recordSeatCode, RECORD_VOTE_LIMIT,
+  recordSummary, recordSeatCode, newestVotes, RECORD_VOTE_LIMIT,
 } from '../../shared/memberRecord.js'
 
 const pelosi = { id: 'p000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: null, party: 'Democratic', photo_url: null }
@@ -17,6 +17,14 @@ const vote = (n, extra = {}) => ({
 })
 
 describe('shared/memberRecord', () => {
+  it('puts the highest roll call first within a day, and keeps ten', () => {
+    const day = Array.from({ length: 12 }, (_, i) => vote(95 + i, { voted_at: '2026-12-20' }))
+    const rolls = newestVotes([vote(400, { voted_at: '2026-12-19' }), ...day]).map((v) => v.roll_call_id)
+    expect(rolls).toHaveLength(RECORD_VOTE_LIMIT)
+    expect(rolls[0]).toBe('house-119-2-106') // 106 is after 99, which sorting as text would miss
+    expect(rolls.at(-1)).toBe('house-119-2-97')
+  })
+
   it('shapes the same facts from raw rows: seat, term, counts, ten votes with derived results', () => {
     const votes = Array.from({ length: 12 }, (_, i) => vote(300 - i))
     votes[0] = vote(300, { position: 'Nay', bill_id: '119-hr-4795', bills: { id: '119-hr-4795', title: 'Water Resources Development Act of 2026' } })

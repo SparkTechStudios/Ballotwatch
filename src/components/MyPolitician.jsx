@@ -68,7 +68,9 @@ function MyPolitician() {
     setSenators([])
 
     try {
-      saveUserAddress(data)
+      // Opening the page only reads the saved address: writing it back could
+      // undo a newer one that another tab is saving.
+      if (!addressData) saveUserAddress(data)
       const stateAbbr = data.state
 
       const districtInfo = await getCongressionalDistrict(

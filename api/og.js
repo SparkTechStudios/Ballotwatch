@@ -12,32 +12,33 @@ import {
   formatBillNumber,
   congressOrdinal,
   formatDate,
+  sentenceDate,
   clamp
 } from "./_lib/billCard.js";
 import { fetchRecordCardData } from "./_lib/recordCard.js";
 import { partyLetter, recordSeatTitle } from "../shared/memberRecord.js";
 import { parseMemberSegment } from "../shared/memberSlug.js";
+import { STATE_NAMES } from "../src/utils/states.js";
 // Element factory in the shape satori expects: { type, props: { ...props, children } }.
-// A Fragment flattens into its children.
-const Fragment = Symbol("Fragment");
 function h(type, props, ...children) {
-  if (type === Fragment) return children;
   return { type, key: null, props: { ...props, children: children.length <= 1 ? children[0] : children } };
 }
 
 export const config = { runtime: "edge" };
-const FONT_URLS = {
-  serifItalic: "https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zATiw.ttf",
-  sans: "https://fonts.gstatic.com/s/inter/v18/UcCO3FwrK3iLTeHuS_nVMrMxCp50ojIw2boKoduKmMEVuLyfMZg.ttf",
-  sansBold: "https://fonts.gstatic.com/s/inter/v18/UcCO3FwrK3iLTeHuS_nVMrMxCp50ojIw2boKoduKmMEVuI6fMZg.ttf",
-  mono: "https://fonts.gstatic.com/s/jetbrainsmono/v24/tDbY2o-flEEny0FZhsfKu5WU4zr3E_BX0PnT8RD8-qxjPQ.ttf"
+// The site's own font, photograph and mark, from the same deployment.
+const ASSETS = {
+  medium: "/fonts/hanken-grotesk-500.woff",
+  bold: "/fonts/hanken-grotesk-700.woff",
+  sky: "/sky/share.jpg",
+  mark: "/capitol-logo.svg"
 };
 // Link-preview crawlers give up on an image after a few seconds, so every slow
 // step has a budget: a slow database answer renders the generic card, and slow
-// fonts or any other failure redirect to the static Capitol image. Neither
+// assets or any other failure redirect to the static Capitol image. Neither
 // fallback is cached for long, so the next crawl gets the real card.
 export const DATA_TIMEOUT_MS = 2500;
 export const FONT_TIMEOUT_MS = 3e3;
+export const DRAW_TIMEOUT_MS = 5e3;
 export const CACHE_OK = "public, s-maxage=86400, stale-while-revalidate=604800";
 export const CACHE_FALLBACK = "public, s-maxage=300";
 const STATIC_IMAGE = "/congress.jpg";
@@ -48,218 +49,132 @@ function withTimeout(promise, ms, label) {
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
-let fontCache = null;
-async function loadFonts() {
-  if (fontCache) return fontCache;
-  const font = (u) => fetch(u).then((r) => {
-    if (!r.ok) throw new Error(`font ${r.status}`);
-    return r.arrayBuffer();
+const FONT = "Hanken Grotesk";
+let assetCache = null;
+async function loadAssets(origin) {
+  if (assetCache) return assetCache;
+  // A wrong file with a 200 (an HTML error page, say) must not be kept, or
+  // every later card on this instance would fail with it.
+  const load = (path) => fetch(new URL(path, origin)).then(async (r) => {
+    if (!r.ok) throw new Error(`${path} ${r.status}`);
+    const data = await r.arrayBuffer();
+    if (!startsRight(path, new Uint8Array(data, 0, Math.min(4, data.byteLength)))) throw new Error(`${path} is not the file expected`);
+    return data;
   });
-  const [serifItalic, sans, sansBold, mono] = await Promise.all([
-    font(FONT_URLS.serifItalic),
-    font(FONT_URLS.sans),
-    font(FONT_URLS.sansBold),
-    font(FONT_URLS.mono)
-  ]);
-  fontCache = [
-    { name: "InstrumentSerif", data: serifItalic, style: "italic", weight: 400 },
-    { name: "Inter", data: sans, style: "normal", weight: 400 },
-    { name: "Inter", data: sansBold, style: "normal", weight: 600 },
-    { name: "JetBrainsMono", data: mono, style: "normal", weight: 500 }
-  ];
-  return fontCache;
+  const [medium, bold, sky, mark] = await Promise.all([ASSETS.medium, ASSETS.bold, ASSETS.sky, ASSETS.mark].map(load));
+  assetCache = {
+    fonts: [
+      { name: FONT, data: medium, style: "normal", weight: 500 },
+      { name: FONT, data: bold, style: "normal", weight: 700 }
+    ],
+    sky,
+    mark: `data:image/svg+xml;base64,${toBase64(mark)}`
+  };
+  return assetCache;
 }
-const COLORS = {
-  bg: "#FAFAF7",
-  text: "#1A1A18",
-  secondary: "#6B6861",
-  muted: "#9C9789",
-  accent: "#1D4ED8",
-  border: "#E8E6E1",
-  yea: "#16A34A",
-  nay: "#DC2626",
-  // Party colors only ever appear as the small party tag.
-  dem: "#2563EB",
-  rep: "#DC2626",
-  ind: "#7C3AED"
-};
-function renderFallback() {
-  return /* @__PURE__ */ h(
-    "div",
-    {
-      style: {
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        background: COLORS.bg,
-        padding: "64px 72px",
-        fontFamily: "Inter",
-        color: COLORS.text
-      }
-    },
-    /* @__PURE__ */ h("div", { style: { fontFamily: "Inter", fontWeight: 600, fontSize: 22, letterSpacing: 4 } }, "BALLOTWATCH"),
-    /* @__PURE__ */ h("div", { style: { height: 1, background: COLORS.border, marginTop: 16 } }),
-    /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          marginTop: "auto",
-          fontFamily: "InstrumentSerif",
-          fontStyle: "italic",
-          fontSize: 56,
-          lineHeight: 1.05,
-          color: COLORS.text
-        }
-      },
-      "Track Congressional voting records, bills, and how your representatives vote."
+const FIRST_BYTES = { woff: "wOFF", jpg: "\xFF\xD8\xFF", svg: "<svg" };
+const startsRight = (path, bytes) => String.fromCharCode(...bytes).startsWith(FIRST_BYTES[path.split(".").pop()]);
+function toBase64(buffer) {
+  let binary = "";
+  for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+// Every card is the site's own sky: white words on the left, the dome on the
+// right (public/sky/share.jpg). The words keep to a 760px column so they never
+// run over the building. Nothing on a card is smaller than 26px: a preview is
+// shown at about half this size.
+const COLUMN = 760;
+const box = (style, ...children) => h("div", { style: { display: "flex", ...style } }, ...children);
+function card({ sky, mark }, ...children) {
+  return box(
+    { position: "relative", width: "100%", height: "100%", background: "#00479F", color: "#FFFFFF", fontFamily: FONT, fontWeight: 500 },
+    h("img", { src: sky, width: 1200, height: 630, style: { position: "absolute", top: 0, left: 0 } }),
+    box(
+      { position: "relative", flexDirection: "column", width: "100%", height: "100%", padding: "52px 64px 56px" },
+      box(
+        { alignItems: "center", fontSize: 34, fontWeight: 700, letterSpacing: -1 },
+        h("img", { src: mark, width: 62, height: 34, style: { marginRight: 16 } }),
+        "BallotWatch"
+      ),
+      ...children
     )
   );
 }
-function renderCard(data) {
-  const { bill, parsed, tally, question, aiOneLiner } = data;
-  const billNumber = formatBillNumber(parsed);
-  const congress = congressOrdinal(parsed.congress);
-  const cardDate = tally?.date || formatDate(bill.introduced_at);
-  const oneLiner = clamp(aiOneLiner, 260);
-  const title = clamp(bill.title, 140);
-  const yea = tally?.yea || 0;
-  const nay = tally?.nay || 0;
-  const total = yea + nay;
-  const yeaPct = total > 0 ? yea / total * 100 : 0;
-  const tallyHeadline = tally ? [question ? clamp(question.toUpperCase(), 32) : "VOTE", tally.chamber].filter(Boolean).join(" \xB7 ") : null;
-  return /* @__PURE__ */ h(
-    "div",
-    {
-      style: {
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        background: COLORS.bg,
-        padding: "64px 72px",
-        fontFamily: "Inter",
-        color: COLORS.text
-      }
-    },
-    /* @__PURE__ */ h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, /* @__PURE__ */ h("div", { style: { fontFamily: "Inter", fontWeight: 600, fontSize: 22, letterSpacing: 4 } }, "BALLOTWATCH"), cardDate ? /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          fontFamily: "JetBrainsMono",
-          fontSize: 16,
-          color: COLORS.muted,
-          letterSpacing: 1
-        }
-      },
-      cardDate
-    ) : null),
-    /* @__PURE__ */ h("div", { style: { height: 1, background: COLORS.border, marginTop: 16 } }),
-    /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          marginTop: 36,
-          display: "flex",
-          fontFamily: "JetBrainsMono",
-          fontSize: 18,
-          color: COLORS.accent,
-          letterSpacing: 2
-        }
-      },
-      billNumber,
-      " \xB7 ",
-      congress,
-      " CONGRESS"
-    ),
-    /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          marginTop: 18,
-          fontFamily: "InstrumentSerif",
-          fontStyle: "italic",
-          fontSize: 60,
-          lineHeight: 1.05,
-          color: COLORS.text,
-          letterSpacing: -0.5
-        }
-      },
-      title
-    ),
-    oneLiner ? /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          marginTop: 24,
-          fontSize: 22,
-          lineHeight: 1.4,
-          color: COLORS.secondary,
-          maxWidth: 1e3
-        }
-      },
-      oneLiner
-    ) : null,
-    /* @__PURE__ */ h("div", { style: { marginTop: "auto", display: "flex", flexDirection: "column" } }, /* @__PURE__ */ h("div", { style: { height: 2, background: COLORS.text, marginBottom: 18 } }), tally ? /* @__PURE__ */ h(Fragment, null, /* @__PURE__ */ h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline" } }, /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          fontFamily: "Inter",
-          fontWeight: 600,
-          fontSize: 18,
-          letterSpacing: 2,
-          color: COLORS.text
-        }
-      },
-      tallyHeadline
-    ), /* @__PURE__ */ h("div", { style: { display: "flex", gap: 18, fontFamily: "JetBrainsMono", fontSize: 22 } }, /* @__PURE__ */ h("span", { style: { color: COLORS.yea } }, yea, " YEA"), /* @__PURE__ */ h("span", { style: { color: COLORS.muted } }, "\xB7"), /* @__PURE__ */ h("span", { style: { color: COLORS.nay } }, nay, " NAY"))), /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          marginTop: 14,
-          display: "flex",
-          height: 10,
-          width: "100%",
-          background: COLORS.border,
-          borderRadius: 2,
-          overflow: "hidden"
-        }
-      },
-      /* @__PURE__ */ h("div", { style: { width: `${yeaPct}%`, background: COLORS.yea } }),
-      /* @__PURE__ */ h("div", { style: { width: `${100 - yeaPct}%`, background: COLORS.nay } })
-    )) : /* @__PURE__ */ h(
-      "div",
-      {
-        style: {
-          fontFamily: "Inter",
-          fontWeight: 600,
-          fontSize: 18,
-          letterSpacing: 2,
-          color: COLORS.muted
-        }
-      },
-      bill.policy_area ? `${bill.policy_area.toUpperCase()} \xB7 ` : "",
-      bill.introduced_at ? `INTRODUCED ${formatDate(bill.introduced_at)}` : "NO VOTES YET"
-    ))
+// A long name or title steps down in size instead of being cut short.
+const sizeFor = (text, steps) => (steps.find(([max]) => text.length <= max) || steps[steps.length - 1])[1];
+const headline = (text, steps) => box(
+  { width: COLUMN, fontSize: sizeFor(text, steps), fontWeight: 700, lineHeight: 1, letterSpacing: -sizeFor(text, steps) * 0.045 },
+  text
+);
+const figure = (value, label) => box(
+  { alignItems: "flex-end", marginRight: 30 },
+  box({ fontSize: 90, fontWeight: 700, lineHeight: 0.86, letterSpacing: -4.5 }, String(value)),
+  box({ marginLeft: 12, fontSize: 32, fontWeight: 700, lineHeight: 1 }, label)
+);
+const line = (text, style) => box({ width: COLUMN, fontSize: 30, lineHeight: 1.3, ...style }, text);
+
+export function renderFallback(assets) {
+  return card(
+    assets,
+    box({ marginTop: "auto", width: 800, flexDirection: "column", fontSize: 118, fontWeight: 700, lineHeight: 0.94, letterSpacing: -6 }, box({}, "Congress,"), box({}, "In Plain English.")),
+    line("How every member voted, from the official record.", { marginTop: 32 })
   );
 }
+export function renderCard(assets, data) {
+  const { bill, parsed, tally, question, aiOneLiner } = data;
+  const title = clampWords(String(bill.title || "").replace(/,? and for other purposes\.?$/i, ""), 150);
+  // A bill that has been voted on shows the count; one that has not shows what it does.
+  const oneLiner = !tally && title.length <= 70 ? clampWords(aiOneLiner, 130) : "";
+  const chamber = tally?.chamber === "HOUSE" ? "House" : tally?.chamber === "SENATE" ? "Senate" : "";
+  const introduced = bill.introduced_at ? `Introduced ${sentenceDate(formatDate(bill.introduced_at))}` : "No votes yet";
+  const facts = tally
+    ? [question ? clampWords(question, 58) : "", [chamber, sentenceDate(tally.date)].filter(Boolean).join(" \xB7 ")]
+    : [[bill.policy_area, introduced].filter(Boolean).join(" \xB7 ")];
+  return card(
+    assets,
+    line(`${formatBillNumber(parsed)} \xB7 ${congressOrdinal(parsed.congress)} Congress`, { marginTop: 44 }),
+    box({ marginTop: 14 }, headline(title, [[36, 76], [70, 62], [110, 50], [150, 42]])),
+    oneLiner ? line(oneLiner, { marginTop: 20 }) : null,
+    box(
+      { marginTop: "auto", flexDirection: "column" },
+      tally ? box({ marginBottom: 20 }, figure(tally.yea, "Yes"), figure(tally.nay, "No")) : null,
+      ...facts.filter(Boolean).map((fact) => line(fact, { fontSize: 27 }))
+    )
+  );
+}
+// Cut at a word, never inside one.
+const clampWords = (text, max) => {
+  const cut = clamp(text, max);
+  return cut.endsWith("\u2026") && cut !== text ? `${cut.slice(0, -1).replace(/[\s,;]*\s\S*$/, "")}\u2026` : cut;
+};
 // "Record in 60 seconds" share image. Same template for every member: name,
 // party, seat and this Congress's vote counts. No adjectives, no scores, and
 // nothing from campaign-finance data.
-function renderRecordCard(r) {
+const PARTY = { D: "Democrat", R: "Republican", I: "Independent" };
+export function renderRecordCard(assets, r) {
   const s = r.stats;
-  const party = partyLetter(r.party);
-  const partyColor = party === "D" ? COLORS.dem : party === "R" ? COLORS.rep : party === "I" ? COLORS.ind : COLORS.secondary;
-  const seat = `${recordSeatTitle(r)} \xB7 ${r.state}${r.chamber === "house" && r.district ? `-${r.district}` : ""} \xB7 ${r.chamber === "senate" ? "Senate" : "House"}`;
-  const updated = r.updatedAt ? formatDate(r.updatedAt) : "";
-  const figure = (label, value) => /* @__PURE__ */ h("div", { style: { display: "flex", flexDirection: "column", marginRight: 72 } }, /* @__PURE__ */ h("div", { style: { fontFamily: "JetBrainsMono", fontSize: 64, color: COLORS.text } }, value), /* @__PURE__ */ h("div", { style: { fontFamily: "Inter", fontWeight: 600, fontSize: 16, letterSpacing: 2, color: COLORS.muted, marginTop: 4 } }, label));
-  return /* @__PURE__ */ h("div", { style: { width: "100%", height: "100%", display: "flex", flexDirection: "column", background: COLORS.bg, padding: "64px 72px", fontFamily: "Inter", color: COLORS.text } }, /* @__PURE__ */ h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center" } }, /* @__PURE__ */ h("div", { style: { fontFamily: "Inter", fontWeight: 600, fontSize: 22, letterSpacing: 4 } }, "BALLOTWATCH"), updated ? /* @__PURE__ */ h("div", { style: { fontFamily: "JetBrainsMono", fontSize: 16, color: COLORS.muted, letterSpacing: 1 } }, `DATA THROUGH ${updated}`) : null), /* @__PURE__ */ h("div", { style: { height: 1, background: COLORS.border, marginTop: 16 } }), /* @__PURE__ */ h("div", { style: { marginTop: 40, display: "flex", fontFamily: "JetBrainsMono", fontSize: 18, color: COLORS.accent, letterSpacing: 2 } }, `RECORD IN 60 SECONDS${s?.congress ? ` \xB7 ${congressOrdinal(s.congress)} CONGRESS` : ""}`), /* @__PURE__ */ h("div", { style: { marginTop: 14, fontFamily: "InstrumentSerif", fontStyle: "italic", fontSize: 76, lineHeight: 1.05, letterSpacing: -0.5 } }, clamp(r.name, 40)), /* @__PURE__ */ h("div", { style: { marginTop: 16, display: "flex", alignItems: "center", fontSize: 24, color: COLORS.secondary } }, /* @__PURE__ */ h("span", { style: { fontFamily: "JetBrainsMono", fontSize: 20, color: partyColor, border: `1px solid ${partyColor}`, borderRadius: 4, padding: "2px 8px", marginRight: 14 } }, party), seat), s ? /* @__PURE__ */ h("div", { style: { marginTop: 12, display: "flex", fontSize: 24, color: COLORS.secondary } }, `${s.yea} yea, ${s.nay} nay, ${s.notVoting} not voting in the ${congressOrdinal(s.congress)} Congress`) : null, /* @__PURE__ */ h("div", { style: { marginTop: "auto", display: "flex", flexDirection: "column" } }, /* @__PURE__ */ h("div", { style: { height: 2, background: COLORS.text, marginBottom: 22 } }), s ? /* @__PURE__ */ h("div", { style: { display: "flex" } }, figure("ROLL CALLS", String(s.total)), figure("VOTES CAST", String(s.cast)), figure("NOT VOTING", String(s.notVoting))) : /* @__PURE__ */ h("div", { style: { fontFamily: "Inter", fontWeight: 600, fontSize: 18, letterSpacing: 2, color: COLORS.muted } }, "NO VOTE TOTALS RECORDED YET THIS CONGRESS")));
+  const place = `${STATE_NAMES[r.state] || r.state}${r.chamber === "house" && r.district ? ` district ${r.district}` : ""}`;
+  const seat = [PARTY[partyLetter(r.party)], recordSeatTitle(r), place].filter(Boolean).join(" \xB7 ");
+  const updated = r.updatedAt ? `Data through ${sentenceDate(formatDate(r.updatedAt))}` : "";
+  const name = clamp(r.name, 40);
+  return card(
+    assets,
+    box({ marginTop: 56 }, headline(name, [[12, 112], [18, 96], [26, 84], [40, 66]])),
+    line(seat, { marginTop: 20, fontSize: 32 }),
+    box(
+      { marginTop: "auto", flexDirection: "column" },
+      s ? box({}, figure(s.yea, "Yes"), figure(s.nay, "No"), figure(s.notVoting, "Not voting")) : line("No vote totals yet this Congress", { fontWeight: 700 }),
+      s ? line(`Voted on ${s.cast} of ${s.total} roll calls in the ${congressOrdinal(s.congress)} Congress`, { marginTop: 20, fontSize: 27 }) : null,
+      updated ? line(updated, { fontSize: 27 }) : null
+    )
+  );
 }
 export default async function handler(request) {
   let url;
   try {
     url = new URL(request.url);
-    const fonts = await withTimeout(loadFonts(), FONT_TIMEOUT_MS, "fonts");
+    const assets = await withTimeout(loadAssets(url.origin), FONT_TIMEOUT_MS, "assets");
     let element;
     let cache = CACHE_OK;
     const kind = url.searchParams.get("kind");
@@ -269,23 +184,25 @@ export default async function handler(request) {
         console.error("[og] record data:", err.message);
         return void 0;
       });
-      element = record ? renderRecordCard(record) : renderFallback();
+      element = record ? renderRecordCard(assets, record) : renderFallback(assets);
       if (!record) cache = CACHE_FALLBACK;
     } else {
       const billId = url.searchParams.get("bill");
-      const data = billId ? await fetchCardData(billId) : null;
-      element = data ? renderCard(data) : renderFallback();
+      const data = billId ? await withTimeout(fetchCardData(billId), DATA_TIMEOUT_MS, "bill") : null;
+      element = data ? renderCard(assets, data) : renderFallback(assets);
     }
-    return new ImageResponse(element, {
+    // Drawn in full before answering, so a card that cannot be drawn becomes
+    // the static picture below instead of a broken image kept for a day.
+    const image = await withTimeout(new ImageResponse(element, {
       width: 1200,
       height: 630,
-      fonts,
-      // Lowercase on purpose: @vercel/og sets its own lowercase cache-control (one year,
-      // immutable), and a differently cased key would be merged with it instead of replacing it.
-      headers: { "cache-control": cache }
-    });
+      fonts: assets.fonts
+    }).arrayBuffer(), DRAW_TIMEOUT_MS, "drawing");
+    if (!image.byteLength) throw new Error("empty image");
+    return new Response(image, { status: 200, headers: { "content-type": "image/png", "cache-control": cache } });
   } catch (err) {
     console.error("[og] render failed:", err.message);
+    assetCache = null;
     const location = url ? new URL(STATIC_IMAGE, url.origin).toString() : STATIC_IMAGE;
     return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });
   }

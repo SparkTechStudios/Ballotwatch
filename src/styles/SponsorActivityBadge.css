@@ -1,50 +1,9 @@
-/* SponsorActivityBadge: one stat line on PoliticianDetail. Tokens only. */
-
-.sponsor-badge {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+/* SponsorActivityBadge: one stat line on the member profile. Tokens only. */
+.sponsor-badge { display: flex; flex-direction: column; gap: 6px; }
 .sponsor-badge-dl { margin: 0; }
+.sponsor-badge-stat, .sponsor-badge-empty { margin: 0; color: var(--ink-2); font-size: 18px; line-height: 1.5; }
+.sponsor-badge-number, .sponsor-badge-number-small { color: var(--ink); font-weight: 650; }
+.sponsor-badge-median { color: var(--ink-2); }
+.sponsor-badge-methodology, .sponsor-badge-loading { display: inline-block; color: var(--ink-3); font-size: 16px; line-height: 1.5; }
 
-.sponsor-badge-stat {
-  margin: 0;
-  font-size: 16px;
-  color: var(--ink);
-  line-height: 1.5;
-}
-.sponsor-badge-number {
-  font-family: var(--mono);
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ink);
-  padding: 0 2px;
-}
-.sponsor-badge-number-small {
-  font-family: var(--mono);
-  font-weight: 600;
-  color: var(--ink);
-}
-.sponsor-badge-median { font-size: 15px; color: var(--ink-2); }
-
-.sponsor-badge-empty { font-size: 16px; color: var(--ink-2); margin: 0; }
-
-.sponsor-badge-methodology {
-  display: inline-block;
-  font-size: 16px;
-  color: var(--ink-3);
-}
-.sponsor-badge-loading { font-size: 16px; color: var(--ink-3); }
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

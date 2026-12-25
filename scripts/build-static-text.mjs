@@ -55,7 +55,7 @@ export function dropHidden(html) {
 
 export function cleanHtml(markup) {
   let html = dropHidden(markup)
-    .replace(/<section class="ip-hero"[\s\S]*?<\/section>/, '')
+    .replace(/<section class="ip-hero\b[^"]*"[\s\S]*?<\/section>/, '')
     .replace(/<h1[\s\S]*?<\/h1>/g, '')
     .replace(/<(svg|button|form|script|style)\b[\s\S]*?<\/\1>/g, '')
     .replace(/<(input|img)\b[^>]*>/g, '')

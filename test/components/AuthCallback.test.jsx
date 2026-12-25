@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import AuthCallback from '../../src/components/AuthCallback'
+import { getUserAddress, holdAddress } from '../../src/services/userService'
 
 const { authMock } = vi.hoisted(() => ({
   authMock: {
@@ -58,6 +59,25 @@ describe('AuthCallback', () => {
     expect(await screen.findByText('Briefings destination')).toBeInTheDocument()
     expect(authMock.exchangeCodeForSession).toHaveBeenCalledWith('oauth-code')
     expect(authMock.setSession).not.toHaveBeenCalled()
+  })
+
+  it('saves an address waiting for this sign-up, but only when its own link completes it', async () => {
+    const address = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
+    const path = '/auth/callback?code=c&next=%2Fmy-representative%3Fkept%3Dmine'
+    localStorage.clear()
+    // A used link on a browser where someone else is signed in just continues.
+    holdAddress(address, 'mine')
+    authMock.exchangeCodeForSession.mockResolvedValue({ error: { message: 'code verifier missing' } })
+    renderAt(path)
+    expect(await screen.findByText('Representative destination')).toBeInTheDocument()
+    expect(getUserAddress()).toBeNull()
+    cleanup()
+
+    authMock.exchangeCodeForSession.mockResolvedValue({ error: null })
+    renderAt(path)
+    expect(await screen.findByText('Representative destination')).toBeInTheDocument()
+    expect(getUserAddress()).toEqual(address)
+    localStorage.clear()
   })
 
   it('ignores tokens in the URL hash and shows an error', async () => {

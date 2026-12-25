@@ -1,14 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <style>
-    .tile { fill: #ffffff; }
-    .mark { fill: #111111; }
+    .mark { fill: #0155AE; }
     @media (prefers-color-scheme: dark) {
-      .tile { fill: #111110; }
-      .mark { fill: #e8e6e1; }
+      .mark { fill: #74B3FF; }
     }
   </style>
-  <!-- Background -->
-  <rect class="tile" width="32" height="32" rx="6"/>
   <!-- Same Capitol as the app icon: 200 units wide scaled to 28px, centered -->
   <g class="mark" transform="translate(2, 9.4) scale(0.14)">
     <!-- Statue of Freedom on top -->

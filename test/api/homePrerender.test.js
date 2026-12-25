@@ -6,6 +6,9 @@ import { shell } from '../fixtures/pages.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
 import { BRAND } from '../../src/config/brand.js'
 import { HOME_TITLE, HOME_DESCRIPTION, homeJsonLdGraph } from '../../src/data/homeSeo.js'
+import { FEATURED_VOTE } from '../../src/data/featuredVote.js'
+import { newSenatorsCopy } from '../../src/data/newCongress.js'
+import { renderHomeBody } from '../../api/_lib/renderHome.js'
 
 const db = makeSupabaseMock()
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: (t) => db.from(t) } }))
@@ -77,13 +80,13 @@ describe('prerender kind=home', () => {
     const html = res.body
     const text = rootText(html)
 
-    expect(html).toMatch(/<div id="root">[\s\S]*<h1 class="hero-title">Who’s in Congress\?<\/h1>/)
+    expect(html).toMatch(/<div id="root">[\s\S]*<h1 class="hero-title">Congress, <span>In Plain English\.<\/span><\/h1>/)
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1)
     expect(text).not.toContain('Enter your ZIP code to get started.')
-    expect(html).toContain('/auth?mode=signup&amp;next=%2Ffind-my-representative')
+    expect(html).toContain('class="btn-primary" href="/find-my-representative"')
     // Headline is the newest roll call with a sane tally, not the corrupt one.
     expect(html).toMatch(/home-latest[\s\S]*href="\/vote\/119\/house\/2\/295">On Passage<\/a> on <a href="\/bill\/119\/hr\/1">H\.R\. 1<\/a>/)
-    expect(text).toContain('215 yea, 205 nay · Passed')
+    expect(text).toContain('215 yes, 205 no · Passed')
     expect(text).toContain('Lower Costs Act')
     // Recent list: all three, the corrupt one without a tally, placeholder title dropped.
     expect(html).toContain('href="/vote/119/senate/2/510"')
@@ -91,13 +94,22 @@ describe('prerender kind=home', () => {
     expect(text).not.toContain('180 yea')
     expect(text).not.toMatch(/HR 2\b/)
     // Features and links.
-    for (const href of ['/my-representative', '/this-week', '/bills', '/how-it-works', '/methodology', '/about', '/developers']) {
+    for (const href of ['/members', '/this-week', '/bills', '/how-it-works', '/methodology', '/about', '/developers']) {
       expect(html).toContain(`href="${href}"`)
     }
     for (const { q, a } of LANDING_FAQ) {
       expect(text).toContain(q)
       expect(text).toContain(a.replace(/’/g, '’'))
     }
+  })
+
+  it('carries the featured vote and the new Congress, like the page React draws', async () => {
+    const html = renderHomeBody({ votes: null })
+    expect(html).toContain(FEATURED_VOTE.title)
+    expect(html).toContain('71 yes, 27 no, 2 did not vote')
+    for (const [lead] of FEATURED_VOTE.does) expect(html).toContain(`<b>${lead}</b>`)
+    expect(html).toContain(newSenatorsCopy().title)
+    expect(html).toContain('href="/incoming-congress"')
   })
 
   it('sets the homepage head: title, description, canonical, Open Graph and Twitter', async () => {
@@ -167,7 +179,7 @@ describe('prerender kind=home', () => {
     expect(res.statusCode).toBe(200)
     expect(res.getHeader('content-type')).toContain('text/markdown')
     expect(res.getHeader('link')).toBe('<https://www.ballotwatch.io/>; rel="canonical"')
-    expect(res.body.startsWith('# BallotWatch: Who’s in Congress?')).toBe(true)
+    expect(res.body.startsWith('# BallotWatch: Congress, In Plain English.')).toBe(true)
     expect(res.body).toContain('- Tally: 215 yea, 205 nay')
     expect(res.body).toContain('https://www.ballotwatch.io/vote/119/house/2/295')
     expect(res.body).toContain(`### ${LANDING_FAQ[0].q}`)
@@ -185,7 +197,7 @@ describe('prerender kind=home', () => {
     expect(res.getHeader('x-ballotwatch-prerender')).toBe('index:no-votes')
     expect(res.body).not.toContain('home-latest')
     expect(res.body).not.toContain('Recent roll calls')
-    expect(res.body).toContain('Who’s in Congress?')
+    expect(res.body).toContain('Congress, <span>In Plain English.</span>')
     expect(rootText(res.body)).toContain(LANDING_FAQ[0].q)
   })
 

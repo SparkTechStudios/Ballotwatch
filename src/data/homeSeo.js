@@ -5,6 +5,7 @@
 // imports this file directly.
 
 import { BRAND } from '../config/brand.js'
+import { FEATURED_VOTE } from './featuredVote.js'
 import { LANDING_FAQ } from './landingFaq.js'
 import { DATA_LICENSE, OPEN_DATA_TABLES, MANIFEST_URL, DATAPACKAGE_URL, openDataFiles, currentCongress } from '../../shared/openData.js'
 
@@ -14,14 +15,15 @@ export const DEFAULT_OG_IMAGE = `${SITE_URL}/congress.jpg`
 
 export const HOME_TITLE = 'Who’s in Congress? Members and Recent Votes | BallotWatch'
 export const HOME_DESCRIPTION = 'Find your senators and House representative. Check each member’s congressional voting record and see what the House and Senate just voted on.'
-export const HOME_H1 = 'Who’s in Congress?'
-export const HOME_MISSION = 'See who represents you and what they voted on.'
-export const HOME_ABOUT = `${BRAND.name} is a free, open-source, nonpartisan record of the U.S. Congress. Find your representatives with a free account. Anyone can read individual bills and voting records, check the official source and write to a representative about a vote. Records come from Congress.gov, the House Clerk and the Senate.`
+export const HOME_H1 = 'Congress, In Plain English.'
+export const HOME_MISSION = 'See how your senators and House member voted.'
+export const HOME_ABOUT = `${BRAND.name} is a free, open-source, nonpartisan record of the U.S. Congress. Anyone can find their representatives, read individual bills and voting records, check the official source and write to a representative about a vote. Records come from Congress.gov, the House Clerk and the Senate.`
 
+// What the home page shows, in its order, for readers without JavaScript.
 export const HOME_FEATURES = [
-  { id: 'find', title: 'Know Who Speaks for You', body: 'Find your senators and the House member for your district.', href: '/members', label: 'All members of Congress' },
-  { id: 'activity', title: 'What Did Congress Vote On?', body: 'The House passed the Social Security Fairness Act by 327 votes to 75 in November 2024.', href: '/this-week', label: 'Recent votes' },
-  { id: 'votes', title: 'How Did They Vote?', body: 'See how each member voted and when they didn’t vote.', href: '/my-representative', label: 'My representatives' },
+  { id: 'votes', title: 'See How They Voted', body: 'Every recorded vote in the House and Senate, member by member.', href: '/this-week', label: 'Recent votes' },
+  { id: 'record', title: 'Know Their Record', body: 'See what each member voted on and when they didn’t vote.', href: '/members', label: 'All members of Congress' },
+  { id: 'write', title: 'Tell Them What You Think', body: 'BallotWatch starts the message. You make it yours and send it on the member’s official page.', href: `${FEATURED_VOTE.path}#tell-your-rep`, label: 'Write about a vote' },
 ]
 
 export const HOME_LINKS = [

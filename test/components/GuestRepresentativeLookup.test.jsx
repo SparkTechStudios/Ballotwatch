@@ -11,7 +11,7 @@ vi.mock('../../src/services/district', async (original) => ({
   ...await original(), getCongressionalDistrict: geocode,
 }))
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: members }))
-vi.mock('../../src/services/userService', () => ({ saveUserAddress: save }))
+vi.mock('../../src/services/userService', () => ({ holdAddress: save, saveUserAddress: vi.fn() }))
 vi.mock('@vercel/analytics', () => ({ track }))
 
 import GuestRepresentativeLookup from '../../src/components/GuestRepresentativeLookup'
@@ -53,8 +53,14 @@ describe('guest representative lookup', () => {
     expect(members).toHaveBeenCalledWith('NY', '7')
     expect(save).not.toHaveBeenCalled()
     expect(track).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('link', { name: 'Create an account to save' }))
-    expect(save).toHaveBeenCalledWith({ street: '123 Main St', city: 'New York', state: 'NY', zip: '10001' })
+    const signUp = screen.getByRole('link', { name: 'Create an account to save' })
+    fireEvent.click(signUp)
+    // Only this sign-up carries the key to the address, and nothing else about it.
+    const next = new URL(signUp.href).searchParams.get('next')
+    const key = new URLSearchParams(next.split('?')[1]).get('kept')
+    expect(next).toBe(`/my-representative?kept=${key}`)
+    expect(key).toMatch(/^[a-z0-9]{6,}$/)
+    expect(save).toHaveBeenCalledWith({ street: '123 Main St', city: 'New York', state: 'NY', zip: '10001' }, key)
   })
 
   it('shows state senators after an unmatched address and explains how to check the district', async () => {

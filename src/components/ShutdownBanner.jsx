@@ -3,9 +3,15 @@ import { Link } from 'react-router-dom'
 import { calculateShutdownRisk, getCountdown } from '../services/shutdown'
 import '../styles/ShutdownBanner.css'
 
+// Storage throws when a browser blocks it; the banner then shows on each visit.
+const KEY = 'shutdownBannerDismissed'
+function wasDismissed() {
+  try { return sessionStorage.getItem(KEY) === 'true' } catch { return false }
+}
+
 function ShutdownBanner() {
   const [risk, setRisk] = useState(null)
-  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('shutdownBannerDismissed') === 'true')
+  const [dismissed, setDismissed] = useState(wasDismissed)
 
   useEffect(() => {
     // Calculate risk from hardcoded data immediately, and again every 60 seconds
@@ -18,7 +24,7 @@ function ShutdownBanner() {
 
   const handleDismiss = () => {
     setDismissed(true)
-    sessionStorage.setItem('shutdownBannerDismissed', 'true')
+    try { sessionStorage.setItem(KEY, 'true') } catch { /* storage unavailable */ }
   }
 
   if (dismissed || !risk || risk.level === 'unknown') return null

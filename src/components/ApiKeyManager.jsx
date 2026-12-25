@@ -276,7 +276,7 @@ function ApiKeyManager() {
 
       {org?.subscription_status !== 'active' && (
         <div className="api-keys-subscribe-prompt">
-          <h3>Activate your keys</h3>
+          <h3>Activate Your Keys</h3>
           <p>
             A free key raises your limit from 60 to 600 requests per minute.
           </p>

@@ -28,10 +28,10 @@ function renderAt(path) {
   )
 }
 
-it('opens signup before lookup and preserves the study invitation', () => {
-  const next = '/find-my-representative?joinPilot=2027-01-11'
-  renderAt(next)
-  expect(screen.getByTestId('where').textContent).toBe('/auth?mode=signup&next=' + encodeURIComponent(next))
+it('opens the lookup without an account and keeps the study invitation (founder, 2026-12-25)', () => {
+  const lookup = '/find-my-representative?joinPilot=2027-01-11'
+  renderAt(lookup)
+  expect(screen.getByTestId('where').textContent).toBe(lookup)
 })
 
 afterEach(() => { cleanup(); state.user = null; state.loading = false })

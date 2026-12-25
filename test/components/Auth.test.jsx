@@ -11,6 +11,7 @@ const auth = vi.hoisted(() => ({ user: null, loading: false, signIn: null, signU
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => auth }))
 
 import Auth from '../../src/components/Auth'
+import { getUserAddress, holdAddress } from '../../src/services/userService'
 
 function Where() {
   const loc = useLocation()
@@ -53,6 +54,81 @@ afterEach(() => {
   cleanup()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+})
+
+// Value: protects=the address of somebody who left a sign-up unfinished on a shared browser;
+//   fails_when=another account signing in, here or in another tab, gets that address, or the person who finishes loses it;
+//   why_new=the address lookup is public again; seam=page + localStorage
+describe('Auth: an address waiting for this sign-up', () => {
+  const address = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
+  const page = '/auth?mode=signup&next=%2Fmy-representative%3Fkept%3Dmine'
+  const tree = (path) => (
+    <HelmetProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>
+    </HelmetProvider>
+  )
+  beforeEach(() => { localStorage.clear(); holdAddress(address, 'mine') })
+  afterEach(() => localStorage.clear())
+
+  it('is saved when the sign-up is finished, also when the session arrives before the answer', async () => {
+    let answer
+    auth.signUp.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const { rerender } = render(tree(page))
+    fill()
+    submit()
+    auth.user = { id: 'a' }
+    rerender(tree(page))
+    expect(screen.queryByTestId('where')).toBeNull()
+    answer({ data: { session: {} }, error: null })
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine'))
+    expect(getUserAddress()).toEqual(address)
+  })
+
+  it('is not taken by an account that signed in from another tab', () => {
+    const { rerender } = render(tree(page))
+    auth.user = { id: 'b' }
+    rerender(tree(page))
+    expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine')
+    expect(getUserAddress()).toBeNull()
+  })
+
+  it('is not taken from the "check your email" page by an account in another tab', async () => {
+    auth.signUp.mockResolvedValue({ data: { session: null }, error: null })
+    const { rerender } = render(tree(page))
+    fill()
+    submit()
+    await screen.findByText(/check your email/i)
+    auth.user = { id: 'b' }
+    rerender(tree(page))
+    expect(screen.getByTestId('where')).toBeTruthy()
+    expect(getUserAddress()).toBeNull()
+  })
+
+  it('never leaves the page stuck when Google was started here and the sign-in finished in another tab', async () => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
+    auth.signInWithGoogle.mockResolvedValue({ error: null })
+    const { rerender } = render(tree(page))
+    fireEvent.click(await screen.findByRole('button', { name: /continue with google/i }))
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalled())
+    auth.user = { id: 'a' }
+    rerender(tree(page))
+    expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine')
+  })
+
+  it('is thrown away when somebody signs in from the nav', async () => {
+    auth.signIn.mockResolvedValue({ error: null })
+    renderAt('/auth')
+    fill()
+    submit()
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/my-representative'))
+    expect(getUserAddress()).toBeNull()
+    expect(localStorage.getItem('bw-pending-address')).toBeNull()
+  })
 })
 
 describe('Auth: email and password', () => {

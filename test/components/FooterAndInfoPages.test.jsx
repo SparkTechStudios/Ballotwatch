@@ -50,7 +50,6 @@ describe('site-wide footer', () => {
     expect(footers[0].textContent).toMatch(/Not affiliated with the U\.S\. Congress/)
     expect(footers[0].textContent).toContain('© ' + new Date().getFullYear() + ' SparkTech Studios')
     expect(footers[0].textContent).not.toMatch(/By SparkTech Studios|Source data terms vary|Code MIT licensed/)
-    expect(footers[0].textContent).toContain(BRAND.name)
     expect(footers[0].textContent).not.toMatch(/From the Desk/i)
 
     const explore = [...footers[0].querySelectorAll('.footer-col')][0]
@@ -61,8 +60,8 @@ describe('site-wide footer', () => {
 
   // Extended by /ship test coverage audit (2026-11-17).
   // Value: protects=the footer carries no primary button (the closing band
-  //   above it holds the one action); its Capitol mark and wordmark are one
-  //   link home, with the "Free, nonpartisan and open source." line;
+  //   above it holds the one action); its Capitol mark is the
+  //   link home;
   //   fails_when=a "Find my reps" button returns to the footer, or the brand
   //   stops linking home or loses its accessible name;
   //   why_new=the footer test above checks the link columns only;
@@ -77,8 +76,8 @@ describe('site-wide footer', () => {
     const home = footer.querySelector(`a[aria-label="${BRAND.name} home"]`)
     expect(home.getAttribute('href')).toBe('/')
     expect(home.querySelector('img').getAttribute('src')).toBe('/capitol-logo.svg')
-    expect(home.textContent).toBe(BRAND.name)
-    expect(footer.textContent).toContain('Free, nonpartisan and open source.')
+    // The mark stands alone beside the small print; its name is the label.
+    expect(home.textContent).toBe('')
   })
 })
 
@@ -182,7 +181,7 @@ describe('information pages', () => {
   it('privacy notice says Tell your rep text is not sent or stored', () => {
     const { container } = renderAt('/privacy', <PrivacyPage />)
     expect(container.textContent).toMatch(/Tell your rep messages are never sent to or stored by us/)
-    expect(container.textContent).toMatch(/Last updated: December 11, 2026/)
+    expect(container.textContent).toMatch(/Last updated: December 25, 2026/)
   })
 
   it('privacy notice is accurate about accounts and the ZIP lookup', () => {
@@ -216,7 +215,7 @@ const TRACKED_EVENTS = [
   'draft_opened', 'contact_page_opened', 'message_sent_confirmed', 'record_shared',
   'rep_pilot_start', 'rep_pilot_record_clicked', 'rep_pilot_result',
 ]
-const STORAGE_KEYS = ['userData', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'shutdownBannerDismissed', 'bw-representative-pilot-v1']
+const STORAGE_KEYS = ['userData', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'shutdownBannerDismissed', 'bw-representative-pilot-v1']
 
 function sourceFiles(dir) {
   const out = []

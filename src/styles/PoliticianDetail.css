@@ -1,479 +1,209 @@
-/* Member profile (/politician/:id). api/_lib/renderPage.js renders the same
-   class names before React mounts: restyle in place, do not rename.
-   Space separates sections; a hairline sits only between rows of the donor
-   table. */
+/* Member profile (/politician/:id). The member on the sky, then the record on
+   white. api/_lib/renderPage.js renders the same class names before React
+   mounts: restyle in place, do not rename. Everything reads from one left
+   edge; size, weight and space separate, never a rule or a box. */
 
-.pol {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 32px 24px 96px;
-  animation: fadeIn 0.4s ease-out;
+.main-content:has(.pol) {
+  max-width: calc(var(--maxw) + var(--gutter) * 2);
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
 }
+.pol { width: 100%; color: var(--ink-2); animation: fadeIn .4s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-/* MASTHEAD */
-.pol-masthead {
+/* ============ THE MEMBER, ON THE SKY ============ */
+.app .pol .pol-masthead.sky {
   display: grid;
-  grid-template-columns: 280px 1fr;
-  gap: 48px;
-  align-items: start;
-  margin-bottom: 8px;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: clamp(36px, 4.6vw, 68px);
+  align-items: center;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: left;
 }
-
-.pol-photo-wrap {
-  width: 280px;
-}
-.pol-photo {
+.pol-photo, .pol-photo-placeholder {
   display: block;
   width: 100%;
-  aspect-ratio: 3/4;
+  aspect-ratio: 28 / 34;
   object-fit: cover;
-  border-radius: var(--r-card);
-  background: var(--surface-dim);
+  object-position: 50% 20%;
+  border-radius: var(--r-sheet);
+  background: var(--sky-night);
 }
 .pol-photo-placeholder {
-  width: 100%;
-  aspect-ratio: 3/4;
-  background: var(--surface-dim);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--r-card);
-  font-family: var(--font-display);
-  font-size: 64px;
-  color: var(--ink-3);
-}
-
-/* The name leads; the office sits under it. `order` keeps that true for the
-   server-rendered markup, which prints the office line first. */
-.pol-lede { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.pol-name { order: -1; }
-
-.pol-kicker {
-  font-size: 16px;
-  color: var(--ink-3);
-  margin-bottom: 12px;
-}
-
-.pol-name {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(36px, 5.4vw, 56px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  margin: 0 0 12px;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.pol-name-first { font-family: var(--sans); font-weight: inherit; }
-.pol-name .term-dot,
-.pol-section-title .term-dot { vertical-align: middle; }
-
-/* Party is a small coloured word beside the name. */
-.pol-party-tag {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0;
-  margin-left: 12px;
-  vertical-align: middle;
-}
-.pol-party-tag.party-tag-dem { color: var(--party-dem); }
-.pol-party-tag.party-tag-rep { color: var(--party-rep); }
-.pol-party-tag.party-tag-ind { color: var(--party-ind); }
-
-.pol-standfirst {
-  font-family: var(--sans);
-  font-size: 20px;
-  line-height: 1.45;
-  color: var(--ink-2);
-  margin: 0 0 28px;
-  max-width: 640px;
-}
-
-.pol-tally {
-  font-family: var(--sans);
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink-2);
-  margin: -16px 0 28px;
-  max-width: 640px;
-}
-.pol-standfirst.pol-tally { font-size: 20px; margin: 0 0 28px; }
-
-.pol-faq-item { max-width: 720px; margin: 0 0 20px; }
-.pol-faq-item h3 {
-  font-family: var(--sans);
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0 0 6px;
-  color: var(--ink);
-}
-.pol-faq-item p { margin: 0; line-height: 1.55; color: var(--ink-2); }
-
-.pol-meta-grid {
   display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: 32px;
-  row-gap: 10px;
-  font-size: 16px;
+  place-items: center;
+  color: inherit;
+  font-size: 84px;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+}
+.pol-lede { min-width: 0; }
+.app .pol .pol-masthead.sky .pol-name {
+  max-width: none;
+  margin: 0 0 0 -.03em;
+  font-size: clamp(46px, 6.9vw, 104px);
+  overflow-wrap: break-word;
+}
+.app .pol .pol-masthead.sky .pol-kicker {
+  max-width: none;
+  margin: clamp(16px, 1.6vw, 24px) 0 0;
+  font-size: clamp(20px, 1.75vw, 26px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.app .pol .pol-masthead.sky .pol-standfirst { max-width: 34em; margin: 6px 0 0; font-size: clamp(18px, 1.4vw, 21px); }
+.pol-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: clamp(24px, 2.4vw, 36px); }
+
+/* ============ THE FACTS ============ */
+.pol-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 40px clamp(48px, 7vw, 104px);
+  align-items: start;
+}
+/* The tally, said as a sentence. */
+.pol-intro .pol-tally {
   margin: 0;
-}
-.pol-meta-grid dt {
-  font-size: 15px;
-  color: var(--ink-3);
-  align-self: baseline;
-}
-.pol-meta-grid dd {
-  margin: 0;
   color: var(--ink);
-  min-width: 0;
-  overflow-wrap: anywhere;
+  font-size: clamp(24px, 2.35vw, 34px);
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.032em;
+  text-wrap: pretty;
 }
-.pol-meta-mono { font-family: var(--font-mono); font-size: 15px; }
-.pol-meta-link {
-  color: var(--ink);
-  text-decoration: none;
-}
-.pol-meta-link:hover { color: var(--accent); }
+.pol-intro .sponsor-badge { margin-top: 24px; }
+.pol-intro .tyr { margin: 32px 0 0; }
+.pol-intro .tyr:first-child { margin-top: 0; }
+.pol-meta-grid { display: grid; gap: 14px; margin: 0; font-size: 18px; line-height: 1.4; }
+.pol-meta-grid > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 0 20px; align-items: baseline; }
+.pol-meta-grid dt { color: var(--ink-3); }
+.pol-meta-grid dd { margin: 0; min-width: 0; color: var(--ink); font-weight: 550; letter-spacing: -0.012em; overflow-wrap: anywhere; }
+.pol-meta-link { color: var(--accent); text-decoration: none; }
+.pol-meta-link:hover { color: var(--accent-hover); }
 
-.pol-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 32px;
-  flex-wrap: wrap;
-}
-/* Server-rendered links carry only .pol-action-btn until React mounts: give
-   them the outline pill so the row does not jump. */
-.pol-action-btn:not([class*="btn-"]) {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 9px 18px;
-  border-radius: var(--r-btn);
-  box-shadow: inset 0 0 0 1px var(--rule-strong);
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.2;
-  text-decoration: none;
-}
-
-/* SECTIONS: the heading leads, its note sits under it (server markup prints
-   the note first). */
-.pol-editorial {
-  display: flex;
-  flex-direction: column;
-  padding: 56px 0;
-}
-
-.pol-section-title {
+/* ============ SECTIONS ============
+   The heading leads, its note sits under it (the server prints the note
+   first in places, so `order` holds the heading in front). */
+.pol-editorial { display: flex; flex-direction: column; margin-top: clamp(88px, 9.5vw, 148px); }
+.pol .pol-section-title,
+.pol .vpa-heading {
   order: -1;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(28px, 3.4vw, 40px);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  margin: 0 0 28px;
+  margin: 0 0 clamp(28px, 3.2vw, 44px);
   color: var(--ink);
+  font-size: clamp(36px, 4.8vw, 68px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.045em;
 }
-.pol-editorial .pol-section-title:has(+ .pol-section-label),
-.pol-editorial .pol-section-label + .pol-section-title { margin-bottom: 8px; }
-.pol-section-label {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin: 0 0 28px;
-}
-.pol-section-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 32px;
-  color: var(--ink-2);
-}
-.pol-section-loading p {
-  font-family: var(--sans);
-  margin: 0;
-}
+.pol .pol-section-title:has(+ .pol-section-label) { margin-bottom: 16px; }
+.pol-section-title .term-dot { vertical-align: middle; }
+.pol-section-label { margin: 0 0 clamp(28px, 3.2vw, 44px); color: var(--ink-2); font-size: 18px; line-height: 1.5; }
+.pol-section-loading { display: flex; align-items: center; gap: 14px; padding: 20px 0; font-size: 18px; }
+.pol-section-loading p { margin: 0; }
 
-/* CONGRESS HISTORY */
-.pol-tenure-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 28px 24px;
-}
-.pol-tenure-year {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--ink-3);
-  margin-bottom: 4px;
-}
-.pol-tenure-title {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--ink);
-}
-.pol-tenure-past .pol-tenure-title { font-weight: 500; }
-.pol-tenure-note {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin-top: 2px;
-}
+/* CONGRESS HISTORY: the years lead. */
+.pol-tenure-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 36px 32px; }
+.pol-tenure-year { color: var(--ink); font-size: clamp(25px, 2.1vw, 30px); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.pol-tenure-title { margin-top: 8px; color: var(--ink-2); font-size: 18px; line-height: 1.35; }
+.pol-tenure-note { color: var(--ink-3); font-size: 16px; line-height: 1.45; }
+.pol-tenure-past .pol-tenure-year { color: var(--ink-3); }
 .pol-tenure-item:not(.pol-tenure-past) .pol-tenure-note { color: var(--accent); font-weight: 600; }
 
 /* MONEY */
-.pol-money-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.4fr;
-  gap: 64px;
-  align-items: start;
-}
+.pol-money-grid { display: grid; gap: clamp(48px, 5.5vw, 80px); }
 .pol-money-big-number {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(44px, 6vw, 64px);
-  line-height: 1;
+  margin-left: -.03em;
   color: var(--ink);
-  letter-spacing: -0.04em;
-  margin: 0 0 8px;
+  font-size: clamp(56px, 10vw, 148px);
+  font-weight: 680;
+  line-height: .9;
+  letter-spacing: -0.055em;
 }
-.pol-money-big-label {
-  font-size: 15px;
-  color: var(--ink-3);
-  margin-bottom: 32px;
-}
-.pol-money-splits {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 24px 16px;
-}
-.pol-money-split-v {
-  font-family: var(--font-mono);
-  font-size: 20px;
-  color: var(--ink);
-}
-.pol-money-split-l {
-  font-size: 15px;
-  color: var(--ink-2);
-  margin-top: 2px;
-}
+.pol-money-big-label { margin-top: 18px; font-size: 18px; }
+.pol-money-splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 28px 32px; margin-top: clamp(36px, 4vw, 56px); }
+.pol-money-split-v { color: var(--ink); font-size: clamp(26px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.045em; }
+.pol-money-split-l { margin-top: 6px; font-size: 17px; }
 
 .pol-rail-h3,
-.pol-correlation-h3 {
-  font-family: var(--font-body);
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ink);
-  margin: 0 0 16px;
-}
+.pol-correlation-h3 { margin: 0 0 28px; color: var(--ink); font-size: clamp(25px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; }
 
-.pol-industry-list .pol-ind-row {
-  display: grid;
-  grid-template-columns: 200px 1fr 80px;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 0;
-  font-size: 16px;
-}
-.pol-ind-label { color: var(--ink); }
-.pol-ind-bar {
-  height: 6px;
-  background: var(--fill-soft);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.pol-ind-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-}
-.pol-ind-amount {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--ink-2);
-}
+.pol-ind-row { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr) 108px; gap: 24px; align-items: center; padding: 9px 0; }
+.pol-ind-label { color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -0.015em; }
+.pol-ind-bar, .pol-correlation-bar { height: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
+.pol-ind-fill, .pol-correlation-fill { height: 100%; border-radius: 7px; background: var(--accent); }
+.pol-ind-amount { color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -0.03em; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* MONEY AND VOTES */
 .pol-correlation-block,
-.pol-donors-block {
-  margin-top: 56px;
-}
-.pol-correlation-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-.pol-correlation-card {
-  background: var(--surface);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  padding: 20px;
-}
-.pol-correlation-industry {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 6px;
-}
-.pol-correlation-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 16px;
-  color: var(--ink-2);
-  margin-bottom: 14px;
-}
-.pol-correlation-donated {
-  font-family: var(--font-mono);
-  font-size: 14px;
-  color: var(--ink-3);
-}
-.pol-correlation-bar {
-  height: 6px;
-  background: var(--fill-soft);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.pol-correlation-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-}
+.pol-donors-block { margin-top: clamp(64px, 7vw, 104px); }
+.pol-correlation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(40px, 6vw, 88px); }
+.pol-correlation-industry { color: var(--ink); font-size: 21px; font-weight: 650; line-height: 1.2; letter-spacing: -0.03em; }
+.pol-correlation-stats { display: grid; gap: 2px; margin: 6px 0 14px; font-size: 17px; line-height: 1.45; }
+.pol-correlation-donated { color: var(--ink-3); }
 
-/* DONORS: a data table, so a hairline sits between rows. */
-.pol-donors-list {
-  display: flex;
-  flex-direction: column;
-}
-.pol-donor-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule-light);
-  font-size: 15px;
-}
-.pol-donor-row:last-child { border-bottom: none; }
-.pol-donor-info {
-  display: flex;
-  align-items: baseline;
-  gap: 4px 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.pol-donor-name { color: var(--ink); overflow-wrap: anywhere; }
-/* The contributor type is a word, not a chip. */
+/* DONORS */
+.pol-donors-list { display: grid; gap: 22px; }
+.pol-donor-row { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; }
+.pol-donor-info { display: grid; gap: 2px; min-width: 0; }
+.pol-donor-name { color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.022em; overflow-wrap: anywhere; }
 .pol-donor-entity,
-.pol-donor-employer {
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.pol-donor-amount {
-  font-family: var(--font-mono);
-  font-size: 15px;
-  color: var(--ink);
-  white-space: nowrap;
-}
+.pol-donor-employer { color: var(--ink-3); font-size: 16px; line-height: 1.4; }
+.pol-donor-amount { color: var(--ink); font-size: clamp(22px, 2vw, 28px); font-weight: 650; letter-spacing: -0.04em; white-space: nowrap; }
 
-.pol-fec-source {
-  max-width: 70ch;
-  margin-top: 20px;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink-3);
-}
+.pol-fec-source { max-width: 68ch; margin-top: 40px; color: var(--ink-3); font-size: 17px; line-height: 1.55; }
+.pol-fec-source p { margin: 0; }
+.pol-fec-source .pol-fec-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.pol-fec-source .pol-fec-link:hover { color: var(--accent-hover); }
+.pol-no-data { font-size: 18px; }
 
-.pol-fec-source p {
-  margin: 0;
-}
+/* QUESTIONS: plain pairs, every answer readable without a click. */
+.pol-faq-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px clamp(32px, 5vw, 80px); align-items: baseline; }
+.pol-faq-item + .pol-faq-item { margin-top: clamp(32px, 3.6vw, 48px); }
+.pol-faq-item h3 { margin: 0; color: var(--ink); font-size: clamp(21px, 1.9vw, 26px); font-weight: 650; line-height: 1.2; letter-spacing: -0.034em; }
+.pol-faq-item p { margin: 0; font-size: 18px; line-height: 1.55; }
 
-.pol-fec-link {
-  font-weight: 600;
-  color: var(--accent);
-  text-decoration: none;
-}
-.pol-fec-link:hover { color: var(--accent-hover); }
+.pol-photo-attribution { margin-top: 56px; color: var(--ink-3); font-size: 16px; overflow-wrap: anywhere; }
+.pol-photo-attribution a { color: inherit; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
 
-.pol-fec-source .pol-fec-link {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  margin-top: 4px;
-}
+/* ============ SERVER-RENDERED PARTS ============
+   The vote table, the terms and the bill lists that only the first paint has. */
+.pol .pol-terms, .pol .pol-bills { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 18px; line-height: 1.45; }
+.pol .pol-terms li { padding: 0; }
+.pol .pol-bills { gap: 18px; }
+.pol .pol-bills li { max-width: 80ch; color: var(--ink-3); }
+.pol .pol-bills li > a { color: var(--accent); text-decoration: none; }
+.pol .pol-bills li > a:first-child { color: var(--ink); font-weight: 600; letter-spacing: -0.015em; }
+.pol > .rc-colophon { margin-top: clamp(88px, 9.5vw, 148px); }
 
-.pol-no-data {
-  font-family: var(--sans);
-  color: var(--ink-2);
-  font-size: 17px;
-}
-
-.pol-photo-attribution {
-  font-size: 16px;
-  color: var(--ink-3);
-  margin-top: 8px;
-  overflow-wrap: anywhere;
-}
-
-.pol-photo-attribution a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-/* LOADING & ERROR */
-.pol-loading, .pol-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 24px;
-  text-align: center;
-}
-.pol-loading p {
-  font-family: var(--sans);
-  color: var(--ink-2);
-  margin-top: 16px;
-}
-.loading-spinner {
-  width: 32px;
-  height: 32px;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
+/* ============ LOADING AND ERROR ============ */
+.pol-loading, .pol-error { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; padding: 80px 0; text-align: center; }
+.pol-loading p { margin-top: 16px; color: var(--ink-2); font-size: 18px; }
+.loading-spinner { width: 32px; height: 32px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.pol-error .error-message {
-  background: none;
-  padding: 0;
-  font-size: 18px;
-  color: var(--error);
-  margin: 0 0 20px;
-}
+.pol-error .error-message { margin: 0 0 20px; padding: 0; background: none; color: var(--error); font-size: 20px; }
 
-/* MOBILE */
+@media (max-width: 1000px) {
+  .app .pol .pol-masthead.sky { grid-template-columns: clamp(200px, 27vw, 260px) minmax(0, 1fr); gap: 32px; }
+  .pol-intro { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
-  /* .main-content already gives a 16px gutter here. */
-  .pol { padding: 8px 4px 48px; }
-  .pol-masthead { grid-template-columns: 1fr; gap: 24px; }
-  .pol-photo-wrap { width: 100%; max-width: 200px; }
-  .pol-standfirst { font-size: 18px; }
-  .pol-meta-grid { column-gap: 16px; }
-  .pol-editorial { padding: 40px 0; }
-  .pol-tenure-grid { grid-template-columns: repeat(2, 1fr); }
-  .pol-money-grid { grid-template-columns: 1fr; gap: 40px; }
-  .pol-correlation-grid { grid-template-columns: 1fr; }
-  .pol-industry-list .pol-ind-row { grid-template-columns: 1fr 80px; gap: 6px 16px; }
+  /* The party takes its own line, so the dot between them goes. */
+  .pol-party { display: block; }
+  .pol-party > span:first-child { display: none; }
+  .main-content:has(.pol) { padding-left: 20px; padding-right: 20px; }
+  /* On a phone the portrait sits above the name. */
+  .app .pol .pol-masthead.sky { grid-template-columns: minmax(0, 1fr); gap: 26px; justify-items: center; text-align: center; }
+  .pol-photo-wrap { width: 216px; }
+  .app .pol .pol-masthead.sky .pol-name { margin-left: 0; font-size: clamp(44px, 13.4vw, 72px); }
+  .pol-actions { justify-content: center; }
+  .pol-actions .btn-outline { padding-left: 22px; padding-right: 22px; }
+  .pol-meta-grid > div { grid-template-columns: 116px minmax(0, 1fr); gap: 0 16px; }
+  .pol-tenure-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
+  .pol-money-splits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+  .pol-ind-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 0; }
   .pol-ind-bar { grid-column: 1 / -1; order: 3; }
+  .pol-correlation-grid { grid-template-columns: minmax(0, 1fr); }
+  .pol-faq-item { grid-template-columns: minmax(0, 1fr); }
 }

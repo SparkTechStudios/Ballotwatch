@@ -21,42 +21,11 @@
 .info-page.ip-wide .ip-inner { max-width: var(--maxw); }
 
 /* ---------- Hero ---------- */
-.info-page .ip-hero .ip-inner {
-  max-width: 920px;
-  padding-top: clamp(64px, 9vw, 120px);
-  text-align: center;
-}
-.info-page.ip-wide .ip-hero .ip-inner { max-width: var(--maxw); }
-.info-page .ip-title {
-  font-family: var(--serif);
-  font-weight: 600;
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  text-wrap: balance;
-  color: var(--ink);
-  margin: 0 auto;
-  max-width: 18ch;
-}
-.info-page .ip-lede {
-  margin: 24px auto 0;
-  font-size: clamp(17px, 1.6vw, 19px);
-  line-height: 1.55;
-  color: var(--ink-2);
-  max-width: 40rem;
-  text-wrap: pretty;
-}
-.info-page .ip-updated {
-  margin-top: 20px;
-  font-size: 15px;
-  color: var(--ink-3);
-}
-
 /* ---------- Type ---------- */
 .info-page h2 {
   font-family: var(--serif);
   font-weight: 600;
-  font-size: clamp(30px, 3.6vw, 44px);
+  font-size: clamp(32px, 4vw, 52px);
   line-height: 1.05;
   letter-spacing: -0.035em;
   text-wrap: balance;
@@ -73,7 +42,7 @@
   color: var(--ink);
 }
 .info-page p,
-.info-page li { font-size: 17px; line-height: 1.6; color: var(--ink-2); }
+.info-page li { font-size: 18px; line-height: 1.6; color: var(--ink-2); }
 .info-page p { margin: 0; }
 .info-page p + p { margin-top: 14px; }
 .info-page strong { color: var(--ink); font-weight: 600; }
@@ -207,14 +176,11 @@
   color: var(--ink);
   text-wrap: balance;
 }
-.info-page .ip-hero .ip-quote { margin: 28px auto 0; max-width: 40rem; }
-
 /* Long notices (privacy, terms): tighter rhythm so they stay scannable, and
    they end on the footer (no closing band), so they keep their own foot. */
 .info-page.ip-compact section:not(.ip-hero) .ip-inner { padding-top: 28px; padding-bottom: 28px; }
 .info-page.ip-compact section:last-child:not(.ip-hero) .ip-inner { padding-bottom: var(--section-y); }
 .info-page.ip-compact h2 { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.2; letter-spacing: -0.02em; margin-bottom: 12px; }
-.info-page.ip-compact .ip-lede { max-width: 44rem; }
 
 @media (max-width: 640px) {
   .info-page .ip-inner { padding-left: 20px; padding-right: 20px; }
@@ -223,8 +189,6 @@
   .info-page .ip-pair { gap: 32px; }
   .info-page .ip-facts > div { grid-template-columns: 1fr; gap: 2px; }
   .info-page .ip-sources > li { grid-template-columns: 1fr; }
-  /* A long legal lede reads better left-aligned on a phone. */
-  .info-page.ip-compact .ip-lede { text-align: left; }
 }
 
 /* /glossary: the plain-English term list (GlossaryPage.jsx). */
@@ -255,15 +219,16 @@
 .how-article {
   max-width: 740px;
   margin: 0 auto;
-  padding: clamp(36px, 5vw, 68px) 20px 0;
+  padding: 0 20px;
 }
-.how-article .ip-hero { margin-bottom: 30px; text-align: center; }
-.how-article .ip-lede { margin-top: 16px; text-wrap: balance; }
+/* The header is as wide as the window, not as wide as the column. */
+.how-article > .ip-hero { margin-inline: calc(50% - 50vw); padding-inline: 20px; }
+/* The server's copy has the sky header outside the article. */
+.ip-hero + .how-article { padding-top: clamp(40px, 5vw, 72px); }
 .how-article h2 { margin: 36px 0 12px; font-size: clamp(25px, 3vw, 32px); }
 .how-article p { font-size: clamp(17px, 1.6vw, 19px); line-height: 1.62; }
 .how-article .bill-figure { margin-block: 24px; }
 
 .data-sources-page { --section-y: clamp(40px, 5vw, 64px); }
-.data-sources-page .ip-hero .ip-inner { padding-top: clamp(36px, 5vw, 64px); }
 .data-sources-page .ip-sources { gap: 24px; }
 .data-sources-page .ip-sources > li { gap: 6px 24px; }

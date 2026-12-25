@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
+import { sayPosition } from '../../shared/voteWords.js'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/VoteDashboard.css'
 
 // ┌─────────────────────────────────────────────────────────────────────┐
@@ -109,10 +111,8 @@ function getProceduralTitle(vote) {
   if (q && q.trim()) return q.trim()
   if (vote.bill?.title) return vote.bill.title
   if (vote.voted_at) {
-    const date = new Date(vote.voted_at)
-    if (!isNaN(date.getTime())) {
-      return `Vote on ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
-    }
+    const date = recordDate(vote.voted_at)
+    if (date) return `Vote on ${date}`
   }
   return 'Vote'
 }
@@ -229,11 +229,7 @@ function VoteDashboard({ bioguideId }) {
     }
   }
 
-  const formatDate = (dateString) => {
-    if (!dateString) return ''
-    const date = new Date(dateString)
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-  }
+  const formatDate = (dateString) => recordDate(dateString)
 
   const getVoteClass = (position) => {
     const pos = position?.toLowerCase()
@@ -304,8 +300,8 @@ function VoteDashboard({ bioguideId }) {
             </div>
 
             <div className="dash-stat-breakdown">
-              <span className="dash-count dash-count-yea">{stats.yea_count} Yea</span>
-              <span className="dash-count dash-count-nay">{stats.nay_count} Nay</span>
+              <span className="dash-count dash-count-yea">{stats.yea_count} Yes</span>
+              <span className="dash-count dash-count-nay">{stats.nay_count} No</span>
               <span className="dash-count dash-count-other">{stats.present_count} Present</span>
               <span className="dash-count dash-count-other">{stats.not_voting_count} Missed</span>
             </div>
@@ -344,9 +340,9 @@ function VoteDashboard({ bioguideId }) {
                     )}
                     <span
                       className={`dash-vote-badge ${getVoteClass(vote.position)}`}
-                      aria-label={`Voted ${vote.position}`}
+                      aria-label={`Voted ${sayPosition(vote.position)}`}
                     >
-                      {vote.position}
+                      {sayPosition(vote.position)}
                     </span>
                     <span className="dash-card-date">{formatDate(vote.voted_at)}</span>
                   </div>
@@ -458,9 +454,9 @@ function VoteDashboard({ bioguideId }) {
                     )}
                     <span
                       className={`dash-vote-badge ${getVoteClass(vote.position)}`}
-                      aria-label={`Voted ${vote.position}`}
+                      aria-label={`Voted ${sayPosition(vote.position)}`}
                     >
-                      {vote.position || 'N/A'}
+                      {sayPosition(vote.position) || 'N/A'}
                     </span>
                     <span className="dash-card-date">{formatDate(vote.date)}</span>
                   </div>

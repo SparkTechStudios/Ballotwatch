@@ -1,243 +1,57 @@
-/* API reference (/developers/docs). Buttons and toggles come from App.css. */
-.api-docs {
-  max-width: 1120px;
-  margin: 0 auto;
-}
+/* API reference (/developers/docs). Buttons and toggles come from App.css.
+   Mono is for paths, parameters and code. */
+.main-content:has(.api-docs) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding-left: var(--gutter); padding-right: var(--gutter); }
+.api-docs { color: var(--ink-2); }
+.api-docs a { color: var(--accent); text-decoration: none; }
+.api-docs a:hover { color: var(--accent-hover); }
+.api-docs-header { margin: clamp(0px, 2vw, 32px) 0 clamp(56px, 6.4vw, 92px); }
+.api-docs-header h1 { margin: 0 0 24px -.03em; color: var(--ink); font-size: clamp(50px, 7.4vw, 112px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
+.api-docs-header p { margin: 6px 0 0; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.api-docs code { color: var(--ink); font-family: var(--mono); font-size: .9em; }
 
-.api-docs a {
-  color: var(--accent);
-  text-decoration: none;
-}
+.api-docs-layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: clamp(40px, 5vw, 76px); }
+.api-docs-nav { position: sticky; top: calc(var(--nav-h) + 24px); display: grid; align-self: start; gap: 2px; min-width: 0; margin-left: -16px; }
+.api-docs-nav-title { margin: 0 0 10px; padding: 0 16px; color: var(--ink); font-size: 21px; font-weight: 650; letter-spacing: -0.034em; }
+.api-docs-nav .api-docs-nav-item { justify-content: flex-start; gap: 10px; width: 100%; min-width: 0; padding: 0 16px; text-align: left; }
+.api-docs-method, .api-docs-method-badge { flex-shrink: 0; color: var(--success); font-family: var(--mono); font-size: 14px; font-weight: 600; }
+.api-docs-path { overflow: hidden; font-family: var(--mono); font-size: 14px; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
+.api-docs-nav .api-docs-nav-cta { justify-self: start; margin: 24px 0 0 16px; }
+.api-docs-nav .api-docs-nav-secondary { justify-self: start; margin-left: 16px; }
 
-.api-docs a:hover {
-  color: var(--accent-hover);
-}
+.api-docs-content { min-width: 0; }
+.api-docs-endpoint { margin-bottom: clamp(80px, 9vw, 128px); }
+.api-docs-endpoint-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+.api-docs-method-badge { font-size: 18px; }
+.api-docs .api-docs-endpoint-path { font-size: clamp(20px, 2.2vw, 30px); font-weight: 600; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.api-docs-endpoint-desc { max-width: 38em; margin: 14px 0 0; font-size: 20px; line-height: 1.42; letter-spacing: -0.014em; }
+.api-docs-section { margin-top: 48px; }
+.api-docs-section h3 { margin: 0 0 16px; color: var(--ink); font-size: 22px; font-weight: 650; letter-spacing: -0.036em; }
 
-.api-docs-header {
-  margin-bottom: 48px;
-}
+/* Data tables. On a phone the description drops under its name and type. */
+.api-docs-table-wrap { max-width: 100%; overflow-x: auto; }
+.api-docs-params-table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: 17px; line-height: 1.45; }
+.api-docs-params-table th { padding: 0 20px 10px 0; color: var(--ink-3); font-size: 16px; font-weight: 500; text-align: left; }
+.api-docs-params-table td { padding: 9px 20px 9px 0; vertical-align: top; }
+.api-docs-params-table code { font-size: 16px; font-weight: 600; }
+.api-docs-required { margin-left: 10px; color: var(--error); font-size: 16px; font-weight: 600; }
 
-.api-docs-header h1 {
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin: 0 0 20px;
-}
+.api-docs-code { max-width: 100%; margin: 0; padding: 26px 30px; overflow-x: auto; border-radius: 24px; background: var(--surface-dim); color: var(--ink); font-family: var(--mono); font-size: 15px; line-height: 1.65; white-space: pre; }
 
-.api-docs-header p {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin: 6px 0;
-  overflow-wrap: anywhere;
-}
+.api-docs-auth-section h3 { margin: clamp(64px, 7vw, 104px) 0 18px; color: var(--ink); font-size: clamp(30px, 3.6vw, 50px); font-weight: 650; line-height: 1.02; letter-spacing: -0.045em; }
+.api-docs-auth-section h3:first-child { margin-top: 0; }
+.api-docs-auth-section p { max-width: 40em; margin: 16px 0; font-size: 18px; line-height: 1.55; }
+.api-docs-auth-section .api-docs-table-wrap { margin-top: 24px; }
 
-.api-docs code {
-  font-family: var(--mono);
-  font-size: 0.9em;
-  color: var(--ink);
+@media (max-width: 940px) {
+  .api-docs-layout { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .api-docs-nav { position: static; margin: 0 -16px; }
 }
-
-/* Layout */
-.api-docs-layout {
-  display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
-  gap: 48px;
-}
-
-/* Endpoint picker */
-.api-docs-nav {
-  position: sticky;
-  top: 92px;
-  align-self: start;
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.api-docs-nav-title {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ink);
-  margin: 0 0 8px;
-  padding: 0 16px;
-}
-
-.api-docs-nav .api-docs-nav-item {
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  text-align: left;
-  min-width: 0;
-}
-
-.api-docs-method {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--success);
-  flex-shrink: 0;
-}
-
-.api-docs-path {
-  font-family: var(--mono);
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.api-docs-nav .api-docs-nav-cta {
-  margin-top: 20px;
-  justify-self: start;
-}
-
-.api-docs-nav .api-docs-nav-secondary {
-  justify-self: start;
-  margin-left: 16px;
-}
-
-/* Content */
-.api-docs-content {
-  min-width: 0;
-}
-
-.api-docs-endpoint {
-  margin-bottom: 72px;
-}
-
-.api-docs-endpoint-header {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-bottom: 12px;
-}
-
-.api-docs-method-badge {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--success);
-}
-
-.api-docs .api-docs-endpoint-path {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.api-docs-endpoint-desc {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  margin-bottom: 32px;
-  max-width: 70ch;
-}
-
-.api-docs-section {
-  margin-bottom: 32px;
-}
-
-.api-docs-section h3 {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0 0 12px;
-}
-
-/* Data tables: a hairline between rows, their own scroll on a phone. */
-.api-docs-table-wrap {
-  overflow-x: auto;
-  max-width: 100%;
-}
-
-.api-docs-params-table {
-  width: 100%;
-  min-width: 480px;
-  border-collapse: collapse;
-  font-size: 15px;
-}
-
-.api-docs-params-table th {
-  text-align: left;
-  font-weight: 600;
-  color: var(--ink-2);
-  font-size: 13px;
-  padding: 8px 16px 8px 0;
-}
-
-.api-docs-params-table td {
-  padding: 12px 16px 12px 0;
-  color: var(--ink-2);
-  vertical-align: top;
-}
-
-.api-docs-params-table tbody tr + tr td {
-  box-shadow: inset 0 1px 0 var(--rule);
-}
-
-.api-docs-params-table code {
-  font-size: 14px;
-}
-
-.api-docs-required {
-  font-size: 13px;
-  color: var(--error);
-  font-weight: 600;
-  margin-left: 8px;
-}
-
-/* Code block */
-.api-docs-code {
-  font-family: var(--mono);
-  font-size: 14px;
-  background: var(--surface-dim);
-  color: var(--ink);
-  padding: 16px 20px;
-  border-radius: var(--r-card);
-  overflow-x: auto;
-  line-height: 1.6;
-  white-space: pre;
-  max-width: 100%;
-}
-
-/* Authentication, open data, limits, errors */
-.api-docs-auth-section h3 {
-  font-size: clamp(20px, 2vw, 24px);
-  font-weight: 600;
-  color: var(--ink);
-  margin: 56px 0 12px;
-}
-
-.api-docs-auth-section h3:first-child {
-  margin-top: 0;
-}
-
-.api-docs-auth-section p {
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-  max-width: 70ch;
-  margin: 12px 0;
-}
-
-@media (max-width: 900px) {
-  .api-docs-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-  }
-  .api-docs-nav {
-    position: static;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .api-docs-nav-title { width: 100%; padding: 0; }
-  .api-docs-nav .api-docs-nav-item { width: auto; max-width: 100%; }
-  .api-docs-nav .api-docs-nav-cta { margin-top: 16px; }
-  .api-docs-nav .api-docs-nav-secondary { margin: 16px 0 0 12px; }
+@media (max-width: 760px) {
+  .main-content:has(.api-docs) { padding-left: 20px; padding-right: 20px; }
+  .api-docs-params-table { min-width: 0; }
+  .api-docs-params-table:has(th:nth-child(3)) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .api-docs-params-table:has(th:nth-child(3)) tr { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; padding: 9px 0; }
+  .api-docs-params-table:has(th:nth-child(3)) td { padding: 0; }
+  .api-docs-params-table td:nth-child(3) { grid-column: 1 / -1; }
+  .api-docs-code { padding: 20px 22px; border-radius: 20px; font-size: 14px; }
 }

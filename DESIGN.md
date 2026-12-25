@@ -6,132 +6,70 @@
 - **Space/industry:** Civic tech, political transparency (peers: GovTrack, Congress.gov, Quorum, Open States)
 - **Project type:** Web app (React SPA)
 
-## Aesthetic Direction
-- **Direction:** Editorial/Magazine — the feeling of a well-designed broadsheet newspaper covering Congress, not a government database or SaaS dashboard
-- **Decoration level:** Intentional: generous whitespace separates everything (no rule lines since 2026-11-14). No gradients, no blobs, no decorative illustrations. One scoped exception: the landing hero's Capitol photograph under a dark gradient scrim (see the 2026-10-07 decision).
-- **Mood:** Authoritative but approachable. Typography does the heavy lifting. Clean, confident, serious content presented with care. The user should feel: "This is unexpectedly well-designed for a civic tool, and therefore I trust it more."
-- **Reference sites:** GovTrack (functional but dated), Quorum (enterprise SaaS), Open States/Plural (transitioning to B2B). BallotWatch deliberately departs from all of these by treating civic data as editorial content, not database output.
+## Aesthetic Direction: "Big Sky" (Spencer, 2026-12-25)
 
-## House Rules As Applied Here (2026-11-14)
+- **The idea:** the U.S. Capitol under a deep, open blue sky. The sky opens every public page and closes it; everything between is white, large and plain. Real votes and the real people who cast them do the explaining.
+- **The feel:** calm, clear, confident. A first-time visitor sees one sentence, one field and one building.
+- **Chosen from three working previews** (see the Decisions Log for the two that were not picked).
 
-Spencer's global rules (`~/design-rules`, skills `spencer-web-style` and `spencer-app-style`) apply to every page. Where an older line in this file disagrees with this section, this section wins. The identity stays: Inter, civic blue, the Capitol hero, real data in every visual.
+## What Every Page Follows
 
-**What every page follows**
+Spencer's global rules (`~/.claude/skills/spencer-web-style`, `spencer-app-style`) apply. This file says how they look here, and wins where it is specific.
 
-- **Buttons are pills.** One system in `src/styles/App.css`: `.btn-primary` (solid accent pill, one per view), `.btn-outline` (outlined pill), `.btn-secondary` / `.btn-text` (accent text action), `.btn-sm`, `.btn-toggle` (pill, soft fill when selected), `.btn-icon` (round). Words only: no arrows, chevrons or icons in a button or CTA link. `.btn-go` is retired and adds nothing. Page stylesheets add layout only.
-- **A button inside a field fills it.** When a button sits in the same pill as an input (the ZIP lookup), it is the full height of the field and flush with its end. No ring of the field's fill shows around the button (founder, 2026-11-17).
-- **One primary action, one wording.** "Find my reps" (`src/config/cta.js`) in the nav, the hero and the closing band (`ClosingCta.jsx`, on every public interior page except legal and sign-in). The footer carries no button, so the action is never said twice in a row (2026-11-17). It never changes after load.
-- **Space separates, not lines.** No `<hr>`, no `border-top` / `border-bottom` between sections, list rows, FAQ items, cards-in-a-list or footer columns. Two exceptions: a hairline between rows of a real data table (roll calls, member lists, vote records), and a raised surface's own outline (`--card-edge`).
-- **No labels above headlines.** No kickers, eyebrows, datelines or mono uppercase tags. No uppercase tracked text anywhere; labels are sentence case.
-- **No numbered steps.** No `01 / 02 / 03`, no "Step 1". A sequence reads as a flow or as plain short paragraphs.
-- **Status and category are words, not chips.** A result is a coloured word ("Passed" in `--success`, "Failed" in `--error`) at weight 600. Party is a coloured letter. No bordered or filled pills as content.
-- **Type.** Inter only, Geist Mono for numbers and data. Headlines (h1, h2 and big statements) are Title Case; buttons, body, labels, nav and data (bill titles, member names) are left as they are. Emphasis by weight, never italic. Body text is 16px or more. Only dense app chrome (table meta, timestamps, mono data, column headings) may go down to 13px. Nothing is under 13px.
-- **Scale.** Landing h1 `clamp(44px, 7vw, 96px)` / 0.98 / -0.045em. Section h2 `clamp(30px, 4.4vw, 56px)` / 1.02 / -0.04em. Interior page h1 `clamp(36px, 5.4vw, 64px)`. h3 `clamp(20px, 2vw, 24px)`. Body 17px/1.6 on public pages, 16px in the app.
-- **Alignment.** Heroes, big statements and CTA groups are centered. Body, lists, forms and app content are left-aligned.
-- **Shape.** Inputs 12px (`--r-input`, class `.field`: soft fill, no border, accent ring on focus), cards 16px (`--r-card`), sheets and modals 24px (`--r-sheet`). Shadows are soft and rare.
-- **Space.** Sections on public pages are `var(--section-y)` apart. Content 1180px max; reading columns 680 to 760px. Nothing touches a viewport edge: 20px gutter minimum on phones.
-- **Color.** Tokens only, from `App.css`; no hex in page stylesheets. One accent (civic blue). No purple: independents are neutral grey (`--ind`). No gradients except the hero scrim and the skeleton shimmer. `--ink-3` is the lightest grey that may carry text.
-- **Light by default.** The site opens light on every device. Dark is a choice in the account sheet (`AccountSheet.jsx`), saved in `bw-theme`. Check both themes.
-- **Copy.** Every word, button and statement earns its place or goes. No em dashes, no arrows, no emoji, no exclamation marks. No statement or theme twice on a page. A printed number carries its source. Facts, legal constraints and privacy claims are never changed to make a line shorter.
-- **Nothing that does nothing.** A control that changes nothing the reader can see is removed, with the code that only existed for it.
-- **Nav.** Sticky, full width, 68px, no rule under it. Three plain-word links (How it works, The government, For developers), the current one in ink at 600. Right: "Sign in" + "Find my reps". Under 940px: a full-screen sheet with large links and the two account actions at the bottom; Escape closes it. Signed in, "Sign in" becomes "Account" (a sheet with appearance and sign out). The landing never shows signed-in state.
-- **Footer.** The Capitol mark beside the wordmark (links home), one line and "Free, nonpartisan and open source." on the left; four link columns beside them; small print. No button, no rules. Every link opens a real page.
-- **Closing band.** One rounded band on the Capitol photograph under the hero scrim, white Title Case statement and the primary pill. It is the one dark band on interior pages; it never sits on plain paper.
-- **Sign in.** `/auth` is one 380px column, no card and no tabs: the Capitol mark, a Title Case heading, one line, soft-filled fields, one pill, then plain links (Forgot password, Sign up). `/auth/reset` sets a new password from the emailed link.
-- **Motion.** Fades and 1px hover lifts, 150 to 250ms. `prefers-reduced-motion` turns all of it off.
+- **The sky.** `src/styles/Sky.css`. One photograph (`public/sky/`), its own sky extended upward, used three ways: the full Capitol behind the home hero, a short band with the top of the dome as the header of every public page (`.sky`), and the dome up close in the closing band (`.closing-cta`). `.sky-plain` is the sky without the building, for member and bill pages, where a portrait or a long title takes its place. `.sky-long` is the smaller title size for bill and vote names. Nothing else on a page is a photograph background, and nothing else is dark.
+- **Ground.** Pure white (`--bg`). Quiet fills are `--surface-dim`. No tinted sections, no cards around content.
+- **One accent.** `--accent` #0155AE, the photograph's own sky at the horizon. Links, the primary button, focus, the logo and the favicon are exactly this blue.
+- **Type.** Hanken Grotesk for everything, from our own server (`public/fonts`). Geist Mono only for code, commands and API fields. Headlines are Title Case, 650 to 680, tracking about -0.045em to -0.055em, line height about 1. No italics, no kickers, no uppercase labels.
+- **Scale.** Home h1 `min(8.3vw, 152px)`; page h1 on the sky `clamp(44px, 6.4vw, 108px)`; home h2 `clamp(42px, 5.6vw, 84px)`; page h2 `clamp(32px, 4vw, 52px)`; body 17 to 18px. 16px is the minimum outside dense table meta (13px).
+- **People have faces.** Wherever members are listed there is a round 56px portrait, the name in ink at 600 and one quiet line under it. `public/faces` holds the 100 senators of the home page's example vote; every other portrait comes from `src/utils/memberImage.js` (`congressThumbUrl` for small ones).
+- **A vote is a crowd.** `VoteCrowd.jsx`: every senator is one portrait of one size, so the two groups are the count. One crowd rises, then each senator walks to a side, once, in under two seconds. The House has 435 members, so its count is the two numbers and one bar.
+- **Yes and No.** Pages say Yes, No, Not voting (`shared/voteWords.js`). Yes and No are ink, never green and red. A result (Passed, Failed) may keep `--success` / `--error`. The API, the open data and the Markdown pages keep the official Yea and Nay. A date in the record is a day, not a moment: format it with `recordDate` (`src/utils/recordDate.js`) so it never shows a day early.
+- **Share images** (`api/og.js`) are the same sky: `public/sky/share.jpg` behind, white words in a 760px column on the left, the dome on the right, nothing under 26px. `public/congress.jpg` is the plain version, used when a card cannot be drawn. The bill share page (`api/share.js`) and the briefing email (`api/_lib/civicBriefing.js`) write the same colours out by hand, because neither can load the app's stylesheet.
+- **Party** is a plain word or one letter. No stripes, tints or coloured cards. Maps and the historical chamber are the exceptions.
+- **Buttons** are pills, words only, one system in `src/styles/App.css`: `.btn-primary` (blue; white on the sky), `.btn-outline`, `.btn-text`, `.btn-sm`, `.btn-toggle`, `.btn-icon`. A button inside a field fills its end (`ZipField.jsx`).
+- **One primary action, one wording:** "Find my reps" (`src/config/cta.js`) in the nav, the hero and the closing band.
+- **Nav.** 68px, sticky, clear over the sky at the top of a page, white with a soft blur after the first scroll. Three plain links, Sign in, Find my reps. Under 940px a full-screen white sheet.
+- **Closing band.** "Who Speaks For You?" ("How Did Yours Vote?" on a vote page) over the dome. On every public page except legal and sign-in.
+- **Footer.** Five centred columns, Legal on its own, then the Capitol mark and the small print. No button and no tagline.
+- **Long lists** show the first 24 and one "Show all" button. The server-rendered page always carries everybody.
+- **Space separates, never lines.** The one exception is a hairline between the rows of a dense data table.
+- **Signed-in tools** (`/bills`, `/all`, `/map`, `/compare` and the rest) open on white with a big left-aligned title. The sky belongs to public pages.
+- **Light by default.** Dark is a choice in the account sheet, saved in `bw-theme`. The sky is the same in both.
+- **Motion.** One explanation per idea, once, never looping; 150 to 250ms for everything else. `prefers-reduced-motion` shows the finished state.
+- **Copy.** Fewest words, everyday words. No em dashes, arrows, emoji or exclamation marks. A printed number carries its source. Facts, legal limits and privacy claims are never changed to fit a line. AI-written text says so.
+- **ⓘ term buttons** stay (2026-10-21), white on the sky.
 
-**Kept on purpose (explicit exceptions)**
+**Not built yet:** the round assistant in the bottom-right corner. It needs a paid model endpoint and is not faked with canned answers.
 
-- The hero's floor ticker (2026-10-06) and the Capitol photograph under a scrim (2026-10-07).
-- The warm paper ground `#FAFAF7`: the one barely-warm off-white the global rules allow.
-- The ⓘ term buttons (2026-10-21).
+## Home Page
 
-**Not built yet**
+Hero with the ZIP field, then one real vote told top to bottom: how everyone voted, what the bill does, one member's record on a phone (live data), a message to a senator, the new Congress, questions, the closing band.
 
-- The bottom-right assistant (global rule 9). It needs a paid model endpoint and grounding in the site's content; it is not faked with canned answers.
+- The example vote lives in `src/data/featuredVote.js`, chosen by hand because it is recent, close to everyday life and easy to explain. Replace the whole file (and `public/faces`) for a new one.
+- `src/data/newCongress.js` changes the "new senators" wording and the list of senators who can be written to when the 120th Congress begins, January 3, 2027.
 
-## Typography
-- **Display and body:** Inter (variable, optical sizing), one family for everything readable. Headlines are plain Inter 600 with tight tracking. (Tokens `--serif` / `--display` for display and `--sans` for body; `--serif` is a historical name and is Inter.)
-- **No italic accents.** No `<em>` inside h1–h3, no italic accent words, no serif. `--accent-serif` survives only as an alias of `--sans` so old rules resolve.
-- **UI/Labels:** Inter 500 (nav 14px/500, labels 14px/500).
-- **Data/Tables/Code:** Geist Mono — tabular figures, for vote counts, bill numbers, percentages, dates.
-- **Loading:** one Google Fonts request in `index.html` for Inter (`ital,opsz,wght@0,14..32,400..700;1,14..32,400..500`) and Geist Mono. Stylesheets use the tokens, never literal font names. `html` sets `font-optical-sizing: auto` and antialiasing.
-- **Scale:**
-  - Display XL (landing hero h1): clamp(40px, 5.6vw, 64px), 600, -0.035em, line-height 1.0
-  - Section h2: clamp(28px, 3.4vw, 40px), 600, -0.025em, line-height 1.08
-  - H3: 20px, 600, -0.01em
-  - Body: 17px/1.55 on the landing, 16px/1.6 elsewhere
-  - Dense app chrome only (table meta, timestamps, mono data, column headings): 13 to 15px. Nothing under 13px.
-- **Buttons:** Inter 15px/500 (14px on `.btn-sm`).
+## Tokens
 
-## Color
-- **Approach:** Restrained — one accent + neutrals, color is rare and meaningful
-- **Background:** #FAFAF7 — warm paper white
-- **Surface:** #FFFFFF — cards, elevated panels
-- **Primary text:** #1A1A18 — near-black, warm
-- **Secondary text:** #6B6861 — warm gray
-- **Muted text:** #9C9789 — metadata, timestamps
-- **Accent:** #1D4ED8 — deep civic blue. Not flag-blue, not corporate-blue. Confident institutional sapphire. Usage: links, active states, primary buttons, bill numbers.
-- **Accent hover:** #1E40AF
-- **Accent subtle:** rgba(29, 78, 216, 0.08) — backgrounds for selected/active states
-- **Border:** #E8E6E1
-- **Border light:** #F0EEEA
-- **Semantic:**
-  - Success: #16A34A (bills passed, yea votes)
-  - Warning: #D97706 (upcoming votes, pending actions)
-  - Error: #DC2626 (missed votes, nay votes, alerts)
-  - Info: #0284C7 (AI explanations, informational)
-- **Party colors (secondary, not dominant):**
-  - Democrat: #2563EB (light mode) / #60A5FA (dark mode) — used as small text tags and thin indicator bars, NOT card backgrounds
-  - Republican: #DC2626 (light mode) / #F87171 (dark mode)
-  - Independent: neutral grey, `--ind` (#5A574F). No purple anywhere.
-- **Dark mode:**
-  - Background: #111110
-  - Surface: #1C1C1A
-  - Surface raised: #242422
-  - Primary text: #E8E6E1
-  - Secondary text: #9C9789
-  - Muted text: #6B6861
-  - Accent: #5B8DEF
-  - Accent hover: #7BA3F3
-  - Border: #2A2A27
-  - Strategy: warm near-blacks, reduced saturation on semantic colors, accent shifts to lighter blue for contrast
+All in `src/styles/App.css`; no hex in page stylesheets.
 
-## Spacing
-- **Base unit:** 8px
-- **Density:** Comfortable
-- **Scale:** 2xs(4) xs(8) sm(12) md(16) lg(24) xl(32) 2xl(48) 3xl(64)
+| | Light | Dark |
+|---|---|---|
+| Ground | #FFFFFF | #0B1119 |
+| Quiet fill | #F2F5F8 | #17212D |
+| Ink | #10161F | #EAF0F6 |
+| Second ink | #48515E | #A9B4C1 |
+| Lightest text | #5F6875 | #909CAA |
+| Accent | #0155AE, hover #01458F | #74B3FF, hover #9AC8FF |
+| Sky | top #00479F, horizon #0155AE, shade #01284F | the same |
+| Success / warning / error | #137A45 / #A34E08 / #BC2A2A | #45C486 / #E3A24A / #F27C7C |
 
-## Layout
-- **Approach:** Hybrid — editorial reading-order for politician profiles and bill pages (top to bottom, like an article), grid-disciplined for browsing/listing pages (cards, filters)
-- **Grid:** Single column for content pages, 2-3 columns for listing/browse pages
-- **Max content width:** 1180px (`--maxw`)
-- **Border radius:** btn: 12px (primary and small buttons, button-joined inputs — `--r-btn`), toggle: 8px (filters, segmented controls, text-button focus ring — `--r-toggle`), icon: 10px (40px icon-only buttons — `--r-icon`), sm: 4px (tags, chips, inputs), md: 8px (cards, panels), lg: 12px (hero sections, modals), full: 9999px (avatars)
-  - Every button and toggle is a pill (`--r-btn: 999px`, 2026-11-14). The older 12px button rule is retired.
-  - A button nested inside a bordered container (e.g. the landing ZIP field) sets the container to `calc(var(--r-btn) + <padding>)` so the two curves stay concentric.
-- **Buttons:** one shared system, unscoped in `src/styles/App.css` (`.btn-primary`, `.btn-secondary`, `.btn-text`, `.btn-go`, `.btn-sm`, `.btn-toggle`, `.btn-icon`). Each variant class works on its own; page stylesheets only add layout (width, margin, flex), never button visuals.
-  - **Primary** (`.btn-primary`, one per view): solid `--accent`, white label, Inter 15px/500, sentence case, padding 11px 18px, min-height 44px, `--r-btn`, no border, no shadow; hover `--accent-hover`.
-  - **Secondary** (`.btn-secondary`): a quiet text action, not a box — accent label at 600, no border, no fill, underline on hover. Add `.btn-go` for a trailing arrow when it navigates. `.btn-text` is the same action inline (no padding or min-height). `.btn-ghost` and `.btn-tertiary` are legacy aliases of secondary.
-  - **Small** (`.btn-sm`): 14px, min-height 36px, padding 8px 14px on primary.
-  - **Toggles / filters / segmented** (`.btn-toggle`): 13.5px, `--r-toggle`, borderless; the selected item (`.is-active`, `.active`, `aria-pressed`/`aria-selected="true"`) gets a soft fill (`--fill-soft`), not a heavy border.
-  - **Icon-only** (`.btn-icon`, theme toggle, burger, close): 40px square, `--r-icon`, no border unless it floats over imagery (map controls keep a hairline).
-  - Provider sign-in button (`.auth-google`): the one bordered button, 1px rule, 44px, Inter 500; a documented exception so a third-party sign-in reads as a distinct control.
-  - No uppercase, letter-spacing or mono type on any button. Focus-visible is a 2px accent ring offset 2px.
-- **Key layout principles:**
-  - Politician pages read like articles, not dashboards — top to bottom with editorial summary
-  - AI bill explanations styled as marginalia (left-bordered annotation blocks), not chatbot bubbles
-  - Party colors are text labels and thin bars, not full card background washes
-  - Space as the section divider, never a rule line
-
-## Motion
-- **Approach:** Minimal-functional — only transitions that aid comprehension
-- **Easing:** enter(ease-out) exit(ease-in) move(ease-in-out)
-- **Duration:** micro(50-100ms) short(150ms) medium(250ms) long(400ms)
-- **Principles:** The content is serious; motion should be calm. Subtle entrance fades, smooth hover transitions. No bouncy animations, no scroll-driven effects, no playful motion. One scoped exception: the landing hero's floor ticker, the only continuously scrolling content on the site (loading indicators aside; see the 2026-10-06 decision).
+Radii: inputs 14px, cards and question rows 24px, sheets and media 32px, buttons and toggles full pills. Content 1180px wide, reading columns 680 to 760px, 20px side gutter on phones. Sections `--section-y` apart.
 
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-25 | A ZIP shows its people right away | Spencer picked "Show their reps right away" when asked what the ZIP field in the header should do. The lookup (`/find-my-representative`) is public again; from 2026-12-11 it had asked for an account first. Every "Find my reps" button opens it. Results come first, as large portraits; when the state has several House districts, the address form follows under "Your House Member". An account is still needed to save people. |
+| 2026-12-25 | **"Big Sky" redesign of the whole site** | Spencer asked to completely change the design and picked one of three working previews of the home page and a vote page. **Not picked, do not bring back without being asked:** "The Chamber" (100 portraits in the Senate's curved seating that split as you scroll, ink accent, Geist) and "Your Three" (three huge portraits and a giant Yes / No, ink accent, Instrument Sans). Big Sky replaces the silver home page, the warm paper ground, Inter, the civic blue #1D4ED8 and the rounded grey closing band. Research (Congress.gov, GovTrack, Ballotpedia, Quorum, Plural): none of them opens with an actual vote and the people who cast it. Every section above describes this design; the rows below are history. |
 | 2026-03-24 | Initial design system created | Created by /design-consultation based on competitive research (GovTrack, Quorum, Open States) and Claude subagent input. Editorial direction chosen to differentiate from utilitarian civic tech tools. |
 | 2026-03-24 | Instrument Serif for display | No civic tech tool uses a serif — positions BallotWatch as editorially credible, not just another data tool |
 | 2026-03-24 | Party colors secondary, not dominant | Neutral card treatment for all politicians. Party is metadata, not identity. Interface feels trustworthy, not tribal. |

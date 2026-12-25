@@ -12,37 +12,42 @@
 /* ---- typographic helpers ---- */
 .bw .serif-display {
   font-family: var(--display);
-  font-weight: 600;
-  line-height: 1.02;
-  letter-spacing: -0.035em;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.045em;
 }
 .bw .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 32px; }
 
 .bw a { color: inherit; text-decoration: none; }
 
 /* ============ MASTHEAD / NAV ============
-   Sticky, full width, no rule under it: the page separates itself with
-   space. Links are plain words; the current page is shown by ink and
-   weight, never an underline or a box. */
+   Sticky and full width. Clear over the sky at the top of a page that opens
+   on it (Sky.css), white with a soft blur everywhere else. Links are plain
+   words; the current page is shown by weight, never an underline or a box. */
+.bw.bw-masthead { position: sticky; top: 0; z-index: 100; }
+/* The open menu covers the page from the top, so the banner above the masthead
+   steps aside; otherwise it hides the button that closes the menu. */
+.app:has(.topnav.open-mobile) .shutdown-banner { display: none; }
+/* The server's copy cannot turn white on scroll, so it stays with the header. */
+.bw.bw-masthead.is-server { position: relative; }
 .bw .topbar-wrap {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
-  backdrop-filter: saturate(1.4) blur(16px);
-  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background-color .25s, color .25s;
 }
 /* Full width: the logo hugs the left edge and the CTA the right edge. */
 .bw .topbar {
-  padding: 0 28px;
-  height: 68px;
+  padding: 0 clamp(20px, 2.6vw, 40px);
+  height: var(--nav-h);
   display: flex;
   align-items: center;
   gap: 28px;
 }
 .bw .brand {
   display: flex;
-  color: var(--ink);
+  color: inherit;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
@@ -52,80 +57,82 @@
   padding: 0;
   min-height: 44px;
 }
-/* The Capitol mark stands on its own, no tile. The SVG is a mask filled
-   with --ink, so it matches the wordmark in both themes; the <img> stays in
-   the markup (alt="") but is not drawn. forced-color-adjust keeps the mark
-   in high-contrast modes, where it takes CanvasText. */
+/* The Capitol mark stands on its own, no tile. The SVG is a mask filled with
+   the sky blue (white over the sky); the <img> stays in the markup (alt="")
+   but is not drawn. forced-color-adjust keeps the mark in high-contrast
+   modes, where it takes CanvasText. */
 .bw .brand-mark {
   display: block;
-  width: 36px;
-  height: 20px;
-  background-color: var(--ink);
+  width: 42px;
+  height: 21px;
+  background-color: var(--accent);
   -webkit-mask: url('/capitol-logo.svg') center / contain no-repeat;
   mask: url('/capitol-logo.svg') center / contain no-repeat;
   forced-color-adjust: none;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
+  transition: background-color .25s;
 }
 .bw .brand-mark img { display: none; }
 @media (forced-colors: active) {
   .bw .brand-mark { background-color: CanvasText; }
 }
-@media (max-width: 400px) {
-  .bw .brand-mark { width: 30px; height: 17px; }
-}
 .bw .brand-name {
   font-family: var(--display);
-  font-size: 19px;
-  font-weight: 600;
+  font-size: 21px;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.02em;
-  color: var(--ink);
+  letter-spacing: -0.035em;
+  color: inherit;
 }
 .bw .topnav {
   display: flex;
   align-items: center;
   gap: 28px;
-  margin-left: 16px;
+  margin-left: 14px;
 }
-.bw .topnav a {
+.bw .topnav a,
+.bw .nav-account,
+.bw .topnav .topnav-account-mobile {
   font-family: var(--sans);
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 500;
-  color: var(--ink-2);
-  letter-spacing: 0;
-  padding: 10px 0;
-  transition: color .15s ease;
+  line-height: 1.2;
+  color: inherit;
+  letter-spacing: -0.01em;
+  padding: 12px 0;
+  opacity: .82;
+  transition: opacity .2s;
   white-space: nowrap;
   background: none;
   border: none;
   cursor: pointer;
+  text-align: left;
 }
-.bw .topnav a:hover { color: var(--ink); }
-.bw .topnav a.active { color: var(--ink); font-weight: 600; }
+.bw .topnav a:hover, .bw .nav-account:hover { opacity: 1; }
+.bw .topnav a.active { opacity: 1; font-weight: 700; }
 .bw .topnav-foot { display: none; }
 .bw .topbar-right {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 24px;
 }
-.bw .nav-account,
-.bw .topnav .topnav-account-mobile {
-  font-family: var(--sans);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 1.2;
-  color: var(--ink-2);
-  white-space: nowrap;
-  background: none;
-  border: none;
-  padding: 10px 0;
-  cursor: pointer;
-  text-align: left;
-  transition: color .15s ease;
+
+/* Clear over the sky until the reader scrolls or opens the menu. */
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) {
+  color: #fff;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.bw .nav-account:hover, .bw .topnav .topnav-account-mobile:hover { color: var(--ink); }
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) .brand-mark { background-color: #fff; }
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) .topnav a,
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) .nav-account { opacity: 1; }
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) a.nav-cta,
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) a.nav-cta:hover { background: #fff; color: var(--sky); }
+.app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) :focus-visible { outline-color: #fff; }
+
 /* `.bw a { color: inherit }` would otherwise beat the text action's accent. */
 .bw a.btn-text, .bw a.btn-secondary, .bw a.btn-ghost, .bw a.btn-tertiary { color: var(--accent); }
 .bw a.btn-text:hover, .bw a.btn-secondary:hover, .bw a.btn-ghost:hover, .bw a.btn-tertiary:hover { color: var(--accent-hover); }
@@ -133,14 +140,13 @@
 /* `.bw a { color: inherit }` would otherwise beat the button's white label. */
 .bw a.btn-primary, .bw a.btn-primary:hover { color: #fff; }
 :root[data-theme="dark"] .bw a.btn-primary,
-:root[data-theme="dark"] .bw a.btn-primary:hover { color: #0B1220; }
+:root[data-theme="dark"] .bw a.btn-primary:hover { color: #071325; }
 
 /* ============ PARTY TAGS ============
    Party is a coloured letter, not a boxed chip. */
 .bw .ptag {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
   line-height: 1.5;
 }
 .bw .ptag.d { color: var(--dem); }
@@ -179,54 +185,48 @@
 @keyframes sheet-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* ============ FOOTER ============
-   The mark, the name and one line on the left, four link columns beside
-   them, the small print last. No button: the closing band above carries the
-   primary action. Space separates the parts; there are no rules. */
-.bw .footer { margin-top: 0; background: var(--surface-dim); }
-.bw .footer-inner { max-width: var(--maxw); margin: 0 auto; padding: 56px 32px 32px; }
-.bw .footer-main {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 9fr);
-  gap: 56px 72px;
-  padding-bottom: 40px;
-}
-.bw .footer-home { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; }
-.bw .footer-home .brand-mark { width: 44px; height: 24px; }
-.bw .footer-wordmark { display: block; font-family: var(--display); font-size: 26px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; color: var(--ink); }
-.bw .footer-tag { margin: 16px 0 0; font-size: 17px; line-height: 1.55; color: var(--ink-2); max-width: 30ch; }
-.bw .footer-studio { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.bw .footer-free { margin: 12px 0 0; font-size: 16px; line-height: 1.55; color: var(--ink-3); }
+   Five short columns centred under the page, then the mark and the small
+   print. No button and no tagline: the closing band above carries the primary
+   action. Space separates the parts; there are no rules. */
+.bw .footer { background: var(--bg); }
+.bw .footer-inner { max-width: 1240px; margin: 0 auto; padding: clamp(72px, 7vw, 104px) var(--gutter) 56px; }
 .bw .footer-cols {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 40px 32px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 48px clamp(36px, 5.4vw, 88px);
 }
 .bw .footer-col h4 {
   font-family: var(--sans);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
   color: var(--ink);
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 .bw .footer-col ul { list-style: none; margin: 0; padding: 0; }
 .bw .footer-col a {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 44px;
   font-family: var(--sans);
-  font-size: 16px;
+  font-size: 17px;
   color: var(--ink-2);
   transition: color .15s ease;
 }
 .bw .footer-col a:hover { color: var(--ink); }
 .bw .footer-bottom {
+  margin-top: 72px;
   display: flex;
-  justify-content: space-between;
-  gap: 8px 24px;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 20px;
   flex-wrap: wrap;
 }
-.bw .footer-bottom p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink-3); }
+.bw .footer-home { display: inline-flex; align-items: center; min-height: 44px; }
+.bw .footer-bottom p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink-3); }
+.bw .footer-studio { display: flex; align-items: center; gap: 8px; }
 
 /* ============ MOBILE NAV ============
    Under 940px the links move into a full-screen sheet: big tappable rows,
@@ -237,7 +237,7 @@ body.nav-sheet-open { overflow: hidden; }
   .bw .topnav {
     display: none;
     position: fixed;
-    top: 68px; left: 0; right: 0; bottom: 0;
+    top: var(--nav-h); left: 0; right: 0; bottom: 0;
     z-index: 99;
     flex-direction: column;
     align-items: stretch;
@@ -248,17 +248,17 @@ body.nav-sheet-open { overflow: hidden; }
     background: var(--bg);
   }
   .bw .topnav.open-mobile { display: flex; animation: sheet-fade .18s ease-out; }
-  /* A blurred ancestor would trap the fixed sheet inside the 68px bar. */
+  /* A blurred ancestor would trap the fixed sheet inside the bar. */
   .bw .topbar-wrap:has(.topnav.open-mobile) { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
   .bw .topnav > a {
     display: flex;
     align-items: center;
-    min-height: 60px;
+    min-height: 64px;
     padding: 0;
-    font-size: 26px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    color: var(--ink);
+    font-size: 38px;
+    font-weight: 650;
+    letter-spacing: -0.045em;
+    opacity: 1;
   }
   .bw .topnav-foot {
     display: flex;
@@ -272,47 +272,55 @@ body.nav-sheet-open { overflow: hidden; }
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 48px;
-    font-size: 17px;
-    color: var(--ink);
+    min-height: 60px;
+    font-size: 18px;
+    font-weight: 600;
+    opacity: 1;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1.5px var(--rule-strong);
   }
   /* `.bw .topnav a` strips fills and colours; give the pill its own back. */
   .bw .topnav a.topnav-cta-mobile,
   .bw .topnav a.topnav-cta-mobile:hover {
     width: 100%;
-    min-height: 52px;
+    min-height: 60px;
     padding: 13px 26px;
-    font-size: 17px;
-    font-weight: 500;
+    font-size: 18px;
+    font-weight: 600;
+    opacity: 1;
     background: var(--accent);
     color: #fff;
   }
-  :root[data-theme="dark"] .bw .topnav a.topnav-cta-mobile { color: #0B1220; }
+  :root[data-theme="dark"] .bw .topnav a.topnav-cta-mobile { color: #071325; }
   .bw .nav-account { display: none; }
   .bw .nav-burger {
     display: grid; place-items: center;
     width: 44px; height: 44px;
     border: none;
     border-radius: 999px;
-    color: var(--ink);
+    color: inherit;
     background: none;
     cursor: pointer;
   }
   .bw .nav-burger:hover { background: var(--fill-soft); }
-  .bw .footer-main { grid-template-columns: minmax(0, 1fr); gap: 48px; }
-  .bw .footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 640px) {
-  .bw .topbar { padding: 0 16px; gap: 10px; }
+@media (max-width: 760px) {
+  .bw .topbar { padding: 0 8px 0 20px; gap: 8px; }
   .bw .topnav { padding-left: 20px; padding-right: 20px; }
-  .bw .topbar-right { gap: 6px; }
-  .bw .footer-inner { padding: 56px 20px 32px; }
-  .bw .footer-main { padding-bottom: 48px; }
-  .bw .footer-col a { min-height: 44px; }
-  .bw .footer-bottom { flex-direction: column; }
+  .bw .topbar-right { gap: 4px; }
+  .bw .topbar-right .nav-cta { padding-left: 18px; padding-right: 18px; }
+  .bw .brand { gap: 9px; }
+  .bw .brand-name { font-size: 20px; }
+  .bw .footer-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 24px; }
+  .bw .footer-bottom { flex-direction: column; text-align: center; gap: 4px; margin-top: 56px; }
 }
 @media (max-width: 380px) {
-  .bw .footer-cols { grid-template-columns: 1fr; }
-  .bw .brand-name { font-size: 17px; }
-  .bw .topbar-right .nav-cta { padding-left: 14px; padding-right: 14px; }
+  .bw .brand-mark { width: 34px; height: 17px; }
+  .bw .brand-name { font-size: 18px; }
+  .bw .topbar-right .nav-cta { padding-left: 14px; padding-right: 14px; font-size: 15px; }
+}
+@media (max-width: 340px) {
+  .bw .topbar { padding: 0 2px 0 16px; gap: 4px; }
+  .bw .topbar-right { gap: 0; }
+  .bw .brand { gap: 6px; }
 }

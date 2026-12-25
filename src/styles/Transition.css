@@ -1,37 +1,6 @@
-.senate-slides {
-  max-width: var(--maxw);
-  margin: auto;
-  padding: clamp(32px,4vw,52px) 40px;
-  display: grid;
-  grid-template-columns: 1fr 1.05fr;
-  align-items: center;
-  gap: clamp(32px,4vw,56px);
-}
-.senate-slides h2, .transition-page h2, .transition-profile h1 {
-  font-size: clamp(34px,4vw,56px);
-  line-height: 1.04;
-  letter-spacing: -.04em;
-  margin: 0 0 18px;
-}
-.senate-slides h2 { font-size: clamp(30px,4.4vw,56px); line-height: 1.02; margin: 0; }
-.senate-slides .btn-text { white-space: normal; text-align: left; margin-top: 8px; }
-.senate-reader { min-width: 0; }
-.senate-slide { display: block; overflow: hidden; touch-action: pan-y pinch-zoom; }
-.senate-person, .transition-page li, .transition-profile header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.senator-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: center 10%; }
-.senate-person { gap: 24px; min-height: 136px; }
-.senate-text { display: grid; gap: 4px; color: var(--ink-2); font-size: 17px; line-height: 1.4; }
-.senate-text strong { color: var(--ink); font-size: clamp(26px,2.4vw,34px); letter-spacing: -.035em; line-height: 1.12; }
-.senate-slide:hover strong, .transition-page li a:hover { text-decoration: underline; }
-@media (prefers-reduced-motion: no-preference) {
-  .senate-person { animation: senator-in .24s ease-out; }
-}
-@keyframes senator-in { from { transform: translateX(12%); opacity: 0; } }
-.senate-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 380px; margin-top: 8px; color: var(--ink-2); font: 16px var(--mono); }
+.transition-page h2, .transition-profile h1 { font-size: clamp(34px,4vw,56px); line-height: 1.02; letter-spacing: -.045em; margin: 0 0 18px; }
+.transition-page li, .transition-profile header { display: flex; align-items: center; gap: 16px; }
+.senator-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: center 10%; background: var(--surface-dim); }
 .transition-profile header { margin: 42px 0 28px; gap: 24px; }
 .transition-profile header h1 { margin: 0 0 8px; }
 .transition-profile header p { margin: 0; }
@@ -40,28 +9,23 @@
 
 .transition-profile h2 { margin: 36px 0 12px; }
 .transition-profile p, .transition-page section p { color: var(--ink-2); font-size: 18px; line-height: 1.55; margin-bottom: 16px; }
-.transition-page input { display: block; width: min(100%,520px); margin: 0 auto 20px; border-radius: 14px; background: var(--surface); color: var(--ink); padding: 16px; font: inherit; border: 1px solid var(--ink-3); }
+.info-page.transition-page > .ip-hero.sky:not(:last-child) { margin-bottom: clamp(48px, 5vw, 76px); }
+.transition-page input { display: block; width: min(100%,460px); min-height: 60px; margin: 0 auto 20px; border: 0; border-radius: 999px; background: var(--surface-dim); color: var(--ink); padding: 0 28px; font: inherit; font-size: 18px; }
 .transition-page nav { display:flex; flex-wrap: wrap; justify-content:center; column-gap: 20px; }
 .transition-page nav .btn-text, .transition-page section .btn-text,
-.transition-profile .btn-text, .senate-slides .btn-text { display: inline-flex; align-items: center; min-height: 44px; }
+.transition-profile .btn-text { display: inline-flex; align-items: center; min-height: 44px; }
 .transition-page section { margin-top: 56px; scroll-margin-top: 90px; }
-.transition-page h2 { font-size: clamp(28px,3vw,38px); }
+.transition-page h2 { font-size: clamp(32px,4vw,52px); }
 .transition-page ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 24px; list-style:none; margin-top: 28px; }
 .transition-page li { position:relative; font-size: 19px; line-height: 1.45; }
 .transition-page li span { display:block; color:var(--ink-2); font-size: 16px; }
-.bw.transition-page li a, .bw.transition-page .btn-text, .bw.transition-profile .btn-text { color:var(--accent); font-weight:600; }
+.bw.transition-page li a { color: var(--ink); font-weight: 600; letter-spacing: -.02em; }
+.bw.transition-page li a:hover { color: var(--accent); text-decoration: none; }
+.bw.transition-page .btn-text, .bw.transition-profile .btn-text { color:var(--accent); font-weight:600; }
 .transition-page li a::after { content:''; position:absolute; inset:0; }
 .transition-page section .btn-text { margin-right: 18px; }
-@media(max-width:940px) {
-  .senate-slides { grid-template-columns: minmax(0,1fr); padding-inline: 20px; gap: 20px; }
-  .senate-slides h2 { margin-bottom: 8px; }
-  .senate-text { font-size: 16px; }
-}
 @media (max-width: 540px) {
-  .senate-person, .transition-profile header { gap: 14px; }
-  .senate-person { min-height: 126px; }
-  .senate-person img, .transition-profile header img { width: 23vw; height: 23vw; }
-  .senate-text strong { font-size: 24px; }
-  .senate-controls { margin-top: 0; }
+  .transition-profile header { gap: 14px; }
+  .transition-profile header img { width: 23vw; height: 23vw; }
   .transition-profile header h1 { font-size: 30px; }
 }

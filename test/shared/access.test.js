@@ -10,7 +10,7 @@ describe('account gate list', () => {
 
   it('gates the app surfaces: my reps, the Bills index and tools', () => {
     for (const p of [
-      '/find-my-representative', '/my-representative', '/bills', '/bills/', '/map', '/shutdown-tracker', '/compare', '/ai-congress',
+      '/my-representative', '/bills', '/bills/', '/map', '/shutdown-tracker', '/compare', '/ai-congress',
       '/ai-congress/abc', '/committee/HSAG', '/briefings', '/alerts',
     ]) expect(isGatedPath(p), p).toBe(true)
   })
@@ -28,6 +28,10 @@ describe('account gate list', () => {
       '/methodology', '/methodology/votes', '/data-sources', '/about', '/contact', '/privacy', '/terms',
       '/blog', '/blog/a-post', '/chamber', '/chamber/119/house', '/auth', '/auth/callback', '/billsx',
     ]) expect(isGatedPath(p), p).toBe(false)
+  })
+
+  it('leaves the ZIP and address lookup public (2026-12-25)', () => {
+    for (const p of ['/find-my-representative', '/Find-My-Representative/']) expect(isGatedPath(p), p).toBe(false)
   })
 
   it('puts the members list behind an account and leaves This Week public (2026-11-17)', () => {

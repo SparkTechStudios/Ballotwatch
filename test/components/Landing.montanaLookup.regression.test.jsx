@@ -40,11 +40,11 @@ async function lookUp(zip) {
   await waitFor(() => expect(members).toHaveBeenCalled())
 }
 
-describe('Signed-in ZIP lookup', () => {
+describe('ZIP lookup', () => {
   it('asks for a street address in Montana', async () => {
     await lookUp('59801')
     expect(members).toHaveBeenCalledWith('MT', null)
-    expect(await screen.findByText(/Enter your street address/)).toBeTruthy()
+    expect(await screen.findByText(/Your street address finds the exact one/)).toBeTruthy()
   })
 
   it('resolves the Wyoming at-large district', async () => {

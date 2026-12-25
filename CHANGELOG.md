@@ -3,6 +3,43 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.0.0] - 2026-12-25
+
+### Added
+
+- A vote you can point at: on the home page and on every Senate vote, all 100 senators appear as faces, grouped by how they voted. Hover, tap or use the arrow keys to see a name. House votes show the count and a face beside each name.
+- Write to your senators about the latest big vote from the home page. BallotWatch starts the message and opens each senator's official contact page.
+- A ZIP code field in the home page header. Your senators, and your House member where a state has one district, appear right away as portraits.
+- Share images for members and bills in the new look, with larger names and counts.
+
+### Changed
+
+- Finding your representatives needs no account. "Find my reps" opens the lookup directly everywhere. An account is still needed to save them.
+- The whole site has a new design, "Big Sky": the Capitol under a blue sky at the top of every public page, white below, one typeface (Hanken Grotesk, served from our own domain), larger type and buttons, and a dark theme to match. DESIGN.md describes it.
+- Pages say Yes and No. The API, the open data and the Markdown pages still say Yea and Nay, as the official record does.
+- Vote pages lead with the bill's name, the count and how each party voted. Long lists show the first 24 members and a "Show all" button; the full list is still in the page the server sends.
+- The home page reads from BallotWatch's own database and no longer waits for Congress.gov.
+- The site icon is the Capitol on blue.
+- Member pages, record cards, bill pages and the signed-in tools (members, bills, map, funding, alerts, briefings, API keys) have the same look. The record card lists ten votes in rows, each with the count and a large Yes or No. The bill page reads top to bottom: what the bill does, what has happened, the votes, the sponsors, the text. Its history opens with five steps and a button for the rest.
+- The weekly briefing email and the bill share page use the new colours and type. Their contents are the same.
+
+### Fixed
+
+- Votes, bill actions and introduction dates show the official day. Readers in the United States saw them one day early on member and bill pages.
+- The record card lists the newest votes first when a chamber voted many times in one day.
+- Party counts on vote pages no longer add independents to the Democrats when each member's vote is known.
+- Pages sent to readers without JavaScript have the same header and layout as the app, and the home page's copy has the featured vote and the new Congress.
+- Every page fits a 320-pixel phone, and the site works in browsers that block storage.
+- On a phone, the shutdown banner no longer covers the button that closes the menu.
+- An address you ask to save before having an account waits apart from the saved one, for 30 minutes, until you sign in.
+
+### Removed
+
+- From the home page: the senator slideshow (every profile is still on the 120th Congress page), the annotated H.R. 82 excerpt (still on How it works), and the featured members block that came from Congress.gov.
+- From bill share images: the summary, when the bill has a recorded vote or a long title. The count takes its place.
+- The footer tagline and the line "Free, nonpartisan and open source."
+- The fonts loaded from Google.
+
 ## [0.15.1.5] - 2026-12-11
 
 ### Added

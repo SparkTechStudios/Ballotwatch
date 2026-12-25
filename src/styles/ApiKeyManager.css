@@ -1,238 +1,59 @@
-/* API keys (/developers/keys). Buttons and the input come from App.css. */
-.api-keys-page {
-  max-width: 800px;
-  margin: 0 auto;
-}
+/* API keys (/developers/keys). Buttons and `.field` come from App.css. Mono is
+   for the key itself. */
+.api-keys-page { max-width: 1000px; margin: 0 auto; color: var(--ink-2); }
+.api-keys-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: clamp(0px, 2vw, 32px) 0 clamp(40px, 4.4vw, 64px); }
+.api-keys-header h1 { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(52px, 7.4vw, 112px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
+.api-keys-subtitle { margin: 18px 0 0; font-size: 20px; letter-spacing: -0.015em; }
+.api-keys-plan-badge { display: inline-block; color: var(--success); font-weight: 600; }
+.api-keys-plan-badge::first-letter { text-transform: capitalize; }
+.api-keys-plan-inactive { color: var(--ink-2); }
 
-.api-keys-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin-bottom: 40px;
-}
+/* The button fills the end of the field it belongs to. */
+.api-keys-create { display: flex; height: 68px; border-radius: 999px; background: var(--surface-dim); }
+.api-keys-create:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.api-keys-create .field { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 30px; border-radius: 999px; background: none; font-size: 19px; }
+.api-keys-create .field:focus { box-shadow: none; }
+.api-keys-create .btn-primary { flex: none; height: 100%; padding: 0 34px; }
+.api-keys-create .btn-primary:hover:not(:disabled) { transform: none; }
 
-.api-keys-header h1 {
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin: 0;
-}
-
-.api-keys-subtitle {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin-top: 12px;
-}
-
-.api-keys-plan-badge {
-  color: var(--success);
-  font-weight: 600;
-}
-
-.api-keys-plan-badge::first-letter {
-  text-transform: capitalize;
-}
-
-.api-keys-plan-inactive {
-  color: var(--warning);
-  font-weight: 600;
-}
-
-/* Create key */
-.api-keys-create {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 40px;
-}
-
-.api-keys-create .field {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Key list: space between keys, no rules. */
-.api-keys-list {
-  display: grid;
-  gap: 28px;
-}
-
-.api-key-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.api-key-revoked {
-  opacity: 0.6;
-}
-
-.api-key-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.api-key-name {
-  font-weight: 600;
-  font-size: 16px;
-  color: var(--ink);
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  overflow-wrap: anywhere;
-}
-
-.api-key-revoked-badge {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--error);
-}
-
-.api-key-prefix {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink-2);
-}
-
-.api-key-meta {
-  font-size: 14px;
-  color: var(--ink-3);
-}
-
-/* Revoke: a quiet text action (shared .btn-secondary .btn-sm) in error red. */
-.btn-secondary.btn-danger-sm,
-.btn-secondary.btn-danger-sm:hover:not(:disabled) { color: var(--error); }
+.api-keys-list { display: grid; gap: 40px; margin-top: clamp(48px, 5.4vw, 80px); }
+.api-key-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; }
+.api-key-revoked { opacity: .6; }
+.api-key-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.api-key-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; color: var(--ink); font-size: clamp(22px, 2vw, 28px); font-weight: 650; line-height: 1.15; letter-spacing: -0.038em; overflow-wrap: anywhere; }
+.api-key-revoked-badge { color: var(--error); font-size: 17px; font-weight: 600; letter-spacing: -0.012em; }
+.api-key-prefix { color: var(--ink-2); font-family: var(--mono); font-size: 16px; }
+.api-key-meta { color: var(--ink-3); font-size: 16px; line-height: 1.45; }
+.btn-secondary.btn-danger-sm, .btn-secondary.btn-danger-sm:hover:not(:disabled) { color: var(--error); }
 
 /* Revoke asks once, in the row. */
-.api-key-confirm { flex: 1 1 100%; margin-top: 12px; }
-.api-key-confirm p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink); }
-.api-key-confirm-actions { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 4px; }
-
-.api-keys-empty {
-  font-size: 16px;
-  color: var(--ink-2);
-}
-
-.api-keys-error {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--error);
-  background: var(--error-subtle);
-  padding: 12px 16px;
-  border-radius: var(--r-input);
-  margin-bottom: 16px;
-}
+.api-key-confirm { flex: 1 1 100%; padding: 22px 26px; border-radius: 24px; background: var(--surface-dim); }
+.api-key-confirm p { margin: 0; color: var(--ink); font-size: 18px; line-height: 1.45; }
+.api-key-confirm-actions { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 8px; }
+.api-keys-empty { margin: 0; font-size: 20px; }
+.api-keys-error { margin-bottom: 16px; padding: 18px 26px; border-radius: 24px; background: var(--error-subtle); color: var(--error); font-size: 18px; font-weight: 550; }
 
 /* New-key sheet */
-.api-keys-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  z-index: 1000;
-}
-
-.api-keys-modal {
-  background: var(--surface);
-  border-radius: var(--r-sheet);
-  padding: 32px;
-  max-width: 560px;
-  width: 100%;
-}
-
-.api-keys-modal h3 {
-  font-size: 24px;
-  color: var(--ink);
-  margin: 0 0 8px;
-}
-
-.api-keys-modal-warning {
-  font-size: 16px;
-  color: var(--warning);
-  font-weight: 600;
-  margin-bottom: 20px;
-}
-
-.api-keys-modal-key {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: var(--surface-dim);
-  border-radius: var(--r-input);
-  padding: 12px 16px;
-  margin-bottom: 20px;
-}
-
-.api-keys-modal-key code {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink);
-  flex: 1;
-  word-break: break-all;
-}
-
-/* Copy: shared .btn-secondary .btn-sm (App.css). */
+.api-keys-modal-overlay { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: var(--scrim); }
+.api-keys-modal { width: 100%; max-width: 600px; padding: 40px; border-radius: var(--r-sheet); background: var(--surface-raised); box-shadow: var(--shadow-broad-lg); }
+.api-keys-modal h3 { margin: 0; color: var(--ink); font-size: 34px; font-weight: 650; line-height: 1.05; letter-spacing: -0.045em; }
+.api-keys-modal-warning { margin: 12px 0 24px; color: var(--warning); font-size: 18px; font-weight: 600; }
+.api-keys-modal-key { display: flex; align-items: center; gap: 16px; padding: 18px 22px; border-radius: 20px; background: var(--surface-dim); }
+.api-keys-modal-key code { flex: 1; color: var(--ink); font-family: var(--mono); font-size: 16px; word-break: break-all; }
 .btn-copy { flex-shrink: 0; }
+.api-keys-modal-usage { margin: 24px 0 32px; font-size: 17px; }
+.api-keys-modal-usage code { display: block; margin-top: 10px; padding: 18px 22px; border-radius: 20px; background: var(--surface-dim); color: var(--ink); font-family: var(--mono); font-size: 15px; line-height: 1.5; word-break: break-all; }
 
-.api-keys-modal-usage {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin-bottom: 28px;
-}
+.api-keys-subscribe-prompt { margin-top: clamp(80px, 9vw, 128px); }
+.api-keys-subscribe-prompt h3 { margin: 0; color: var(--ink); font-size: clamp(34px, 4.4vw, 60px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
+.api-keys-subscribe-prompt p { max-width: 36em; margin: 18px 0 0; font-size: 19px; line-height: 1.45; }
+.api-keys-activate-actions { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-top: 28px; }
+.api-keys-loading { min-height: 50vh; padding: 60px 0; font-size: 18px; }
 
-.api-keys-modal-usage code {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink);
-  display: block;
-  margin-top: 8px;
-  background: var(--surface-dim);
-  padding: 12px 16px;
-  border-radius: var(--r-input);
-  word-break: break-all;
-}
-
-/* Activation prompt */
-.api-keys-subscribe-prompt {
-  margin-top: 72px;
-}
-
-.api-keys-subscribe-prompt h3 {
-  font-size: clamp(20px, 2vw, 24px);
-  color: var(--ink);
-  margin: 0 0 8px;
-}
-
-.api-keys-subscribe-prompt p {
-  font-size: 16px;
-  color: var(--ink-2);
-  max-width: 70ch;
-}
-
-.api-keys-loading {
-  padding: 60px 0;
-  color: var(--ink-2);
-}
-
-.api-keys-activate-actions {
-  display: flex;
-  gap: 12px 20px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-top: 20px;
-}
-
-@media (max-width: 768px) {
-  .api-keys-header { flex-direction: column; gap: 4px; }
-  .api-keys-create { flex-direction: column; }
-  .api-keys-create .btn-primary { align-self: flex-start; }
+@media (max-width: 760px) {
+  .api-keys-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .api-keys-create { height: 62px; }
+  .api-keys-create .field { padding-left: 24px; font-size: 18px; text-overflow: ellipsis; }
+  .api-keys-create .btn-primary { padding: 0 20px; font-size: 17px; }
+  .api-keys-modal { padding: 28px 24px; }
 }

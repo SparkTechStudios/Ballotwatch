@@ -51,6 +51,7 @@ BallotWatch is a civic reference, not a campaign site. Pages read like an editor
 - Member record in 60 seconds: https://www.ballotwatch.io/politician/{bioguide_id}-{name-slug}/record (example: /politician/P000197-nancy-pelosi/record). One short card per member, identical template for all: seat, votes cast and not voting this Congress, and the 10 most recent recorded votes with results, each linked to its roll call and official source.
 - Roll call: https://www.ballotwatch.io/vote/{congress}/{house|senate}/{session}/{roll} (example: /vote/119/house/2/295)
 - Bill: https://www.ballotwatch.io/bill/{congress}/{type}/{number} (example: /bill/119/hr/1; types: hr, s, hjres, sjres, hconres, sconres, hres, sres)
+- Find your representatives by ZIP code or address (in the browser, no account): https://www.ballotwatch.io/find-my-representative
 - Members index (free account in the browser; use the API's /api/v1/members without one): https://www.ballotwatch.io/all
 - Bills index: https://www.ballotwatch.io/bills
 - This week on the floor (House weekly schedule plus the latest recorded votes): https://www.ballotwatch.io/this-week
@@ -62,7 +63,7 @@ BallotWatch is a civic reference, not a campaign site. Pages read like an editor
 
 The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote or an official summary, returns full HTML without JavaScript (other bills return the app shell). The info pages (how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
 
-The app pages need a free account in the browser: your representatives, the Bills index, the district map, the shutdown tracker, campaign-finance comparison, AI Congress, committee pages and the members index (/all). Member pages, record cards, bill pages, roll calls, the API and the MCP server do not; the floor schedule is in the API at /api/v1/floor/schedule.
+The app pages need a free account in the browser: your saved representatives, the Bills index, the district map, the shutdown tracker, campaign-finance comparison, AI Congress, committee pages and the members index (/all). Member pages, record cards, bill pages, roll calls, the API and the MCP server do not; the floor schedule is in the API at /api/v1/floor/schedule.
 
 ## API (no key required for GET)
 

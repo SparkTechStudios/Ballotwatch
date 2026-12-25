@@ -1,6 +1,8 @@
 // User service for managing user data (location, favorites)
 // Uses localStorage for now, can be upgraded to Supabase
 
+import { keptKey } from '../config/cta'
+
 const USER_DATA_KEY = 'userData'
 
 // Get all user data
@@ -15,15 +17,40 @@ export const getUserData = () => {
 
 // Save user data
 const saveUserData = (data) => {
-  localStorage.setItem(USER_DATA_KEY, JSON.stringify(data))
+  try { localStorage.setItem(USER_DATA_KEY, JSON.stringify(data)) } catch { /* storage unavailable */ }
 }
 
-// Save user address
+// Save user address. The newest one wins, so nothing older may still be waiting.
 export const saveUserAddress = (address) => {
+  dropHeldAddress()
   const data = getUserData()
   data.address = address
   saveUserData(data)
   return address
+}
+
+// A visitor asked to save an address before having an account. It waits here,
+// apart from the saved one, so nothing on a public page can show it to the next
+// person at this computer. localStorage, because the confirmation email opens a
+// new tab. Only that visitor's own sign-up carries the key, in ?next=
+// (config/cta.js).
+const PENDING_ADDRESS_KEY = 'bw-pending-address'
+const PENDING_LIFETIME = 30 * 60 * 1000
+export const holdAddress = (address, key) => {
+  try { localStorage.setItem(PENDING_ADDRESS_KEY, JSON.stringify({ key, address, expires: Date.now() + PENDING_LIFETIME })) } catch { /* storage unavailable */ }
+}
+function dropHeldAddress() {
+  try { localStorage.removeItem(PENDING_ADDRESS_KEY) } catch { /* storage unavailable */ }
+}
+// Call only where a sign-in was just completed here (Auth, AuthCallback), never
+// because a session exists: another tab's sign-in reaches this one too. Saves the
+// address if this sign-in carries its key, and throws it away if it does not.
+export const claimHeldAddress = (nextPath) => {
+  try {
+    const held = JSON.parse(localStorage.getItem(PENDING_ADDRESS_KEY))
+    dropHeldAddress()
+    if (held?.key && held.key === keptKey(nextPath) && held.address && held.expires > Date.now()) saveUserAddress(held.address)
+  } catch { /* nothing usable was waiting */ }
 }
 
 // Get user address
@@ -34,6 +61,7 @@ export const getUserAddress = () => {
 
 // Clear user address
 export const clearUserAddress = () => {
+  dropHeldAddress()
   const data = getUserData()
   delete data.address
   saveUserData(data)

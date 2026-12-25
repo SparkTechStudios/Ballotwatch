@@ -76,7 +76,7 @@ describe('renderPage', () => {
 
   it('renders roll-call and bill pages with tallies and links', () => {
     const rc = renderPage(shell, rollCall)
-    expect(rc).toContain('380 Yea')
+    expect(rc).toContain('<span>380</span> <span class="crowd-word">Yes</span>')
     expect(rc).toContain('rc-result-passed')
     expect(rc).toContain('href="/politician/A000055-robert-aderholt"')
     expect(rc).toContain('"@type":"Event"')
@@ -106,7 +106,7 @@ describe('renderPage', () => {
 
   it('mirrors the real masthead and embeds roll-call data for the React page', () => {
     const html = renderPage(shell, rollCall)
-    expect(html).toContain('<div class="bw bw-masthead"><div class="topbar-wrap"><div class="topbar"><a class="brand"')
+    expect(html).toContain('<div class="bw bw-masthead is-server"><div class="topbar-wrap"><div class="topbar"><a class="brand"')
     expect(html).toContain('<nav class="topnav">')
     expect(html).toContain('<script type="application/json" id="__bw_page">')
     expect(html).toContain('class="rc-filter"')

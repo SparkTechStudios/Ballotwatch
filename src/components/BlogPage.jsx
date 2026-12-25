@@ -33,7 +33,7 @@ function BlogPage() {
         description="Civic education articles explaining how Congress works, legislation tracking, campaign finance, and public records."
         path="/blog"
       />
-      <div className="blog-header">
+      <div className="blog-header sky">
         <h1>Blog</h1>
         <p className="blog-subtitle">Nonpartisan explainers on how Congress works and who represents you.</p>
       </div>

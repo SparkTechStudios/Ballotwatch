@@ -10,7 +10,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-const LAST_UPDATED = 'December 11, 2026'
+const LAST_UPDATED = 'December 25, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -29,12 +29,12 @@ function PrivacyPage() {
         path="/privacy"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">Privacy Notice</h1>
           <p className="ip-lede">
-            Member profiles, record cards, bills, roll call votes, this week’s votes and
-            the members list need no account. The app’s tools (representative lookup, saved representatives, the bills browser, the district
+            Member profiles, record cards, bills, roll call votes, this week’s votes,
+            the members list and the representative lookup need no account. The app’s tools (saved representatives, the bills browser, the district
             map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page
             explains, in plain language, the small amount of information we do handle and why.
           </p>
@@ -101,9 +101,9 @@ function PrivacyPage() {
         <div className="ip-inner">
           <h2>Accounts</h2>
           <p>
-            An account is free. You need one for the app’s tools (representative lookup, saved representatives, the bills browser, the district map, the shutdown
+            An account is free. You need one for the app’s tools (saved representatives, the bills browser, the district map, the shutdown
             tracker, campaign-finance comparison and AI Congress) and for an API
-            key. Member profiles, record cards, bills, votes and the members list don’t need one. Accounts are handled by Supabase
+            key. Member profiles, record cards, bills, votes, the members list and the representative lookup don’t need one. Accounts are handled by Supabase
             Auth. It stores your email address and a hash of your password, never the password itself, and we keep a
             profile record linked to it. If you ask to reset your password, a one-time link is emailed to your
             account address. Your signed-in session is kept in your browser’s local storage.
@@ -197,8 +197,9 @@ function PrivacyPage() {
             at any time by clearing this site’s data. The site’s local storage holds:
           </p>
           <ul className="ip-bullets" data-testid="storage-keys">
-            <li><code>bw-pending-zip</code> may remain in this tab from an older signup link. We ignore it after 30 minutes. New lookups ask for your ZIP after sign-in.</li>
+            <li><code>bw-pending-zip</code>: the ZIP code you enter on the home page, kept in this tab until the lookup page reads and removes it. We ignore it after 30 minutes.</li>
             <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
+            <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone signs in another way or saves another address first, and ignored after 30 minutes.</li>
             <li>
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
               about, and when you marked it. Never the message text. Up to 200 entries.

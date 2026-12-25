@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -45,6 +45,19 @@ const renderWithSaved = (address) => {
   user.getUserAddress.mockReturnValue(address)
   return render(<HelmetProvider><MemoryRouter><MyPolitician /></MemoryRouter></HelmetProvider>)
 }
+
+describe('MyPolitician — the saved address', () => {
+  it('is only read when the page opens, and written when the reader submits one', async () => {
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'VT', district: '0' })
+    user.saveUserAddress.mockClear()
+    const { container } = renderWithSaved({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' })
+    await waitFor(() => expect(district.getSenatorsForState).toHaveBeenCalledWith('VT'))
+    expect(user.saveUserAddress).not.toHaveBeenCalled()
+    await waitFor(() => expect(container.querySelector('form button[type="submit"]').disabled).toBe(false))
+    fireEvent.submit(container.querySelector('form'))
+    expect(user.saveUserAddress).toHaveBeenCalledWith({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' })
+  })
+})
 
 describe('MyPolitician — Montana is not at-large', () => {
   it('uses the Census district for a Montana street address', async () => {

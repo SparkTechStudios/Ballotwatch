@@ -51,7 +51,7 @@ function ArticlePage() {
         }}
       />
       <article className="article-content">
-        <header className="article-header">
+        <header className="article-header sky sky-plain sky-long">
           <h1 className="article-title">{article.title}</h1>
           <p className="article-meta">
             {[formatDate(article.date), article.author, article.tags.join(', ')].filter(Boolean).join(' · ')}

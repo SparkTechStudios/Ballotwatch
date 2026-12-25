@@ -1,333 +1,68 @@
-/* AI Congress (/ai-congress): a simulation, kept apart from the real record. */
-.ai-congress,
-.ai-session-detail {
-  width: 100%;
-  max-width: 880px;
-  margin: 0 auto;
-}
+/* AI Congress (/ai-congress): a simulation, kept apart from the real record.
+   The notice that says so stays first on both pages. */
+.ai-congress, .ai-session-detail { width: 100%; max-width: 1000px; margin: 0 auto; color: var(--ink-2); }
+.ai-disclaimer { padding: 20px 26px; border-radius: 24px; background: var(--surface-dim); color: var(--ink); font-size: 18px; line-height: 1.5; }
+.ai-disclaimer a, .ai-session-back { color: var(--accent); font-weight: 600; text-decoration: none; }
+.ai-disclaimer a:hover, .ai-session-back:hover { color: var(--accent-hover); }
 
-/* The simulation notice: a quiet soft-filled line, no outline. */
-.ai-disclaimer {
-  background: var(--surface-dim);
-  border-radius: var(--r-card);
-  padding: 16px 20px;
-  margin-bottom: 40px;
-  font-size: 16px;
-  color: var(--ink);
-  line-height: 1.6;
-}
+.ai-congress-header { margin: clamp(48px, 5.4vw, 80px) 0 clamp(64px, 7vw, 104px); }
+.ai-congress-header h1 { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(48px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
+.ai-congress-subtitle { max-width: 36em; margin: 22px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
 
-.ai-disclaimer a,
-.ai-session-back {
-  color: var(--accent);
-  text-decoration: none;
-  font-weight: 600;
-}
+/* ============ SESSIONS ============ */
+.ai-sessions-list { display: grid; gap: clamp(36px, 3.6vw, 52px); }
+.ai-session-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 32px; color: inherit; text-decoration: none; }
+.ai-session-info { grid-column: 1; grid-row: 1; min-width: 0; }
+.ai-session-title { color: var(--ink); font-size: clamp(24px, 2.4vw, 34px); font-weight: 650; line-height: 1.1; letter-spacing: -0.042em; }
+.ai-session-row:hover .ai-session-title { color: var(--accent); }
+.ai-session-summary { max-width: 40em; margin-top: 8px; font-size: 18px; line-height: 1.45; }
+.ai-session-number { grid-column: 1; grid-row: 2; color: var(--ink-3); font-size: 17px; }
+.ai-session-meta { grid-column: 2; grid-row: 1; padding-top: 6px; }
+.ai-session-date { color: var(--ink-3); font-size: 17px; white-space: nowrap; }
 
-.ai-disclaimer a:hover,
-.ai-session-back:hover {
-  color: var(--accent-hover);
-}
+.ai-empty-state { padding-bottom: 72px; }
+.ai-empty-state h2 { margin: 0; color: var(--ink); font-size: clamp(34px, 4.4vw, 60px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
+.ai-empty-state p { max-width: 36em; margin: 18px 0 28px; font-size: 19px; line-height: 1.45; }
+.ai-loading { display: grid; min-height: 50vh; place-items: center; font-size: 18px; }
 
-/* Page header */
-.ai-congress-header {
-  margin-bottom: 56px;
-}
+/* ============ ONE SESSION ============ */
+.ai-session-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 12px; font-size: 17px; }
+.ai-status-banner { margin-top: 16px; padding: 18px 26px; border-radius: 24px; font-size: 18px; font-weight: 550; }
+.ai-status-banner.running { background: var(--warning-subtle); color: var(--warning); }
+.ai-status-banner.failed { background: var(--error-subtle); color: var(--error); }
+.ai-session-summary-text { max-width: 32em; margin-top: clamp(48px, 5.4vw, 80px); color: var(--ink); font-size: clamp(22px, 2.2vw, 31px); font-weight: 600; line-height: 1.22; letter-spacing: -0.032em; text-wrap: pretty; }
+.ai-scoreboard { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin: clamp(48px, 5.4vw, 80px) 0 clamp(80px, 9vw, 128px); }
+.ai-scoreboard-number { margin-left: -.03em; color: var(--ink); font-size: clamp(96px, 14vw, 208px); font-weight: 680; line-height: .78; letter-spacing: -0.06em; }
+.ai-scoreboard-label { color: var(--ink); font-size: clamp(22px, 2.4vw, 34px); font-weight: 650; letter-spacing: -0.042em; line-height: 1.1; }
+.ai-scoreboard-detail { flex-basis: 100%; margin-top: 12px; color: var(--ink-3); font-size: 18px; }
 
-.ai-congress-header h1 {
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin: 0 0 16px;
-}
+/* Bills: space between them, no cards. The result leads out of the title. */
+.ai-bills-list { display: grid; gap: clamp(80px, 9vw, 128px); }
+.ai-bill-card { display: grid; }
+.ai-bill-title { order: -1; margin: 0; color: var(--ink); font-size: clamp(28px, 3.2vw, 46px); font-weight: 650; line-height: 1.06; letter-spacing: -0.043em; text-wrap: balance; }
+.ai-bill-header { margin-top: 14px; }
+.ai-bill-header:empty { display: none; }
+.ai-bill-tag { font-size: clamp(21px, 1.9vw, 27px); font-weight: 650; letter-spacing: -0.036em; }
+.ai-bill-tag.passed, .ai-vote-result.passed { color: var(--success); }
+.ai-bill-tag.failed, .ai-vote-result.failed { color: var(--error); }
 
-.ai-congress-subtitle {
-  color: var(--ink-2);
-  font-size: 17px;
-  max-width: 70ch;
-}
+.ai-vote-tallies { display: flex; flex-wrap: wrap; gap: 32px clamp(48px, 7vw, 96px); margin-top: 32px; }
+.ai-vote-chamber { font-size: 18px; }
+.ai-vote-chamber-label { display: block; margin-bottom: 14px; }
+.ai-vote-chamber-tally { margin-left: -.03em; color: var(--ink); font-size: clamp(44px, 5vw, 72px); font-weight: 680; line-height: .84; letter-spacing: -0.055em; }
+.ai-vote-result { margin-left: 10px; font-weight: 650; }
+.ai-cloture-info { margin-top: 12px; color: var(--ink-3); font-size: 17px; }
 
-/* Session list: space between sessions, no rules. */
-.ai-sessions-list {
-  display: grid;
-  gap: 36px;
-}
+.ai-bill-card h4 { margin: 0 0 10px; color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -0.032em; }
+.ai-bill-provisions, .ai-bill-arguments, .ai-bill-surprise { margin-top: 40px; }
+.ai-bill-provisions ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; }
+.ai-bill-provisions li, .ai-argument-section p, .ai-bill-surprise p { max-width: 40em; font-size: 18px; line-height: 1.5; }
+.ai-bill-arguments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(40px, 6vw, 80px); }
+.ai-argument-section p, .ai-bill-surprise p { margin: 0 0 12px; }
 
-.ai-session-row {
-  display: flex;
-  align-items: baseline;
-  gap: 20px;
-  text-decoration: none;
-  color: inherit;
-}
-
-.ai-session-number {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink-2);
-  min-width: 84px;
-}
-
-.ai-session-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.ai-session-title {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 4px;
-}
-
-.ai-session-row:hover .ai-session-title {
-  color: var(--accent);
-}
-
-.ai-session-summary {
-  color: var(--ink-2);
-  font-size: 16px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-session-meta {
-  flex-shrink: 0;
-}
-
-.ai-session-date {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink-3);
-}
-
-/* Empty state */
-.ai-empty-state {
-  padding: 24px 0 72px;
-}
-
-.ai-empty-state h2 {
-  font-size: clamp(28px, 3.4vw, 40px);
-  line-height: 1.08;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-  margin: 0 0 12px;
-}
-
-.ai-empty-state p {
-  color: var(--ink-2);
-  font-size: 16px;
-  max-width: 44rem;
-  margin: 0 0 20px;
-}
-
-/* Loading */
-.ai-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-  color: var(--ink-2);
-}
-
-/* Session detail */
-.ai-session-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-size: 16px;
-  margin-bottom: 16px;
-}
-
-.ai-status-banner {
-  padding: 14px 20px;
-  border-radius: var(--r-card);
-  margin-bottom: 32px;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.ai-status-banner.running {
-  background: var(--warning-subtle);
-  color: var(--warning);
-}
-
-.ai-status-banner.failed {
-  background: var(--error-subtle);
-  color: var(--error);
-}
-
-.ai-session-summary-text {
-  font-size: 18px;
-  line-height: 1.6;
-  color: var(--ink);
-  margin-bottom: 40px;
-  max-width: 70ch;
-}
-
-/* Scoreboard */
-.ai-scoreboard {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-bottom: 72px;
-}
-
-.ai-scoreboard-number {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 40px;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--ink);
-}
-
-.ai-scoreboard-label {
-  font-size: 17px;
-  color: var(--ink-2);
-}
-
-.ai-scoreboard-detail {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink-3);
-  margin-left: auto;
-}
-
-/* Bills: space between them, no cards. */
-.ai-bills-list {
-  display: grid;
-  gap: 72px;
-}
-
-.ai-bill-header {
-  margin-bottom: 4px;
-}
-
-.ai-bill-header:empty {
-  display: none;
-}
-
-.ai-bill-tag {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.ai-bill-tag.passed,
-.ai-vote-result.passed {
-  color: var(--success);
-}
-
-.ai-bill-tag.failed,
-.ai-vote-result.failed {
-  color: var(--error);
-}
-
-.ai-bill-title {
-  font-size: clamp(20px, 2vw, 24px);
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 12px;
-}
-
-/* Vote tallies */
-.ai-vote-tallies {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin-bottom: 24px;
-}
-
-.ai-vote-chamber {
-  font-family: var(--mono);
-  font-size: 15px;
-}
-
-.ai-vote-chamber-label {
-  color: var(--ink-2);
-  margin-right: 8px;
-}
-
-.ai-vote-chamber-tally {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.ai-vote-result {
-  font-family: var(--sans);
-  font-weight: 600;
-  margin-left: 8px;
-}
-
-.ai-cloture-info {
-  font-size: 16px;
-  color: var(--ink-3);
-  margin-top: 4px;
-}
-
-/* Provisions, arguments, notes */
-.ai-bill-card h4 {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 8px;
-}
-
-.ai-bill-provisions {
-  margin-bottom: 24px;
-}
-
-.ai-bill-provisions ul {
-  padding-left: 20px;
-}
-
-.ai-bill-provisions li {
-  padding: 3px 0;
-  color: var(--ink-2);
-  font-size: 16px;
-  line-height: 1.6;
-  max-width: 70ch;
-}
-
-.ai-bill-arguments {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px 40px;
-  margin-bottom: 24px;
-}
-
-.ai-bill-card .ai-argument-section.for h4 {
-  color: var(--success);
-}
-
-.ai-bill-card .ai-argument-section.against h4 {
-  color: var(--error);
-}
-
-.ai-argument-section p,
-.ai-bill-surprise p {
-  color: var(--ink-2);
-  font-size: 16px;
-  line-height: 1.6;
-  margin-bottom: 8px;
-  max-width: 70ch;
-}
-
-@media (max-width: 768px) {
-  .ai-session-row {
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .ai-bill-arguments {
-    grid-template-columns: 1fr;
-  }
-
-  .ai-scoreboard-detail {
-    margin-left: 0;
-    flex-basis: 100%;
-  }
+@media (max-width: 760px) {
+  .ai-disclaimer, .ai-status-banner { padding: 18px 20px; border-radius: 22px; font-size: 17px; }
+  .ai-session-row { grid-template-columns: minmax(0, 1fr); }
+  .ai-session-meta { grid-column: 1; grid-row: 3; padding: 0; }
+  .ai-bill-arguments { grid-template-columns: minmax(0, 1fr); }
 }

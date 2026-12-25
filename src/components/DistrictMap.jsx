@@ -10,6 +10,7 @@ import { getAllCurrentMembers } from '../services/congress'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
 import { seatedCongress } from '../../shared/censusVintage.js'
+import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import '../styles/DistrictMap.css'
 
 // Self-hosted district boundaries. cd119.json comes from the Census Bureau's cb_2024_us_cd119_500k;
@@ -44,6 +45,13 @@ const STATE_NAMES = {
   'SD': 'South Dakota', 'TN': 'Tennessee', 'TX': 'Texas', 'UT': 'Utah',
   'VT': 'Vermont', 'VA': 'Virginia', 'WA': 'Washington', 'WV': 'West Virginia',
   'WI': 'Wisconsin', 'WY': 'Wyoming', 'DC': 'District of Columbia',
+}
+
+function PanelFace({ id }) {
+  return (
+    <img className="panel-face" src={congressThumbUrl(id)} width="76" height="93" alt="" loading="lazy"
+      onError={(e) => handleMemberPhotoError(e, id, (img) => { img.style.visibility = 'hidden' })} />
+  )
 }
 
 function DistrictMap() {
@@ -289,6 +297,7 @@ function DistrictMap() {
                   }`}
                   onClick={() => navigate(`/politician/${selectedDistrict.member.bioguideId}`)}
                 >
+                  <PanelFace id={selectedDistrict.member.bioguideId} />
                   <div className="member-info">
                     <span className="member-name">{selectedDistrict.member.name}</span>
                     <span className="member-role">{selectedDistrict.member.partyName || selectedDistrict.member.party}</span>
@@ -312,6 +321,7 @@ function DistrictMap() {
                     }`}
                     onClick={() => navigate(`/politician/${sen.bioguideId}`)}
                   >
+                    <PanelFace id={sen.bioguideId} />
                     <div className="member-info">
                       <span className="member-name">{sen.name}</span>
                       <span className="member-role">{sen.partyName || sen.party}</span>
