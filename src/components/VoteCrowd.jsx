@@ -138,7 +138,7 @@ export default function VoteCrowd({ votes, yesLine, noLine, absentLine, terms = 
       style={{ '--yes-cols': yesCols, '--no-cols': noCols, '--yes-rows': layout.rows.yes[0], '--yes-rows-phone': layout.rows.yes[1], '--no-rows': layout.rows.no[0], '--no-rows-phone': layout.rows.no[1] }}>
       <div className="crowd-side crowd-yes">
         <p className="crowd-count"><span>{groups.yes.length}</span> <span className="crowd-word">Yes{terms.yes}</span></p>
-        {yesLine && <p className="crowd-who">{yesLine}</p>}
+        {yesLine && <p className="crowd-who">{yesLine}{terms.split}</p>}
         <div className="crowd-faces">{draw('yes', 0)}</div>
       </div>
       <div className="crowd-side crowd-no">

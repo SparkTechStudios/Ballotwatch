@@ -104,6 +104,7 @@ function RollCallPage() {
     memberVotes: Object.fromEntries(rc.votes.map((v) => [v.member.id, v.position])),
   }
 
+  const absentTerms = <>{rc.tally?.present ? <InfoDot id="present" /> : null}{rc.tally?.notVoting ? <InfoDot id="notVoting" /> : null}</>
   const asked = questionTerm ? <InfoDot id={questionTerm} /> : <InfoDot id="question" label="What this vote decided" />
 
   return (
@@ -131,17 +132,17 @@ function RollCallPage() {
                 yesLine={partyLine(party, 'yea')}
                 noLine={partyLine(party, 'nay')}
                 absentLine={absentLine(rc.tally)}
-                terms={{ yes: <InfoDot id="yea" />, no: <InfoDot id="nay" />, absent: <InfoDot id="notVoting" /> }}
+                terms={{ yes: <InfoDot id="yea" />, no: <InfoDot id="nay" />, split: <InfoDot id="partySplit" />, absent: absentTerms }}
               />
             ) : (
               <div className="rc-count">
-                <div><p className="crowd-count rc-yea"><span>{rc.tally.yea}</span> <span className="crowd-word">Yes<InfoDot id="yea" /></span></p><p className="crowd-who">{partyLine(party, 'yea')}</p></div>
+                <div><p className="crowd-count rc-yea"><span>{rc.tally.yea}</span> <span className="crowd-word">Yes<InfoDot id="yea" /></span></p><p className="crowd-who">{partyLine(party, 'yea')}{partyLine(party, 'yea') && <InfoDot id="partySplit" />}</p></div>
                 <div><p className="crowd-count rc-nay"><span>{rc.tally.nay}</span> <span className="crowd-word">No<InfoDot id="nay" /></span></p><p className="crowd-who">{partyLine(party, 'nay')}</p></div>
                 <div className="rc-tally-bar" aria-hidden="true">
                   <span className="rc-tally-yea" style={{ flexGrow: rc.tally.yea }} />
                   <span className="rc-tally-nay" style={{ flexGrow: rc.tally.nay }} />
                 </div>
-                {absentLine(rc.tally) && <p className="rc-absent">{absentLine(rc.tally)}<InfoDot id="notVoting" /></p>}
+                {absentLine(rc.tally) && <p className="rc-absent">{absentLine(rc.tally)}{absentTerms}</p>}
               </div>
             )}
             {rc.result && (
@@ -174,12 +175,12 @@ function RollCallPage() {
               />
               <div className="rc-filter-positions" role="group" aria-label="Filter by vote">
                 {['all', 'Yea', 'Nay', 'Present', 'Not Voting'].map((p) => (
-                  <button key={p} type="button" className={position === p ? 'btn-toggle is-active' : 'btn-toggle'} onClick={() => setPosition(p)}>{p === 'all' ? 'All' : sayPosition(p)}</button>
+                  <button key={p} type="button" aria-pressed={position === p} className={position === p ? 'btn-toggle is-active' : 'btn-toggle'} onClick={() => setPosition(p)}>{p === 'all' ? 'All' : sayPosition(p)}</button>
                 ))}
               </div>
             </div>
             <ul className="rc-list">
-              {shown.map((v) => (
+              {shown.map((v, i) => (
                 <li key={v.member.id}>
                   <img
                     src={senate ? `/faces/${v.member.id}.webp` : congressThumbUrl(v.member.id)} width="56" height="56" alt="" loading="lazy"
@@ -188,7 +189,7 @@ function RollCallPage() {
                       if (senate && !el.dataset.big) { el.dataset.big = '1'; el.src = congressThumbUrl(v.member.id) } else handleMemberPhotoError(e, v.member.id, (img) => { img.style.visibility = 'hidden' })
                     }}
                   />
-                  <span><Link to={memberPath(v.member.id, v.member.name)}>{v.member.name}</Link><small>{seatText(v.member)}</small></span>
+                  <span><Link to={memberPath(v.member.id, v.member.name)}>{v.member.name}</Link><small>{seatText(v.member)}{i === 0 && <InfoDot id="party" />}</small></span>
                   <strong className={`rc-position rc-position-${v.position.toLowerCase().replace(/\s+/g, '-')}`}>{sayPosition(v.position)}</strong>
                 </li>
               ))}
