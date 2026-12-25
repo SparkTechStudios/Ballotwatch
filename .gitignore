@@ -39,6 +39,9 @@ supabase/.temp/
 # Open-data snapshot output (etl/exportOpenData.ts)
 dist-data/
 
+# The table as it was before the first fill (etl/memberTerms.ts --write)
+member-terms-backup-*.json
+bill-facts-undo-*.json
 # Files written by etl/repairSpeakerBallots.ts
 speaker-repair-*.sql
 speaker-undo-*.sql

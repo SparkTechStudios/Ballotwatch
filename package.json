@@ -24,6 +24,7 @@
     "etl:backfill-historical-routings": "npx tsx etl/backfillSponsorAndRoutings.ts --phase b",
     "etl:compute-survival": "npx tsx etl/computeCommitteeSurvival.ts",
     "etl:member-terms": "npx tsx etl/memberTerms.ts",
+    "etl:bill-facts": "npx tsx etl/billFacts.ts",
     "forecast:provenance": "tsx etl/forecast/runProvenanceAudit.ts etl/forecast/fixtures/provenance-118.json",
     "test": "vitest run",
     "test:db": "supabase test db",

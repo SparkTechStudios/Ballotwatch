@@ -54,6 +54,10 @@ describe('lookupCommittee', () => {
     expect(lookupCommittee('hsif')?.name).toContain('Energy and Commerce')
     expect(lookupCommittee('HsIf')?.name).toContain('Energy and Commerce')
   })
+  it('knows a whole committee by the code Congress.gov writes', () => {
+    expect(lookupCommittee('hsif00')?.name).toContain('Energy and Commerce')
+    expect(lookupCommittee('HSIF14')).toMatchObject({ isSubcommittee: true, parentCode: 'HSIF' })
+  })
   it('returns null for unknown codes', () => {
     expect(lookupCommittee('ZZZZ')).toBeNull()
     expect(lookupCommittee('')).toBeNull()
