@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // One tiny in-memory database behind every Supabase client these handlers create.
 const db = vi.hoisted(() => ({ rows: {}, writes: [], failWrites: '', user: { id: 'user-1', email: 'me@example.com' } }))
-const stripe = vi.hoisted(() => ({ customers: vi.fn(), sessions: vi.fn() }))
+const stripe = vi.hoisted(() => ({ customers: vi.fn(), sessions: vi.fn(), subs: [] }))
 
 vi.mock('@supabase/supabase-js', () => {
   const table = (name) => {
@@ -13,7 +13,6 @@ vi.mock('@supabase/supabase-js', () => {
       select: () => q,
       eq: (k, v) => (filters.push([k, v]), q),
       is: (k, v) => (filters.push([k, v]), q),
-      or: () => q,
       single: async () => ({ data: find(), error: null }),
       maybeSingle: async () => ({ data: find(), error: null }),
       insert: (row) => ((write = { name, op: 'insert', row }), q),
@@ -36,9 +35,9 @@ vi.mock('@supabase/supabase-js', () => {
 vi.mock('stripe', () => ({
   default: class {
     customers = { create: stripe.customers }
-    checkout = { sessions: { create: stripe.sessions } }
+    checkout = { sessions: { create: stripe.sessions, list: async () => ({ data: [] }) } }
     webhooks = { constructEvent: () => stripe.event }
-    subscriptions = { retrieve: async () => ({ id: 'sub_1', status: 'active', customer: 'cus_1', current_period_end: 1800000000, metadata: {} }) }
+    subscriptions = { list: async () => ({ data: stripe.subs }) }
   },
 }))
 
@@ -70,8 +69,9 @@ beforeEach(() => {
   db.rows = {}
   db.writes = []
   db.failWrites = ''
+  stripe.subs = []
   stripe.customers.mockReset().mockResolvedValue({ id: 'cus_new' })
-  stripe.sessions.mockReset().mockResolvedValue({ url: 'https://checkout.example.com' })
+  stripe.sessions.mockReset().mockResolvedValue({ id: 'cs_1', url: 'https://checkout.example.com' })
 })
 
 afterEach(() => {
@@ -114,13 +114,14 @@ describe('checkout for an organization', () => {
 
 describe('a paid plan', () => {
   const paid = async (metadata) => {
-    stripe.event = { type: 'checkout.session.completed', data: { object: { metadata, customer: 'cus_1', subscription: 'sub_1' } } }
+    stripe.event = { type: 'checkout.session.completed', data: { object: { customer: 'cus_1' } } }
+    stripe.subs = [{ id: 'sub_1', status: 'active', created: 1, current_period_end: 1800000000, metadata }]
     const { default: webhook } = await import('../../api/webhooks/stripe.js')
     return webhook.fetch(new Request('https://www.ballotwatch.io/api/webhooks/stripe', { method: 'POST', headers: { 'stripe-signature': 's' }, body: '{}' }))
   }
 
   it.each([['starter', 10000], ['pro', 100000], ['enterprise', 0]])('%s gets its own monthly limit (0 means unlimited)', async (plan, limit) => {
-    db.rows.organizations = [{ id: 'org-1' }]
+    db.rows.organizations = [{ id: 'org-1', stripe_customer_id: 'cus_1', billing_version: 0 }]
     expect((await paid({ org_id: 'org-1', plan })).status).toBe(200)
     expect(db.writes[0]).toMatchObject({ name: 'organizations', row: { plan, monthly_limit: limit } })
   })

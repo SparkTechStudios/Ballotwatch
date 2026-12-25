@@ -16,6 +16,20 @@ const PLAN_PRICES = {
   consumer: process.env.STRIPE_PRICE_ID, // Existing $2/mo consumer plan
 }
 
+const alreadyPaid = () => new Response(JSON.stringify({ error: 'This account already has a paid plan' }), {
+  status: 409,
+  headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+})
+
+/** Closes a payment page. One that was paid or closed in the meantime is fine, one that stays open is not. */
+async function closeSession(stripe, id) {
+  try {
+    await stripe.checkout.sessions.expire(id)
+  } catch (err) {
+    if ((await stripe.checkout.sessions.retrieve(id)).status === 'open') throw err
+  }
+}
+
 async function route(req) {
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders })
@@ -108,10 +122,7 @@ async function route(req) {
 
     // A second subscription would charge the same account twice. The free API plan has no subscription_id.
     if (account.subscription_id && ['active', 'past_due'].includes(account.subscription_status)) {
-      return new Response(JSON.stringify({ error: 'This account already has a paid plan' }), {
-        status: 409,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      })
+      return alreadyPaid()
     }
     let customerId = account.stripe_customer_id
 
@@ -121,14 +132,25 @@ async function route(req) {
         email: user.email,
         metadata: { supabase_user_id: user.id, org_id: orgId || '' },
       })
-      customerId = customer.id
+      const table = orgId ? 'organizations' : 'profiles'
+      const id = orgId || user.id
 
-      // Save customer ID. Stop here if that fails: nobody should pay for an account we cannot find again.
-      const { error } = await supabaseAdmin
-        .from(orgId ? 'organizations' : 'profiles')
-        .update({ stripe_customer_id: customerId })
-        .eq('id', orgId || user.id)
+      // Save the customer before anyone can pay: the webhook finds the account by it. When two checkouts start at once,
+      // both go on with the customer that was saved first. An account that is gone by now stops here.
+      const { data: saved, error } = await supabaseAdmin
+        .from(table)
+        .update({ stripe_customer_id: customer.id })
+        .eq('id', id)
+        .is('stripe_customer_id', null)
+        .select('id')
       if (error) throw new Error(error.message)
+      if (saved.length) {
+        customerId = customer.id
+      } else {
+        const { data: now, error: readError } = await supabaseAdmin.from(table).select('stripe_customer_id').eq('id', id).single()
+        if (readError) throw new Error(readError.message)
+        customerId = now.stripe_customer_id
+      }
     }
 
     const metadata = orgId
@@ -143,11 +165,23 @@ async function route(req) {
       success_url: `${returnUrl}?session_id={CHECKOUT_SESSION_ID}&success=true`,
       cancel_url: `${returnUrl}?canceled=true`,
       metadata,
-      // Later events carry only the subscription, so it has to say whose it is too.
+      // The webhook reads the plan from the subscription.
       subscription_data: { metadata },
     })
 
-    return new Response(JSON.stringify({ url: session.url }), {
+    // One account pays once. Only its newest payment page stays open, and then Stripe says whether an earlier one was
+    // paid already. In this order a payment made in the meantime is always seen.
+    const { data: open } = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 100 })
+    const [newest, ...older] = [session, ...open.filter((other) => other.id !== session.id)]
+      .sort((a, b) => b.created - a.created || (b.id > a.id ? 1 : -1))
+    for (const other of older) await closeSession(stripe, other.id)
+    const { data: subscriptions } = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })
+    if (subscriptions.some(({ status }) => ['active', 'trialing', 'past_due'].includes(status))) {
+      await closeSession(stripe, newest.id)
+      return alreadyPaid()
+    }
+
+    return new Response(JSON.stringify({ url: newest.url }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   } catch (err) {

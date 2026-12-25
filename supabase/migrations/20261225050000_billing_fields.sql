@@ -16,13 +16,13 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS subscription_status TEXT DEFAULT 'inactive',
   ADD COLUMN IF NOT EXISTS subscription_id TEXT,
   ADD COLUMN IF NOT EXISTS current_period_end TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS billing_checked_at TIMESTAMPTZ;
+  ADD COLUMN IF NOT EXISTS billing_version INTEGER NOT NULL DEFAULT 0;
 
 ALTER TABLE public.organizations
-  ADD COLUMN IF NOT EXISTS billing_checked_at TIMESTAMPTZ;
+  ADD COLUMN IF NOT EXISTS billing_version INTEGER NOT NULL DEFAULT 0;
 
-COMMENT ON COLUMN public.profiles.billing_checked_at IS 'When Stripe was last asked about this subscription. An older answer never replaces a newer one.';
-COMMENT ON COLUMN public.organizations.billing_checked_at IS 'When Stripe was last asked about this subscription. An older answer never replaces a newer one.';
+COMMENT ON COLUMN public.profiles.billing_version IS 'Goes up with every change to the plan. A change is only saved if nobody else made one since the account was read.';
+COMMENT ON COLUMN public.organizations.billing_version IS 'Goes up with every change to the plan. A change is only saved if nobody else made one since the account was read.';
 
 -- One Stripe customer belongs to one account.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_stripe_customer ON public.profiles (stripe_customer_id) WHERE stripe_customer_id IS NOT NULL;

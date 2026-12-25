@@ -20,50 +20,62 @@ async function run(query) {
   return data
 }
 
-async function findOwner(metadata, customer) {
-  const { org_id: orgId, supabase_user_id: userId } = metadata
-  const lookups = orgId ? [['organizations', 'id', orgId]]
-    : userId ? [['profiles', 'id', userId]]
-      : [['organizations', 'stripe_customer_id', customer], ['profiles', 'stripe_customer_id', customer]]
-  for (const [table, column, value] of lookups) {
-    const row = await run(supabaseAdmin.from(table).select('id, subscription_id').eq(column, value).maybeSingle())
+const RUNNING = { active: 2, past_due: 1 }
+
+// Checkout saves the customer on the account before anyone can pay, so it always leads back to one.
+async function findOwner(customer) {
+  for (const table of ['organizations', 'profiles']) {
+    const row = await run(supabaseAdmin.from(table).select('id, subscription_id, billing_version').eq('stripe_customer_id', customer).maybeSingle())
     if (row) return { table, ...row }
   }
   return null
 }
 
 // Events can arrive late, twice or out of order, so none of them is taken at its word. Each one only says which
-// subscription to look at: Stripe is asked how it stands now, and that is what gets saved.
-async function syncSubscription(stripe, id, sessionMetadata = {}) {
-  const checkedAt = new Date().toISOString()
-  const subscription = await stripe.subscriptions.retrieve(id)
-  const metadata = { ...sessionMetadata, ...subscription.metadata }
-  const owner = await findOwner(metadata, subscription.customer)
-  if (!owner) {
-    console.error(`No account for Stripe subscription ${subscription.id}`)
-    return
-  }
+// customer to look at: Stripe is asked for all their subscriptions as they stand now, and the one that counts is saved.
+async function syncCustomer(stripe, customer) {
+  // The account is read before Stripe is asked, and only written if nobody else wrote it in between. Otherwise this
+  // starts over, so an older answer can never replace a newer one.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const owner = await findOwner(customer)
+    const { data } = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 })
+    if (!owner) {
+      // Somebody else's customer is none of our business. Ours, still paying for an account that is gone, is: failing
+      // here makes Stripe report it.
+      if (data.some((sub) => RUNNING[STATUS[sub.status]] && (sub.metadata?.org_id || sub.metadata?.supabase_user_id))) {
+        throw new Error(`Stripe customer ${customer} pays for an account that no longer exists`)
+      }
+      return
+    }
 
-  const status = STATUS[subscription.status] || 'inactive'
-  // The end of an old subscription says nothing about the one that replaced it.
-  if (status !== 'active' && owner.subscription_id && owner.subscription_id !== subscription.id) return
+    // One that runs before one that ended, then the newest.
+    const [subscription] = data
+      .map((sub) => ({ ...sub, saved: STATUS[sub.status] || 'inactive' }))
+      .sort((a, b) => (RUNNING[b.saved] || 0) - (RUNNING[a.saved] || 0) || b.created - a.created)
+    if (!subscription) return
+    // Nothing runs and nothing is on file: the account may be on the free API plan by now, which Stripe knows nothing about.
+    if (!RUNNING[subscription.saved] && !owner.subscription_id) return
 
-  const periodEnd = subscription.current_period_end ?? subscription.items?.data?.[0]?.current_period_end
-  const row = {
-    stripe_customer_id: subscription.customer,
-    subscription_id: subscription.id,
-    subscription_status: status,
-    current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-    billing_checked_at: checkedAt,
-    updated_at: new Date().toISOString(),
+    const periodEnd = subscription.current_period_end ?? subscription.items?.data?.[0]?.current_period_end
+    const row = {
+      subscription_id: subscription.id,
+      subscription_status: subscription.saved,
+      current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+      billing_version: owner.billing_version + 1,
+      updated_at: new Date().toISOString(),
+    }
+    const { plan } = subscription.metadata || {}
+    if (owner.table === 'organizations' && plan in MONTHLY_LIMITS) {
+      row.plan = plan
+      row.monthly_limit = MONTHLY_LIMITS[plan]
+    }
+    const saved = await run(supabaseAdmin.from(owner.table).update(row).eq('id', owner.id).eq('billing_version', owner.billing_version).select('id'))
+    if (saved.length) {
+      console.log(`Subscription ${subscription.id} is ${subscription.saved} (${owner.table} ${owner.id})`)
+      return
+    }
   }
-  if (owner.table === 'organizations' && metadata.plan in MONTHLY_LIMITS) {
-    row.plan = metadata.plan
-    row.monthly_limit = MONTHLY_LIMITS[metadata.plan]
-  }
-  // Two events handled at once: the one that asked Stripe last wins.
-  await run(supabaseAdmin.from(owner.table).update(row).eq('id', owner.id).or(`billing_checked_at.is.null,billing_checked_at.lte.${checkedAt}`))
-  console.log(`Subscription ${subscription.id} is ${status} (${owner.table} ${owner.id})`)
+  throw new Error(`The account of ${customer} kept changing`)
 }
 
 async function route(req) {
@@ -99,21 +111,14 @@ async function route(req) {
   console.log(`Processing Stripe event: ${event.type}`)
 
   try {
-    const object = event.data.object
+    const { customer } = event.data.object
     switch (event.type) {
       case 'checkout.session.completed':
-        if (object.subscription) await syncSubscription(stripe, object.subscription, object.metadata || {})
-        break
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted':
-        await syncSubscription(stripe, object.id)
+      case 'invoice.payment_failed':
+        if (customer) await syncCustomer(stripe, customer)
         break
-      case 'invoice.payment_failed': {
-        // Newer Stripe versions keep the subscription one level down.
-        const id = object.subscription ?? object.parent?.subscription_details?.subscription
-        if (id) await syncSubscription(stripe, id)
-        break
-      }
     }
   } catch (err) {
     console.error('Error processing webhook:', err)
