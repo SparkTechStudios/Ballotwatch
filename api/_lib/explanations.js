@@ -3,9 +3,10 @@
 // every later reader gets the stored row.
 //
 // Callers: api/explain.js (website, iOS app) and the explain_bill MCP tool.
+// The API's bill lists read stored rows only (withSummaries).
 
 import { supabaseAdmin } from './supabase.js'
-import { explanationMatchesBill } from './indexGate.js'
+import { billSummary, explanationSentence } from './billSummary.js'
 import { explainBill, parseBillKey, EXPLAINER_MODEL, EXPLAINER_PROMPT_VERSION } from '../../shared/billExplainer.js'
 import { isPublicRecordPreview } from '../../shared/publicRecordPreview.js'
 
@@ -65,8 +66,43 @@ export async function readExplanation(billKey) {
   if (!data) return null
   const { data: bill, error: billError } = await supabaseAdmin.from('bills').select('title').eq('id', billKey).maybeSingle()
   if (billError) throw new Error(`bill title read failed: ${billError.message}`)
-  if (bill && !explanationMatchesBill({ explanationTitle: data.bill_title, oneLiner: data.explanation }, bill)) return null
+  if (bill && !explanationSentence(bill, data)) return null
   return data
+}
+
+// bill id -> its stored explanation, only what a summary needs, in one read.
+async function readSentences(ids) {
+  const unique = [...new Set(ids)]
+  if (!unique.length) return new Map()
+  const { data, error } = await supabaseAdmin
+    .from('bill_explanations')
+    .select('bill_key, bill_title, explanation, source_kind')
+    .in('bill_key', unique)
+    .eq('model', EXPLAINER_MODEL)
+    .eq('prompt_version', EXPLAINER_PROMPT_VERSION)
+  if (error) throw new Error(`explanations read failed: ${error.message}`)
+  return new Map((data || []).map((row) => [row.bill_key, row]))
+}
+
+// The same bills, each with its `summary` and `summary_source` (billSummary.js).
+// They need `id`, `title` and `crs_summary`. A list keeps its order and its
+// nulls, and may name a bill many times: a page of any length is one read.
+// Throws on a database error: null says that a bill has no summary.
+export async function withSummaries(bills) {
+  const rows = await readSentences(bills.filter((b) => b && !b.crs_summary).map((b) => b.id))
+  return bills.map((b) => b && { ...b, ...billSummary(b, rows.get(b.id)) })
+}
+
+// bill id -> { summary, summary_source }, for rows that only know the id.
+export async function summariesById(ids) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return new Map()
+  const [bills, rows] = await Promise.all([
+    supabaseAdmin.from('bills').select('id, title, crs_summary').in('id', unique),
+    readSentences(unique),
+  ])
+  if (bills.error) throw new Error(`bills read failed: ${bills.error.message}`)
+  return new Map((bills.data || []).map((b) => [b.id, billSummary(b, rows.get(b.id))]))
 }
 
 /**

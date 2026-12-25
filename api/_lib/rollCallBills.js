@@ -3,7 +3,8 @@ import { supabaseAdmin } from './supabase.js'
 // `votes.bill_id` is written once, when a member's vote is first loaded, and
 // stays empty when the roll call only names its bill on a later run. The
 // roll call is the source, as in mcpTools.js; a vote's own bill wins when set.
-export const BILL_FIELDS = 'id, title, crs_summary, summary, policy_area, source_url'
+// A bill's `summary` is added after the read (withSummaries in explanations.js).
+export const BILL_FIELDS = 'id, title, crs_summary, policy_area, source_url'
 
 // roll_call_id -> { bill_id, bill } for every roll call that names a bill.
 export async function billsForRollCalls(ids) {

@@ -4,7 +4,8 @@ import { handleCors, paginatedResponse, errorResponse, parsePagination, nodeHand
 import { logUsage } from '../../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../../_lib/etlMeta.js'
 import { voteSourceUrl } from '../../../_lib/rollCallResult.js'
-import { billsForRollCalls } from '../../../_lib/rollCallBills.js'
+import { BILL_FIELDS, billsForRollCalls } from '../../../_lib/rollCallBills.js'
+import { withSummaries } from '../../../_lib/explanations.js'
 import { candidateOf, UNNAMED_NOTE, withCandidate, withholdUnnamed } from '../../../../shared/namedBallot.js'
 
 async function route(req) {
@@ -37,9 +38,7 @@ async function route(req) {
     .from('votes')
     .select(`
       id, politician_id, bill_id, roll_call_id, position${extra}, voted_at, source_url,
-      bills:bill_id (
-        id, title, crs_summary, summary, policy_area, source_url
-      )
+      bills:bill_id ( ${BILL_FIELDS} )
     `, { count: 'exact' })
     .eq('politician_id', bioguideId)
     // Many rows share a date. The id settles their order, so no row is repeated or missed between pages.
@@ -56,17 +55,19 @@ async function route(req) {
   // Speaker whose name is not on record yet is not "Not Voting".
   let rollCallBills
   let shown
+  let bills
   try {
     [rollCallBills, shown] = await Promise.all([
       billsForRollCalls((votes || []).filter(v => !v.bill_id).map(v => v.roll_call_id)),
       withholdUnnamed(supabaseAdmin, votes || []),
     ])
+    bills = await withSummaries(shown.map(v => v.bills || (!v.bill_id && rollCallBills.get(v.roll_call_id)?.bill) || null))
   } catch {
     logUsage(auth.key, `/v1/members/${bioguideId}/votes`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch votes', 500, 'QUERY_ERROR')
   }
 
-  const formatted = shown.map(v => {
+  const formatted = shown.map((v, i) => {
     const rc = v.bill_id ? null : rollCallBills.get(v.roll_call_id)
     return {
       id: v.id,
@@ -78,7 +79,7 @@ async function route(req) {
       candidate: candidateOf(v),
       voted_at: v.voted_at,
       source_url: voteSourceUrl(v.roll_call_id, v.source_url),
-      bill: v.bills || rc?.bill || null,
+      bill: bills[i],
     }
   })
 
