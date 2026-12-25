@@ -17,21 +17,9 @@ struct BallotWatchApp: App {
         return appearance.scheme
     }
 
-    @ViewBuilder private var root: some View {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--component-gallery") {
-            ComponentGallery()
-        } else {
-            RootView()
-        }
-        #else
-        RootView()
-        #endif
-    }
-
     var body: some Scene {
         WindowGroup {
-            root
+            RootView()
                 .environmentObject(auth)
                 .environmentObject(userData)
                 .environmentObject(router)
@@ -42,12 +30,14 @@ struct BallotWatchApp: App {
     }
 }
 
-/// Which tab is showing, so screens can switch tabs.
+/// Which tab is showing, so screens can switch tabs, and the account sheet
+/// every tab can open.
 @MainActor
 final class AppRouter: ObservableObject {
-    enum Tab: Hashable { case home, feed, bills, members, more }
+    enum Tab: Hashable { case home, feed, bills, members }
 
     @Published var tab: Tab = .home
+    @Published var showingAccount = false
 }
 
 struct RootView: View {
@@ -55,6 +45,9 @@ struct RootView: View {
     @EnvironmentObject private var auth: AuthStore
     @EnvironmentObject private var userData: UserData
     @EnvironmentObject private var router: AppRouter
+    @State private var clock = SkyClock()
+
+    init() { Self.styleSystemText() }
 
     var body: some View {
         TabView(selection: $router.tab) {
@@ -63,7 +56,7 @@ struct RootView: View {
                 .tag(AppRouter.Tab.home)
 
             FeedScreen()
-                .tabItem { Label("Floor", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("Floor", systemImage: "checkmark.square") }
                 .tag(AppRouter.Tab.feed)
 
             BillsScreen()
@@ -73,13 +66,11 @@ struct RootView: View {
             MembersScreen()
                 .tabItem { Label("Members", systemImage: "person.2") }
                 .tag(AppRouter.Tab.members)
-
-            MoreScreen()
-                .tabItem { Label("More", systemImage: "ellipsis") }
-                .tag(AppRouter.Tab.more)
         }
         .tint(theme.accent)
-        .onAppear(perform: styleUIKitChrome)
+        .environment(\.skyClock, clock)
+        .background(SkyClockAnchor(clock: clock, scheme: theme.scheme))
+        .sheet(isPresented: $router.showingAccount) { AccountSheet() }
         .task(id: auth.user?.id) {
             guard let user = await auth.prepareDataAccess() else {
                 userData.disconnectAccount()
@@ -89,43 +80,47 @@ struct RootView: View {
         }
     }
 
-    /// SwiftUI's TabView and NavigationStack still render through UIKit
-    /// appearance proxies, so the paper background and Geist have to be
-    /// set there too or the chrome reverts to system defaults.
-    private func styleUIKitChrome() {
-        let paper = UIColor { traits in
-            UIColor(Theme(scheme: traits.userInterfaceStyle == .dark ? .dark : .light).bg)
+    /// The words the system draws, in the app's own type: titles in the bar,
+    /// tab names and the pick-one control. Their backgrounds stay the system's.
+    private static func styleSystemText() {
+        func face(_ name: String, _ size: CGFloat, _ style: UIFont.TextStyle, atMost: CGFloat? = nil) -> UIFont {
+            let font = UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: .semibold)
+            let metrics = UIFontMetrics(forTextStyle: style)
+            return atMost.map { metrics.scaledFont(for: font, maximumPointSize: $0) } ?? metrics.scaledFont(for: font)
         }
+        let bar = UINavigationBar.appearance()
+        bar.largeTitleTextAttributes = [.font: face(FontFamily.display, 42, .largeTitle, atMost: 54), .kern: -2.1]
+        bar.titleTextAttributes = [.font: face(FontFamily.semibold, 17, .headline, atMost: 22)]
+        UITabBarItem.appearance().setTitleTextAttributes([.font: UIFont(name: FontFamily.semibold, size: 11) ?? .systemFont(ofSize: 11)], for: .normal)
+        let segments = UISegmentedControl.appearance()
+        segments.setTitleTextAttributes([.font: face(FontFamily.semibold, 15, .subheadline, atMost: 20)], for: .normal)
+    }
+}
 
-        let tabAppearance = UITabBarAppearance()
-        tabAppearance.configureWithDefaultBackground()
-        tabAppearance.backgroundColor = paper.withAlphaComponent(0.94)
-        UITabBar.appearance().standardAppearance = tabAppearance
-        UITabBar.appearance().scrollEdgeAppearance = tabAppearance
+/// The way to the account, at the top right of every tab.
+struct AccountButton: View {
+    @EnvironmentObject private var router: AppRouter
 
-        // Native bar behavior: transparent over the page at rest, frosted
-        // once content scrolls under it.
-        let navAppearance = UINavigationBarAppearance()
-        navAppearance.configureWithDefaultBackground()
-        navAppearance.backgroundColor = paper.withAlphaComponent(0.8)
-        let edgeAppearance = UINavigationBarAppearance()
-        edgeAppearance.configureWithTransparentBackground()
-        let title = UIColor { traits in
-            UIColor(Theme(scheme: traits.userInterfaceStyle == .dark ? .dark : .light).ink)
+    var body: some View {
+        Button { router.showingAccount = true } label: {
+            Image(systemName: "person.crop.circle")
         }
-        navAppearance.titleTextAttributes = [
-            .foregroundColor: title,
-            .font: UIFont(name: FontFamily.sansSemibold, size: 17) ?? .systemFont(ofSize: 17, weight: .semibold),
-        ]
-        // The large title is the page's own voice, so it takes Geist.
-        navAppearance.largeTitleTextAttributes = [
-            .foregroundColor: title,
-            .font: UIFont(name: FontFamily.display, size: 30) ?? .systemFont(ofSize: 30, weight: .semibold),
-        ]
-        edgeAppearance.titleTextAttributes = navAppearance.titleTextAttributes
-        edgeAppearance.largeTitleTextAttributes = navAppearance.largeTitleTextAttributes
-        UINavigationBar.appearance().standardAppearance = navAppearance
-        UINavigationBar.appearance().scrollEdgeAppearance = edgeAppearance
-        UINavigationBar.appearance().compactAppearance = navAppearance
+        .accessibilityLabel("Account and settings")
+        .accessibilityIdentifier("accountButton")
+    }
+}
+
+extension View {
+    func accountButton() -> some View { accountButton { EmptyView() } }
+
+    /// With a control of the page's own before it.
+    func accountButton<Control: View>(@ViewBuilder after control: () -> Control) -> some View {
+        let control = control()
+        return toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                control
+                AccountButton()
+            }
+        }
     }
 }

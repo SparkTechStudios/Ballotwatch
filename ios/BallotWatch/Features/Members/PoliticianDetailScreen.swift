@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// A member's page: the portrait and the name under the sky, as on the website,
+/// then the record: three figures, every vote with its Yes or No as large as
+/// the title beside it, and what stands behind them.
 struct PoliticianDetailScreen: View {
     let politician: Politician
     @StateObject private var model: PoliticianDetailModel
@@ -29,9 +32,8 @@ struct PoliticianDetailScreen: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                header
+        SkyPage(title: model.name) { header } content: {
+            VStack(alignment: .leading, spacing: Space.section) {
                 figures
                 recent
                 if let notable = model.notable {
@@ -39,29 +41,22 @@ struct PoliticianDetailScreen: View {
                     pattern("Close Votes Against Their Party", notable.atypical)
                 }
                 if let estimate = model.ideology, estimate.available, let placement = estimate.placement {
-                    VStack(alignment: .leading, spacing: 12) {
-                        heading("Where They Stand")
-                        Text(estimate.label).plainType(.body)
+                    VStack(alignment: .leading, spacing: 20) {
+                        SectionTitle("Where They Stand")
+                        Text(estimate.label).plainType(.lede)
                         MembersIdeologyScale(placement: placement)
                         Button("How the estimate works") { selected = .ideology }.buttonStyle(SecondaryButtonStyle())
                     }
                 }
                 if !model.financeRecordMissing { money }
-                VStack(alignment: .leading, spacing: 6) {
-                    if let service = model.serviceLine { Text(service).plainType(.heading) }
-                    if let url = model.profile?.officialWebsiteUrl.flatMap(URL.init(string:)) {
-                        Link("Official website", destination: url).buttonStyle(SecondaryButtonStyle())
-                    }
-                    if let attribution = model.profile?.depiction?.attribution {
-                        Text("Photo: \(MembersFormat.stripTags(attribution))").plainType(.fine).foregroundStyle(theme.ink3)
-                    }
+                if let attribution = model.profile?.depiction?.attribution {
+                    Text("Photo: \(MembersFormat.stripTags(attribution))").plainType(.secondary).foregroundStyle(theme.ink3)
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }
         }
-        .foregroundStyle(theme.ink).paperBackground().navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: Config.siteURL.appendingPathComponent("politician/\(politician.id.uppercased())/record"))
+                ShareButton(url: Config.siteURL.appendingPathComponent("politician/\(politician.id.uppercased())/record"))
             }
         }
         .sheet(item: $selected, onDismiss: { destination = pending; pending = nil }) { panel in
@@ -70,18 +65,21 @@ struct PoliticianDetailScreen: View {
                 VoteSheet(gists: gists, item: item,
                           memberName: model.profile?.lastName ?? model.name, party: model.effectiveParty,
                           openBill: { navigate(.bill($0)) }, openRoll: { navigate(.roll($0, item.call?.question)) })
-            case .fact(let title, let detail): infoPanel(title) { Text(detail).plainType(.body) }
+            case .fact(let title, let detail): InfoPanel(title) { Text(detail) }
             case .ideology:
-                infoPanel("How The Estimate Works") {
+                InfoPanel("How The Estimate Works") {
                     if let e = model.ideology {
                         Text("Voteview places this member on its liberal to conservative scale using \(e.votes.formatted()) recorded votes in the \(MembersCongress.label(e.congress)). Its model confidence is \(e.confidence.lowercased()).")
                         Text("This measures voting behavior. The member’s official party is \(politician.party.label).")
                     }
-                    Link("Voteview methodology", destination: VoteviewIdeology.methodologyURL)
-                    Link("Request a correction", destination: VoteviewIdeology.correctionURL)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Link("Voteview methodology", destination: VoteviewIdeology.methodologyURL)
+                        Link("Request a correction", destination: VoteviewIdeology.correctionURL)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
             case .money:
-                infoPanel("Campaign Finance") {
+                InfoPanel("Campaign Finance") {
                     if let f = model.finance { MemberFinanceDetails(finance: f) }
                 }
             }
@@ -97,49 +95,41 @@ struct PoliticianDetailScreen: View {
     }
 
     private func navigate(_ next: Destination) { pending = next; selected = nil }
-    private func heading(_ title: String) -> some View { Text(title).plainType(.heading).accessibilityAddTraits(.isHeader) }
-    private func infoPanel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(title).plainType(.display)
-                content()
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
-        }.font(Typo.body).foregroundStyle(theme.ink).presentationBackground(theme.surface)
-            .presentationDragIndicator(.visible).presentationDetents([.medium, .large])
-    }
+
+    // MARK: Header
+
     private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 16) {
-                portrait
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.name).plainType(.display)
-                    HStack(spacing: 4) { PartyWord(party: politician.party); Text("· \(politician.chamber.label)") }
-                    Text(model.seat).foregroundStyle(theme.ink2)
-                }.font(Typo.secondary)
+        VStack(spacing: 0) {
+            Portrait(bioguideID: politician.id, name: model.name,
+                     depiction: MemberImage.stripDoublePrefix(model.profile?.depiction?.imageUrl).flatMap(URL.init(string:)), width: 140)
+            Text(model.name).plainType(.display).accessibilityAddTraits(.isHeader).padding(.top, 20)
+            Text("\(politician.job), \(model.seat)")
+                .font(Typo.label(18)).padding(.top, 12)
+            InfoPhrase(politician.party.label, term: "party").font(Typo.label(18))
+            if let service = model.serviceLine { Text(service).plainType(.body).padding(.top, 6) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { actions }
+                VStack(spacing: 12) { actions }
             }
-            HStack(spacing: 20) {
-                Button(userData.isFollowing(memberID: politician.id) ? "Unfollow" : "Follow") {
-                    userData.toggleFollow(memberID: politician.id)
-                }.buttonStyle(PrimaryButtonStyle(fullWidth: false))
-                if let phone = model.profile?.addressInformation?.phoneNumber?.filter(\.isNumber), !phone.isEmpty,
-                   let url = URL(string: "tel:\(phone)") { Link("Call office", destination: url).buttonStyle(SecondaryButtonStyle()) }
-            }
+            .padding(.top, 24)
         }
     }
 
-    @ViewBuilder private var portrait: some View {
-        if let source = model.profile?.depiction?.imageUrl, let url = URL(string: source) {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image): image.resizable().scaledToFill()
-                case .failure: MemberPhoto(bioguideID: politician.id, name: model.name, size: 84)
-                default: theme.dim
-                }
-            }.frame(width: 84, height: 84).clipShape(Circle()).accessibilityHidden(true)
-        } else {
-            MemberPhoto(bioguideID: politician.id, name: model.name, size: 84)
+    @ViewBuilder private var actions: some View {
+        Button(userData.isFollowing(memberID: politician.id) ? "Unfollow" : "Follow") {
+            userData.toggleFollow(memberID: politician.id)
+        }
+        .buttonStyle(PrimaryButtonStyle(fullWidth: false))
+        .sensoryFeedback(.selection, trigger: userData.isFollowing(memberID: politician.id))
+        if let phone = model.profile?.addressInformation?.phoneNumber?.filter(\.isNumber), !phone.isEmpty, let url = URL(string: "tel:\(phone)") {
+            Link("Call office", destination: url).buttonStyle(OutlineButtonStyle())
+        }
+        if let url = model.profile?.officialWebsiteUrl.flatMap(URL.init(string:)) {
+            Link("Website", destination: url).buttonStyle(OutlineButtonStyle())
         }
     }
+
+    // MARK: Figures
 
     private var figures: some View {
         let values: [(String?, String, String)] = [
@@ -153,44 +143,39 @@ struct PoliticianDetailScreen: View {
         })
     }
 
+    // MARK: Votes
+
     private var recent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading("Recent Votes")
-            AILine(text: "Bill descriptions are written by AI from each bill's official text.")
-            Picker("Votes", selection: $model.againstOnly) {
-                Text("All").tag(false)
-                Text("Against their party").tag(true)
-            }.pickerStyle(.segmented)
+        VStack(alignment: .leading, spacing: 24) {
+            SectionTitle("Recent Votes")
+            ChoiceBar(choices: [(false, "All"), (true, "Against their party")], selection: $model.againstOnly)
             if model.loading && model.votes.isEmpty {
-                Skeleton {
-                    VoteBlock(title: "Congressional vote", first: .init(id: "loading", position: "Voted Yes", open: {}),
-                              gist: "Bill description")
-                }
+                SkeletonRows(count: 4)
             } else if let error = model.voteError {
-                Text(error).plainType(.secondary)
+                Text(error).plainType(.body).foregroundStyle(theme.ink2)
                 Button("Try again") { Task { await model.loadVotes() } }.buttonStyle(SecondaryButtonStyle())
             } else if model.visible.isEmpty {
-                Text(model.againstOnly ? "No recorded votes against their party." : "No recorded votes for this Congress.").plainType(.secondary)
+                Text(model.againstOnly ? "No recorded votes against their party." : "No recorded votes for this Congress.")
+                    .plainType(.body).foregroundStyle(theme.ink2)
             }
             if !model.visible.isEmpty { recentDays }
             if model.visible.count < model.filtered.count {
-                Button("Show more") { model.limit += 10 }.buttonStyle(SecondaryButtonStyle())
+                Button("Show more") { model.limit += 10 }.buttonStyle(OutlineButtonStyle(fullWidth: true))
             }
+            AILine(text: "Bill descriptions are written by AI from each bill’s official text.")
         }
     }
 
     private var recentDays: some View {
-        VStack(alignment: .leading, spacing: 36) {
+        VStack(alignment: .leading, spacing: 32) {
             ForEach(PoliticianDetailModel.dayGroups(model.visible, calendar: PoliticianDetailModel.voteCalendar)) { group in
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 22) {
                     if let date = group.date {
                         Text(PoliticianDetailModel.voteDateLabel(date, weekday: true, calendar: PoliticianDetailModel.voteCalendar))
-                            .font(Typo.secondary).fontWeight(.semibold).foregroundStyle(theme.ink3)
+                            .font(Typo.label(16, relativeTo: .callout)).foregroundStyle(theme.ink3)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    VStack(alignment: .leading, spacing: 28) {
-                        ForEach(group.blocks) { block($0) }
-                    }
+                    ForEach(group.blocks) { block($0) }
                 }
             }
         }
@@ -201,36 +186,43 @@ struct PoliticianDetailScreen: View {
             let date = includeDate ? item.vote.date.map {
                 PoliticianDetailModel.voteDateLabel($0, weekday: false, calendar: PoliticianDetailModel.voteCalendar)
             } : nil
-            return VoteBlock.Line(id: item.id, position: item.position, date: date, result: item.result) { selected = .vote(item) }
+            return VoteBlock.Line(id: item.id, answer: item.answer, spoken: item.position, date: date, result: item.result) { selected = .vote(item) }
         }
         let first = votes.first
         let loading = first.billID.map { !gists.checked.contains($0) && !gists.failed.contains($0) } ?? false
         return VoteBlock(title: first.title, first: line(first), additional: votes.additional.map(line),
-                         gist: first.gist(cached: gists.summaries), loadingGist: loading)
+                         gist: first.rowGist(cached: gists.summaries), loadingGist: loading)
     }
 
     @ViewBuilder private func pattern(_ title: String, _ items: [ProfileVote]) -> some View {
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                heading(title)
-                VStack(alignment: .leading, spacing: 28) {
-                    ForEach(items) { block(.init(first: $0), includeDate: true) }
-                }
+            VStack(alignment: .leading, spacing: 24) {
+                SectionTitle(title)
+                ForEach(items) { block(.init(first: $0), includeDate: true) }
             }
         }
     }
+
     private var money: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            heading("Money")
+        VStack(alignment: .leading, spacing: 18) {
+            SectionTitle("Money")
             if let f = model.finance {
                 Button { selected = .money } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(MembersFormat.currency(f.totalRaised)).plainType(.figure)
-                        Text(model.financeSource(f)).plainType(.secondary)
-                    }.multilineTextAlignment(.leading)
-                }.buttonStyle(.plain).accessibilityIdentifier("profileFinance")
-            } else if let message = model.financeMessage { Text(message).plainType(.secondary) }
-            else { Skeleton { Text("Campaign receipts").plainType(.body) } }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(MembersFormat.currency(f.totalRaised)).plainType(.figure).foregroundStyle(theme.ink)
+                        Text(model.financeSource(f)).plainType(.body).foregroundStyle(theme.ink2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(RowButtonStyle())
+                .accessibilityIdentifier("profileFinance")
+                Button("Where it came from") { selected = .money }.buttonStyle(SecondaryButtonStyle())
+            } else if let message = model.financeMessage {
+                Text(message).plainType(.body).foregroundStyle(theme.ink2)
+            } else {
+                Skeleton { Text("$1,000,000").plainType(.figure) }
+            }
         }
     }
 }
@@ -328,7 +320,7 @@ final class PoliticianDetailModel: ObservableObject {
     var serviceLine: String? {
         if let profile, let first = profile.firstTermYear {
             let n = profile.terms.count
-            return "In Congress Since \(first) · \(n) \(n == 1 ? "term" : "terms")"
+            return "In Congress since \(first), \(n) \(n == 1 ? "term" : "terms")"
         }
         let n = Set(terms.compactMap(\.congress)).count
         return n > 0 ? "\(n) recorded \(n == 1 ? "term" : "terms")" : nil

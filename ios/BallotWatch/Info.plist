@@ -30,16 +30,10 @@
 	<string>BallotWatch uses your location to find the congressional district you live in, so it can show you your own representative and senators.</string>
 	<key>UIAppFonts</key>
 	<array>
-		<string>Geist-Regular.ttf</string>
-		<string>Geist-Medium.ttf</string>
-		<string>Geist-SemiBold.ttf</string>
-		<string>Inter-Regular.ttf</string>
-		<string>Inter-Medium.ttf</string>
-		<string>Inter-SemiBold.ttf</string>
-		<string>InterDisplay-SemiBold.ttf</string>
-		<string>GeistMono-Regular.ttf</string>
-		<string>GeistMono-Medium.ttf</string>
-		<string>GeistMono-SemiBold.ttf</string>
+		<string>HankenGrotesk-Regular.ttf</string>
+		<string>HankenGrotesk-Medium.ttf</string>
+		<string>HankenGrotesk-SemiBold.ttf</string>
+		<string>HankenGrotesk-Display.ttf</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

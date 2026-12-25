@@ -48,6 +48,20 @@ Hero with the ZIP field, then one real vote told top to bottom: how everyone vot
 - The example vote lives in `src/data/featuredVote.js`, chosen by hand because it is recent, close to everyday life and easy to explain. Replace the whole file (and `public/faces`) for a new one.
 - `src/data/newCongress.js` changes the "new senators" wording and the list of senators who can be written to when the 120th Congress begins, January 3, 2027.
 
+## iPhone App
+
+The same design made native (`ios/BallotWatch/Design`). It is not the website in a frame: tab bar, sheets, large titles and search are the system's.
+
+- **The sky opens the app.** The whole Capitol, "Who Speaks For You?" and the ZIP field. The top of the dome stands above My Reps and every vote, the plain sky above every member (portrait) and bill (long title). Lists (Floor, Bills, Members) and sheets are plain white.
+- **Four tabs:** My Reps, Floor, Bills, Members. Account, settings, glossary and methodology are one sheet behind the person at the top right of every tab.
+- **Type.** Hanken Grotesk, as on the site: 60 for the opening question, 44 for a page's name, 34 for a long title or a sheet, 28 for a section, 19 for the name of a row, 17 for text, never under 16 except dates and counts beside a row (15). Every style follows the reader's text size.
+- **A vote** has its two counts as large as the page allows. For the Senate the people stand under each count, by portrait. A member's answer stands beside the vote as large as its title.
+- **A row** is a name, one quiet line and, where a vote is meant, its result: the only coloured word in it. On the Floor the bill's short name leads and the question stands under it.
+- **ⓘ** stands right behind the last word of its sentence, also when the sentence breaks (`InfoPhrase`).
+- **What stands in a bar** has the bar's colour: ink, and white over the sky. So has the clock.
+- **Light by default.** Dark is a choice in the account sheet. The sky is the same in both.
+- **No terms, no account.** Creating an account opens the site's current terms and privacy notice first (`AgreeSheet`), as on the web.
+
 ## Tokens
 
 All in `src/styles/App.css`; no hex in page stylesheets.
@@ -68,6 +82,7 @@ Radii: inputs 14px, cards and question rows 24px, sheets and media 32px, buttons
 ## Decisions Log
 | Date | Decision | Rationale |
 |------|----------|-----------|
+| 2026-12-25 | The iPhone app in "Big Sky" | Part of the same request, "completely edit and change the design of ballotwatch". The app still had the old look: cards, tags, party colours beside names, uppercase labels, Inter and Geist. It keeps every feature. The More tab became the account sheet (house rule: settings and profile are sheets), which leaves four tabs. |
 | 2026-12-25 | A ZIP shows its people right away | Spencer picked "Show their reps right away" when asked what the ZIP field in the header should do. The lookup (`/find-my-representative`) is public again; from 2026-12-11 it had asked for an account first. Every "Find my reps" button opens it. Results come first, as large portraits; when the state has several House districts, the address form follows under "Your House Member". An account is still needed to save people. |
 | 2026-12-25 | This Week says how the House voted on a scheduled bill | Bills the House had already decided still said "Not voted on yet" (the row of 2026-11-17). A row now ends with the result, the count and the vote, or with "No recorded vote yet" and the bill on Congress.gov. Only a bill with no recorded vote offers "Tell your rep before the vote". Same rows, same type. |
 | 2026-12-25 | **"Big Sky" redesign of the whole site** | Spencer asked to completely change the design and picked one of three working previews of the home page and a vote page. **Not picked, do not bring back without being asked:** "The Chamber" (100 portraits in the Senate's curved seating that split as you scroll, ink accent, Geist) and "Your Three" (three huge portraits and a giant Yes / No, ink accent, Instrument Sans). Big Sky replaces the silver home page, the warm paper ground, Inter, the civic blue #1D4ED8 and the rounded grey closing band. Research (Congress.gov, GovTrack, Ballotpedia, Quorum, Plural): none of them opens with an actual vote and the people who cast it. Every section above describes this design; the rows below are history. |

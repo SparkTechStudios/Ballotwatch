@@ -1,66 +1,68 @@
 import SwiftUI
-import UIKit
 
-/// The website's roll-call page, /vote/:congress/:chamber/:session/:roll.
+/// The website's vote page, /vote/:congress/:chamber/:session/:roll: what was
+/// decided under the sky, the two counts as large as the page allows, who stood
+/// on each side, how it ended, then every member. Data is read the way
+/// src/services/rollCall.js reads it.
 ///
-/// Ported from RollCallPage.jsx and RollCall.css: breadcrumbs, the kicker,
-/// the question as the headline, the tally with its bar and party split, the
-/// official record, then "How each member voted" with the name filter, the
-/// position toggles and the member table. Data is read the way
-/// src/services/rollCall.js reads it: the roll call, its stats row (member
-/// votes as the fallback count), the bill, and every member's vote.
-///
-/// The web's "Tell your rep" block is left out: the app has no rep-writing
-/// feature yet, and a dead link would be worse than no link.
+/// The web's "Write to your representative" is left out: the app cannot write
+/// a letter yet, and a dead link would be worse than no link.
 struct RollCallScreen: View {
     let rollCallID: String
+    private let question: String?
 
     @StateObject private var model: RollCallModel
-    @Environment(\.theme) private var theme
 
     init(rollCallID: String, question: String? = nil) {
         self.rollCallID = rollCallID
+        self.question = question
         _model = StateObject(wrappedValue: RollCallModel(rollCallID: rollCallID))
     }
 
     var body: some View {
         Group {
             switch model.state {
-            case .idle, .loading:
-                VStack(spacing: 16) {
-                    ProgressView().tint(theme.textMuted)
-                    Text("Loading the roll call\u{2026}")
-                        .font(Typo.inter(16))
-                        .foregroundStyle(theme.textSecondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading: loading
             case .failed(let message):
                 ErrorStateView(message: message) { Task { await model.load() } }
                     .frame(maxHeight: .infinity)
-            case .notFound:
-                RollCallNotFound(rollCallID: rollCallID)
-            case .loaded(let rc):
-                RollCallPage(rc: rc)
+            case .notFound: missing
+            case .loaded(let rc): RollCallPage(rc: rc)
             }
         }
-        .paperBackground()
-        .navigationTitle("Roll call")
+        .pageGround()
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.loadIfNeeded() }
+    }
+
+    private var loading: some View {
+        SkyPage(title: "Vote", dome: true) {
+            Text(question ?? "Recorded Vote").plainType(.title)
+        } content: {
+            Skeleton {
+                VStack(alignment: .leading, spacing: 40) {
+                    ForEach(0..<2, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("220").font(Typo.count(120))
+                            Text("204 Republicans, 15 Democrats").plainType(.body)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var missing: some View {
+        let meta = RollCallMeta(id: rollCallID)
+        return EmptyStateView(title: "Vote Not Found", message: meta.map {
+            "We don\u{2019}t hold a \($0.chamber.label) roll call \($0.number) for session \($0.session) of the \(FloorWeb.ordinal($0.congress)) Congress."
+        })
+        .frame(maxHeight: .infinity)
     }
 }
 
 /// Bills and Members push this name; it is the same page.
 typealias RollCallMembersScreen = RollCallScreen
-
-/// Home pushes a feed row by value; it opens the same roll-call page.
-struct RollCallDetailScreen: View {
-    let vote: FloorVote
-
-    var body: some View {
-        RollCallScreen(rollCallID: vote.id, question: vote.question)
-    }
-}
 
 // MARK: - Page
 
@@ -70,498 +72,260 @@ private struct RollCallPage: View {
     @State private var filter = ""
     /// A position, or on an election of the Speaker the person named.
     @State private var answer: String?
+    @State private var whole = false
+    @State private var width: CGFloat = 362
+    @State private var member: Politician?
     @State private var showBill = false
+    @FocusState private var filtering: Bool
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
 
-    private var visible: [RollCallData.MemberVote] {
-        let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        return rc.votes.filter { v in
-            (answer == nil || v.answer == answer)
-                && (q.isEmpty || v.member.name.lowercased().contains(q) || v.member.state.lowercased() == q)
-        }
-    }
+    /// A first look, then everybody. A search or a filter shows every match.
+    private static let first = 24
+
+    /// The bill's name leads when it has a short one, else the question
+    /// (`voteHeadline` in shared/voteWords.js).
+    private var billLeads: Bool { rc.bill?.title.map { $0.count <= FloorVote.longTitle } ?? false }
+    private var title: String { billLeads ? rc.bill?.title ?? "" : rc.question ?? "Recorded vote" }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                masthead
-
-                members
-                    .padding(.bottom, 48)
-
+        SkyPage(title: title, dome: true) { header } content: {
+            VStack(alignment: .leading, spacing: Space.section) {
+                outcome
+                everyone
                 colophon
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 64)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationDestination(isPresented: $showBill) {
             if let bill = rc.bill { BillDetailScreen(billID: bill.id, focusRollCallID: rc.id) }
         }
+        .navigationDestination(item: $member) { PoliticianDetailScreen(politician: $0) }
     }
 
-    // MARK: Masthead
+    // MARK: Header
 
-    private var kicker: String {
-        var parts = [
-            rc.meta.chamber.label, "Roll call \(rc.meta.number)", "Session \(rc.meta.session)",
-            "\(FloorWeb.ordinal(rc.meta.congress)) Congress",
-        ]
-        if let date = rc.votedAt { parts.append(FloorWeb.longDate(date)) }
-        return parts.joined(separator: " · ").uppercased()
+    private var header: some View {
+        let term = Glossary.termForQuestion(rc.question)
+        return VStack(spacing: 0) {
+            if billLeads || term == nil { Text(title).plainType(.title(for: title)).accessibilityAddTraits(.isHeader) }
+            else if let term { InfoPhrase(title, term: term).plainType(.title(for: title)).accessibilityAddTraits(.isHeader) }
+            VStack(spacing: 2) {
+                if billLeads {
+                    if let question = rc.question { InfoPhrase(question, term: term ?? "question") }
+                } else if let words = rc.bill?.title ?? rc.description { Text(words) }
+                Text([rc.meta.chamber.label, rc.votedAt.map(FloorWeb.longDate)].compactMap { $0 }.joined(separator: ", "))
+            }
+            .plainType(.body)
+            .padding(.top, 14)
+            if let bill = rc.bill {
+                Button("Open \(bill.label)") { showBill = true }.buttonStyle(SecondaryButtonStyle()).padding(.top, 2)
+            }
+        }
     }
 
-    private var title: Text {
-        let head = Text(rc.question ?? "Recorded vote")
-        guard let bill = rc.bill else { return head }
-        var link = AttributedString(bill.label)
-        link.link = URL(string: "bwfloor://bill")
-        return head + Text(" on ") + Text(link)
-    }
+    // MARK: The count
 
-    private var masthead: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(kicker)
-                    .font(Typo.mono(12))
-                    .tracking(12 * 0.06)
-                    .foregroundStyle(theme.textSecondary)
-                    .cssLineHeight(1.6, size: 12, mono: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                InfoTerm("rollCall")
-            }
-            .padding(.bottom, 16)
-
-            title
-                .font(Typo.inter(28, 600, relativeTo: .title))
-                .webTracking(-0.01, size: 28)
-                .foregroundStyle(theme.text)
-                .tint(theme.accent)
-                .cssLineHeight(1.1, size: 28)
-                .fixedSize(horizontal: false, vertical: true)
-                .environment(\.openURL, OpenURLAction { url in
-                    if url.scheme == "bwfloor" { showBill = true; return .handled }
-                    return .systemAction
-                })
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 12)
-
-            if let id = Glossary.termForQuestion(rc.question), let entry = Glossary.entry(id) {
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("Key term: \(entry.term)")
-                        .font(Typo.inter(14, 500))
-                        .foregroundStyle(theme.textSecondary)
-                    InfoTerm(id)
-                }
-                .padding(.bottom, 12)
-            }
-
-            if let standfirst = rc.bill?.title ?? rc.description {
-                Text(standfirst)
-                    .font(Typo.inter(18))
-                    .foregroundStyle(theme.textSecondary)
-                    .cssLineHeight(1.5, size: 18)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 24)
-            }
-
+    @ViewBuilder private var outcome: some View {
+        VStack(alignment: .leading, spacing: 48) {
             if let ballot = rc.ballot {
-                ballotBlock(ballot)
-                    .padding(.top, rc.bill?.title ?? rc.description == nil ? 24 : 0)
-                    .padding(.bottom, 24)
+                named(ballot)
             } else if let tally = rc.tally {
-                tallyBlock(tally)
-                    .padding(.top, rc.bill?.title ?? rc.description == nil ? 24 : 0)
-                    .padding(.bottom, 24)
+                sides(tally)
             } else {
-                Text("Tally not yet recorded.")
-                    .font(Typo.inter(18))
-                    .foregroundStyle(theme.textMuted)
-                    .cssLineHeight(1.5, size: 18)
-                    .padding(.bottom, 24)
+                Text("The count is not recorded yet.").plainType(.body).foregroundStyle(theme.ink2)
             }
-
-            let actions = actionLinks
-            if !actions.isEmpty {
-                HStack(spacing: 12) {
-                    ForEach(actions, id: \.0) { label, url in
-                        Button("\(label) \u{2197}") { openURL(url) }
-                            .buttonStyle(FloorSmallTextButtonStyle())
+            VStack(spacing: 22) {
+                if let result = rc.result {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        ResultWord(result).plainType(.heading)
+                        // Its text is about passed and failed. A ballot prints its own rule.
+                        if rc.ballot == nil { InfoTerm("voteResult") }
                     }
                 }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 32)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(theme.border).frame(height: 1)
-        }
-        .padding(.bottom, 32)
-    }
-
-    private var actionLinks: [(String, URL)] {
-        var out: [(String, URL)] = []
-        if let url = rc.sourceURL { out.append(("Official record", url)) }
-        if let url = rc.bill?.sourceURL { out.append(("Bill on Congress.gov", url)) }
-        return out
-    }
-
-    /// The election of the Speaker: how many named each person, and who was elected.
-    private func ballotBlock(_ ballot: NamedBallot.Ballot) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if ballot.recorded {
-                Text(ballotLine(ballot))
-                    .font(Typo.mono(18))
-                    .foregroundStyle(theme.text)
-                    .cssLineHeight(1.6, size: 18, mono: true)
-                    .fixedSize(horizontal: false, vertical: true)
-                resultLabel
-            }
-            Text(ballot.recorded ? NamedBallot.majorityRule : "Members voted for a person by name. Those names are not in our record yet.")
-                .font(Typo.inter(ballot.recorded ? 13 : 18))
-                .foregroundStyle(theme.textSecondary)
-                .cssLineHeight(1.5, size: ballot.recorded ? 13 : 18)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 16)
-        .overlay(alignment: .top) {
-            Rectangle().fill(theme.ruleStrong).frame(height: 2)
-        }
-    }
-
-    private func ballotLine(_ ballot: NamedBallot.Ballot) -> String {
-        var parts = ballot.counts.map { "\($0.votes) \($0.candidate)" }
-        if ballot.present > 0 { parts.append("\(ballot.present) Present") }
-        if ballot.notVoting > 0 { parts.append("\(ballot.notVoting) Not voting") }
-        // Lines break between two people, never between a count and its name.
-        return parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ")
-    }
-
-    private func tallyBlock(_ tally: RollCallData.Tally) -> some View {
-        let total = tally.yea + tally.nay
-        let yeaShare = total > 0 ? CGFloat(tally.yea) / CGFloat(total) : 0
-
-        return VStack(alignment: .leading, spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    tallyNumbers(tally).fixedSize()
-                    Spacer(minLength: 0)
-                    resultLabel
+                if let line = note { Text(line).plainType(.body).foregroundStyle(theme.ink2) }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { links }
+                    VStack(spacing: 12) { links }
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    tallyNumbers(tally).fixedSize(horizontal: false, vertical: true)
-                    resultLabel
+                .buttonStyle(OutlineButtonStyle())
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var note: String? {
+        if let ballot = rc.ballot {
+            return ballot.recorded ? NamedBallot.majorityRule : "Members voted for a person by name. Those names are not in our record yet."
+        }
+        return rc.tally.flatMap { FloorVotes.tieLine(chamber: rc.meta.chamber, result: rc.result, yea: $0.yea, nay: $0.nay) }
+    }
+
+    @ViewBuilder private var links: some View {
+        if let url = rc.sourceURL { Button("Official record") { openURL(url) } }
+        if let url = rc.bill?.sourceURL { Button("Bill on Congress.gov") { openURL(url) } }
+    }
+
+    private func voters(_ position: VotePosition) -> [Politician] {
+        rc.votes.filter { $0.position == position }.map(\.member).sorted { Self.last($0).localizedCompare(Self.last($1)) == .orderedAscending }
+    }
+
+    private static func last(_ member: Politician) -> String {
+        let name = member.name.replacingOccurrences(of: #",? (Jr|Sr|II|III|IV)\.?$"#, with: "", options: .regularExpression)
+        return name.split(separator: " ").last.map(String.init) ?? name
+    }
+
+    /// The split counted from the members, when they add up to the official
+    /// count; otherwise the stored one (`partySplit` in shared/voteWords.js).
+    private func parties(_ tally: RollCallData.Tally) -> [PartySplit.Count] {
+        let yes = voters(.yea), no = voters(.nay)
+        if yes.count == tally.yea, no.count == tally.nay, !(yes + no).contains(where: { $0.party == .unknown }) {
+            return [Party.republican, .democrat, .independent].map { party in
+                .init(party: party, yes: yes.filter { $0.party == party }.count, no: no.filter { $0.party == party }.count)
+            }
+        }
+        guard let stored = rc.party else { return [] }
+        return [.init(party: .republican, yes: stored.repYea, no: stored.repNay),
+                .init(party: .democrat, yes: stored.demYea, no: stored.demNay),
+                .init(party: .independent, yes: stored.indYea, no: stored.indNay)]
+    }
+
+    private func sides(_ tally: RollCallData.Tally) -> some View {
+        let split = parties(tally)
+        let yes = voters(.yea), no = voters(.nay)
+        // The crowd counts itself, so it is drawn only when the members on file
+        // add up to the official count.
+        let crowd = rc.meta.chamber == .senate && rc.votes.count <= 110 && yes.count == tally.yea && no.count == tally.nay
+        let size = crowd ? min(width * (max(tally.yea, tally.nay) >= 100 ? 0.46 : 0.6), 250) : min(width * 0.44, 200)
+        return VStack(alignment: .leading, spacing: 48) {
+            VStack(alignment: .leading, spacing: 30) {
+                VoteCount(count: tally.yea, word: "Yes", term: "yea", who: PartySplit.line(split, \.yes), size: size)
+                if crowd { VoteCrowd(members: yes) { member = $0 } }
+            }
+            VStack(alignment: .leading, spacing: 30) {
+                VoteCount(count: tally.nay, word: "No", term: "nay", who: PartySplit.line(split, \.no), size: size)
+                if crowd { VoteCrowd(members: no, rows: no.count > 35 ? (7, 6) : (5, 4)) { member = $0 } }
+            }
+            if !crowd { VoteBar(yes: tally.yea, no: tally.nay) }
+            absent(tally, faces: crowd)
+        }
+    }
+
+    @ViewBuilder private func absent(_ tally: RollCallData.Tally, faces: Bool) -> some View {
+        let line = [tally.present > 0 ? "\(tally.present) answered present" : nil,
+                    tally.notVoting > 0 ? "\(tally.notVoting) did not vote" : nil].compactMap { $0 }.joined(separator: ", ")
+        if !line.isEmpty {
+            HStack(spacing: 14) {
+                let away = voters(.present) + voters(.notVoting)
+                if faces, away.count <= 4 {
+                    HStack(spacing: 6) {
+                        ForEach(away) { MemberPhoto(bioguideID: $0.id, name: $0.name, senator: true, size: 46) }
+                    }
                 }
-            }
-
-            // `.rc-tally-bar`: 8px, 2px radius, --border behind.
-            GeometryReader { geo in
-                HStack(spacing: 0) {
-                    Rectangle().fill(theme.success).frame(width: geo.size.width * yeaShare)
-                    Rectangle().fill(theme.error)
-                }
-            }
-            .frame(height: 8)
-            .background(theme.border)
-            .clipShape(RoundedRectangle(cornerRadius: 2))
-            .padding(.top, 12)
-            .accessibilityHidden(true)
-
-            if let line = FloorVotes.tieLine(chamber: rc.meta.chamber, result: rc.result, yea: tally.yea, nay: tally.nay) {
-                Text(line)
-                    .font(Typo.inter(16))
-                    .foregroundStyle(theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("Yea means yes. Nay means no.")
-                    .font(Typo.inter(13))
-                    .foregroundStyle(theme.textSecondary)
-                if tally.present > 0 || tally.notVoting > 0 { InfoTerm("notVoting") }
-            }
-            .padding(.top, 12)
-
-            if let party = rc.party {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(partyLine(party))
-                        .font(Typo.mono(12))
-                        .foregroundStyle(theme.textMuted)
-                        .cssLineHeight(1.6, size: 12, mono: true)
-                    InfoTerm("partySplit")
+                    Text(line).plainType(.body).foregroundStyle(theme.ink2)
+                    InfoTerm(tally.notVoting > 0 ? "notVoting" : "present")
                 }
-                .padding(.top, 8)
-            }
-        }
-        .padding(.top, 16)
-        .overlay(alignment: .top) {
-            Rectangle().fill(theme.ruleStrong).frame(height: 2)
-        }
-    }
-
-    private func tallyNumbers(_ tally: RollCallData.Tally) -> some View {
-        var text = Text("\(tally.yea) Yea").foregroundColor(theme.success)
-            + Text(" · ")
-            + Text("\(tally.nay) Nay").foregroundColor(theme.error)
-        if tally.present > 0 { text = text + Text(" · \(tally.present) Present") }
-        if tally.notVoting > 0 { text = text + Text(" · \(tally.notVoting) Not voting") }
-        return text
-            .font(Typo.mono(18))
-            .foregroundStyle(theme.text)
-            .cssLineHeight(1.6, size: 18, mono: true)
-    }
-
-    @ViewBuilder
-    private var resultLabel: some View {
-        if let result = rc.result {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text(result.uppercased())
-                    .font(Typo.mono(12))
-                    .tracking(12 * 0.08)
-                    .foregroundStyle(FloorWeb.resultColor(result, theme))
-                    .cssLineHeight(1.6, size: 12, mono: true)
-                // Its text is about passed and failed. A ballot prints its own rule below.
-                if rc.ballot == nil { InfoTerm("voteResult") }
             }
         }
     }
 
-    private func partyLine(_ p: RollCallData.PartySplit) -> String {
-        var s = "D \(p.demYea)\u{2013}\(p.demNay) · R \(p.repYea)\u{2013}\(p.repNay)"
-        if p.indYea + p.indNay > 0 { s += " · I \(p.indYea)\u{2013}\(p.indNay)" }
-        return s
+    /// The election of the Speaker: how many named each person.
+    @ViewBuilder private func named(_ ballot: NamedBallot.Ballot) -> some View {
+        if ballot.recorded {
+            VStack(alignment: .leading, spacing: 48) {
+                ForEach(ballot.counts.prefix(2), id: \.self) { count in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(String(count.votes))
+                            .font(Typo.count(min(width * 0.44, 200))).tight(min(width * 0.44, 200) * -0.07)
+                            .padding(.vertical, min(width * 0.44, 200) * -0.13)
+                            .foregroundStyle(theme.ink)
+                        Text(count.candidate).plainType(.title).foregroundStyle(theme.ink)
+                        Text(partyLine(for: count.candidate)).plainType(.body).foregroundStyle(theme.ink2)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                let rest = ballot.counts.dropFirst(2).map { "\($0.candidate) \($0.votes)" }
+                    + (ballot.present > 0 ? ["Present \(ballot.present)"] : [])
+                    + (ballot.notVoting > 0 ? ["Not voting \(ballot.notVoting)"] : [])
+                if !rest.isEmpty { Text(rest.joined(separator: " · ")).plainType(.row).foregroundStyle(theme.ink) }
+            }
+        }
     }
 
-    // MARK: Members
+    private func partyLine(for candidate: String) -> String {
+        let who = rc.votes.filter { $0.candidate == candidate }.map(\.member)
+        return PartySplit.line([Party.republican, .democrat, .independent].map { party in
+            .init(party: party, yes: who.filter { $0.party == party }.count, no: 0)
+        }, \.yes)
+    }
 
-    private var members: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Every member · \(rc.votes.count) recorded".uppercased())
-                .font(Typo.mono(11))
-                .tracking(11 * 0.12)
-                .foregroundStyle(theme.textMuted)
-                .cssLineHeight(1.6, size: 11, mono: true)
-                .padding(.bottom, 12)
+    // MARK: Everyone
 
-            Text("How each member voted")
-                .font(Typo.inter(36, 600, relativeTo: .largeTitle))
-                .webTracking(-0.01, size: 36)
-                .foregroundStyle(theme.text)
-                .cssLineHeight(1.1, size: 36)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 24)
+    /// Without the names on record, nobody can say how a member voted.
+    private var listed: Bool { !rc.votes.isEmpty && rc.ballot?.recorded != false }
 
-            if rc.votes.isEmpty {
-                Text("Member-level votes for this roll call have not been ingested yet.")
-                    .font(Typo.inter(16))
-                    .foregroundStyle(theme.textMuted)
-                    .cssLineHeight(1.6, size: 16)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var visible: [RollCallData.MemberVote] {
+        let q = filter.trimmed.lowercased()
+        return rc.votes.filter { vote in
+            (answer == nil || vote.answer == answer)
+                && (q.isEmpty || vote.member.name.lowercased().contains(q) || vote.member.state.lowercased() == q
+                    || USStates.name(for: vote.member.state).lowercased().hasPrefix(q))
+        }
+    }
+
+    private var everyone: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SectionTitle("How Each Member Voted")
+            if listed {
+                TextField("", text: $filter, prompt: Text("Filter by name or state").foregroundStyle(theme.ink3))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($filtering)
+                    .fieldBox($filtering)
+                    .accessibilityLabel("Filter members by name or state")
+                    .accessibilityIdentifier("rollCallFilter")
+                ChoiceBar(choices: [(nil, "All")] + rc.choices.filter { choice in rc.votes.contains { $0.answer == choice } }
+                    .map { (Optional($0), VotePosition(rawValue: $0)?.said ?? $0) }, selection: $answer)
+                let all = visible
+                let shown = whole || answer != nil || !filter.trimmed.isEmpty ? all : Array(all.prefix(Self.first))
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    ForEach(shown) { vote in
+                        Button { member = vote.member } label: {
+                            PersonRow(vote.member) {
+                                Text(vote.candidate ?? vote.position.said)
+                                    .font(Typo.label(18))
+                                    .foregroundStyle([.present, .notVoting, .unknown].contains(vote.position) ? theme.ink3 : theme.ink)
+                            }
+                        }
+                        .buttonStyle(RowButtonStyle())
+                    }
+                }
+                if shown.count < all.count {
+                    Button("Show all \(all.count)") { whole = true }.buttonStyle(OutlineButtonStyle(fullWidth: true))
+                }
+                if all.isEmpty { Text("No member matches that.").plainType(.body).foregroundStyle(theme.ink2) }
+            } else if rc.ballot != nil, let url = rc.sourceURL {
+                Button("The official record lists who each member named") { openURL(url) }.buttonStyle(SecondaryButtonStyle())
             } else {
-                filterBar.padding(.bottom, 16)
-                RollCallMemberTable(votes: visible)
-                if visible.isEmpty {
-                    Text("No members match that filter.")
-                        .font(Typo.inter(16))
-                        .foregroundStyle(theme.textMuted)
-                        .cssLineHeight(1.6, size: 16)
-                        .padding(.vertical, 16)
-                }
+                Text("Who voted how is not recorded yet.").plainType(.body).foregroundStyle(theme.ink2)
             }
         }
     }
-
-    private var filterBar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // `.rc-filter input`: 8px 12px, 1px --border, --r-sm, --surface, 14px.
-            TextField(
-                "",
-                text: $filter,
-                prompt: Text("Filter by name or state").foregroundColor(theme.textMuted)
-            )
-            .font(Typo.inter(14))
-            .foregroundStyle(theme.text)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(minHeight: 40)
-            .background(RoundedRectangle(cornerRadius: Radius.sm).fill(theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(theme.border, lineWidth: 1))
-            .accessibilityLabel("Filter members by name or state")
-            .accessibilityIdentifier("rollCallFilter")
-
-            // `.rc-filter-positions`: gap 4px, wraps.
-            FlowLayout(spacing: 4, lineSpacing: 4) {
-                answerToggle("All", nil)
-                ForEach(rc.choices, id: \.self) { answerToggle($0, $0) }
-            }
-        }
-    }
-
-    private func answerToggle(_ label: String, _ value: String?) -> some View {
-        Button(label) { answer = value }
-            .buttonStyle(ToggleButtonStyle(isSelected: answer == value))
-            .accessibilityAddTraits(answer == value ? .isSelected : [])
-    }
-
-    // MARK: Colophon
 
     private var colophon: some View {
         var methodology = AttributedString("Methodology")
         methodology.link = Config.siteURL.appendingPathComponent("methodology")
         let source = FloorVotes.resultSource(chamber: rc.meta.chamber, official: rc.resultOfficial, ballot: rc.ballot)
-        return (Text(["Data from Congress.gov, the House Clerk, and the Senate.", source].compactMap { $0 }.joined(separator: " ") + " ")
-            + Text(methodology))
-            .font(Typo.inter(13))
-            .foregroundStyle(theme.textMuted)
-            .tint(theme.textSecondary)
-            .cssLineHeight(1.6, size: 13)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 16)
-            .overlay(alignment: .top) {
-                Rectangle().fill(theme.border).frame(height: 1)
-            }
-    }
-}
-
-// MARK: - Member table
-
-/// `.rc-table`: Member / Seat / Vote. Columns size to their widest visible
-/// cell, as an auto-layout HTML table does.
-private struct RollCallMemberTable: View {
-    let votes: [RollCallData.MemberVote]
-    @Environment(\.theme) private var theme
-
-    private static func textWidth(_ s: String, size: CGFloat, weight: Int = 400, tracking: CGFloat = 0) -> CGFloat {
-        let name = weight >= 500 ? FontFamily.monoMedium : FontFamily.mono
-        let font = UIFont(name: name, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
-        return ceil((s as NSString).size(withAttributes: [.font: font, .kern: tracking]).width)
-    }
-
-    private var seatWidth: CGFloat {
-        let widest = votes.map { Self.textWidth($0.seat, size: 12) }.max() ?? 0
-        return max(widest, Self.textWidth("SEAT", size: 11, weight: 500, tracking: 11 * 0.08)) + 12
-    }
-
-    private var voteWidth: CGFloat {
-        let widest = votes.map { Self.textWidth($0.answer, size: 12, tracking: 12 * 0.04) }.max() ?? 0
-        return max(widest, Self.textWidth("VOTE", size: 11, weight: 500, tracking: 11 * 0.08)) + 12
-    }
-
-    var body: some View {
-        let seatW = seatWidth
-        let voteW = voteWidth
-        LazyVStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                header("Member").frame(maxWidth: .infinity, alignment: .leading)
-                header("Seat").frame(width: seatW, alignment: .leading)
-                header("Vote").frame(width: voteW, alignment: .leading)
-            }
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.border).frame(height: 1) }
-
-            ForEach(votes) { v in
-                RollCallMemberRow(vote: v, seatWidth: seatW, voteWidth: voteW)
-            }
+        return VStack(alignment: .leading, spacing: 6) {
+            InfoPhrase("Roll call \(rc.meta.number), session \(rc.meta.session) of the \(FloorWeb.ordinal(rc.meta.congress)) Congress", term: "rollCall")
+            Text(AttributedString(["Data from Congress.gov, the House Clerk, and the Senate.", source].compactMap { $0 }.joined(separator: " ") + " ") + methodology)
         }
-        .overlay(alignment: .top) { Rectangle().fill(theme.ruleStrong).frame(height: 1) }
-    }
-
-    private func header(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(Typo.mono(11, 500))
-            .tracking(11 * 0.08)
-            .foregroundStyle(theme.textMuted)
-            .cssLineHeight(1.6, size: 11, mono: true)
-            .padding(.trailing, 12)
-    }
-}
-
-private struct RollCallMemberRow: View {
-    let vote: RollCallData.MemberVote
-    let seatWidth: CGFloat
-    let voteWidth: CGFloat
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            NavigationLink {
-                PoliticianDetailScreen(politician: vote.member)
-            } label: {
-                Text(vote.member.name)
-                    .font(Typo.inter(14))
-                    .foregroundStyle(theme.accent)
-                    .multilineTextAlignment(.leading)
-                    .cssLineHeight(1.6, size: 14)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.trailing, 12)
-
-            Text(vote.seat)
-                .font(Typo.mono(12))
-                .foregroundStyle(theme.textSecondary)
-                .lineLimit(1)
-                .cssLineHeight(1.6, size: 12, mono: true)
-                .frame(width: seatWidth, alignment: .leading)
-
-            Text(vote.answer)
-                .font(Typo.mono(12))
-                .tracking(12 * 0.04)
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .cssLineHeight(1.6, size: 12, mono: true)
-                .frame(width: voteWidth, alignment: .leading)
-        }
-        .padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.borderSoft).frame(height: 1) }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var color: Color {
-        switch vote.position {
-        case .yea: return theme.success
-        case .nay: return theme.error
-        case .candidate: return theme.text
-        case .present, .notVoting, .unknown: return theme.textMuted
-        }
-    }
-}
-
-// MARK: - Not found
-
-private struct RollCallNotFound: View {
-    let rollCallID: String
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let meta = RollCallMeta(id: rollCallID)
-        VStack(spacing: 8) {
-            Text("Roll call not found")
-                .font(Typo.inter(28, 600))
-                .foregroundStyle(theme.text)
-            if let meta {
-                Text("We don\u{2019}t hold a \(meta.chamber.rawValue) roll call \(meta.number) for session \(meta.session) of the \(meta.congress)th Congress.")
-                    .font(Typo.inter(16))
-                    .foregroundStyle(theme.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 80)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .plainType(.secondary)
+        .foregroundStyle(theme.ink3)
     }
 }
 
@@ -582,15 +346,6 @@ struct RollCallData: Sendable {
 
         /// The word in the Vote column, and what the filter matches.
         var answer: String { candidate ?? position.label }
-
-        /// `D-CA`, `R-TX-12`, as the web's Seat column.
-        var seat: String {
-            let p = member.partyRaw.lowercased()
-            let letter = p.hasPrefix("dem") ? "D" : p.hasPrefix("rep") ? "R" : p.hasPrefix("ind") ? "I" : String(member.partyRaw.prefix(1))
-            var s = "\(letter)-\(member.state)"
-            if let d = member.district, !d.isEmpty { s += "-\(d)" }
-            return s
-        }
     }
 
     let id: String

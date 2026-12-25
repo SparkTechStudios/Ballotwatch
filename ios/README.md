@@ -79,11 +79,13 @@ writes `Secrets.plist` from them and refuses to archive without them.
 
 | Tab | What it does |
 |---|---|
-| **My Rep** | ZIP or street address → your House member and two senators. Address goes through the Census geocoder for an exact district; a bare ZIP resolves to a state and shows the whole delegation, because ZIPs cross district lines. "Use my location" does the same lookup by coordinate. |
-| **Floor** | Every recorded roll call, newest first, with sanity-checked tallies and results. Drills into the bill, or into a member-by-member breakdown. |
-| **Bills** | Search and browse 180,000+ bills. Server-side search with debounce and pagination. Bill detail carries the official CRS summary, the cached AI explanation, roll-call results with party splits, committee routing, and the sponsor. |
-| **Members** | The full roster, filterable by chamber and party, searchable by name or state. Member detail is an article: vote record, independence score, policy breakdown, notable votes, sponsored bills, full voting history. |
-| **More** | Account, watched bills, followed members, data provenance, and the methodology page. |
+| **My Reps** | Opens on one question under the sky, "Who Speaks For You?". A ZIP names your two senators, and your House member where the state has one seat; a street address or your location names the exact district (Census geocoder). Then it is your three people, and the members you follow. |
+| **Floor** | The latest recorded votes of the House and the Senate, day by day, with sanity-checked tallies and the official result, then what the House has scheduled. Opens the vote with every member's answer, or the bill. |
+| **Bills** | Search and browse 180,000+ bills, narrowed by Congress and kind. A bill page carries the plain-English explanation, the official CRS summary, where the bill stands, its votes with the party split, committees, cosponsors and the sponsor. |
+| **Members** | Everyone in Congress, by chamber, leadership, party and state, searchable by name. A member's page has three figures (votes with their party, attendance, votes this Congress), every vote with their Yes or No, close votes, where they stand, and campaign money. |
+
+The person at the top right of every tab opens the account sheet: sign in, light
+or dark, what you follow, the glossary, the methodology and the site's own pages.
 
 Bills can be watched and members followed without an account — those live in
 `UserDefaults`. Signing in (Supabase email auth, tokens in the Keychain) is
@@ -96,12 +98,12 @@ covering the query surface this app uses, which keeps the build dependency-free.
 
 ```
 BallotWatch/
-  Design/       Theme.swift, Typography.swift, Components.swift  ← DESIGN.md, ported
+  Design/       Theme, Typography, Sky, Controls, People, Votes, Page  ← DESIGN.md, "iPhone App"
   Models/       Codable models + BillKey/RollCallMeta parsers
   Services/     PostgREST, BallotWatchAPI, FloorVotes, VotingPatterns,
                 CongressAPI, DistrictLookup, AuthStore, UserData
   Features/     MyRep, Feed, Bills, Members, More
-  Resources/    Fonts, Assets.xcassets
+  Resources/    Fonts, sky.webp, Assets.xcassets
 ```
 
 ### Where the data comes from
@@ -131,14 +133,16 @@ BallotWatch/
 
 ### Design system
 
-`Design/Theme.swift` and `Design/Typography.swift` are a direct port of
-`DESIGN.md`. Inter for everything readable (Inter Display 600 for headlines,
-no serif, no italic accents) and Geist Mono for anything numeric — both
-embedded as app resources rather than loaded from a CDN. Warm paper (`#FAFAF7`) and warm near-black (`#111110`) in
-dark mode; one accent (`#1D4ED8`) used sparingly. Party colors appear only as
-small text tags and thin indicator bars, never as card backgrounds.
+The app is the website's "Big Sky" design made native; see "iPhone App" in
+`DESIGN.md`. `Theme.swift` and `Typography.swift` are its tokens and type scale:
+if one changes there, change it here too. Hanken Grotesk is embedded in four fixed
+weights (`Resources/Fonts`), because UIKit takes the height of a line from the font
+file: the headline face sits on 1.0 em, the medium and semibold faces on 1.2 em.
+`sky.webp` is the site's `public/sky/capitol-phone.webp`.
 
-If a token changes in `DESIGN.md`, change it in `Theme.swift` too.
+`Sky.swift` has the two pages that stand on the sky, `SkyHero` and `SkyPage`.
+`SkyClock.swift` makes the clock white there: SwiftUI has no way to say so, so a
+clear window that takes no touches answers for it.
 
 ## Domain rules worth knowing
 
@@ -169,8 +173,8 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 ## Tests
 
-73 unit tests over the domain logic and how the Bills tab and bill pages load,
-and 7 UI smoke tests that run against the live backend — the most likely
+145 unit tests over the domain logic and how the Bills tab and bill pages load,
+and 11 UI smoke tests that run against the live backend — the most likely
 failure in this app is a query shape drifting from the schema, and a mocked
 test would never catch that. UI tests assert on structure, not on specific
 names or counts, so they don't fail whenever Congress votes.

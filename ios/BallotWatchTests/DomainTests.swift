@@ -4,7 +4,48 @@ import XCTest
 /// Tests for the domain rules ported from the web app. These encode the
 /// judgment calls — which tallies are trustworthy, what "passed" means for a
 /// given motion — so a future refactor can't quietly loosen them.
+final class LegalTextTests: XCTestCase {
+    func testReadsTheWebsitesPlainText() {
+        let text = LegalText(id: "terms", markdown: """
+        # Terms Of Use
+
+        By using BallotWatch, you agree.
+
+        - Canonical: https://www.ballotwatch.io/terms
+
+        ## Data
+
+        See our [corrections process](https://www.ballotwatch.io/methodology/corrections).
+
+        - Do **not** share keys.
+        """)
+        func plain(_ block: LegalText.Block) -> String {
+            switch block {
+            case .title(let t): "title: " + String(t.characters)
+            case .heading(let t): "heading: " + String(t.characters)
+            case .paragraph(let t): "text: " + String(t.characters)
+            case .point(let t): "point: " + String(t.characters)
+            }
+        }
+        XCTAssertEqual(text.blocks.map(plain), ["title: Terms Of Use", "text: By using BallotWatch, you agree.", "heading: Data", "text: See our corrections process.", "point: Do not share keys."])
+        guard case .paragraph(let linked) = text.blocks[3] else { return XCTFail("no paragraph") }
+        XCTAssertEqual(linked.runs.compactMap(\.link).first?.absoluteString, "https://www.ballotwatch.io/methodology/corrections")
+    }
+}
+
 final class FloorVoteRulesTests: XCTestCase {
+    /// The record keeps the day, not the hour, and gives the votes of one day in any order.
+    @MainActor
+    func testTheLaterVoteOfADayStandsFirst() {
+        func vote(_ chamber: Chamber, _ number: Int, _ day: String) -> FloorVote {
+            FloorVote(id: "\(chamber.rawValue)-119-2-\(number)", chamber: chamber, number: number, question: nil, description: nil, billID: nil,
+                      billDisplay: nil, officialResult: nil, yea: 1, nay: 0, result: nil, date: DateParsing.date(from: day))
+        }
+        let given = [vote(.house, 382, "2026-12-21"), vote(.house, 383, "2026-12-21"), vote(.senate, 338, "2026-12-20"), vote(.house, 380, "2026-12-20"),
+                     vote(.house, 381, "2026-12-21"), vote(.senate, 339, "2026-12-20")]
+        XCTAssertEqual(FeedModel.newestFirst(given).map(\.number), [383, 382, 381, 339, 338, 380])
+    }
+
 
     // MARK: Tally sanity
 

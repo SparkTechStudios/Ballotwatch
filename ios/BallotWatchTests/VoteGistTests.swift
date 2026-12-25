@@ -27,6 +27,7 @@ final class VoteGistTests: XCTestCase {
         XCTAssertNil(vote.billID)
         XCTAssertEqual(vote.title, "Motion to Invoke Cloture: S. Res. 979")
         XCTAssertEqual(vote.gist(cached: [:]), Glossary.entry("cloture")!.def + " An executive resolution on nominations.")
+        XCTAssertEqual(vote.rowGist(cached: [:]), "An executive resolution on nominations.", "a list says only what is special about this vote")
     }
 
     private func titledVote(_ raw: String, _ billID: String = "119-hres-1679") -> ProfileVote {

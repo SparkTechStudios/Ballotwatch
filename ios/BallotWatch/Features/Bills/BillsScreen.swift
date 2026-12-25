@@ -1,166 +1,85 @@
 import SwiftUI
 
-/// The Bills tab: every bill, searchable from the system search bar under
-/// the large title, filtered by Congress and type, newest first. Rows and
-/// data follow the website's /bills page (BillsPage.jsx).
+/// The Bills tab: every bill, searchable from the system search bar under the
+/// large title, narrowed by Congress and kind from the menu beside it. Rows and
+/// data follow the website's bills page (BillsPage.jsx).
 struct BillsScreen: View {
     @StateObject private var model = BillsDeskModel()
     @Environment(\.theme) private var theme
 
+    private var narrowed: Bool {
+        model.billType != nil || model.sort != .latest || model.congress != BillsFormat.congressMax
+    }
+
     var body: some View {
         NavigationStack {
-            Group {
-                if model.isLoading {
-                    ScrollView { BillsPageLoading(label: "Loading bills...") }
-                } else if let error = model.error {
-                    ScrollView {
-                        BillsPageError(message: error, buttonTitle: "Try Again") {
-                            Task { await model.fetchBills(reset: true) }
-                        }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        InfoPhrase("A bill is a proposed law. Each one is explained in plain English.", term: "bill")
+                            .plainType(.body).foregroundStyle(theme.ink2)
+                        Text(model.summary).plainType(.secondary).foregroundStyle(theme.ink3)
                     }
-                } else {
-                    desk
+                    list
                 }
+                .column("Bills")
+                .padding(.top, 8)
+                .padding(.bottom, Space.section)
             }
-            .paperBackground()
-            .searchable(
-                text: $model.query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "Title, bill number or sponsor"
-            )
+            .pageGround()
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { await model.refresh() }
+            .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Title, bill number or sponsor")
             .tabRoot("Bills")
+            .accountButton { filters }
             .task { await model.loadIfNeeded() }
         }
+        .inkBar()
     }
 
-    private var desk: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    results
-                } header: {
-                    searchShell
-                }
+    private var filters: some View {
+        FilterMenu(narrowed: narrowed) {
+            Picker("Congress", selection: $model.congress) {
+                ForEach(BillsDeskModel.congressOptions, id: \.label) { Text($0.label).tag($0.value) }
             }
+            .pickerStyle(.menu)
+            Picker("Kind of bill", selection: $model.billType) {
+                ForEach(BillsDeskModel.typeOptions, id: \.label) { Text($0.label).tag($0.value) }
+            }
+            .pickerStyle(.menu)
+            Picker("Order", selection: $model.sort) {
+                ForEach(BillsDeskModel.Sort.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.menu)
         }
-        .scrollDismissesKeyboard(.interactively)
-        .refreshable { await model.refresh() }
+        .accessibilityLabel("Choose which bills to list")
+        .accessibilityValue(model.summary)
     }
 
-    // MARK: Search shell
-
-    private var searchShell: some View {
-        HStack(spacing: 10) {
-            BillsSelectPill(
-                accessibilityLabel: "Congress",
-                options: BillsDeskModel.congressOptions,
-                selection: $model.congress
-            )
-            BillsSelectPill(
-                accessibilityLabel: "Bill type",
-                options: BillsDeskModel.typeOptions,
-                selection: $model.billType
-            )
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.bg)
-    }
-
-    // MARK: Results
-
-    @ViewBuilder
-    private var results: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            resultsBar
-            let rows = model.displayedItems
-            if rows.isEmpty {
-                VStack(spacing: 18) {
-                    Text("No bills found matching your criteria")
-                        .font(Typo.inter(16))
-                        .foregroundStyle(theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                    Button("Reset filters") { model.resetAll() }
-                        .buttonStyle(SecondaryButtonStyle())
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 60)
-                .padding(.bottom, 80)
-            } else {
-                ForEach(rows) { item in
-                    NavigationLink {
-                        BillDetailScreen(billID: item.id)
-                    } label: {
-                        BillsDeskRow(item: item)
-                    }
-                    .buttonStyle(BillsRowButtonStyle())
-                }
-                if model.hasMore && !model.isSearchMode {
-                    Button {
-                        Task { await model.fetchBills(reset: false) }
-                    } label: {
-                        if model.isLoadingMore {
-                            HStack(spacing: 8) {
-                                BillsSmallSpinner(color: theme.accent)
-                                Text("Loading...")
-                            }
-                        } else {
-                            Text("Load more bills")
-                        }
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(model.isLoadingMore)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
-                    .padding(.bottom, 10)
-                }
+    @ViewBuilder private var list: some View {
+        let rows = model.displayedItems
+        if model.isLoading {
+            SkeletonRows(count: 6)
+        } else if let error = model.error {
+            ErrorStateView(message: error) { Task { await model.fetchBills(reset: true) } }
+        } else if rows.isEmpty {
+            EmptyStateView(title: "No Bill Matches That", message: "Try fewer words, or another Congress.",
+                           action: ("Clear all", { model.resetAll() }))
+        } else {
+            ForEach(rows) { item in
+                NavigationLink { BillDetailScreen(billID: item.id) } label: { BillsDeskRow(item: item) }
+                    .buttonStyle(RowButtonStyle())
+            }
+            if model.hasMore && !model.isSearchMode {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .onAppear { if !model.isLoadingMore { Task { await model.fetchBills(reset: false) } } }
+                    .id(rows.count)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 28)
-    }
-
-    private var resultsBar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 2) {
-                Text("A bill is a proposed law. Each one is explained in plain English.")
-                    .font(Typo.inter(14))
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                InfoTerm("bill")
-            }
-            Text(model.resultsCountText(theme: theme))
-                .fixedSize(horizontal: false, vertical: true)
-            Menu {
-                Picker("Sort", selection: $model.sort) {
-                    ForEach(BillsDeskModel.Sort.allCases, id: \.self) { sort in
-                        Text(sort.label).tag(sort)
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Text("SORT").foregroundStyle(theme.textMuted)
-                    HStack(spacing: 4) {
-                        Text(model.sort.label.uppercased())
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                    }
-                    .foregroundStyle(theme.accent)
-                }
-                .font(Typo.mono(11))
-                .webTracking(0.08, size: 11)
-            }
-            .accessibilityLabel("Sort")
-            .accessibilityValue(model.sort.label)
-        }
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-// MARK: - Bill row (`.bill-row` at ≤560px)
+// MARK: - Bill row
 
 /// One bill as the web's /bills list shows it, from either source.
 struct BillsListItem: Identifiable, Hashable {
@@ -215,189 +134,32 @@ struct BillsListItem: Identifiable, Hashable {
     }
 }
 
+/// A bill in a list: its name, its number and where it stands, and who brought it.
 struct BillsDeskRow: View {
     let item: BillsListItem
     @Environment(\.theme) private var theme
 
+    private var sponsor: String? {
+        guard let name = item.sponsorName, !name.isEmpty else { return nil }
+        let party = BillsParty.party(item.sponsorParty)
+        return (["By \(BillPage.readableName(name))", party == .unknown ? nil : party.label, item.sponsorState.map(USStates.name(for:))] as [String?])
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private var status: Text {
+        Text(item.status.listLabel).font(Typo.label(16, relativeTo: .callout)).foregroundColor(item.status == .law ? theme.ok : theme.ink2)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Rail
-            VStack(alignment: .leading, spacing: 8) {
-                Text(item.key?.display ?? item.id)
-                    .font(Typo.mono(14, 600))
-                    .foregroundStyle(theme.accent)
-                if let policy = item.policyArea, !policy.isEmpty {
-                    Text(policy.uppercased())
-                        .font(Typo.mono(10.5))
-                        .webTracking(0.04, size: 10.5)
-                        .foregroundStyle(theme.textMuted)
-                }
-            }
-
-            // Main
-            VStack(alignment: .leading, spacing: 10) {
-                Text(item.title)
-                    .font(Typo.inter(18, 600, relativeTo: .headline))
-                    .lineLimit(4)
-                    .foregroundStyle(theme.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let sponsor = item.sponsorName, !sponsor.isEmpty {
-                    byline(sponsor)
-                }
-                if let action = item.latestActionText, !action.isEmpty {
-                    Text(action)
-                        .font(Typo.inter(13.5))
-                        .lineSpacing(BillsCSS.leading(13.5, 1.5))
-                        .foregroundStyle(theme.textMuted)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-            }
-
-            // Side, laid out as a row on phones
-            HStack(alignment: .center, spacing: 14) {
-                BillsRowStatus(status: item.status)
-                if let date = item.latestActionDate, !BillsFormat.date(date).isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("LAST ACTION")
-                            .font(Typo.mono(10.5))
-                            .webTracking(0.04, size: 10.5)
-                            .foregroundStyle(theme.textMuted)
-                        Text(BillsFormat.date(date))
-                            .font(Typo.mono(13, 600))
-                            .foregroundStyle(theme.textSecondary)
-                    }
-                }
-            }
-            .padding(.top, 4)
+        let date = BillsFormat.date(item.latestActionDate ?? item.introducedAt)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.title).plainType(.row).foregroundStyle(theme.ink).lineLimit(4)
+            Text("\(item.key?.display ?? item.id) · \(status)\(date.isEmpty ? "" : " · \(date)")")
+                .plainType(.secondary).foregroundStyle(theme.ink2)
+            if let sponsor { Text(sponsor).plainType(.secondary).foregroundStyle(theme.ink3) }
         }
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.surface))
-        .padding(.bottom, 10)
-        .contentShape(Rectangle())
-    }
-
-    private func byline(_ sponsor: String) -> some View {
-        FlowLayout(spacing: 4, lineSpacing: 4) {
-            Text("Sponsored by").foregroundStyle(theme.textSecondary)
-            Text(sponsor).fontWeight(.semibold).foregroundStyle(theme.text)
-                .font(Typo.inter(13.5, 600))
-            if let letter = BillsParty.letter(item.sponsorParty) {
-                let party = BillsParty.party(item.sponsorParty)
-                Text(letter + (item.sponsorState.map { "-\($0)" } ?? ""))
-                    .font(Typo.mono(11, 600))
-                    .webTracking(0.04, size: 11)
-                    .foregroundStyle(theme.party(party))
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(theme.party(party), lineWidth: 1))
-                    .padding(.horizontal, 2)
-            }
-            if let date = item.introducedAt, !BillsFormat.date(date).isEmpty {
-                Text("/ introduced \(BillsFormat.date(date))").foregroundStyle(theme.textSecondary)
-            }
-        }
-        .font(Typo.inter(13.5))
-    }
-}
-
-/// `.bill-status`: mono pill outlined in its own color with a leading dot.
-struct BillsRowStatus: View {
-    let status: BillsStatus
-    @Environment(\.theme) private var theme
-
-    private var color: Color {
-        switch status {
-        case .law: return theme.success
-        case .passedHouse, .passedSenate, .passedOne: return theme.info
-        case .both: return theme.accent
-        case .committee: return theme.warning
-        case .introduced, .progress, .floor, .failed: return theme.textMuted
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(status.listLabel)
-                .font(Typo.mono(11, 500))
-                .webTracking(0.04, size: 11)
-                .lineLimit(1)
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .overlay(Capsule().stroke(color, lineWidth: 1))
-        .fixedSize()
-    }
-}
-
-/// Row press state: the web's hover tint plus the 3px accent edge.
-struct BillsRowButtonStyle: ButtonStyle {
-    @Environment(\.theme) private var theme
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .animation(Motion.micro, value: configuration.isPressed)
-    }
-}
-
-// MARK: - Legacy row
-//
-// Still used by the member page's sponsored-bills list.
-
-struct BillRow: View {
-    let bill: Bill
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xxs) {
-            HStack(spacing: Space.xs) {
-                Text(bill.displayNumber)
-                    .font(Typo.monoMedium)
-                    .foregroundStyle(theme.accent)
-                Spacer()
-                if let date = bill.introducedDate {
-                    Text(DateParsing.medium(date))
-                        .font(Typo.monoMicro)
-                        .foregroundStyle(theme.textMuted)
-                }
-            }
-
-            // A placeholder title just repeats the bill number, which tells the
-            // reader nothing — show the number alone in that case.
-            if bill.hasRealTitle {
-                Text(bill.title)
-                    .font(Typo.bodyMedium)
-                    .foregroundStyle(theme.text)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: Space.xs) {
-                if let area = bill.policyArea, !area.isEmpty {
-                    Tag(text: area)
-                }
-                if let sponsorName = bill.sponsorName, !sponsorName.isEmpty {
-                    Text(sponsorName)
-                        .font(Typo.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                    if bill.sponsor != .unknown {
-                        Text(bill.sponsor.letter)
-                            .font(Typo.monoSM)
-                            .foregroundStyle(theme.party(bill.sponsor))
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, Space.sm)
-        .contentShape(Rectangle())
     }
 }
 
@@ -434,6 +196,15 @@ final class BillsDeskModel: ObservableObject {
             case .number: return "Bill number"
             }
         }
+        /// How the list says it is sorted.
+        var phrase: String {
+            switch self {
+            case .latest: return "latest action first"
+            case .cosponsors: return "most cosponsors first"
+            case .introduced: return "newest first"
+            case .number: return "by number"
+            }
+        }
     }
 
     /// nil means "All Congresses Since 2001".
@@ -455,6 +226,10 @@ final class BillsDeskModel: ObservableObject {
     ]
 
     private static let limit = 20
+    /// Congress.gov sorts its list by when it last touched a bill's page, not by
+    /// when something happened to the bill: on December 25, 2026 the newest
+    /// action stood 324th. So this many are read before they are put in order.
+    static let liveLimit = 500
     private static let liveRetryCooldown: TimeInterval = 60
 
     private let sources: BillsDeskSources
@@ -596,14 +371,16 @@ final class BillsDeskModel: ObservableObject {
 
         do {
             var newItems: [BillsListItem]
+            var asked = Self.limit
             let coolingDown = liveFailedAt.map { Date().timeIntervalSince($0) < Self.liveRetryCooldown } ?? false
             if usesArchiveBrowse || (!reset && liveListFailed) || (reset && coolingDown) {
                 newItems = try await browseDB()
             } else {
                 do {
                     let live = try await sources.liveList(
-                        congress ?? BillsFormat.congressMax, billType, Self.limit, currentOffset
+                        congress ?? BillsFormat.congressMax, billType, Self.liveLimit, currentOffset
                     )
+                    asked = Self.liveLimit
                     // The list endpoint omits sponsors; one database read fills
                     // the bylines, as the web's enrichBillsWithSponsorsFromDb.
                     let ids = live.compactMap(\.id)
@@ -635,7 +412,7 @@ final class BillsDeskModel: ObservableObject {
                 let existing = Set(items.map(\.id))
                 items.append(contentsOf: newItems.filter { !existing.contains($0.id) })
             }
-            hasMore = newItems.count == Self.limit
+            hasMore = newItems.count >= asked
             offset = currentOffset + newItems.count
             error = nil
         } catch {
@@ -693,29 +470,12 @@ final class BillsDeskModel: ObservableObject {
         isSearching = false
     }
 
-    // MARK: Results bar text
-
-    func resultsCountText(theme: Theme) -> AttributedString {
-        func plain(_ s: String, _ color: Color) -> AttributedString {
-            var a = AttributedString(s)
-            a.font = Typo.inter(14)
-            a.foregroundColor = color
-            return a
-        }
-        func bold(_ s: String) -> AttributedString {
-            var a = AttributedString(s)
-            a.font = Typo.mono(14, 600)
-            a.foregroundColor = theme.text
-            return a
-        }
-        var text = plain("Showing ", theme.textSecondary)
-        text += bold(displayedItems.count.formatted())
-        text += plain(" of ", theme.textSecondary)
-        text += bold(items.count.formatted())
-        text += plain(" loaded / ", theme.textSecondary)
-        text += plain(congressFilterLabel, theme.textMuted)
-        if !query.isEmpty { text += plain(" matching \"\(query)\"", theme.textMuted) }
-        if isSearching { text += plain(" / searching...", theme.textMuted) }
-        return text
+    /// What the list shows now, in one line.
+    var summary: String {
+        let place = [billType == nil ? nil : Self.typeOptions.first { $0.value == billType }?.label, congressFilterLabel]
+            .compactMap { $0 }.joined(separator: ", ")
+        if isSearching { return "Searching the \(place)" }
+        if isSearchMode { return "\(items.count) \(items.count == 1 ? "bill" : "bills") found, \(place)" }
+        return "\(place), \(sort.phrase)"
     }
 }

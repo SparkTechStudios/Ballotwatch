@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// A bill's page: its name under the sky, then what it would do in plain
+/// English, how each chamber voted, where it stands and who brought it.
 struct BillDetailScreen: View {
     let billID: String
     let focusRollCallID: String?
@@ -12,7 +14,7 @@ struct BillDetailScreen: View {
     @State private var sponsorOpen = false
 
     private enum DetailSheet: String, Identifiable {
-        case timeline = "Legislative Timeline"
+        case timeline = "What’s Happened So Far"
         case cosponsors = "Cosponsors"
         case summary = "Official Summary"
         var id: Self { self }
@@ -26,27 +28,25 @@ struct BillDetailScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    if let page = model.page {
-                        header(page)
-                        explanation(page)
-                        followButton
-                        votes
-                        progress(page)
-                        sponsors(page)
-                        documents(page)
-                    } else if model.isLoading {
-                        Skeleton { Text("Congressional bill title").plainType(.display) }
-                        reading
-                    } else {
-                        BillsPageError(message: model.errorMessage ?? "Bill not found", buttonTitle: "Back to Bills") { dismiss() }
+            Group {
+                if let page = model.page {
+                    SkyPage(title: page.key.display) { header(page) } content: {
+                        VStack(alignment: .leading, spacing: Space.section) {
+                            explanation(page)
+                            votes
+                            progress(page)
+                            sponsors(page)
+                            documents(page)
+                        }
                     }
+                } else if model.isLoading {
+                    SkyPage(title: BillKey(id: billID)?.display ?? "Bill") {
+                        Text(BillKey(id: billID)?.display ?? "Bill").plainType(.title)
+                    } content: { reading }
+                } else {
+                    ErrorStateView(message: model.errorMessage ?? "We could not find this bill.")
+                        .frame(maxHeight: .infinity)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 20)
             }
             .onChange(of: model.tallies.map(\.id)) { _, ids in
                 if let focusRollCallID, ids.contains(focusRollCallID) {
@@ -54,14 +54,12 @@ struct BillDetailScreen: View {
                 }
             }
         }
-        .foregroundStyle(theme.ink)
-        .paperBackground()
-        .navigationTitle("")
+        .pageGround()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let key = BillKey(id: billID) {
-                    ShareLink(item: Config.siteURL.appendingPathComponent("s/bill/\(key.congress)/\(key.type)/\(key.number)"))
+                    ShareButton(url: Config.siteURL.appendingPathComponent("s/bill/\(key.congress)/\(key.type)/\(key.number)"))
                 }
             }
         }
@@ -79,28 +77,41 @@ struct BillDetailScreen: View {
         }
     }
 
+    // MARK: Header
+
     private func header(_ page: BillPage) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(page.title).plainType(.display).accessibilityAddTraits(.isHeader)
-            Text("\(Text(page.statusWord).fontWeight(.semibold).foregroundColor(page.status == .failed ? theme.bad : theme.accent)) · \(page.statusDetail)")
-                .plainType(.meta).foregroundStyle(theme.ink3)
+        let title = BillsFormat.displayTitle(page.title, key: page.key)
+        return VStack(spacing: 12) {
+            Text(title).plainType(.title(for: title)).accessibilityAddTraits(.isHeader)
+            InfoPhrase("\(page.key.display) · \(FloorWeb.ordinal(page.key.congress)) Congress", term: "billNumber").font(Typo.label(17))
+            InfoPhrase(page.standing, term: page.status.glossaryTerm).plainType(.body)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { actions(page) }
+                VStack(spacing: 12) { actions(page) }
+            }
+            .padding(.top, 14)
         }
     }
 
-    private var followButton: some View {
-        Button(userData.isWatching(billID: billID) ? "Unfollow bill" : "Follow bill") {
-            userData.toggleWatch(billID: billID)
+    @ViewBuilder private func actions(_ page: BillPage) -> some View {
+        let watching = userData.isWatching(billID: billID)
+        Button(watching ? "Unfollow bill" : "Follow bill") { userData.toggleWatch(billID: billID) }
+            .buttonStyle(PrimaryButtonStyle(fullWidth: false))
+            .sensoryFeedback(.selection, trigger: watching)
+        if let url = page.fullTextURL ?? model.billTextSourceURL {
+            Link("Read full text", destination: url).buttonStyle(OutlineButtonStyle())
         }
-        .buttonStyle(PrimaryButtonStyle(fullWidth: false))
     }
+
+    // MARK: In plain English
 
     private var reading: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Reading the bill’s text.").plainType(.meta).foregroundStyle(theme.ink2)
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Reading the bill’s text").plainType(.body).foregroundStyle(theme.ink2)
             Skeleton {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("A sentence explaining what the bill would do.").plainType(.lede)
-                    ForEach(0..<3) { _ in Text("•  A provision in the bill").plainType(.body) }
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("One sentence that explains what the bill would do, in everyday words.").plainType(.lede)
+                    ForEach(0..<3, id: \.self) { _ in Text("A provision in the bill, in short").plainType(.body) }
                 }
             }
         }
@@ -108,85 +119,93 @@ struct BillDetailScreen: View {
     }
 
     @ViewBuilder private func explanation(_ page: BillPage) -> some View {
-        switch model.explanation {
-        case nil: reading
-        case .ready(let plain):
-            VStack(alignment: .leading, spacing: 32) {
+        VStack(alignment: .leading, spacing: 24) {
+            SectionTitle("In Plain English", term: "plainEnglish")
+            switch model.explanation {
+            case nil: reading
+            case .ready(let plain):
                 Text(plain.summary).plainType(.lede).accessibilityIdentifier("billExplanation")
                 if !plain.keyPoints.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        heading("What It Does")
+                    VStack(alignment: .leading, spacing: 18) {
+                        Text("What it does").font(Typo.label(17)).foregroundStyle(theme.ink3).accessibilityAddTraits(.isHeader)
                         ForEach(Array(plain.keyPoints.prefix(allPoints ? plain.keyPoints.count : 3).enumerated()), id: \.offset) { _, point in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("•").accessibilityHidden(true)
-                                Text(point)
-                            }.plainType(.body)
+                            Text(point).plainType(.row)
                         }
                         if plain.keyPoints.count > 3 {
-                            Button(allPoints ? "Show fewer" : "Show \(plain.keyPoints.count - 3) more") { allPoints.toggle() }
-                                .buttonStyle(SecondaryButtonStyle())
+                            Button(allPoints ? "Show fewer" : "Show \(plain.keyPoints.count - 3) more") {
+                                withAnimation(Motion.medium) { allPoints.toggle() }
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
                         }
                     }
                 }
                 AILine(source: plain.billSourceDescription)
-            }
-        case .noSource:
-            Text("Congress has not published this bill’s text yet.")
-                .plainType(.lede).accessibilityIdentifier("billExplanation")
-        case .unavailable, .failed:
-            if let first = page.summaryParagraphs.first {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Official summary").plainType(.meta).foregroundStyle(theme.ink2)
-                    Text(first).plainType(.lede).accessibilityIdentifier("billExplanation")
+            case .noSource: said("Congress has not published this bill’s text yet.")
+            case .unavailable, .failed:
+                if let first = page.summaryParagraphs.first {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("From the official summary").plainType(.secondary).foregroundStyle(theme.ink3)
+                        said(first)
+                    }
+                } else if page.summaryPending {
+                    reading
+                } else {
+                    said(model.explanation == .failed ? "The explanation could not be loaded." : "A plain-English explanation is unavailable.")
                 }
-            } else if page.summaryPending {
-                reading
-            } else {
-                Text(model.explanation == .failed ? "The explanation could not be loaded." : "A plain-English explanation is unavailable.")
-                    .plainType(.lede).accessibilityIdentifier("billExplanation")
             }
         }
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title).plainType(.heading).accessibilityAddTraits(.isHeader)
+    private func said(_ text: String) -> some View {
+        Text(text).plainType(.lede).accessibilityIdentifier("billExplanation")
     }
+
+    // MARK: Votes
 
     @ViewBuilder private var votes: some View {
         ForEach([Chamber.house, .senate], id: \.self) { chamber in
             let chamberVotes = model.tallies.filter { $0.chamber == chamber }
             if let tally = chamberVotes.first(where: \.isPassage) ?? chamberVotes.first {
-                VStack(alignment: .leading, spacing: 16) {
-                    heading("How The \(chamber.label) Voted")
+                VStack(alignment: .leading, spacing: 24) {
+                    SectionTitle("How The \(chamber.label) Voted")
                     NavigationLink {
                         RollCallMembersScreen(rollCallID: tally.id, question: tally.question)
                     } label: {
                         VStack(alignment: .leading, spacing: 20) {
-                            if !tally.isPassage, let question = tally.voteQuestion { Text(question).plainType(.secondary) }
-                            VoteBar(yes: tally.yea, no: tally.nay, result: tally.result, date: BillsFormat.date(tally.date))
-                            PartySplit(counts: tally.parties)
-                        }.multilineTextAlignment(.leading)
-                        .contentShape(Rectangle())
+                            if !tally.isPassage, let question = tally.voteQuestion { Text(question).plainType(.body).foregroundStyle(theme.ink2) }
+                            VoteSplit(yes: tally.yea, no: tally.nay, counts: tally.parties)
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                if let result = tally.result { ResultWord(result).font(Typo.label(18)) }
+                                Text(BillsFormat.date(tally.date)).plainType(.secondary).foregroundStyle(theme.ink2)
+                            }
+                            Text("See every vote").font(Typo.label(17)).foregroundStyle(theme.accent)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RowButtonStyle())
                     .id(tally.id)
                     ForEach(chamberVotes.filter { $0.id != tally.id }) { other in
                         NavigationLink {
                             RollCallMembersScreen(rollCallID: other.id, question: other.question)
                         } label: {
-                            Text(other.linkLabel).plainType(.secondary)
+                            Text(other.linkLabel).plainType(.secondary).foregroundStyle(theme.ink2)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                        }.id(other.id)
+                        }
+                        .buttonStyle(RowButtonStyle())
+                        .id(other.id)
                     }
                 }
             }
         }
     }
 
+    // MARK: Where it stands
+
     private func progress(_ page: BillPage) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            heading("Where It Stands")
+        VStack(alignment: .leading, spacing: 22) {
+            SectionTitle("Where It Stands")
             BillProgressTrack(stops: page.stops)
             if !page.actions.isEmpty || !page.committees.isEmpty || page.committeeCount > 0 || page.actionsPartial {
                 Button("See every step") { sheet = .timeline }.buttonStyle(SecondaryButtonStyle())
@@ -195,100 +214,107 @@ struct BillDetailScreen: View {
     }
 
     @ViewBuilder private func sponsors(_ page: BillPage) -> some View {
-        if let sponsor = page.sponsor {
-            VStack(alignment: .leading, spacing: 12) {
-                heading("Sponsor")
-                if let id = sponsor.bioguideID {
-                    DesignRows.MemberRow(bioguideID: id, name: sponsor.name, party: Party(raw: sponsor.partyLetter),
-                                         seat: sponsor.seat ?? page.key.chamber.label) { sponsorOpen = true }
-                } else {
-                    Text([sponsor.name, sponsor.meta].compactMap { $0 }.joined(separator: " · ")).plainType(.body)
+        if page.sponsor != nil || !page.cosponsors.isEmpty {
+            VStack(alignment: .leading, spacing: 22) {
+                SectionTitle("Sponsor", term: "sponsor")
+                if let sponsor = page.sponsor {
+                    if let id = sponsor.bioguideID {
+                        Button { sponsorOpen = true } label: {
+                            HStack(spacing: 18) {
+                                Portrait(bioguideID: id, name: sponsor.name)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(BillPage.readableName(sponsor.name)).plainType(.name).foregroundStyle(theme.ink)
+                                    Text([Party(raw: sponsor.partyLetter).label, sponsor.state.map(USStates.name(for:))].compactMap { $0 }.joined(separator: ", "))
+                                        .plainType(.body).foregroundStyle(theme.ink2)
+                                }
+                                .multilineTextAlignment(.leading)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(RowButtonStyle())
+                    } else {
+                        Text([sponsor.name, sponsor.meta].compactMap { $0 }.joined(separator: " · ")).plainType(.body)
+                    }
+                }
+                if !page.cosponsors.isEmpty {
+                    Button(page.cosponsorSummary) { sheet = .cosponsors }.buttonStyle(SecondaryButtonStyle())
                 }
             }
-        }
-        if !page.cosponsors.isEmpty {
-            Button { sheet = .cosponsors } label: {
-                Text(page.cosponsorSummary).multilineTextAlignment(.leading)
-            }.buttonStyle(SecondaryButtonStyle())
         }
     }
 
     private func documents(_ page: BillPage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let url = page.fullTextURL ?? model.billTextSourceURL {
-                Link("Read the full text", destination: url)
-            } else if let url = page.congressGovURL {
-                Link("View on Congress.gov", destination: url)
-            }
+        VStack(alignment: .leading, spacing: 0) {
             if !page.summaryParagraphs.isEmpty {
                 Button("Official summary") { sheet = .summary }
             }
-        }.buttonStyle(SecondaryButtonStyle())
+            if let url = page.congressGovURL { Link("This bill on Congress.gov", destination: url) }
+        }
+        .buttonStyle(SecondaryButtonStyle())
     }
+
+    // MARK: Sheets
 
     private func detailSheet(_ selection: DetailSheet, page: BillPage) -> some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    Text(selection.rawValue).plainType(.title).accessibilityAddTraits(.isHeader)
                     switch selection {
                     case .summary:
                         ForEach(Array(page.summaryParagraphs.enumerated()), id: \.offset) { _, text in
-                            Text(text).plainType(.body).textSelection(.enabled)
+                            Text(text).plainType(.body).foregroundStyle(theme.ink2).textSelection(.enabled)
                         }
-                    case .timeline:
-                        ForEach(Array(page.actions.enumerated()), id: \.offset) { _, action in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(BillsFormat.date(action.actionDate)).plainType(.meta).foregroundStyle(theme.ink3)
-                                Text(action.text ?? "").plainType(.body)
-                            }
-                        }
-                        if page.actionsPartial, let url = page.congressGovURL {
-                            Link("All actions on Congress.gov", destination: url.appendingPathComponent("all-actions"))
-                        }
-                        if !page.committees.isEmpty || page.committeeCount > 0 {
-                            heading("Committees")
-                            ForEach(Array(page.committees.enumerated()), id: \.offset) { _, committee in
-                                Text([committee.chamber, committee.name].compactMap { $0 }.joined(separator: " · "))
-                            }
-                            if page.committees.isEmpty, let url = page.congressGovURL {
-                                Link("View committees on Congress.gov", destination: url.appendingPathComponent("committees"))
-                            }
-                        }
+                    case .timeline: timeline(page)
                     case .cosponsors:
                         ForEach(Array(page.cosponsors.enumerated()), id: \.offset) { _, person in
                             let name = BillPage.personName(person)
+                            let line = [Party(raw: person.party).label, person.state.map(USStates.name(for:))].compactMap { $0 }.joined(separator: ", ")
                             if let id = person.bioguideId {
-                                NavigationLink {
-                                    BillsMemberLoader(bioguideID: id, name: name)
-                                } label: { personLabel(name, person) }
-                                .buttonStyle(.plain)
-                            } else { personLabel(name, person) }
+                                NavigationLink { BillsMemberLoader(bioguideID: id, name: name) } label: {
+                                    PersonRow(bioguideID: id, name: name, line: line)
+                                }
+                                .buttonStyle(RowButtonStyle())
+                            } else {
+                                PersonRow(bioguideID: nil, name: name, line: line)
+                            }
                         }
                         if page.cosponsorsPartial, let url = page.congressGovURL {
-                            Link("All cosponsors on Congress.gov", destination: url.appendingPathComponent("cosponsors"))
+                            Link("All cosponsors on Congress.gov", destination: url.appendingPathComponent("cosponsors")).buttonStyle(SecondaryButtonStyle())
                         }
                     }
                 }
                 .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Space.lg)
+                .padding(.bottom, Space.lg)
             }
-            .font(Typo.body).background(theme.surface)
-            .navigationTitle(selection.rawValue).navigationBarTitleDisplayMode(.inline)
+            .background(theme.surface)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { sheet = nil } } }
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(Radius.sheet)
+        .sheetGround()
     }
 
-    private func personLabel(_ name: String, _ person: BillsCongressGov.Person) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(Typo.rowTitle)
-            Text([person.party, person.state].compactMap { $0 }.joined(separator: " · "))
-                .plainType(.meta).foregroundStyle(theme.ink2)
+    @ViewBuilder private func timeline(_ page: BillPage) -> some View {
+        ForEach(Array(page.actions.enumerated()), id: \.offset) { _, action in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(BillsFormat.date(action.actionDate)).plainType(.meta).foregroundStyle(theme.ink3)
+                Text(action.text ?? "").plainType(.body)
+            }
         }
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        if page.actionsPartial, let url = page.congressGovURL {
+            Link("All actions on Congress.gov", destination: url.appendingPathComponent("all-actions")).buttonStyle(SecondaryButtonStyle())
+        }
+        if !page.committees.isEmpty || page.committeeCount > 0 {
+            SectionTitle("Committees", term: "committee").padding(.top, 16)
+            ForEach(Array(page.committees.enumerated()), id: \.offset) { _, committee in
+                Text([committee.chamber, committee.name].compactMap { $0 }.joined(separator: " · ")).plainType(.body)
+            }
+            if page.committees.isEmpty, let url = page.congressGovURL {
+                Link("View committees on Congress.gov", destination: url.appendingPathComponent("committees")).buttonStyle(SecondaryButtonStyle())
+            }
+        }
     }
 }
 
@@ -304,12 +330,18 @@ struct BillsMemberLoader: View {
             if let politician {
                 PoliticianDetailScreen(politician: politician)
             } else if failed {
-                EmptyStateView(title: name, message: "We don't hold a member record for this person yet.", systemImage: "person.crop.circle.badge.questionmark")
+                EmptyStateView(title: name, message: "We don’t hold a member record for this person yet.").frame(maxHeight: .infinity)
             } else {
-                BillsPageLoading(label: "Loading member...")
+                SkyPage(title: name) {
+                    VStack(spacing: 24) {
+                        Portrait(bioguideID: bioguideID, name: name, width: 176)
+                        Text(BillPage.readableName(name)).plainType(.display)
+                    }
+                } content: { SkeletonRows(count: 4) }
             }
         }
-        .paperBackground()
+        .pageGround()
+        .navigationBarTitleDisplayMode(.inline)
         .task {
             guard politician == nil else { return }
             if let found = try? await BallotWatchAPI.politician(id: bioguideID) {

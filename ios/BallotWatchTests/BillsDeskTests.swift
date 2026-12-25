@@ -289,6 +289,34 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertNil(model.error)
     }
 
+    /// The live list arrives in the order Congress.gov last touched each page.
+    /// The bill where something happened last comes first all the same, however
+    /// deep it stands, and the next page starts after everything that was read.
+    func testTheLatestActionLeadsHoweverDeepItStands() async throws {
+        func bill(_ number: Int, _ acted: String) throws -> BillsCongressGov.ListBill {
+            let json = #"{"congress": 119, "type": "HR", "number": "\#(number)", "title": "Bill \#(number) Act", "latestAction": {"actionDate": "\#(acted)", "text": "x"}}"#
+            return try JSONDecoder().decode(BillsCongressGov.ListBill.self, from: Data(json.utf8))
+        }
+        let first = try (1...BillsDeskModel.liveLimit).map { try bill($0, $0 == 349 ? "2026-12-24" : "2025-12-02") }
+        var asked: [[Int]] = []
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, limit, offset in
+                asked.append([limit, offset])
+                return offset == 0 ? first : []
+            },
+            sponsors: { _ in [] },
+            archive: { _, _, _, _ in [] }
+        ))
+
+        await model.loadIfNeeded()
+        XCTAssertEqual(model.displayedItems.first?.id, "119-hr-349")
+        XCTAssertTrue(model.hasMore)
+
+        await model.fetchBills(reset: false)
+        XCTAssertEqual(asked, [[500, 0], [500, 500]])
+        XCTAssertFalse(model.hasMore)
+    }
+
     /// Typing does not cancel a pull to refresh's search. When it fails
     /// after a newer search has taken over, the newer search owns the screen.
     func testAnOlderRefreshFailingLeavesTheNewerSearch() async {
@@ -414,5 +442,13 @@ final class BillsCongressGovTimeoutTests: XCTestCase {
         XCTAssertEqual(RecordingProtocol.timeouts["bill/119?offset=0"], BillsCongressGov.listTimeout)
         XCTAssertEqual(RecordingProtocol.timeouts["bill/119?offset=20"], BillsCongressGov.requestTimeout)
         XCTAssertEqual(RecordingProtocol.timeouts["bill/119/hr/1"], BillsCongressGov.requestTimeout)
+    }
+
+    /// Congress.gov gives 250 at a time. All parts of the first page are part
+    /// of the first load, so none may take longer than it.
+    func testALongFirstPageComesInParts() async throws {
+        _ = try await BillsCongressGov.list(congress: 118, type: nil, limit: BillsDeskModel.liveLimit, offset: 0)
+
+        XCTAssertEqual(RecordingProtocol.timeouts, ["bill/118?offset=0": BillsCongressGov.listTimeout, "bill/118?offset=250": BillsCongressGov.listTimeout])
     }
 }

@@ -392,12 +392,15 @@ final class BillDetailPresentationTests: XCTestCase {
     func testStatusLineAndFourStopTrack() {
         let house = page(.passedHouse, id: "\(FloorWeb.currentCongress())-hr-9612")
         XCTAssertEqual(house.statusWord, "Passed the House")
-        XCTAssertEqual(house.statusDetail, "Senate is next · H.R. 9612")
+        XCTAssertEqual(house.standing, "Passed the House. Senate is next.")
         XCTAssertEqual(house.stops.map(\.label), ["Introduced", "House", "Senate", "President"])
         XCTAssertEqual(house.stops.map(\.reached), [true, true, false, false])
         XCTAssertTrue(page(.law).stops.allSatisfy(\.reached))
         XCTAssertEqual(page(.committee).stops.map(\.reached), [true, false, false, false])
-        XCTAssertEqual(page(.passedOne).statusDetail, "H.R. 9612")
+        XCTAssertEqual(page(.passedSenate, id: "\(FloorWeb.currentCongress())-s-5").standing, "Passed the Senate. House is next.")
+        // Nothing is next for a bill of a Congress that is over, or for one stop only.
+        XCTAssertEqual(page(.passedHouse, id: "118-hr-9612").standing, "Passed the House")
+        XCTAssertEqual(page(.passedOne).standing, page(.passedOne).statusWord)
         XCTAssertEqual(page(.passedSenate, id: "119-s-5").stops.map(\.label), ["Introduced", "Senate", "House", "President"])
         XCTAssertEqual(page(.introduced, id: "119-sres-984").stops.map(\.label), ["Introduced", "Senate"])
     }
