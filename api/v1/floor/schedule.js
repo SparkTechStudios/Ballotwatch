@@ -3,13 +3,15 @@ import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../../_lib
 import { logUsage } from '../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../_lib/etlMeta.js'
 import { loadFloorSchedule, resolveFloorWeeks } from '../../_lib/floorSchedule.js'
+import { withRecordedVotes } from '../../_lib/scheduledVotes.js'
 
 export { SENATE_NOTE, presentWeek, _resetFloorScheduleMemo } from '../../_lib/floorSchedule.js'
 
 // GET /api/v1/floor/schedule
 //
 // The House "Bills This Week" schedule for this week and next (when the
-// Majority Leader has published it), parsed server-side from docs.house.gov.
+// Majority Leader has published it), parsed server-side from docs.house.gov,
+// with the House's recorded vote on each bill (api/_lib/scheduledVotes.js).
 // The alerts pipeline stores floor items only for bills someone follows, so it
 // can't answer "what is on the floor"; this reads the source directly and
 // leans on the CDN (anonymous responses get s-maxage=300 from nodeHandler)
@@ -33,7 +35,7 @@ async function route(req) {
     return errorResponse('Invalid week: use a real date (YYYY-MM-DD) from 2010 to 60 days ahead; any day of the week', 400, 'INVALID_PARAMETER')
   }
 
-  const { allFailed, data } = await loadFloorSchedule(weeks)
+  const { allFailed, data: schedule } = await loadFloorSchedule(weeks)
   if (allFailed) {
     logUsage(auth.key, ENDPOINT, 'GET', 502, Date.now() - start)
     const failed = errorResponse('The House floor schedule could not be fetched from docs.house.gov', 502, 'UPSTREAM_ERROR')
@@ -44,9 +46,17 @@ async function route(req) {
     return failed
   }
 
+  let votesFailed = false
+  const data = await withRecordedVotes(schedule).catch((err) => {
+    console.error('[floor/schedule] votes unavailable:', err.message)
+    votesFailed = true
+    return schedule
+  })
+
   logUsage(auth.key, ENDPOINT, 'GET', 200, Date.now() - start)
-  // A week that failed upstream must not be cached for an hour as "unavailable".
-  const partial = data.weeks.some((w) => w.status === 'unavailable')
+  // A week that failed upstream must not be cached for an hour as "unavailable",
+  // nor a schedule without its votes.
+  const partial = votesFailed || data.weeks.some((w) => w.status === 'unavailable')
   return jsonResponse({
     data,
     meta: { api_version: 'v1', data_updated_at: await getDataUpdatedAt() },

@@ -92,7 +92,9 @@ describe('pages loaders', () => {
   })
 
   it('falls back to counting member rows when roll_call_stats is empty, and returns null for unknown ids', async () => {
-    db.responses.roll_calls = { data: { id: 'senate-119-1-262', bill_id: null, question: 'On the Cloture Motion', description: 'Motion to invoke cloture', voted_at: null } }
+    // A roll number the Senate's lists do not hold, so only the count speaks.
+    const id = 'senate-119-1-4262'
+    db.responses.roll_calls = { data: { id, bill_id: null, question: 'On the Cloture Motion', description: 'Motion to invoke cloture', voted_at: null } }
     db.responses.roll_call_stats = { data: null }
     db.responses.votes = { data: [
       { position: 'Yea', source_url: 'https://www.senate.gov/legislative/LIS/roll_call_votes/vote1191/vote_119_1_00262.htm', voted_at: '2025-07-01', politicians: person('P000145', 'Alex Padilla', { chamber: 'senate', district: null }) },
@@ -101,7 +103,7 @@ describe('pages loaders', () => {
     ] }
     db.responses.etl_metadata = { data: null }
 
-    const rc = await getRollCallPage('senate-119-1-262')
+    const rc = await getRollCallPage(id)
     expect(rc.tally).toEqual({ yea: 2, nay: 1, present: 0, notVoting: 0 })
     expect(rc.party).toBeNull()
     expect(rc.indexable).toBe(true)                 // no stats to disagree with; the counted tally is sane
@@ -115,13 +117,13 @@ describe('pages loaders', () => {
 
     // The same motion with the nominee in the description is a simple-majority cloture.
     reset()
-    db.responses.roll_calls = { data: { id: 'senate-119-1-262', bill_id: null, question: 'On the Cloture Motion', description: 'Nomination of Jane Doe to be United States District Judge', voted_at: '2025-07-01' } }
+    db.responses.roll_calls = { data: { id, bill_id: null, question: 'On the Cloture Motion', description: 'Nomination of Jane Doe to be United States District Judge', voted_at: '2025-07-01' } }
     db.responses.votes = { data: [
       { position: 'Yea', voted_at: '2025-07-01', politicians: person('P000145', 'Alex Padilla', { chamber: 'senate', district: null }) },
       { position: 'Yea', voted_at: '2025-07-01', politicians: person('S001150', 'Adam Schiff', { chamber: 'senate', district: null }) },
       { position: 'Nay', voted_at: '2025-07-01', politicians: person('C001056', 'John Cornyn', { chamber: 'senate', party: 'Republican', state: 'TX', district: null }) },
     ] }
-    const nomination = await getRollCallPage('senate-119-1-262')
+    const nomination = await getRollCallPage(id)
     expect(nomination.result).toBe('Cloture invoked')
     expect(nomination.resultKind).toBe('passed')
 

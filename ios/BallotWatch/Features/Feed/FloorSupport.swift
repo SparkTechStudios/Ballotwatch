@@ -13,19 +13,18 @@ enum FloorWeb {
 
     enum ResultKind { case pass, fail, neutral }
 
-    /// `resultKind` in ThisWeekOnFloor.jsx (the feed's coloring).
-    static func feedResultKind(_ result: String?) -> ResultKind {
-        guard let r = result?.lowercased(), !r.isEmpty else { return .neutral }
-        if r.contains("reject") || r.contains("fail") || r.contains("sustained") || r.hasPrefix("not ") { return .fail }
-        if ["pass", "invoked", "confirmed", "agreed", "overridden", "ratified"].contains(where: r.contains) { return .pass }
-        return .neutral
+    /// How a result is coloured, on the feed and on the roll-call page.
+    static func resultKind(_ result: String?) -> ResultKind {
+        guard let result, let succeeded = FloorVotes.succeeded(result) else { return .neutral }
+        return succeeded ? .pass : .fail
     }
 
-    /// `resultKind` in RollCallPage.jsx (the roll-call page's coloring).
-    static func pageResultPassed(_ result: String) -> Bool {
-        let r = result.lowercased()
-        return r.hasPrefix("passed") || r.contains("invoked") || r.contains("confirmed")
-            || r.contains("agreed") || r.contains("overridden") || r == "ratified"
+    static func resultColor(_ result: String?, _ theme: Theme) -> Color {
+        switch resultKind(result) {
+        case .pass: return theme.success
+        case .fail: return theme.error
+        case .neutral: return theme.textSecondary
+        }
     }
 
     /// The House Clerk or Senate LIS page for a roll call.
@@ -92,6 +91,21 @@ enum FloorWeb {
 // MARK: - House floor schedule
 
 struct FloorSchedule: Sendable {
+    /// The House's vote on a scheduled bill since that week began.
+    struct RecordedVote: Decodable, Sendable, Equatable {
+        struct Tally: Decodable, Sendable, Equatable { let yea: Int, nay: Int }
+        let rollCallID: String
+        let votedAt: String
+        let question: String?
+        /// False for a step such as a motion to recommit: the result is not the bill's.
+        let onPassage: Bool
+        let tally: Tally?
+        let result: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case rollCallID = "roll_call_id", votedAt = "voted_at", question, onPassage = "on_passage", tally, result
+        }
+    }
     struct Item: Identifiable, Sendable {
         let id: String
         let label: String?
@@ -99,6 +113,9 @@ struct FloorSchedule: Sendable {
         let category: String?
         let billID: String?
         let sourceURL: URL?
+        /// .none when the votes could not be checked, .some(nil) when there is
+        /// no recorded vote yet, otherwise the vote.
+        let vote: RecordedVote??
     }
     struct Week: Identifiable, Sendable {
         var id: String { week }
@@ -112,6 +129,10 @@ struct FloorSchedule: Sendable {
     /// Same wording as SENATE_NOTE in src/services/floorSchedule.js.
     static let senateNote = "House schedule; the Senate does not publish one in this format."
     static let houseFloorHome = URL(string: "https://docs.house.gov/floor/")!
+    /// Same wording as shared/scheduleWords.js.
+    static let line = "The House\u{2019}s list for the week, and how it voted. Many bills pass by voice, with no recorded vote."
+    static let noVoteYet = "No recorded vote yet"
+    static let votesNotChecked = "We couldn\u{2019}t check for votes on these bills right now."
 
     private struct Body: Decodable {
         struct DataBody: Decodable { let weeks: [RawWeek]? }
@@ -128,6 +149,22 @@ struct FloorSchedule: Sendable {
             let category: String?
             let bill_id: String?
             let bill_path: String?
+            let recorded_vote: RecordedVote??
+
+            private enum CodingKeys: String, CodingKey { case item_id, label, title, category, bill_id, bill_path, recorded_vote }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                item_id = try c.decodeIfPresent(LossyString.self, forKey: .item_id)
+                label = try c.decodeIfPresent(String.self, forKey: .label)
+                title = try c.decodeIfPresent(String.self, forKey: .title)
+                category = try c.decodeIfPresent(String.self, forKey: .category)
+                bill_id = try c.decodeIfPresent(String.self, forKey: .bill_id)
+                bill_path = try c.decodeIfPresent(String.self, forKey: .bill_path)
+                // Null says there is no vote yet. A missing field says nobody could check.
+                recorded_vote = c.contains(.recorded_vote)
+                    ? .some(try c.decodeIfPresent(RecordedVote.self, forKey: .recorded_vote)) : .none
+            }
         }
         let data: DataBody?
     }
@@ -151,29 +188,34 @@ struct FloorSchedule: Sendable {
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            let body = try JSONDecoder().decode(Body.self, from: data)
-            guard let weeks = body.data?.weeks else { return nil }
-            return FloorSchedule(weeks: weeks.map { w in
-                let source = w.source_url.flatMap(URL.init(string:))
-                return Week(
-                    week: w.week,
-                    status: w.status ?? "unavailable",
-                    sourceURL: source,
-                    items: (w.items ?? []).enumerated().map { index, raw in
-                        Item(
-                            id: "\(w.week):\(raw.item_id?.value ?? raw.label ?? raw.title ?? String(index)):\(index)",
-                            label: raw.label,
-                            title: raw.title,
-                            category: raw.category,
-                            billID: raw.bill_id ?? FloorWeb.billID(fromPath: raw.bill_path),
-                            sourceURL: source
-                        )
-                    }
-                )
-            })
+            return try parse(data)
         } catch {
             return nil
         }
+    }
+
+    static func parse(_ data: Data) throws -> FloorSchedule? {
+        let body = try JSONDecoder().decode(Body.self, from: data)
+        guard let weeks = body.data?.weeks else { return nil }
+        return FloorSchedule(weeks: weeks.map { w in
+            let source = w.source_url.flatMap(URL.init(string:))
+            return Week(
+                week: w.week,
+                status: w.status ?? "unavailable",
+                sourceURL: source,
+                items: (w.items ?? []).enumerated().map { index, raw in
+                    Item(
+                        id: "\(w.week):\(raw.item_id?.value ?? raw.label ?? raw.title ?? String(index)):\(index)",
+                        label: raw.label,
+                        title: raw.title,
+                        category: raw.category,
+                        billID: raw.bill_id ?? FloorWeb.billID(fromPath: raw.bill_path),
+                        sourceURL: source,
+                        vote: raw.recorded_vote
+                    )
+                }
+            )
+        })
     }
 }
 

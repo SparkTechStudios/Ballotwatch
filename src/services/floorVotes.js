@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { partyBreaks } from '../../shared/partyBreaks.js'
+import { deriveResult } from '../../api/_lib/rollCallResult.js'
 
 // Reads the most recent recorded floor votes straight from the database for the
 // front page. Deliberately conservative: it only surfaces fields we can stand
@@ -46,36 +47,6 @@ export function parseBill(billId) {
     display: `${BILL_TYPE_LABELS[type] || type.toUpperCase()} ${number}`,
     href: `/bill/${congress}/${type}/${number}`,
   }
-}
-
-// Result word, derived only from a tally we trust. Uses the real thresholds:
-// cloture needs 60 in the Senate, suspension of the rules needs two-thirds,
-// everything else is a simple majority. Returns null when we shouldn't assert.
-// Mirrors api/_lib/rollCallResult.js deriveResult; keep the two in step.
-export function deriveResult(question, yea, nay, chamber = null, description = null) {
-  if (yea == null || nay == null) return null
-  const q = String(question || '').toLowerCase()
-  const text = `${q} ${String(description || '').toLowerCase()}`
-  const total = yea + nay
-  const twoThirds = total > 0 && yea / total >= 2 / 3
-  // The description says what a cloture motion is about (a nomination or a
-  // bill); for every other question only the question text decides.
-  const nominationCloture = /nominat|confirm/.test(text)
-  const nominationQuestion = /nominat|confirm/.test(q)
-  if (q.includes('cloture')) {
-    if (yea >= 60) return 'Cloture invoked'
-    if (nominationCloture) return yea > nay ? 'Cloture invoked' : 'Cloture rejected'
-    if (yea <= nay) return 'Cloture rejected'
-    return null
-  }
-  if (q.includes('override') || q.includes('veto')) return twoThirds ? 'Veto overridden' : 'Veto sustained'
-  if (q.includes('treaty') || q.includes('ratification')) return twoThirds ? 'Ratified' : 'Not ratified'
-  if (q.includes('suspend')) return twoThirds ? 'Passed' : 'Failed'
-  if (q.includes('waive') && chamber === 'Senate') return yea >= 60 ? 'Motion agreed to' : 'Motion rejected'
-  if (/\bmotion\b/.test(q) || q.includes('proceed')) return yea > nay ? 'Motion agreed to' : 'Motion rejected'
-  if (nominationQuestion) return yea > nay ? 'Confirmed' : 'Rejected'
-  if (yea === nay) return 'Failed on a tie'
-  return yea > nay ? 'Passed' : 'Failed'
 }
 
 // Reject impossible totals (double-counted ETL rows) and empty rows.
@@ -195,7 +166,7 @@ async function fetchRecentFloorVotes(fetchCount) {
         votedAt: c.voted_at || null,
         yea,
         nay,
-        result: deriveResult(c.question, yea, nay, chamber, c.description),
+        result: deriveResult(c.question, yea, nay, chamber, c.description, c.id),
       }
     })
 
@@ -214,7 +185,7 @@ async function fetchRecentFloorVotes(fetchCount) {
       if (!t) return
       v.yea = t.yea
       v.nay = t.nay
-      v.result = deriveResult(v.question, t.yea, t.nay, v.chamber, v.description)
+      v.result = deriveResult(v.question, t.yea, t.nay, v.chamber, v.description, v.id)
     }))
 
     return { votes, recordedThrough }

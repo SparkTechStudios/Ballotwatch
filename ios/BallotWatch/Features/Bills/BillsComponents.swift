@@ -355,6 +355,7 @@ extension BillDetailModel.Tally {
 
     var linkLabel: String {
         let day = DateParsing.date(from: date)?.formatted(Date.FormatStyle(timeZone: .gmt).month(.abbreviated).day())
-        return [voteQuestion, "\(result) \(yea) to \(nay)", day].compactMap { $0 }.joined(separator: " · ")
+        let count = [result, "\(yea) to \(nay)"].compactMap { $0 }.joined(separator: " ")
+        return [voteQuestion, count, day].compactMap { $0 }.joined(separator: " · ")
     }
 }

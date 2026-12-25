@@ -54,7 +54,7 @@ enum Glossary {
         ("motion to proceed", "motionToProceed"),
         ("nomination|confirmation", "nomination"),
         ("quorum", "quorum"),
-        ("veto", "veto"),
+        ("veto|objections of the president", "veto"),
         ("amendment", "amendment"),
         ("providing for consideration|\\brule\\b", "rule"),
     ]

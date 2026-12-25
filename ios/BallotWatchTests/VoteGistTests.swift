@@ -125,7 +125,8 @@ final class VoteGistTests: XCTestCase {
     }
 
     private func resultVote(_ question: String?, _ yes: Int, _ no: Int, senate: Bool = false) -> ProfileVote {
-        let id = senate ? "senate-119-1-6" : "house-119-2-339"
+        // The Senate id is newer than the Senate's lists, so only the count speaks.
+        let id = senate ? "senate-119-2-4999" : "house-119-2-339"
         let call = RollCall(id: id, billID: "119-hr-3495", question: question, description: nil, votedAt: nil, createdAt: nil)
         let stats = RollCallStats(rollCallID: id, demYea: yes, demNay: no, repYea: nil, repNay: nil, indYea: nil, indNay: nil)
         return ProfileVote(vote: row(nil).vote, call: call, stats: stats, fallbackTitle: nil)
@@ -148,6 +149,13 @@ final class VoteGistTests: XCTestCase {
         let item = resultVote("On Agreeing to the Amendment", 76, 350)
         XCTAssertEqual(item.result, "Amendment failed 76 to 350.")
         XCTAssertEqual(item.sheetSummary(member: "Bishop", party: .democrat), "Bishop voted against the amendment. It failed 76 to 350.")
+    }
+    func testSenateAmendmentStoredWithoutAQuestionIsNamed() {
+        let call = RollCall(id: "senate-119-1-564", billID: "119-s-2296", question: nil,
+                            description: "Curtis Amdt. No. 3697; To require a review of the methodologies.", votedAt: nil, createdAt: nil)
+        let stats = RollCallStats(rollCallID: call.id, demYea: 1, demNay: 46, repYea: 50, repNay: nil, indYea: nil, indNay: nil)
+        let item = ProfileVote(vote: row(nil).vote, call: call, stats: stats, fallbackTitle: nil)
+        XCTAssertEqual(item.result, "Amendment failed 51 to 46.")   // it needed 60
     }
     func testRecommitResultNamesTheMotion() {
         let item = resultVote("On Motion to Recommit", 205, 218)

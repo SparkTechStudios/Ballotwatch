@@ -107,7 +107,7 @@ private struct FloorScheduledColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            FloorColumnTitle(title: "Coming up", subtitle: "What House leaders plan to bring to a vote. A plan, not a promise.")
+            FloorColumnTitle(title: "Scheduled", subtitle: FloorSchedule.line)
             content
             Text(FloorSchedule.senateNote)
                 .font(Typo.inter(13))
@@ -179,6 +179,9 @@ private struct FloorScheduleWeeks: View {
             )
         } else {
             VStack(alignment: .leading, spacing: 0) {
+                if groups.contains(where: { $0.shown.contains { $0.billID != nil && $0.vote == .none } }) {
+                    FloorEmptyText(Text(FloorSchedule.votesNotChecked))
+                }
                 if let thisWeek, thisWeek.status != "published" {
                     FloorEmptyText(
                         Text("Nothing published for this week (")
@@ -383,14 +386,7 @@ struct FloorRecordedRow: View {
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     if !text.isEmpty { FloorRowTitle(text: text) }
-                    HStack(alignment: .center, spacing: 12) {
-                        foot
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.textMuted)
-                            .accessibilityHidden(true)
-                    }
+                    FloorOutcome(result: vote.result, yea: vote.yea, nay: vote.nay)
                 }
                 .contentShape(Rectangle())
             }
@@ -398,30 +394,36 @@ struct FloorRecordedRow: View {
             .accessibilityIdentifier("floorRow")
         }
     }
+}
 
-    @ViewBuilder
-    private var foot: some View {
-        if let result = vote.result {
-            Text(result)
-                .font(Typo.inter(13, 600))
-                .foregroundStyle(resultColor(result))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(resultColor(result).opacity(0.12)))
-        }
-        if let yea = vote.yea, let nay = vote.nay {
-            Text("Yes \(yea) · No \(nay)")
-                .font(Typo.inter(14, 500))
-                .monospacedDigit()
-                .foregroundStyle(theme.textSecondary)
-        }
-    }
+/// How a vote ended, the count, and the chevron to its page.
+private struct FloorOutcome: View {
+    let result: String?
+    let yea: Int?
+    let nay: Int?
+    @Environment(\.theme) private var theme
 
-    private func resultColor(_ result: String) -> Color {
-        switch FloorWeb.feedResultKind(result) {
-        case .pass: return theme.success
-        case .fail: return theme.error
-        case .neutral: return theme.textSecondary
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            if let result {
+                Text(result)
+                    .font(Typo.inter(13, 600))
+                    .foregroundStyle(FloorWeb.resultColor(result, theme))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(FloorWeb.resultColor(result, theme).opacity(0.12)))
+            }
+            if let yea, let nay {
+                Text("Yes \(yea) · No \(nay)")
+                    .font(Typo.inter(14, 500))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(theme.textMuted)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -450,15 +452,49 @@ private struct FloorScheduledRow: View {
                 }
             }
             FloorRowTitle(text: item.title ?? "Untitled floor item")
-            if let url = item.sourceURL {
-                Button { openURL(url) } label: {
-                    Text("Official schedule \u{2197}")
-                        .font(Typo.inter(13, 500))
-                        .foregroundStyle(theme.accent)
+            // What the record says about the vote; nothing when nobody could check.
+            switch item.vote {
+            case .some(.some(let vote)):
+                NavigationLink {
+                    RollCallScreen(rollCallID: vote.rollCallID, question: vote.question)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        // A step is named, because its result is not the bill's.
+                        if !vote.onPassage, let question = vote.question { state(question) }
+                        if vote.result == nil { state("Voted on \(FloorWeb.weekLabel(vote.votedAt))") }
+                        FloorOutcome(result: vote.result, yea: vote.tally?.yea, nay: vote.tally?.nay)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+            case .some(.none):
+                state(FloorSchedule.noVoteYet)
+            case .none:
+                EmptyView()
+            }
+            HStack(spacing: 16) {
+                if item.vote == .none || item.vote == .some(.none), let url = item.billID.flatMap(BillKey.init(id:))?.congressGovURL {
+                    link("Congress.gov", url)
+                }
+                if let url = item.sourceURL { link("Official schedule", url) }
             }
         }
+    }
+
+    private func state(_ text: String) -> some View {
+        Text(text)
+            .font(Typo.inter(14, 600))
+            .foregroundStyle(theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func link(_ text: String, _ url: URL) -> some View {
+        Button { openURL(url) } label: {
+            Text("\(text) \u{2197}")
+                .font(Typo.inter(13, 500))
+                .foregroundStyle(theme.accent)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -533,7 +569,7 @@ final class FeedModel: ObservableObject {
                 var v = vote
                 v.result = FloorVotes.deriveResult(
                     question: v.question, yea: v.yea, nay: v.nay,
-                    chamber: v.chamber, description: v.description
+                    chamber: v.chamber, description: v.description, rollCallID: v.id
                 )
                 return v
             }

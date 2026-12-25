@@ -3,6 +3,29 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.0.3] - 2026-12-25
+
+### Added
+
+- When the Vice President broke a tie in the Senate, the vote page says so. There are eight such votes in the 119th Congress, each checked against the Senate's own record.
+- `npm run data:senate-results` reads the Senate's vote lists and writes how every roll call ended for the website, the server and the iPhone app. Run it after the Senate votes.
+- `GET /api/v1/floor/schedule` gives each bill a `recorded_vote`: the House's latest vote on passage since that week began, otherwise its latest vote on the bill, or null.
+
+### Changed
+
+- A Senate vote newer than those lists says only what its count proves. A tie says "Tied" and links to the official record. A yes majority under 60 has no result word, only the count, except on nominations.
+- Senate votes on an amendment say "Amendment agreed to" or "Amendment rejected". "Passed" read as if the bill had passed. Points of order say "upheld" or "rejected", and rulings of the chair "upheld" or "overturned".
+- The iPhone app follows the same rule and shows a vote on a bill page even when it has no result word yet.
+- In the MCP tools, `result_derived` is the official outcome for a Senate vote. It is "Tied", no longer null, for a tie the lists do not reach yet.
+
+### Fixed
+
+- Senate results are the official ones. All 999 Senate votes of the 119th Congress now agree with the Senate's lists. 27 said the opposite, such as Pete Hegseth's confirmation ("Rejected") and the 2025 tax law, H.R. 1 ("Failed on a tie"), and 232 had no result.
+- This Week, on the website and in the iPhone app, says what happened to the bills on the House's schedule: the result, the count and a link to the vote, or "No recorded vote yet" with a link to the bill on Congress.gov. Every bill used to say "Not voted on yet", also when the House had already decided it. When the votes cannot be checked, the page says neither.
+- The page on the new Congress lists every new House member. Two from Louisiana were missing: Gabe Firment (5th District) and Blake Miguez (6th), both elected December 12. The House Clerk's list of December 17 is now the first House source, and a test compares the page with it.
+- That page also has two Senate seats right again, after the Senate's own state pages: Sherrod Brown has served since December 15, when Jon Husted left, and South Carolina's outgoing senator is Darline Graham.
+- Three House votes on a veto say how they ended. H.R. 504 and H.R. 131 said "Passed", although the House fell short of two-thirds and the vetoes stood. H.R. 185 now says "Veto overridden" instead of "Passed".
+
 ## [0.16.0.2] - 2026-12-25
 
 ### Fixed

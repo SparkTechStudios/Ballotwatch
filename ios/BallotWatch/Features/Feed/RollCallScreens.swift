@@ -234,6 +234,14 @@ private struct RollCallPage: View {
             .padding(.top, 12)
             .accessibilityHidden(true)
 
+            if let line = FloorVotes.tieLine(rollCallID: rc.id, result: rc.result, yea: tally.yea, nay: tally.nay) {
+                Text(line)
+                    .font(Typo.inter(16))
+                    .foregroundStyle(theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            }
+
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text("Yea means yes. Nay means no.")
                     .font(Typo.inter(13))
@@ -278,7 +286,7 @@ private struct RollCallPage: View {
                 Text(result.uppercased())
                     .font(Typo.mono(12))
                     .tracking(12 * 0.08)
-                    .foregroundStyle(FloorWeb.pageResultPassed(result) ? theme.success : theme.error)
+                    .foregroundStyle(FloorWeb.resultColor(result, theme))
                     .cssLineHeight(1.6, size: 12, mono: true)
                 InfoTerm("voteResult")
             }
@@ -374,7 +382,7 @@ private struct RollCallPage: View {
     private var colophon: some View {
         var methodology = AttributedString("Methodology")
         methodology.link = Config.siteURL.appendingPathComponent("methodology")
-        return (Text("Data from Congress.gov, the House Clerk, and the Senate. The result is derived from the tally and the question. ")
+        return (Text("Data from Congress.gov, the House Clerk, and the Senate. \(FloorVotes.resultSource(rollCallID: rc.id)) ")
             + Text(methodology))
             .font(Typo.inter(13))
             .foregroundStyle(theme.textMuted)
@@ -619,7 +627,7 @@ final class RollCallModel: ObservableObject {
             if let t = tally, !FloorVotes.isSane(yea: t.yea, nay: t.nay, chamber: meta.chamber) { tally = nil }
 
             let result = tally.flatMap {
-                FloorVotes.deriveResult(question: call.question, yea: $0.yea, nay: $0.nay, chamber: meta.chamber, description: call.description)
+                FloorVotes.deriveResult(question: call.question, yea: $0.yea, nay: $0.nay, chamber: meta.chamber, description: call.description, rollCallID: id)
             }
 
             let party = stats.map {

@@ -332,7 +332,8 @@ paths:
         consideration this week and next week (when published), parsed from the
         "Bills This Week" XML on docs.house.gov. The schedule names a week, not
         a day, and a listing is not a guarantee of a vote. Items later removed
-        from the schedule are omitted. The Senate does not publish a weekly
+        from the schedule are omitted. Each bill carries the House's recorded
+        vote on it since that week began. The Senate does not publish a weekly
         floor schedule in this format, so only the House is covered.
       parameters:
         - name: week
@@ -825,6 +826,48 @@ components:
               added_at:
                 type: string
                 nullable: true
+              recorded_vote:
+                type: object
+                nullable: true
+                description: >
+                  The House's latest vote on passage of this bill since the week
+                  began, otherwise its latest vote on the bill. Null when there
+                  is no recorded vote yet; many bills pass by voice, with no
+                  recorded vote. Left out when the votes could not be checked,
+                  on items without a bill_id, and for weeks before January 2025.
+                properties:
+                  roll_call_id:
+                    type: string
+                    example: house-119-2-382
+                  voted_at:
+                    type: string
+                    format: date
+                  question:
+                    type: string
+                    nullable: true
+                    example: On Motion to Suspend the Rules and Pass
+                  on_passage:
+                    type: boolean
+                    description: True for a vote on the whole bill or resolution. False for a step such as an amendment or a motion to recommit; the result is then the step's, not the bill's.
+                  tally:
+                    type: object
+                    nullable: true
+                    properties:
+                      yea:
+                        type: integer
+                      nay:
+                        type: integer
+                  result:
+                    type: string
+                    nullable: true
+                    description: Derived from the tally and the question
+                    example: Passed
+                  path:
+                    type: string
+                    example: /vote/119/house/2/382
+                  source_url:
+                    type: string
+                    example: https://clerk.house.gov/Votes/2026382
     RollCall:
       type: object
       properties:

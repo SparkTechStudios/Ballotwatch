@@ -401,7 +401,8 @@ final class BillDetailModel: ObservableObject {
         let chamber: Chamber?
         let date: String?
         let question: String?
-        let result: String
+        /// Nil when the record does not say how a new vote ended: the count shows alone.
+        let result: String?
         let parties: [PartySplit.Count]
         let yea: Int
         let nay: Int
@@ -683,9 +684,9 @@ final class BillDetailModel: ObservableObject {
             let chamber = call.meta?.chamber
             // Only tallies that pass the sanity check (some ingested rows
             // are double-counted).
-            guard FloorVotes.isSane(yea: s.totalYea, nay: s.totalNay, chamber: chamber),
-                  let result = FloorVotes.deriveResult(question: call.question, yea: s.totalYea, nay: s.totalNay, chamber: chamber, description: call.description)
-            else { return nil }
+            guard FloorVotes.isSane(yea: s.totalYea, nay: s.totalNay, chamber: chamber) else { return nil }
+            let result = FloorVotes.deriveResult(question: call.question, yea: s.totalYea, nay: s.totalNay, chamber: chamber,
+                                                 description: call.description, rollCallID: call.id)
             let parties: [PartySplit.Count] = [
                 .init(party: .republican, yes: s.repYea ?? 0, no: s.repNay ?? 0),
                 .init(party: .democrat, yes: s.demYea ?? 0, no: s.demNay ?? 0),

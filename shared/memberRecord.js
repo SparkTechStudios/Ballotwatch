@@ -10,9 +10,9 @@
 //     (the ETL tallies Yea, Nay, Present and Not Voting rows per member; the
 //     not-voting share is the same not_voting / total the attendance stat in
 //     api/v1/stats.js uses).
-//   - Each vote's result: derived from the roll call's tally and question with
-//     the thresholds in api/_lib/rollCallResult.js, and only when the tally
-//     passes the sanity check. Otherwise no result is shown.
+//   - Each vote's result: the Senate's official outcome, or for the House
+//     worked out from the tally and question (api/_lib/rollCallResult.js), and
+//     only when the tally passes the sanity check. Otherwise no result is shown.
 //
 // Deliberately left off: the party-majority match rate (a score, and its
 // methodology is not published on /methodology), sponsored-bill counts (the
@@ -102,7 +102,7 @@ export function shapeRecordVote(v, rollCall, rcStats) {
   const question = rollCall?.question || null
   const t = tallyFromStats(rcStats)
   const trusted = rcStats && meta ? saneTally(t.yea, t.nay, meta.chamber) : false
-  const result = trusted ? deriveResult(question, t.yea, t.nay, meta.chamber, rollCall?.description || null) : null
+  const result = trusted ? deriveResult(question, t.yea, t.nay, meta.chamber, rollCall?.description || null, v.roll_call_id) : null
   const billId = v.bill_id || v.bills?.id || rollCall?.bill_id || null
   const bill = billId ? recordBill(billId) : null
   const rawTitle = v.bills?.title ?? null

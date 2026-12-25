@@ -44,6 +44,15 @@ describe('getFloorSchedule', () => {
     })
   })
 
+  it('keeps "no recorded vote" apart from "could not be checked"', () => {
+    const body = structuredClone(API_BODY)
+    const [bill, other] = body.data.weeks[0].items
+    bill.recorded_vote = null
+    other.recorded_vote = { roll_call_id: 'house-119-2-290' }
+    expect(normalizeSchedule(body).weeks[0].items.map((i) => i.vote)).toEqual([null, { roll_call_id: 'house-119-2-290' }])
+    expect(normalizeSchedule(API_BODY).weeks[0].items[0].vote).toBeUndefined()
+  })
+
   it('gives non-bill items no bill or tell-your-rep link', () => {
     const s = normalizeSchedule(API_BODY)
     expect(s.weeks[0].items[1]).toMatchObject({ billHref: null, tellRepHref: null, title: 'A non-bill item' })

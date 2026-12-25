@@ -177,9 +177,9 @@ describe('get_member_record', () => {
     expect(out.serving_since).toBeNull()
   })
 
-  it('withholds a tied Senate result and a named House ballot position', async () => {
+  it('says a new Senate tie is tied and withholds a named House ballot position', async () => {
     seed()
-    const tie = 'senate-119-2-250'
+    const tie = 'senate-119-2-4999'   // newer than the Senate's lists
     const speaker = 'house-119-1-1'
     db.responses.votes = { data: [
       { roll_call_id: tie, position: 'Yea', voted_at: '2026-09-18' },
@@ -192,10 +192,10 @@ describe('get_member_record', () => {
     db.responses.roll_call_stats = { data: [{ roll_call_id: tie, dem_yea: 50, rep_nay: 50 }] }
 
     const out = await getMemberRecord({ bioguide_id: 'P000197' })
-    expect(out.recent_votes.map(({ question, position, result, position_note }) => ({ question, position, result, position_note }))).toEqual([
-      { question: 'On Passage', position: 'Yea', result: null, position_note: undefined },
+    expect(out.recent_votes.map(({ question, position, result, result_note, position_note }) => ({ question, position, result, result_note, position_note }))).toEqual([
+      { question: 'On Passage', position: 'Yea', result: 'Tied', result_note: expect.stringContaining('The Vice President may have cast the deciding vote'), position_note: undefined },
       {
-        question: 'Election of the Speaker', position: null, result: null,
+        question: 'Election of the Speaker', position: null, result: null, result_note: undefined,
         position_note: "Members voted for a candidate by name. BallotWatch records only Yea, Nay, Present and Not Voting, so each member's choice is not in this record; see source_url for the official record.",
       },
     ])

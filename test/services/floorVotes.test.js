@@ -101,6 +101,20 @@ describe('getRecentFloorVotes — tally sourcing', () => {
     expect(voteCountCalls).toHaveLength(0);
   });
 
+  it('takes Senate results from the official record, whichever table the count came from', async () => {
+    tableResponses['roll_calls'] = { data: [
+      rollCall('senate-119-1-15', null, 'On the Nomination', 'Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense'),
+      rollCall('senate-119-1-535', '119-hr-5371', 'On Passage of the Bill'),
+    ], error: null };
+    tableResponses['roll_call_stats'] = { data: [{ roll_call_id: 'senate-119-1-15', dem_nay: 47, rep_yea: 50, rep_nay: 3 }], error: null };
+    voteCounts['senate-119-1-535|Yea'] = 55;
+    voteCounts['senate-119-1-535|Nay'] = 45;
+
+    const { votes } = await getRecentFloorVotes(16);
+    expect(byId(votes, 'senate-119-1-15')).toMatchObject({ yea: 50, nay: 50, result: 'Confirmed' });
+    expect(byId(votes, 'senate-119-1-535')).toMatchObject({ yea: 55, nay: 45, result: 'Failed' });
+  });
+
   it('falls back to counting the votes table when roll_call_stats is missing the roll call', async () => {
     // This is the real-world state that broke the front page: the stats ETL
     // lags, so every recent roll call had a null tally and the landing page's

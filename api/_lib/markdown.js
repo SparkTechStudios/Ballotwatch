@@ -10,6 +10,7 @@ import { SITE_ORIGIN as SITE } from './site.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { recordHeadline, recordPath, recordSeatTitle } from '../../shared/memberRecord.js'
 import { memberPath } from '../../shared/memberSlug.js'
+import { resultBasis, resultMarkdown, RESULT_SOURCES, tieLine } from '../../shared/voteWords.js'
 
 function cell(s) {
   return String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim()
@@ -80,7 +81,7 @@ export function recordMarkdown(r) {
       lines.push(`| ${cell(v.voted_at)} | ${v.path ? `[${cell(v.roll_call_id)}](${SITE}${v.path})` : cell(v.roll_call_id)} | ${cell(v.question)} | ${v.bill ? `[${cell(v.bill.label)}](${SITE}${v.bill.path})${v.bill.title ? ` ${cell(v.bill.title)}` : ''}` : ''} | ${cell(v.position)} | ${cell(v.result)} | ${v.source_url ? `[record](${v.source_url})` : ''} |`)
     }
   }
-  lines.push('', 'Every member gets this same template. The votes are the most recent on record, not a selection; results are derived from the tally and the question.', '', `Full record and API: ${SITE}/llms.txt`)
+  lines.push('', 'Every member gets this same template. The votes are the most recent on record, not a selection. ' + RESULT_SOURCES, '', `Full record and API: ${SITE}/llms.txt`)
   return lines.join('\n') + '\n'
 }
 
@@ -95,7 +96,7 @@ export function rollCallMarkdown(rc) {
   if (rc.voted_at) lines.push(`- Date: ${rc.voted_at}`)
   if (rc.tally) lines.push(`- Tally: ${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.tally.present ? `, ${rc.tally.present} present` : ''}${rc.tally.notVoting ? `, ${rc.tally.notVoting} not voting` : ''}`)
   if (rc.party) lines.push(`- By party: D ${rc.party.dem.yea}-${rc.party.dem.nay}, R ${rc.party.rep.yea}-${rc.party.rep.nay}, I ${rc.party.ind.yea}-${rc.party.ind.nay}`)
-  if (rc.result) lines.push(`- Result (derived from tally and question): ${rc.result}`)
+  if (rc.result) lines.push(`- Result (${resultBasis(rc.id)}): ${rc.result}${tieLine(rc) ? `. ${tieLine(rc)}` : ''}`)
   lines.push(`- Canonical: ${SITE}${rollCallPath(rc.id)}`)
   if (rc.source_url) lines.push(`- Official record: ${rc.source_url}`)
   if (rc.updatedAt) lines.push(`- Data updated: ${rc.updatedAt}`)
@@ -132,7 +133,7 @@ export function billMarkdown(b) {
   if (!b.rollCalls.length) lines.push('No recorded floor vote yet.')
   else {
     lines.push('| Date | Chamber | Question | Tally | Result | Page |', '|---|---|---|---|---|---|')
-    for (const r of b.rollCalls) lines.push(`| ${cell(r.voted_at)} | ${cell(r.chamber)} | ${cell(r.question)} | ${r.tally ? `${r.tally.yea}-${r.tally.nay}` : ''} | ${cell(r.result)} | ${SITE}${rollCallPath(r.id)} |`)
+    for (const r of b.rollCalls) lines.push(`| ${cell(r.voted_at)} | ${cell(r.chamber)} | ${cell(r.question)} | ${r.tally ? `${r.tally.yea}-${r.tally.nay}` : ''} | ${cell(resultMarkdown(r))} | ${SITE}${rollCallPath(r.id)} |`)
   }
   lines.push('', `Full record and API: ${SITE}/llms.txt`)
   return lines.join('\n') + '\n'

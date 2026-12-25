@@ -22,11 +22,11 @@ export function IncomingProfile() {
       </header>
       <h2>2026 Election</h2>
       <p>{member.prior
-        ? (member.code === 'OK' ? 'Succeeded ' : 'Elected to succeed ') + member.prior + '.'
+        ? (member.status === 'Already serving' ? 'Succeeded ' : 'Elected to succeed ') + member.prior + '.'
         : member.office === 'Delegate' ? 'Elected as a nonvoting House delegate.' : 'Elected to represent ' + member.seat + ' in the 120th Congress.'}</p>
       {member.status !== 'Elected in 2026' && <p>{member.status}.</p>}
       {member.bio && <p>{member.bio}</p>}
-      <a className="btn-text" href={sources[member.prior ? 0 : 4][1]}>Election source</a>
+      <a className="btn-text" href={sources.find(([label]) => label === (member.prior ? 'Senate election list' : 'House election list'))[1]}>Election source</a>
     </> : <h1>Profile Unavailable</h1>}
   </article>
 }

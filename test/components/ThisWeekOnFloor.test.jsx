@@ -24,7 +24,7 @@ function item(n, overrides = {}) {
   return {
     id: `2026-09-14:${n}`, label: `H.R. ${n}`, title: `Bill number ${n} Act`, category: 'Suspension',
     categoryType: 'Items that may be considered under suspension of the rules', billId: `119-hr-${n}`,
-    billHref: `/bill/119/hr/${n}`, tellRepHref: `/bill/119/hr/${n}#tell-your-rep`, week: '2026-09-14', sourceUrl: SOURCE,
+    billHref: `/bill/119/hr/${n}`, tellRepHref: `/bill/119/hr/${n}#tell-your-rep`, week: '2026-09-14', sourceUrl: SOURCE, vote: null,
     ...overrides,
   }
 }
@@ -114,6 +114,43 @@ describe('ThisWeekOnFloor', () => {
     expect(container.querySelectorAll('.twof-tally')).toHaveLength(1)
   })
 
+  it('ends a scheduled bill with the vote, with "no recorded vote yet", or with neither when nobody could check', async () => {
+    const vote = (roll, extra) => ({ roll_call_id: `house-119-2-${roll}`, voted_at: '2026-09-15', question: 'On Passage', on_passage: true, tally: { yea: 331, nay: 90 }, result: 'Passed', path: `/vote/119/house/2/${roll}`, ...extra })
+    services.getFloorSchedule.mockResolvedValue(published([
+      item(1, { vote: vote(382) }),
+      item(2, { vote: vote(383, { question: 'On Motion to Recommit', on_passage: false, tally: { yea: 209, nay: 213 }, result: 'Motion rejected' }) }),
+      item(3, { vote: vote(384, { tally: null, result: null }) }),
+      item(4),
+      item(5, { vote: undefined }),
+      item(6, { label: 'Motion', billId: null, billHref: null, tellRepHref: null, vote: undefined }),
+    ]))
+    services.getRecentFloorVotes.mockResolvedValue(null)
+    const { container } = renderIt()
+    await screen.findByText('H.R. 1')
+    const feet = [...container.querySelectorAll('.twof-row--scheduled .twof-row-foot')]
+    expect(feet.map((f) => [...f.querySelectorAll('a, span:not(.twof-srcs)')].map((c) => c.textContent))).toEqual([
+      ['Passed', '331 yes, 90 no', 'House Roll 382', 'Tell your rep what you think', 'docs.house.gov'],
+      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'Tell your rep before the vote', 'docs.house.gov'],
+      ['Voted on Sep 15', 'House Roll 384', 'Tell your rep what you think', 'docs.house.gov'],
+      ['No recorded vote yet', 'Tell your rep before the vote', 'Congress.gov', 'docs.house.gov'],
+      ['Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['docs.house.gov'],
+    ])
+    expect(screen.getByText('House Roll 382')).toHaveAttribute('href', '/vote/119/house/2/382')
+    expect(screen.getByText('Passed')).toHaveClass('twof-result--pass')
+    expect(screen.getAllByText('Congress.gov')[0]).toHaveAttribute('href', 'https://www.congress.gov/bill/119th-congress/house-bill/4')
+    expect(screen.getByText('We couldn’t check for votes on these bills right now.')).toBeInTheDocument()
+    expect(screen.getByText(/Many bills pass by voice, with no recorded vote\./)).toBeInTheDocument()
+  })
+
+  it('does not say it could not check when only items without a bill have no vote', async () => {
+    services.getFloorSchedule.mockResolvedValue(published([item(1), item(2, { label: 'Motion', billId: null, billHref: null, tellRepHref: null, vote: undefined })]))
+    services.getRecentFloorVotes.mockResolvedValue(null)
+    renderIt()
+    await screen.findByText('Motion')
+    expect(screen.queryByText(/couldn’t check/)).toBeNull()
+  })
+
   it('omits the Recorded column and its query when showRecorded is false', async () => {
     services.getFloorSchedule.mockResolvedValue(published([item(7)]))
     renderIt({ showRecorded: false })
@@ -128,7 +165,7 @@ describe('ThisWeekOnFloor', () => {
     renderIt()
     await screen.findByText('Motion')
     expect(screen.getByText('Motion').closest('a')).toBeNull()
-    await waitFor(() => expect(screen.queryByText('Tell your rep before the vote')).toBeNull())
+    await waitFor(() => expect(screen.queryByText(/Tell your rep/)).toBeNull())
   })
 
   it('formats week labels without a timezone shift', () => {

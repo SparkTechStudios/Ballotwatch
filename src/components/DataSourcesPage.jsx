@@ -9,7 +9,7 @@ import '../styles/InfoPage.css'
 // src/data/infoPages.js with notes on which code each line was checked against.
 
 const COMPUTED = [
-  'A roll call’s result, from its tally and its question, using the real threshold (simple majority, 60 votes, or two-thirds). When the record doesn’t say which applies, we don’t assert one.',
+  'A House roll call’s result, from its tally and its question: a simple majority, or two-thirds where the rules ask for it. A Senate result is the one in the Senate’s own record.',
   'Vote counts on a member’s record: votes cast and not voting this Congress.',
   'A bill’s stage (introduced, in committee, passed), read from its latest official action.',
 ]

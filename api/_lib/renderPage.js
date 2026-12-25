@@ -6,7 +6,7 @@
 // pages to keep the swap quiet. The roll-call page also embeds its data as
 // JSON so the React page can render without refetching.
 
-import { rollCallPath } from './rollCallResult.js'
+import { officialRollCallUrl, rollCallPath, TIED } from './rollCallResult.js'
 import { billPath, billLabel } from './pages.js'
 import { congressOrdinal } from './billCard.js'
 import { SITE_ORIGIN as SITE } from './site.js'
@@ -17,7 +17,7 @@ import {
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
-import { absentLine, partyLine, partySplit, sayPosition, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, partyLine, partySplit, resultSource, RESULT_SOURCES, sayPosition, tieLine, voteHeadline } from '../../shared/voteWords.js'
 import { memberTally, memberTallySentence, memberFaq, memberFaqJsonLd as faqJsonLd } from '../../shared/memberFaq.js'
 
 
@@ -99,7 +99,7 @@ export function stageStatus(stage) {
   }
 }
 
-const COLOPHON_RC = 'Data from Congress.gov, the House Clerk, and the Senate. The result is derived from the tally and the question.'
+const COLOPHON_RC = 'Data from Congress.gov, the House Clerk, and the Senate.'
 
 // Mirrors Navigation.jsx so broadsheet.css styles the masthead before React mounts.
 export function chrome(inner) {
@@ -350,7 +350,7 @@ export function renderRecordBody(r) {
     ${votesBlock}
   </section>
   <footer class="rec-colophon">
-    <p>Every member's card uses this same template and the same facts. The votes listed are the ${RECORD_VOTE_LIMIT} most recent on record, not a selection. Results are derived from the official tally and the question.</p>
+    <p>Every member's card uses this same template and the same facts. The votes listed are the ${RECORD_VOTE_LIMIT} most recent on record, not a selection. ${RESULT_SOURCES}</p>
     <p>${r.updatedAt ? `Data recorded through ${escapeHtml(fmtDate(r.updatedAt))}. ` : ''}Sources: <a href="${safeUrl(r.sources.congressGov)}" rel="noopener">Congress.gov</a> · <a href="${safeUrl(r.sources.bioguide)}" rel="noopener">Bioguide</a> · <a href="${safeUrl(r.sources.chamberVotes)}" rel="noopener">${r.chamber === 'senate' ? 'Senate.gov roll call votes' : 'House Clerk roll call votes'}</a> · <a href="/methodology">Methodology</a></p>
   </footer>
 </article>`)
@@ -410,6 +410,8 @@ export function renderRollCallBody(rc) {
   const standfirst = headline.billLeads
     ? `${escapeHtml(headline.asked)}${billLink ? ` on ${billLink}` : ''}`
     : billLink ? `On ${billLink}${rc.bill.title || rc.description ? `: ${escapeHtml(rc.bill.title || rc.description)}` : ''}` : escapeHtml(rc.description || '')
+  const tied = tieLine(rc)
+  const tie = tied ? `<p class="rc-tie">${rc.result === TIED && src ? `<a href="${src}" target="_blank" rel="noopener noreferrer">${tied}</a>` : tied}</p>` : ''
   const side = (n, word, cls, line) => `<div><p class="crowd-count ${cls}"><span>${n}</span> <span class="crowd-word">${word}</span></p><p class="crowd-who">${escapeHtml(line)}</p></div>`
 
   // Same control row RollCallPage.jsx renders, so mounting replaces it in
@@ -423,14 +425,14 @@ export function renderRollCallBody(rc) {
     <p class="rc-kicker">${escapeHtml(rc.chamber)}${rc.voted_at ? ` · ${escapeHtml(fmtDate(rc.voted_at))}` : ''} · Roll call ${rc.roll} · Session ${rc.session} · ${escapeHtml(ordinal(rc.congress))} Congress</p>
   </header>
   <section class="rc-tally" aria-label="The count">
-    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
+    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${tie}` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
     <div class="rc-actions">${src ? `<a class="rc-action-btn btn-outline btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}${billSrc ? `<a class="rc-action-btn btn-outline btn-sm" href="${billSrc}" target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>` : ''}</div>
   </section>
   <section class="rc-section">
     <h2 class="rc-section-title">How Each Member Voted</h2>
     ${rows ? `${filter}<ul class="rc-list">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
   </section>
-  <footer class="rc-colophon">${COLOPHON_RC} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
+  <footer class="rc-colophon">${COLOPHON_RC} ${resultSource(rc.id)} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)
 }
 
@@ -485,7 +487,7 @@ export function renderBillBody(b) {
     const p = rollCallPath(r.id)
     const asked = escapeHtml(r.question || 'Recorded vote')
     const t = r.tally
-    return `<li class="bill-tally-card"><div class="bill-tally-chamber">${escapeHtml(r.chamber || '')}</div>${r.voted_at ? `<div class="bill-tally-date">${escapeHtml(fmtDate(r.voted_at))}</div>` : ''}<div class="bill-tally-question">${p ? `<a href="${p}">${asked}</a>` : asked}</div>${t ? `<div class="bill-tally-counts"><span><b>${t.yea}</b> Yes</span><span><b>${t.nay}</b> No</span></div><div class="bill-tally-bar" aria-hidden="true"><div class="bill-tally-bar-yea" style="flex:${t.yea}"></div><div class="bill-tally-bar-nay" style="flex:${t.nay}"></div></div>${r.result ? `<div class="bill-tally-result-row"><span class="bill-tally-result ${escapeHtml(r.resultKind || '')}">${escapeHtml(r.result)}</span></div>` : ''}` : ''}</li>`
+    return `<li class="bill-tally-card"><div class="bill-tally-chamber">${escapeHtml(r.chamber || '')}</div>${r.voted_at ? `<div class="bill-tally-date">${escapeHtml(fmtDate(r.voted_at))}</div>` : ''}<div class="bill-tally-question">${p ? `<a href="${p}">${asked}</a>` : asked}</div>${t ? `<div class="bill-tally-counts"><span><b>${t.yea}</b> Yes</span><span><b>${t.nay}</b> No</span></div><div class="bill-tally-bar" aria-hidden="true"><div class="bill-tally-bar-yea" style="flex:${t.yea}"></div><div class="bill-tally-bar-nay" style="flex:${t.nay}"></div></div>${r.result ? `<div class="bill-tally-result-row"><span class="bill-tally-result ${escapeHtml(r.resultKind || '')}">${escapeHtml(r.result)}</span>${r.result === TIED ? ` <a href="${officialRollCallUrl(r.id)}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}</div>` : ''}` : ''}</li>`
   }).join('')
   const status = stageStatus(b.legislative_stage)
   const src = safeUrl(b.source_url)

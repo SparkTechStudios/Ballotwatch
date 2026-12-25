@@ -233,7 +233,7 @@ export const GLOSSARY = {
   voteResult: {
     term: 'Vote result',
     group: 'votes',
-    def: 'Whether the question being voted on won or lost. "Passed" and "Agreed to" mean it won; "Failed" and "Rejected" mean it lost.',
+    def: 'Whether the question being voted on won or lost. "Passed" and "Agreed to" mean it won; "Failed" and "Rejected" mean it lost. The Vice President votes only to break a tie in the Senate.',
   },
   partySplit: {
     term: 'Party split',
@@ -368,7 +368,7 @@ const QUESTION_TERMS = [
   [/motion to proceed/i, 'motionToProceed'],
   [/nomination|confirmation/i, 'nomination'],
   [/quorum/i, 'quorum'],
-  [/veto/i, 'veto'],
+  [/veto|objections of the president/i, 'veto'],
   [/amendment/i, 'amendment'],
   [/providing for consideration|\brule\b/i, 'rule'],
 ]

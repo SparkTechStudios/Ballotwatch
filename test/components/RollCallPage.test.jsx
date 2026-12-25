@@ -43,6 +43,22 @@ afterEach(cleanup)
 
 // This one test walks many renders; under load it has exceeded the 5 s default.
 describe('RollCallPage', { timeout: 30000 }, () => {
+  it('says who broke a Senate tie, or links the official record when we do not know', async () => {
+    const senate = { ...rollCall, id: 'senate-119-1-15', chamberKey: 'senate', chamber: 'Senate', session: 1, number: 15, question: 'On the Nomination', bill: null, votes: [], tally: { yea: 50, nay: 50, present: 0, notVoting: 0 }, result: 'Confirmed' }
+    services.getRollCall.mockResolvedValue(senate)
+    const { container, unmount } = renderAt('/vote/119/senate/1/15')
+    expect((await screen.findByText('The Vice President broke the tie.')).className).toBe('rc-tie')
+    expect(container.querySelector('.rc-result').className).toBe('rc-result rc-result-passed')
+    expect(container.querySelector('.rc-colophon').textContent).toContain('The result is the one in the Senate’s official record.')
+    unmount()
+
+    const sourceUrl = 'https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_04999.htm'
+    services.getRollCall.mockResolvedValue({ ...senate, id: 'senate-119-2-4999', session: 2, number: 4999, result: 'Tied', sourceUrl })
+    const open = renderAt('/vote/119/senate/2/4999').container
+    expect((await screen.findByRole('link', { name: 'The official record says whether the Vice President broke the tie.' })).getAttribute('href')).toBe(sourceUrl)
+    expect(open.querySelector('.rc-result').className.trim()).toBe('rc-result rc-result-')
+  })
+
   it('renders the record, filters members by name, state, and position, and handles missing roll calls', async () => {
     services.getRollCall.mockResolvedValue(rollCall)
     const { container } = renderAt('/vote/119/house/2/295')

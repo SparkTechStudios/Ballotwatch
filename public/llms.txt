@@ -25,7 +25,7 @@
 
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
-- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded; a roll call's result (Passed, Failed, ...) is derived from the tally and the question.
+- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A Senate roll call's result (Passed, Rejected, ...) is the one in the Senate's official record; a House result is derived from the tally and the question.
 - Bill explanations marked as AI-written summarize the official CRS summary; quote the CRS summary for anything precise.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 
@@ -42,7 +42,7 @@
 - MCP server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json
 - Human page: https://www.ballotwatch.io/open#download
 
-BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested; the only derived field is a roll call's result, computed from the tally and the question. Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
+BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested; the only derived field is a House roll call's result, computed from the tally and the question. Senate results come from the Senate's official record. Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
 
 ## Canonical URLs
 
@@ -69,7 +69,7 @@ The app pages need a free account in the browser: your saved representatives, th
 
 - Base: https://www.ballotwatch.io/api/v1
 - OpenAPI: https://www.ballotwatch.io/openapi.yaml
-- Endpoints: /members, /members/{bioguide_id}, /members/{bioguide_id}/votes, /members/{bioguide_id}/stats, /bills, /bills/{id}, /votes, /votes/{roll_call_id}, /stats, /search?q=, /datasets (the open-data manifest), /floor/schedule (House weekly floor schedule, this week and next, parsed from docs.house.gov; the Senate publishes no equivalent)
+- Endpoints: /members, /members/{bioguide_id}, /members/{bioguide_id}/votes, /members/{bioguide_id}/stats, /bills, /bills/{id}, /votes, /votes/{roll_call_id}, /stats, /search?q=, /datasets (the open-data manifest), /floor/schedule (House weekly floor schedule, this week and next, parsed from docs.house.gov, with the House's recorded vote on each bill; the Senate publishes no equivalent)
 - Ids: bioguide ids like P000197; bill ids like 119-hr-1; roll-call ids like house-119-2-295 (chamber-congress-session-roll)
 - Limits: 60 requests per minute and 5,000 per day per IP without a key. A free key (sign in at https://www.ballotwatch.io/developers/keys, no payment) raises this to 600 per minute with no monthly cap. Send it as `Authorization: Bearer bw_live_...`. Over the limit you get 429 with `Retry-After`.
 - Every response carries `meta.data_updated_at`; single records carry a `Link: <official source>; rel="canonical"` header.

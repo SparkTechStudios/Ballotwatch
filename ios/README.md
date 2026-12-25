@@ -80,7 +80,7 @@ writes `Secrets.plist` from them and refuses to archive without them.
 | Tab | What it does |
 |---|---|
 | **My Rep** | ZIP or street address → your House member and two senators. Address goes through the Census geocoder for an exact district; a bare ZIP resolves to a state and shows the whole delegation, because ZIPs cross district lines. "Use my location" does the same lookup by coordinate. |
-| **Floor** | Every recorded roll call, newest first, with sanity-checked tallies and derived results. Drills into the bill, or into a member-by-member breakdown. |
+| **Floor** | Every recorded roll call, newest first, with sanity-checked tallies and results. Drills into the bill, or into a member-by-member breakdown. |
 | **Bills** | Search and browse 180,000+ bills. Server-side search with debounce and pagination. Bill detail carries the official CRS summary, the cached AI explanation, roll-call results with party splits, committee routing, and the sponsor. |
 | **Members** | The full roster, filterable by chamber and party, searchable by name or state. Member detail is an article: vote record, independence score, policy breakdown, notable votes, sponsored bills, full voting history. |
 | **More** | Account, watched bills, followed members, data provenance, and the methodology page. |
@@ -149,9 +149,12 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
   zero and no larger than the chamber (435 / 100). Some ingested
   `roll_call_stats` rows double-count party columns; those are suppressed. Where
   the batch job lags, counts are recomputed from individual votes instead.
-- **Results use real thresholds.** Cloture needs 60. Suspension of the rules
-  needs two-thirds. Nominations and motions to proceed have their own language.
-  A tie is reported as a failure.
+- **Senate results are the official ones.** `SenateResults.generated.swift`
+  holds how each roll call ended, from the Senate's own lists; the website's
+  script writes it (`npm run data:senate-results`). A vote newer than the lists
+  says only what its count proves, and a tie says "Tied".
+- **House results use real thresholds.** Suspension of the rules needs
+  two-thirds, everything else a simple majority, and a tie fails.
 - **Placeholder bill titles are hidden.** Titles that merely repeat the bill
   number show as the number alone.
 - **Independence** counts only Yea/Nay votes where a party breakdown exists.

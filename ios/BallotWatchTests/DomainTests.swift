@@ -44,12 +44,12 @@ final class FloorVoteRulesTests: XCTestCase {
             FloorVotes.deriveResult(question: "On the Cloture Motion", yea: 44, nay: 50, chamber: .senate),
             "Cloture rejected"
         )
-        // Over half but under 60, and nothing says it's a nomination: the
-        // threshold is unknown, so no result (matches the web).
+        // Over half but under 60 on a bill: the count does not settle it, so
+        // no result (matches the web).
         XCTAssertNil(
             FloorVotes.deriveResult(
                 question: "On the Cloture Motion", yea: 53, nay: 47, chamber: .senate,
-                description: "Motion to Invoke Cloture: Keith Sonderling to be Secretary of Labor"
+                description: "Motion to Invoke Cloture: Motion to Proceed to S. 3385; A bill to amend the Internal Revenue Code."
             )
         )
     }
@@ -59,10 +59,126 @@ final class FloorVoteRulesTests: XCTestCase {
         XCTAssertEqual(
             FloorVotes.deriveResult(
                 question: "On the Cloture Motion", yea: 52, nay: 46, chamber: .senate,
-                description: "Motion to Invoke Cloture: Executive Calendar #812; Nomination of Jane Doe"
+                description: "Motion to Invoke Cloture: Keith Sonderling to be Secretary of Labor"
             ),
             "Cloture invoked"
         )
+        XCTAssertEqual(
+            FloorVotes.deriveResult(
+                question: "On the Cloture Motion", yea: 51, nay: 44, chamber: .senate,
+                description: "Motion to Invoke Cloture: En Bloc Nominations Provided for Under the Provisions of S.Res. 979"
+            ),
+            "Cloture invoked"
+        )
+        // A resolution about nominations is not a nomination.
+        XCTAssertNil(
+            FloorVotes.deriveResult(
+                question: "On the Cloture Motion", yea: 52, nay: 47, chamber: .senate,
+                description: "Motion to Invoke Cloture: S. Res. 377; An executive resolution authorizing the en bloc consideration of certain nominations."
+            )
+        )
+    }
+
+    func testHouseAsksAboutAVetoInTheConstitutionsWords() {
+        let question = "Passage, Objections of the President To The Contrary Notwithstanding"
+        XCTAssertEqual(FloorVotes.deriveResult(question: question, yea: 415, nay: 5, chamber: .house), "Veto overridden")
+        XCTAssertEqual(FloorVotes.deriveResult(question: question, yea: 236, nay: 188, chamber: .house), "Veto sustained")
+        XCTAssertEqual(Glossary.termForQuestion(question), "veto")
+    }
+
+    // MARK: Senate results come from the official record
+
+    private func senate(_ question: String?, _ yea: Int, _ nay: Int, _ description: String?, id: String = "senate-119-2-4999") -> String? {
+        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: .senate, description: description, rollCallID: id)
+    }
+
+    func testOfficialSenateResults() {
+        XCTAssertEqual(senate("On the Nomination", 50, 50, "Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense", id: "senate-119-1-15"), "Confirmed")
+        XCTAssertEqual(senate("On Passage of the Bill", 50, 50, "H.R. 1, as Amended; A bill to provide for reconciliation.", id: "senate-119-1-372"), "Passed")
+        XCTAssertEqual(senate("On Passage of the Bill", 55, 45, "Upon Reconsideration, H.R. 5371; A bill making continuing appropriations.", id: "senate-119-1-535"), "Failed")
+        XCTAssertEqual(senate("On the Joint Resolution", 50, 50, "S. J. Res. 82; A joint resolution.", id: "senate-119-1-654"), "Failed on a tie")
+        // Stored without a question: the description says what it was.
+        XCTAssertEqual(senate(nil, 50, 50, "Graham Amdt. No. 2848; To improve the bill.", id: "senate-119-1-370"), "Amendment agreed to")
+        XCTAssertEqual(senate(nil, 56, 44, "Motion to Waive Section 313(b)(1)(D) of the CBA Re: Cornyn Amdt. No. 2705; To reduce the FMAP.", id: "senate-119-1-342"), "Motion rejected")
+        XCTAssertEqual(senate(nil, 53, 47, "Motion to Invoke Cloture on Husted Amdt. No. 4732; To require photo ID.", id: "senate-119-2-73"), "Cloture rejected")
+        XCTAssertEqual(senate("On the Point of Order", 50, 50, "Is the Point of Order Well Taken Re: To the Privilege Status of S.J. Res. 98 ; A joint resolution.", id: "senate-119-2-9"), "Point of order upheld")
+    }
+
+    func testNewSenateVoteSaysOnlyWhatItsCountProves() {
+        XCTAssertEqual(senate("On Passage of the Bill", 40, 58, nil), "Failed")
+        XCTAssertEqual(senate("On the Nomination", 51, 47, "Confirmation: Jane Doe, of Ohio, to be United States Attorney"), "Confirmed")
+        XCTAssertEqual(senate("On Passage of the Bill", 60, 39, nil), "Passed")
+        XCTAssertEqual(senate("On Overriding the Veto", 62, 37, nil), "Veto sustained")
+        XCTAssertEqual(senate("On Overriding the Veto", 67, 33, nil), "Veto overridden")
+        XCTAssertEqual(senate("On the Motion to Suspend the Rules", 61, 39, nil), "Motion rejected")
+        XCTAssertEqual(senate("On the Cloture Motion", 51, 44, "Motion to Invoke Cloture: En Bloc Nominations Provided for Under the Provisions of S.Res. 979"), "Cloture invoked")
+        XCTAssertNil(senate("On the Cloture Motion", 53, 47, "Motion to Invoke Cloture: S. Res. 520, a resolution authorizing en bloc consideration of nominations"))
+        XCTAssertEqual(senate("On the Nomination", 50, 50, nil), FloorVotes.tied)
+        XCTAssertNil(senate("On Passage of the Bill", 55, 45, nil))
+        XCTAssertNil(senate("On the Motion to Proceed", 52, 48, "Motion to Proceed to S. 940; A bill."))
+        XCTAssertNil(senate(nil, 53, 43, "Scott (FL) Amdt. No. 3535; To require Senate confirmation of an inspector general."))
+        XCTAssertNil(senate("On the Decision of the Chair", 45, 53, nil))
+    }
+
+    func testTieLineNamesTheVicePresidentOnlyWhereTheRecordDoes() {
+        XCTAssertEqual(FloorVotes.tieLine(rollCallID: "senate-119-1-15", result: "Confirmed", yea: 50, nay: 50), "The Vice President broke the tie.")
+        XCTAssertNil(FloorVotes.tieLine(rollCallID: "senate-119-1-654", result: "Failed on a tie", yea: 50, nay: 50))
+        XCTAssertNil(FloorVotes.tieLine(rollCallID: "senate-119-1-16", result: "Cloture invoked", yea: 61, nay: 39))
+        XCTAssertEqual(FloorVotes.tieLine(rollCallID: "senate-119-2-4999", result: FloorVotes.tied, yea: 50, nay: 50),
+                       "The official record says whether the Vice President broke the tie.")
+    }
+
+    func testResultColour() {
+        XCTAssertEqual(FloorVotes.succeeded("Ruling upheld"), true)
+        XCTAssertEqual(FloorVotes.succeeded("Amendment agreed to"), true)
+        XCTAssertEqual(FloorVotes.succeeded("Veto sustained"), false)
+        XCTAssertEqual(FloorVotes.succeeded("Ruling overturned"), false)
+        XCTAssertNil(FloorVotes.succeeded(FloorVotes.tied))
+        XCTAssertEqual(FloorWeb.resultKind(nil), .neutral)
+    }
+
+    /// The website's fixture: all 999 Senate votes of the 119th Congress with
+    /// the Senate's own result. The app must agree with every one.
+    func testAgreesWithTheSenateOnAll999Votes() throws {
+        struct Fixture: Decodable { let votes: [[String]]; let storedWithoutQuestion: [[String]] }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../test/fixtures/senateVotes119.json").standardized
+        guard let data = try? Data(contentsOf: url) else { throw XCTSkip("The repository is not on this machine.") }
+        let fixture = try JSONDecoder().decode(Fixture.self, from: data)
+        var checked = 0
+        func check(_ official: String, _ question: String?, _ vote: String, _ description: String?) {
+            let numbers = vote.split(whereSeparator: { "- ".contains($0) }).compactMap { Int($0) }
+            let expected = !["Rejected", "Not Sustained"].contains(official)
+            let id = "senate-119-\(numbers[0])-\(numbers[1])"
+            let result = senate(question, numbers[2], numbers[3], description, id: id)
+            XCTAssertEqual(result.flatMap(FloorVotes.succeeded), expected, "\(id) \(official): \(result ?? "nil")")
+            // Without the record, the count may say nothing but never the opposite.
+            let counted = FloorVotes.deriveResult(question: question, yea: numbers[2], nay: numbers[3], chamber: .senate, description: description)
+            if let word = counted, let claim = FloorVotes.succeeded(word) { XCTAssertEqual(claim, expected, "\(id) by count: \(word)") }
+            checked += 1
+        }
+        for row in fixture.votes { for vote in row[2].components(separatedBy: ", ") { check(row[0], row[1], vote, nil) } }
+        for row in fixture.storedWithoutQuestion { check(row[0], nil, row[1], row[2]) }
+        XCTAssertEqual(checked, 999)
+    }
+
+    // MARK: The House schedule
+
+    func testScheduleKeepsNoVoteApartFromNotChecked() throws {
+        let json = """
+        {"data":{"weeks":[{"week":"2026-12-21","status":"published","source_url":"https://docs.house.gov/floor/","items":[
+          {"item_id":1,"label":"S. 2440","bill_id":"119-s-2440","recorded_vote":{"roll_call_id":"house-119-2-381","voted_at":"2026-12-21","question":"On Motion to Suspend the Rules and Pass","on_passage":true,"tally":{"yea":159,"nay":173},"result":"Failed","path":"/vote/119/house/2/381","source_url":"https://clerk.house.gov/Votes/2026381"}},
+          {"item_id":"2","label":"S. 4035","bill_id":"119-s-4035","recorded_vote":null},
+          {"item_id":"3","label":"S. 1262","bill_id":"119-s-1262"}
+        ]}]}}
+        """
+        let items = try XCTUnwrap(try FloorSchedule.parse(Data(json.utf8))).weeks[0].items
+        XCTAssertEqual(items.map(\.id), ["2026-12-21:1:0", "2026-12-21:2:1", "2026-12-21:3:2"])
+        let vote = try XCTUnwrap(try XCTUnwrap(items[0].vote))
+        XCTAssertEqual(vote.result, "Failed")
+        XCTAssertEqual(vote.tally, .init(yea: 159, nay: 173))
+        XCTAssertEqual(items[1].vote, .some(nil), "Null means checked, and no recorded vote yet")
+        XCTAssertEqual(items[2].vote, .none, "A missing field means nobody could check")
     }
 
     func testSuspensionNeedsTwoThirds() {

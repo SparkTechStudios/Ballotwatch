@@ -6,9 +6,10 @@
 // is left out when that read failed.
 
 import { chrome, escapeHtml, injectIntoShell, fmtDate, clampText, ordinal } from './renderPage.js'
-import { rollCallPath } from './rollCallResult.js'
+import { officialRollCallUrl, rollCallPath, TIED } from './rollCallResult.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { breakSeat, PARTY_BREAKS_SHOWN } from '../../shared/partyBreaks.js'
+import { resultBasis, resultMarkdown } from '../../shared/voteWords.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { staticPageTitle } from './staticPages.js'
 import { staticContent } from './staticContent.js'
@@ -29,6 +30,11 @@ export function voteSummary(v) {
   if (v.tally) parts.push(`${v.tally.yea} yes, ${v.tally.nay} no`)
   if (v.result) parts.push(v.result)
   return parts.join(' · ')
+}
+
+// Next to a Senate tie we cannot settle: the record that does.
+export function tiedLink(v) {
+  return v.result === TIED ? ` · <a href="${escapeHtml(officialRollCallUrl(v.id))}" rel="noopener noreferrer">Official record</a>` : ''
 }
 
 export function voteHeading(v) {
@@ -74,7 +80,7 @@ function latestVoteHtml(v) {
       <p class="home-vote-question"><a href="${path}">${escapeHtml(voteHeading(v))}</a>${bill}</p>
       ${standfirst ? `<p class="home-vote-standfirst">${escapeHtml(clampText(standfirst, 220))}</p>` : ''}
       ${sponsorHtml(v)}
-      <p class="home-vote-tally">${escapeHtml(voteSummary(v))}</p>${breaks ? `\n      ${breaks}` : ''}
+      <p class="home-vote-tally">${escapeHtml(voteSummary(v))}${tiedLink(v)}</p>${breaks ? `\n      ${breaks}` : ''}
       <p><a href="${path}">How each member voted</a> · <a href="${path}#tell-your-rep">Write to your rep about this vote</a></p>
     </section>`
 }
@@ -84,7 +90,7 @@ export function recentVotesHtml(list, { more = true } = {}) {
     const path = rollCallPath(v.id)
     const bill = v.bill ? ` · ${v.bill.path ? `<a href="${escapeHtml(v.bill.path)}">${escapeHtml(v.bill.label)}</a>` : escapeHtml(v.bill.label)}` : ''
     const summary = voteSummary(v)
-    return `<li><a href="${path}">${escapeHtml(v.chamber)} roll call ${v.roll}: ${escapeHtml(voteHeading(v))}</a>${bill}${v.voted_at ? ` · ${escapeHtml(fmtDate(v.voted_at))}` : ''}${summary ? ` · ${escapeHtml(summary)}` : ''}</li>`
+    return `<li><a href="${path}">${escapeHtml(v.chamber)} roll call ${v.roll}: ${escapeHtml(voteHeading(v))}</a>${bill}${v.voted_at ? ` · ${escapeHtml(fmtDate(v.voted_at))}` : ''}${summary ? ` · ${escapeHtml(summary)}` : ''}${tiedLink(v)}</li>`
   }).join('')
   return `<section class="home-recent" aria-labelledby="home-recent-h">
       <h2 id="home-recent-h">Recent Roll Calls</h2>
@@ -189,13 +195,13 @@ export function homeMarkdown(data) {
     if (latest.bill) lines.push(`- Bill: ${latest.bill.path ? `[${latest.bill.label}](${SITE}${latest.bill.path})` : latest.bill.label}${latest.bill.title ? ` ${latest.bill.title}` : ''}`)
     if (latest.bill?.sponsor) lines.push(`- Sponsor: [${latest.bill.sponsor.name}](${SITE}${memberPath(latest.bill.sponsor.id, latest.bill.sponsor.name)})`)
     if (latest.tally) lines.push(`- Tally: ${latest.tally.yea} yea, ${latest.tally.nay} nay`)
-    if (latest.result) lines.push(`- Result (derived from tally and question): ${latest.result}`)
+    if (latest.result) lines.push(`- Result (${resultBasis(latest.id)}): ${resultMarkdown(latest)}`)
     lines.push(`- Every member's vote: ${SITE}${rollCallPath(latest.id)}`)
   }
   if (recent.length) {
     lines.push('', '## Recent roll calls', '', '| Date | Roll call | Question | Bill | Tally | Result |', '|---|---|---|---|---|---|')
     for (const v of recent) {
-      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(voteHeading(v))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(v.result)} |`)
+      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(voteHeading(v))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(resultMarkdown(v))} |`)
     }
   }
   lines.push('', '## What you can do', '')

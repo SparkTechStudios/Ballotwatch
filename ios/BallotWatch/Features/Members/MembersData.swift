@@ -368,15 +368,11 @@ enum MembersIndustry {
 /// Web `resultKind` in api/_lib/rollCallResult.js; the result word itself is
 /// `FloorVotes.deriveResult`, shared by every screen.
 enum MembersRollCallResult {
-    static func derive(question: String?, description: String?, yea: Int, nay: Int, chamber: Chamber?) -> String? {
-        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: chamber, description: description)
+    static func derive(question: String?, description: String?, yea: Int, nay: Int, chamber: Chamber?, rollCallID: String?) -> String? {
+        FloorVotes.deriveResult(question: question, yea: yea, nay: nay, chamber: chamber, description: description, rollCallID: rollCallID)
     }
 
-    static func passed(_ result: String) -> Bool {
-        let r = result.lowercased()
-        return r.hasPrefix("passed") || r.contains("invoked") || r.contains("confirmed")
-            || r.contains("agreed") || r.contains("overridden") || r == "ratified"
-    }
+    static func passed(_ result: String) -> Bool { FloorVotes.succeeded(result) == true }
 }
 
 /// Fetch the full voting record for one Congress. A large House term can

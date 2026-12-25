@@ -204,7 +204,7 @@ export function rollCallRow(id: string, rc: Row | undefined, stats: StatsRow | u
     rep_nay: sane ? stats!.rep_nay ?? 0 : null,
     ind_yea: sane ? stats!.ind_yea ?? 0 : null,
     ind_nay: sane ? stats!.ind_nay ?? 0 : null,
-    result: sane ? deriveResult(question, yea, nay, p.chamber, description) : null,
+    result: sane ? deriveResult(question, yea, nay, p.chamber, description, id) : null,
     page_url: `${SITE_ORIGIN}${rollCallPath(id)}`,
     source_url: officialRollCallUrl(id) ?? fallback.source_url ?? null,
   };
@@ -594,7 +594,7 @@ export function buildDatapackage(manifest: Manifest) {
     profile: 'tabular-data-package',
     name: manifest.name,
     title: manifest.title,
-    description: 'Every member, member term, bill, cosponsorship, roll-call vote, and member vote position in the BallotWatch database, as gzip CSV. Full archive plus the current Congress. Derived fields: a roll call\'s result is computed from the tally and the question; tallies that fail a sanity check are left empty. Placeholder bill titles are never published.',
+    description: 'Every member, member term, bill, cosponsorship, roll-call vote, and member vote position in the BallotWatch database, as gzip CSV. Full archive plus the current Congress. Derived fields: a roll call\'s result is the official outcome for a Senate vote and computed from the tally and the question for a House vote; tallies that fail a sanity check are left empty. Placeholder bill titles are never published.',
     homepage: `${SITE_ORIGIN}/open`,
     version: manifest.snapshot_date,
     created: manifest.generated_at,

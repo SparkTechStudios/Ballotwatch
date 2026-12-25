@@ -440,6 +440,10 @@ final class BillDetailPresentationTests: XCTestCase {
             let outcome = "Cloture invoked 61 to 35 · Jan 17"
             XCTAssertEqual(tally.linkLabel, question.map { "\($0) · \(outcome)" } ?? outcome)
         }
+        // A new vote whose count settles nothing shows the count alone.
+        let open = BillDetailModel.Tally(id: "senate-119-2-4999", chamber: .senate, date: "2026-12-20",
+                                         question: "On Passage of the Bill", result: nil, parties: [], yea: 55, nay: 45)
+        XCTAssertEqual(open.linkLabel, "On Passage of the Bill · 55 to 45 · Dec 20")
     }
 
     func testExplanationResponseMapping() {

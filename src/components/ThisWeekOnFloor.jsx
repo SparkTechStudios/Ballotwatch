@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getFloorSchedule, SENATE_NOTE } from '../services/floorSchedule'
 import { getRecentFloorVotes, rollCallHref } from '../services/floorVotes'
+import { officialRollCallUrl, parseRollCallId, resultKind, TIED } from '../../api/_lib/rollCallResult.js'
+import { NO_VOTE_YET, SCHEDULE_LINE, tellRepLine, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
+import { congressGovBillUrl } from '../utils/tellYourRepDraft'
 import { InfoDot } from './Term'
 import '../styles/ThisWeekOnFloor.css'
 
@@ -21,13 +24,8 @@ export function weekLabel(iso) {
   return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`
 }
 
-function resultKind(result) {
-  if (!result) return 'neutral'
-  const r = result.toLowerCase()
-  if (r.includes('reject') || r.includes('fail') || r.includes('sustained') || r.startsWith('not ')) return 'fail'
-  if (r.includes('pass') || r.includes('invoked') || r.includes('confirmed') || r.includes('agreed') || r.includes('overridden') || r.includes('ratified')) return 'pass'
-  return 'neutral'
-}
+const RESULT_CLASS = { passed: 'pass', failed: 'fail' }
+const resultClass = (result) => `twof-result twof-result--${RESULT_CLASS[resultKind(result)] || 'neutral'}`
 
 function SkeletonRows({ count }) {
   return Array.from({ length: count }, (_, i) => (
@@ -39,11 +37,27 @@ function SkeletonRows({ count }) {
   ))
 }
 
-// A scheduled item has not been voted on: it leads with the bill's title and
-// says so. A recorded vote leads with the same kind of title and ends with the
-// result in words and the count, so the two columns read differently at a glance.
+// How the House voted on a scheduled bill. A vote on a step (an amendment,
+// sending the bill back) is named, because its result is not the bill's.
+function ScheduledVote({ vote }) {
+  return (
+    <>
+      {!vote.on_passage && vote.question && <span className="twof-state">{vote.question}</span>}
+      {vote.result
+        ? <span className={resultClass(vote.result)}>{vote.result}</span>
+        : <span className="twof-state">Voted on {weekLabel(vote.voted_at)}</span>}
+      {vote.tally && <span className="twof-tally">{vote.tally.yea} yes, {vote.tally.nay} no</span>}
+      <Link className="twof-num" to={vote.path}>House Roll {parseRollCallId(vote.roll_call_id).roll}</Link>
+    </>
+  )
+}
+
+// A scheduled item leads with the bill's title and ends with how the House
+// voted, or that no vote is recorded yet (`vote` is null). When the votes could
+// not be checked (`vote` is undefined) it says neither.
 function ScheduledRow({ item }) {
   const number = item.label || 'No number'
+  const congressUrl = !item.vote && item.billId && congressGovBillUrl(...item.billId.split('-'))
   return (
     <li className="twof-row twof-row--scheduled">
       <p className="twof-title">{item.title || 'Untitled floor item'}</p>
@@ -54,11 +68,13 @@ function ScheduledRow({ item }) {
         {item.category && <span className="twof-cat">{item.category}</span>}
       </div>
       <div className="twof-row-foot">
-        <span className="twof-state twof-state--pending">Not voted on yet</span>
-        {item.tellRepHref && (
-          <Link className="twof-tell" to={item.tellRepHref}>Tell your rep before the vote</Link>
-        )}
-        <a className="twof-src" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">docs.house.gov</a>
+        {item.vote && <ScheduledVote vote={item.vote} />}
+        {item.vote === null && <span className="twof-state twof-state--pending">{NO_VOTE_YET}</span>}
+        {item.tellRepHref && <Link className="twof-tell" to={item.tellRepHref}>{tellRepLine(item.vote)}</Link>}
+        <span className="twof-srcs">
+          {congressUrl && <a className="twof-src" href={congressUrl} target="_blank" rel="noopener noreferrer">Congress.gov</a>}
+          <a className="twof-src" href={item.sourceUrl} target="_blank" rel="noopener noreferrer">docs.house.gov</a>
+        </span>
       </div>
     </li>
   )
@@ -78,8 +94,9 @@ function RecordedRow({ vote }) {
         {vote.bill && <Link className="twof-bill" to={vote.bill.href}>{vote.bill.display}</Link>}
       </div>
       <div className="twof-row-foot">
-        {vote.result && <span className={`twof-result twof-result--${resultKind(vote.result)}`}>{vote.result}</span>}
+        {vote.result && <span className={resultClass(vote.result)}>{vote.result}</span>}
         {tally && <span className="twof-tally">{tally}</span>}
+        {vote.result === TIED && <a className="twof-src" href={officialRollCallUrl(vote.id)} target="_blank" rel="noopener noreferrer">Official record</a>}
       </div>
     </li>
   )
@@ -120,9 +137,11 @@ function ScheduledColumn({ schedule, limit }) {
     groups.push({ week: w, shown, hidden: w.items.length - shown.length })
   }
   const hiddenWeeks = published.slice(groups.length)
+  const notChecked = groups.some(({ shown }) => shown.some((item) => item.billId && item.vote === undefined))
 
   return (
     <>
+      {notChecked && <p className="twof-note">{VOTES_NOT_CHECKED}</p>}
       {thisWeek && thisWeek.status !== 'published' && (
         <p className="twof-note">Nothing published for this week (<span className="twof-mono">{weekLabel(thisWeek.week)}</span>).</p>
       )}
@@ -204,7 +223,7 @@ export default function ThisWeekOnFloor({ limit = 6, showRecorded = true, showHe
       <div className="twof-grid">
         <div className="twof-col twof-col--scheduled">
           <h3 className="twof-col-title">Scheduled<InfoDot def="Bills the House plans to take up this week. Being listed means a vote may happen, not that it will." label="Scheduled" glossaryLink={false} /></h3>
-          <p className="twof-col-sub">Coming up. The House may vote on these this week.</p>
+          <p className="twof-col-sub">{SCHEDULE_LINE}</p>
           <ScheduledColumn schedule={schedule} limit={limit} />
           <p className="twof-footnote">{SENATE_NOTE}</p>
         </div>
