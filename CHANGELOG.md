@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - People who left no longer look like members. Lindsey Graham, Jon Husted and 18 others had "Serving since", "Current term" and a button to write to them.
 - Saved representatives who left are called "Former Senator" or "Former Representative".
+- The chart of Senate desks no longer calls somebody who left the current senator, and their time at a desk has an end. For a Congress that is over it says "Senator in the 119th Congress".
 - Past terms no longer say "to present".
 - Delegates are called Delegate, and Puerto Rico's member Resident Commissioner, on pages, on cards, in letters and in the iPhone app. A seat for a whole state or territory no longer reads "DC-0".
 - Campaign money also loads on the pages of delegates.

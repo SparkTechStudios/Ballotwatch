@@ -7,8 +7,9 @@ const FIRST_DAYS_MS = 60 * 24 * 60 * 60 * 1000
 const isNew = (congress) => Date.now() - Date.parse(congressFirstDay(congress)) < FIRST_DAYS_MS
 
 // While nobody is listed in a Congress yet, Congress.gov takes 5 to 15 seconds
-// to say so, or gives no answer.
+// to say so, or gives no answer. Nobody waits longer than this for it.
 const NEW_CONGRESS_WAIT_MS = 8000
+export const listWait = (congress) => (isNew(congress) ? { timeout: NEW_CONGRESS_WAIT_MS } : {})
 
 /**
  * Congress.gov's list of everyone who sits in Congress now, page by page. Each
@@ -19,12 +20,15 @@ const NEW_CONGRESS_WAIT_MS = 8000
 export async function openMemberList(api, limit) {
   const congress = seatedCongress()
   const services = getServices() // for putRight, asked for at the same time
-  const page = async (offset, options) =>
-    (await api.get(`/member/congress/${congress}`, { params: { limit, offset, currentMember: true }, ...options })).data
-  const first = isNew(congress)
-    ? await page(0, { timeout: NEW_CONGRESS_WAIT_MS }).catch(() => ({ members: [] }))
-    : await page(0)
-  return { congress, services, page, first }
+  const page = async (offset) => {
+    try {
+      return (await api.get(`/member/congress/${congress}`, { params: { limit, offset, currentMember: true }, ...listWait(congress) })).data
+    } catch (error) {
+      if (isNew(congress)) return { members: [] }
+      throw error
+    }
+  }
+  return { congress, services, page, first: await page(0) }
 }
 
 // 535 seats and six delegates, less a few empty ones. A shorter list is still

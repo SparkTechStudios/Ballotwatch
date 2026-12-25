@@ -605,7 +605,8 @@ export async function compareMembers({ bioguide_id_a, bioguide_id_b }) {
   const memberB = (people || []).find((p) => p.id === b)
   if (!memberA || !memberB) return { error: `No member with Bioguide ID ${memberA ? b : a}. Use search_members to find one by name.` }
   if (memberA.chamber !== memberB.chamber) {
-    return { error: `${memberA.name} sits in the ${memberA.chamber} and ${memberB.name} in the ${memberB.chamber}; members of different chambers never vote on the same roll call.` }
+    const kind = (m) => (m.chamber === 'senate' ? 'senator' : 'House member')
+    return { error: `${memberA.name} is in the record as a ${kind(memberA)} and ${memberB.name} as a ${kind(memberB)}; members of different chambers never vote on the same roll call.` }
   }
   const [votesA, votesB] = await Promise.all([memberPositions(a, memberA.chamber, congress), memberPositions(b, memberA.chamber, congress)])
 

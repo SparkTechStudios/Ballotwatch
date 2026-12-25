@@ -414,7 +414,7 @@ describe('compare_members', () => {
       { id: 'S000148', name: 'Charles Schumer', chamber: 'senate', party: 'Democrat', state: 'NY' },
       { id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', party: 'Democrat', state: 'CA' },
     ] }
-    expect((await compareMembers({ bioguide_id_a: 'S000148', bioguide_id_b: 'P000197' })).error).toBe('Charles Schumer sits in the senate and Nancy Pelosi in the house; members of different chambers never vote on the same roll call.')
+    expect((await compareMembers({ bioguide_id_a: 'S000148', bioguide_id_b: 'P000197' })).error).toBe('Charles Schumer is in the record as a senator and Nancy Pelosi as a House member; members of different chambers never vote on the same roll call.')
     db.responses.politicians = { data: [{ id: 'S000148', name: 'Charles Schumer', chamber: 'senate' }] }
     expect((await compareMembers({ bioguide_id_a: 'S000148', bioguide_id_b: 'Z999999' })).error).toBe('No member with Bioguide ID Z999999. Use search_members to find one by name.')
     expect(db.tables().filter((t) => t === 'votes')).toHaveLength(successfulReads)

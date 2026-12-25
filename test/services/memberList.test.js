@@ -160,6 +160,15 @@ describe('the first days of the 120th Congress', () => {
     expect(mocks.get.mock.calls.every(([, { timeout }]) => timeout > 0 && timeout <= 10_000)).toBe(true)
   })
 
+  it('goes on with what it has when a later page gets no answer', async () => {
+    at('2027-01-04T15:00:00Z')
+    terms.push(...washington(120, '2027-01-03'))
+    lists[120] = [listed('N000001', 'New, Member', 'Washington', 9), ...others(400)]
+    const answer = mocks.get.getMockImplementation()
+    mocks.get.mockImplementation((path, options) => (options.params.offset ? Promise.reject(new Error('504')) : answer(path, options)))
+    expect(await lookUp('WA', '9')).toEqual({ house: 'New, Member', senators: ['Cantwell, Maria', 'Murray, Patty'], note: NOTE })
+  })
+
   it.each(['2026-12-25T15:00:00Z', '2027-06-01T15:00:00Z'])('fails without Congress.gov at any other time (%s)', async (day) => {
     at(day)
     mocks.get.mockRejectedValue(new Error('Request failed with status code 504'))

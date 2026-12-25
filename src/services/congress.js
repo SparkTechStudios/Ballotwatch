@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { openMemberList, putRight } from './memberList'
+import { listWait, openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { getLatestBillCongress } from './billsDb'
@@ -57,7 +57,7 @@ export async function getCongressRoster(congress) {
   const limit = 250
   for (let offset = 0; ; offset += limit) {
     const { data } = await congressApi.get(`/member/congress/${congress}`, {
-      params: { limit, offset },
+      params: { limit, offset }, ...listWait(congress),
     })
     for (const member of data.members || []) {
       if (!member.bioguideId) continue
