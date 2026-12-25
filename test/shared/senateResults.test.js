@@ -100,6 +100,8 @@ describe('a Senate vote newer than the lists says only what its count proves', (
     expect(result('On the Resolution of Ratification', 61, 38)).toBe('Not ratified')
     expect(result('On the Joint Resolution', 62, 38, 'S.J.Res. 1; A joint resolution proposing an amendment to the Constitution of the United States.')).toBe('Failed')
     expect(result('On the Motion', 61, 35, 'Coburn Motion to Suspend Rule XXII Re: Coburn Amdt. No. 4493; To do something.')).toBe('Motion rejected')
+    expect(result('On the Motion to Suspend the Rules', 61, 39)).toBe('Motion rejected')
+    expect(result('On the Motion to Suspend the Rules', 68, 32)).toBe('Motion agreed to')
     // A bill that suspends something is not a motion to suspend the rules.
     expect(result('On Passage of the Bill', 62, 38, 'S. 2; A bill to suspend the tax on fuel.')).toBe('Passed')
   })
@@ -118,6 +120,8 @@ describe('a Senate vote newer than the lists says only what its count proves', (
     expect(result(null, 53, 43, 'Scott (FL) Amdt. No. 3535; To require Senate confirmation of an inspector general.')).toBeNull()
     expect(result(null, 56, 44, 'Motion to Waive Section 313(b)(1)(D) of the CBA Re: Cornyn Amdt. No. 2705; To reduce something.')).toBeNull()
     expect(result('On the Cloture Motion', 55, 45, 'Motion to Invoke Cloture: S. Res. 520; An executive resolution authorizing the en bloc consideration of certain nominations.')).toBeNull()
+    // The same resolution with a comma: its number comes first, so it is no nomination.
+    expect(result('On the Cloture Motion', 53, 47, 'Motion to Invoke Cloture: S. Res. 520, a resolution authorizing en bloc consideration of nominations')).toBeNull()
     // Whether a ruling stands, or which way a point of order was put, is not in the count.
     expect(result('On the Decision of the Chair', 45, 53)).toBeNull()
     expect(result('On the Point of Order', 62, 30)).toBeNull()

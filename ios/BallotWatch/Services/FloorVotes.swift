@@ -85,21 +85,25 @@ enum FloorVotes {
     /// amendments and motions can each be put to a 60-vote test by agreement,
     /// and nothing we store says when one was. So a yes majority under 60
     /// proves nothing, except on a nomination.
-    private static func countProves(_ kind: SenateKind, subject: String, description: String, yea: Int, nay: Int) -> Outcome? {
+    private static func countProves(
+        _ kind: SenateKind, question: String, subject: String, description: String, yea: Int, nay: Int
+    ) -> Outcome? {
         if yea == nay { return .tied }
         // A ruling can stand on fewer yes than no, and a point of order can be
         // asked either way round.
         if [.ruling, .point, .other].contains(kind) { return nil }
         if nay > yea { return .failed }
         let twoThirds = kind == .veto || kind == .treaty
-            || (kind == .motion && matches(subject, #"^(\S+ ){0,2}motion to suspend\b"#))
+            || (kind == .motion && [question, subject].contains { matches($0, #"^(\S+ ){0,2}motion to suspend\b"#) })
             || (kind == .measure && matches(description.lowercased(), "proposing an amendment to the constitution"))
         if twoThirds { return yea * 3 >= (yea + nay) * 2 ? .succeeded : .failed }
         // "Motion to Invoke Cloture: Jane Doe to be Under Secretary of State".
-        // A resolution about nominations is not one.
-        let nominee = kind == .nomination || ([.cloture, .motion].contains(kind)
-            && (matches(subject, #"\bnominations?\b"#)
-                || (matches(subject, #"\bto be\b"#) && !matches(subject, #"\b(h\.? ?r|s|res)\.? ?\d"#))))
+        // A resolution about nominations is not one, so only the words before
+        // the first bill or resolution count.
+        let measure = subject.range(of: #"\b(h\.? ?r|s|res)\.? ?\d"#, options: .regularExpression)
+        let lead = String(subject[..<(measure?.lowerBound ?? subject.endIndex)])
+        let nominee = kind == .nomination
+            || ([.cloture, .motion].contains(kind) && matches(lead, #"\bnominations?\b|\bto be\b"#))
         return nominee || yea >= 60 ? .succeeded : nil
     }
 
@@ -111,7 +115,7 @@ enum FloorVotes {
         let asked = question.flatMap { $0.isEmpty ? nil : $0.lowercased() } ?? subject
         guard let words = senateWords.first(where: { matches(asked, $0.pattern) }) else { return nil }
         let outcome = senateRecord(rollCallID).map { $0 == "n" ? Outcome.failed : .succeeded }
-            ?? countProves(words.kind, subject: subject, description: description, yea: yea, nay: nay)
+            ?? countProves(words.kind, question: asked, subject: subject, description: description, yea: yea, nay: nay)
         switch outcome {
         case .succeeded: return words.yes
         case .failed: return words.kind == .measure && yea == nay ? "Failed on a tie" : words.no

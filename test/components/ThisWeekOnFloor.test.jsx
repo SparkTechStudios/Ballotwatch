@@ -129,11 +129,11 @@ describe('ThisWeekOnFloor', () => {
     await screen.findByText('H.R. 1')
     const feet = [...container.querySelectorAll('.twof-row--scheduled .twof-row-foot')]
     expect(feet.map((f) => [...f.querySelectorAll('a, span:not(.twof-srcs)')].map((c) => c.textContent))).toEqual([
-      ['Passed', '331 yes, 90 no', 'House Roll 382', 'docs.house.gov'],
-      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'docs.house.gov'],
-      ['Voted on Sep 15', 'House Roll 384', 'docs.house.gov'],
+      ['Passed', '331 yes, 90 no', 'House Roll 382', 'Tell your rep what you think', 'docs.house.gov'],
+      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'Tell your rep before the vote', 'docs.house.gov'],
+      ['Voted on Sep 15', 'House Roll 384', 'Tell your rep what you think', 'docs.house.gov'],
       ['No recorded vote yet', 'Tell your rep before the vote', 'Congress.gov', 'docs.house.gov'],
-      ['Congress.gov', 'docs.house.gov'],
+      ['Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
       ['docs.house.gov'],
     ])
     expect(screen.getByText('House Roll 382')).toHaveAttribute('href', '/vote/119/house/2/382')
@@ -165,7 +165,7 @@ describe('ThisWeekOnFloor', () => {
     renderIt()
     await screen.findByText('Motion')
     expect(screen.getByText('Motion').closest('a')).toBeNull()
-    await waitFor(() => expect(screen.queryByText('Tell your rep before the vote')).toBeNull())
+    await waitFor(() => expect(screen.queryByText(/Tell your rep/)).toBeNull())
   })
 
   it('formats week labels without a timezone shift', () => {
