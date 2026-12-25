@@ -10,6 +10,8 @@ import { extractRecentVotes } from '../../etl/extractHouseVotes'
 // Measured against the live feed 2026-07-25: 122 of 659 session-1 votes and
 // 50 of 209 session-2 votes silently lost.
 
+// The menu below is from the 119th Congress. The date stands still, so it holds after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
 const today = new Date()
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const day = `${String(today.getDate()).padStart(2, '0')}-${MONTHS[today.getMonth()]}`
