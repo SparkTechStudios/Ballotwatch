@@ -19,8 +19,9 @@ function parts(v, view) {
       : `I ${view} with your vote because`,
   }
 }
-const letter = (p) => `${p.hello}\n\n${p.home} ${p.act} ${FEATURED_VOTE.billName}.\n\n${p.stance} [your reason].\n\nThank you for your time.`
-const KEYS = ['hello', 'home', 'act', 'stance']
+// What BallotWatch writes, up to the reader's own words.
+const opening = (p) => `${p.hello}\n\n${p.home} ${p.act} ${FEATURED_VOTE.billName}.\n\n${p.stance} `
+const letter = (p) => `${opening(p)}[your reason].\n\nThank you for your time.`
 const START_NOTE = 'You send it yourself, on the senator’s official page.'
 
 export default function LetterStarter() {
@@ -32,30 +33,37 @@ export default function LetterStarter() {
   const [text, setText] = useState(() => letter(parts(who, 'agree')))
   const [note, setNote] = useState(START_NOTE)
   const box = useRef(null)
-  const drafts = useRef({}) // senator id -> an edited message left behind
+  const drafts = useRef({}) // senator id -> the message left behind, if it was edited
 
-  // Swap only the sentences BallotWatch wrote; keep what the person typed. If
-  // the reader rewrote one of those sentences it may state this senator's
-  // vote, so another senator gets a fresh message and the edited one is kept.
-  function change(nextWho, nextView) {
-    const was = parts(who, view)
-    const moved = nextWho.id !== who.id
-    const draft = moved && drafts.current[nextWho.id]
-    const rewritten = moved && KEYS.some((k) => !text.includes(was[k]))
-    if (rewritten) drafts.current[who.id] = { text, view }
-    const useView = draft ? draft.view : nextView
-    const now = parts(nextWho, useView)
-    setText(draft ? draft.text : rewritten ? letter(now) : KEYS.reduce((out, k) => out.replace(was[k], now[k]), text))
-    if (draft) delete drafts.current[nextWho.id]
-    setWho(nextWho)
-    setView(useView)
-    setNote(rewritten ? `This is a new message. Your edited one is kept: choose ${who.name} again to see it.` : START_NOTE)
+  // The other side of the same vote: only that sentence changes.
+  function changeView(next) {
+    setText(text.replace(parts(who, view).stance, parts(who, next).stance))
+    setView(next)
+    setNote(START_NOTE)
+  }
+
+  // Every senator keeps their own message. A new one takes over the reader's
+  // reason only when the sentences before it are still the ones BallotWatch
+  // wrote: a changed one may state the last senator's vote.
+  function changeWho(next) {
+    const start = opening(parts(who, view))
+    const untouched = text.startsWith(start)
+    if (text !== letter(parts(who, view))) drafts.current[who.id] = { text, view }
+    const draft = drafts.current[next.id]
+    if (draft) {
+      setText(draft.text)
+      setView(draft.view)
+    } else {
+      setText(untouched ? opening(parts(next, view)) + text.slice(start.length) : letter(parts(next, view)))
+    }
+    setWho(next)
+    setNote(draft || untouched ? START_NOTE : `This is a new message. Your edited one is kept: choose ${who.name} again to see it.`)
   }
 
   // On January 3 some senators leave. A message to one of them starts again.
   useEffect(() => {
     if (senators.some((s) => s.id === who.id)) return
-    change(usual(), view)
+    changeWho(usual())
     setNote(`${who.name} has left the Senate, so this message is to ${usual().name}.`)
   }, [senators]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -86,12 +94,12 @@ export default function LetterStarter() {
       </figure>
       <form className="letter-form" onSubmit={submit}>
         <div className="letter-row">
-          <label className="letter-to">To <select value={who.id} aria-label="Senator" onChange={(e) => change(senators.find((s) => s.id === e.target.value), view)}>
+          <label className="letter-to">To <select value={who.id} aria-label="Senator" onChange={(e) => changeWho(senators.find((s) => s.id === e.target.value))}>
             {senators.map((s) => <option key={s.id} value={s.id}>{s.name}, {toStateName(s.state)}</option>)}
           </select></label>
           <div className="segment" role="radiogroup" aria-label="Your view of this vote">
             {[['agree', 'I agree'], ['disagree', 'I disagree']].map(([value, label]) => (
-              <label key={value}><input type="radio" name="letter-view" value={value} checked={view === value} onChange={() => change(who, value)} /><span>{label}</span></label>
+              <label key={value}><input type="radio" name="letter-view" value={value} checked={view === value} onChange={() => changeView(value)} /><span>{label}</span></label>
             ))}
           </div>
         </div>

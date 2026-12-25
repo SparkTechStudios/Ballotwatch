@@ -21,11 +21,11 @@ vi.mock('../../src/services/userService', () => ({ saveUserAddress: vi.fn() }))
 import Landing from '../../src/components/Landing'
 
 const record = {
-  id: 'B001318', name: 'Becca Balint', chamber: 'house', state: 'VT',
+  id: 'H001061', name: 'John Hoeven', chamber: 'senate', state: 'ND',
   stats: { total: 10, cast: 9, notVoting: 1 },
   recentVotes: [
-    { roll_call_id: 'house-119-2-281', chamber: 'House', roll: 281, question: 'On Passage', bill: { label: 'H.R. 8800', title: 'Clean Water Act of 2026' }, path: '/vote/119/house/2/281', position: 'Yea' },
-    { roll_call_id: 'house-119-2-280', chamber: 'House', roll: 280, question: 'On Motion to Recommit', bill: null, path: '/vote/119/house/2/280', position: 'Nay' },
+    { roll_call_id: 'senate-119-2-281', chamber: 'Senate', roll: 281, question: 'On Passage', bill: { label: 'H.R. 8800', title: 'Clean Water Act of 2026' }, path: '/vote/119/senate/2/281', position: 'Yea' },
+    { roll_call_id: 'senate-119-2-280', chamber: 'Senate', roll: 280, question: 'On Motion to Recommit', bill: null, path: '/vote/119/senate/2/280', position: 'Nay' },
   ],
 }
 
@@ -49,12 +49,12 @@ describe('Landing: a member record and a message, from live data', () => {
     // A vote with no bill title says nothing to a reader, so it is left out.
     expect(rows).toHaveLength(1)
     expect(rows[0].querySelector('a').textContent).toBe('Clean Water Act of 2026')
-    expect(rows[0].querySelector('a').getAttribute('href')).toBe('/vote/119/house/2/281')
+    expect(rows[0].querySelector('a').getAttribute('href')).toBe('/vote/119/senate/2/281')
     expect(rows[0].querySelector('strong').textContent).toBe('Yes')
     expect(container.querySelector('.phone-end a').getAttribute('href')).toBe('/politician/H001061-john-hoeven')
     expect(container.querySelector('.record-pick a').getAttribute('href')).toBe('/members')
     expect(container.querySelector('.record-links a[href$="/record"]').getAttribute('href')).toBe('/politician/H001061-john-hoeven/record')
-    expect(container.querySelector('a[href$="#tell-your-rep"]').getAttribute('href')).toBe('/vote/119/house/2/281#tell-your-rep')
+    expect(container.querySelector('a[href$="#tell-your-rep"]').getAttribute('href')).toBe('/vote/119/senate/2/281#tell-your-rep')
   })
 
   it('reads another member when the reader picks one', async () => {
@@ -79,7 +79,19 @@ describe('Landing: a member record and a message, from live data', () => {
     services.getMemberRecord.mockResolvedValue({ ...record, recentVotes: [record.recentVotes[1]] })
     const { container } = renderLanding()
     await waitFor(() => expect(container.querySelector('.phone-empty')).toBeTruthy())
-    expect(container.querySelector('.phone-empty').textContent).toBe('The most recent votes were not on bills.')
+    expect(container.querySelector('.phone-empty').textContent).toBe('No recent votes on a named bill.')
+    // The latest vote can still be written about, whatever it was on.
+    expect(container.querySelector('a[href$="#tell-your-rep"]').getAttribute('href')).toBe('/vote/119/senate/2/280#tell-your-rep')
+  })
+
+  it('orders votes of the same day by roll call, and writes about the newest', async () => {
+    const vote = (roll, title) => ({ roll_call_id: `senate-119-2-${roll}`, chamber: 'Senate', roll, voted_at: '2026-12-20', question: 'On the Motion', bill: title ? { label: `S. ${roll}`, title } : null, path: `/vote/119/senate/2/${roll}`, position: 'Yea' })
+    services.getMemberRecord.mockResolvedValue({ ...record, recentVotes: [vote(332, 'Older Act'), vote(341, null), vote(333, 'Newer Act')] })
+    const { container } = renderLanding()
+    await waitFor(() => expect(container.querySelector('.phone-votes a')).not.toBeNull())
+    expect([...container.querySelectorAll('.phone-votes a')].map((a) => a.textContent)).toEqual(['Newer Act', 'Older Act'])
+    expect(container.querySelector('a[href$="#tell-your-rep"]').getAttribute('href')).toBe('/vote/119/senate/2/341#tell-your-rep')
+    expect(container.querySelector('.phone-stats').textContent).toBe('Voted on 9 of 10 roll calls, missed 1')
   })
 
   it('never carries a rewritten sentence about one senator’s vote to another', () => {
@@ -94,6 +106,21 @@ describe('Landing: a member record and a message, from live data', () => {
     fireEvent.change(select, { target: { value: 'C001088' } })
     expect(box.value).toContain('Dear Senator Coons,')
     expect(box.value).toContain('you voted YES on')
+  })
+
+  it('keeps every senator’s own message, and never moves an amended sentence', () => {
+    const { container } = renderLanding()
+    const box = container.querySelector('.letter textarea')
+    const pick = (id) => fireEvent.change(container.querySelector('.letter select'), { target: { value: id } })
+    fireEvent.change(box, { target: { value: box.value.replace('you voted yes on', 'you voted yes on the Delaware amendment to') } })
+    pick('H001061')
+    expect(box.value).not.toContain('Delaware')
+    fireEvent.change(box, { target: { value: box.value.replace('[your reason]', 'my son plays for Minot') } })
+    pick('C001088')
+    expect(box.value).toContain('the Delaware amendment to')
+    pick('H001061')
+    expect(box.value).toContain('Dear Senator Hoeven,')
+    expect(box.value).toContain('my son plays for Minot')
   })
 
   it('drops departed senators and changes tense when the new Congress begins on an open page', () => {

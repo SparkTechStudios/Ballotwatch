@@ -165,7 +165,7 @@ function RollCallPage() {
 
       <section className="rc-section">
         <h2 className="rc-section-title">How Each Member Voted</h2>
-        
+
         {rc.votes.length ? (
           <>
             <div className="rc-filter">

@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Removed
 
 - From the home page: the senator slideshow (every profile is still on the 120th Congress page), the annotated H.R. 82 excerpt (still on How it works), and the featured members block that came from Congress.gov.
+- From bill share images: the summary, when the bill has a recorded vote or a long title. The count takes its place.
 - The footer tagline and the line "Free, nonpartisan and open source."
 - The fonts loaded from Google.
 

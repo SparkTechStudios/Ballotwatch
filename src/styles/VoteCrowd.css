@@ -60,7 +60,7 @@
 .crowd-absent { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: center; gap: 16px; margin-top: 56px; }
 .crowd-absent .crowd-faces { display: flex; flex: 0 1 auto; flex-wrap: wrap; max-width: calc(var(--c) * 10); margin: 0; }
 .crowd-absent .crowd-face { position: relative; left: 0; top: 0; }
-.crowd-absent p { flex: 1 0 auto; max-width: max-content; }
+.crowd-absent > p { flex: 0 1 auto; min-width: 0; }
 .crowd-absent p { margin: 0; color: var(--ink-2); font-size: 18px; }
 
 .crowd-pop {

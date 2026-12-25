@@ -87,13 +87,18 @@ export default function VoteCrowd({ votes, yesLine, noLine, absentLine, terms = 
   useLayoutEffect(() => {
     const card = pop.current
     const face = faces.current[open]
-    if (!card || !face) return
-    const c = root.current.getBoundingClientRect()
-    const r = face.getBoundingClientRect()
-    const left = Math.max(0, Math.min(r.left - c.left + r.width / 2 - card.offsetWidth / 2, c.width - card.offsetWidth))
-    const above = r.top - card.offsetHeight - 12 > 72
-    card.style.left = `${left}px`
-    card.style.top = `${above ? r.top - c.top - card.offsetHeight - 12 : r.bottom - c.top + 12}px`
+    if (!card || !face) return undefined
+    const place = () => {
+      const c = root.current.getBoundingClientRect()
+      const r = face.getBoundingClientRect()
+      const left = Math.max(0, Math.min(r.left - c.left + r.width / 2 - card.offsetWidth / 2, c.width - card.offsetWidth))
+      const above = r.top - card.offsetHeight - 12 > 72
+      card.style.left = `${left}px`
+      card.style.top = `${above ? r.top - c.top - card.offsetHeight - 12 : r.bottom - c.top + 12}px`
+    }
+    place()
+    window.addEventListener('resize', place) // a phone turned on its side moves every portrait
+    return () => window.removeEventListener('resize', place)
   }, [open])
 
   function onKeyDown(e) {

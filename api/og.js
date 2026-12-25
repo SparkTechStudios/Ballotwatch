@@ -38,6 +38,7 @@ const ASSETS = {
 // fallback is cached for long, so the next crawl gets the real card.
 export const DATA_TIMEOUT_MS = 2500;
 export const FONT_TIMEOUT_MS = 3e3;
+export const DRAW_TIMEOUT_MS = 5e3;
 export const CACHE_OK = "public, s-maxage=86400, stale-while-revalidate=604800";
 export const CACHE_FALLBACK = "public, s-maxage=300";
 const STATIC_IMAGE = "/congress.jpg";
@@ -192,11 +193,11 @@ export default async function handler(request) {
     }
     // Drawn in full before answering, so a card that cannot be drawn becomes
     // the static picture below instead of a broken image kept for a day.
-    const image = await new ImageResponse(element, {
+    const image = await withTimeout(new ImageResponse(element, {
       width: 1200,
       height: 630,
       fonts: assets.fonts
-    }).arrayBuffer();
+    }).arrayBuffer(), DRAW_TIMEOUT_MS, "drawing");
     if (!image.byteLength) throw new Error("empty image");
     return new Response(image, { status: 200, headers: { "content-type": "image/png", "cache-control": cache } });
   } catch (err) {

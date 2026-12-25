@@ -21,10 +21,15 @@ const shortDate = (value) => {
   return value && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''
 }
 
+// Newest first. The record is dated by day, and a chamber votes many times in
+// one, so the roll call number decides within a day.
+const newestFirst = (record) => [...(record?.recentVotes || [])].sort((a, b) =>
+  String(b.voted_at || '').localeCompare(String(a.voted_at || '')) || (b.roll || 0) - (a.roll || 0))
+
 // The latest votes with a bill people can recognise, one line per bill.
 export function phoneVotes(record) {
   const seen = new Set()
-  return (record?.recentVotes || []).filter((v) => {
+  return newestFirst(record).filter((v) => {
     if (!v.bill?.title || seen.has(v.bill.label)) return false
     seen.add(v.bill.label)
     return true
@@ -51,6 +56,8 @@ export default function RecordPhone() {
 
   const record = records[chosen.id]
   const votes = phoneVotes(record)
+  const latest = newestFirst(record).find((v) => v.path)
+  const stats = record?.stats
   return (
     <div className="record-row">
       <div className="record-pick">
@@ -65,7 +72,7 @@ export default function RecordPhone() {
         <div className="record-links">
           <Link className="btn-outline" to="/members">All members of Congress</Link>
           <Link className="btn-text" to={recordPath(chosen.id, chosen.name)}>{lastName(chosen)}’s record in 60 seconds</Link>
-          {votes[0]?.path && <Link className="btn-text" to={`${votes[0].path}#tell-your-rep`}>Write about the latest vote</Link>}
+          {latest && <Link className="btn-text" to={`${latest.path}#tell-your-rep`}>Write about the latest vote</Link>}
         </div>
       </div>
       <div className="phone">
@@ -80,9 +87,10 @@ export default function RecordPhone() {
               <Photo member={chosen} />
               <div><p className="phone-name">{chosen.name}</p><p>{chosen.office}<br />{toStateName(chosen.state)}<br />{chosen.party}</p></div>
             </div>
+            {stats?.total > 0 && <p className="phone-stats">Voted on {stats.cast} of {stats.total} roll calls, missed {stats.notVoting}</p>}
             <p className="phone-title">Latest votes on bills</p>
             {record === null || (record && !votes.length) ? (
-              <p className="phone-empty">{record ? 'The most recent votes were not on bills.' : 'The latest votes could not be loaded right now.'}</p>
+              <p className="phone-empty">{record ? 'No recent votes on a named bill.' : 'The latest votes could not be loaded right now.'}</p>
             ) : (
               <ul className="phone-votes">
                 {(record ? votes : [0, 1, 2]).map((v) => (record ? (
