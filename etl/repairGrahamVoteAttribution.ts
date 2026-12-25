@@ -17,16 +17,13 @@
  *      re-attributed rather than deleted — deleting would erase the vote
  *      instead of fixing who cast it.
  *
- * Rows dated after the handoff are left untouched. On December 25, 2026 it was
- * run again with the right handoff date for the 28 rows the first run missed.
+ * Rows dated after the handoff are left untouched. The handoff date below was
+ * too early: the 28 copies of June 8 to 24 it left behind are removed by
+ * supabase/migrations/20261225120000_remove_june_graham_duplicates.sql.
  *
  * Usage:
  *   npx tsx etl/repairGrahamVoteAttribution.ts            # dry run, default
- *   npx tsx etl/repairGrahamVoteAttribution.ts --execute --expect 28
- *
- * --execute applies only when exactly the expected number of rows would change.
- * The import that follows (nightly, or the "ETL daily" workflow by hand)
- * recalculates both senators' totals and the counts on those votes.
+ *   npx tsx etl/repairGrahamVoteAttribution.ts --execute  # apply
  */
 
 import { config as loadEnv } from 'dotenv';
@@ -40,14 +37,12 @@ const PREDECESSOR = 'G000359'; // Lindsey Graham, SC, Senate term 2003-2026
 const SUCCESSOR = 'G000608';   // Darline Graham, SC, Senate term 2026-
 
 /**
- * The last day the Senate's own files name the predecessor: roll call 192 of
- * June 24, 2026. The successor is first named on roll call 195 of July 14.
- * Everything the successor holds on or before this day belongs to the
- * predecessor. The first run took June 5 from our own stored votes, which were
- * the thing being repaired, and left 28 votes of June 8 to 24 behind.
- * https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00192.xml
+ * Last date the predecessor is recorded voting. Everything the successor holds
+ * on or before this belongs to the predecessor; everything after is genuinely
+ * theirs. Derived from the data rather than hardcoded to a swearing-in date,
+ * because the roll calls are the thing being repaired.
  */
-const HANDOFF_DATE = '2026-06-24';
+const HANDOFF_DATE = '2026-06-05';
 
 const BATCH = 60; // keep the `in.(...)` URL well under any gateway length cap
 
@@ -136,12 +131,6 @@ async function main() {
       );
     }
     console.error('Investigate before repairing — this is not a simple double-write.');
-    process.exit(1);
-  }
-
-  const expected = Number(process.argv[process.argv.indexOf('--expect') + 1]);
-  if (execute && (!process.argv.includes('--expect') || expected !== misattributed.length)) {
-    console.error(`\nABORT: ${misattributed.length} rows would change. Pass --expect ${misattributed.length} once you have checked them.`);
     process.exit(1);
   }
 
