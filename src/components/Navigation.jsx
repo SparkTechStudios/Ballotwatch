@@ -71,7 +71,11 @@ function Navigation() {
   useEffect(() => {
     if (!menuOpen) return undefined
     const masthead = burgerRef.current.closest('.bw-masthead')
-    const behind = [...masthead.parentElement.children].filter((el) => el !== masthead)
+    // Everything outside the masthead, up to <body>: glossary bubbles live there.
+    const behind = []
+    for (let el = masthead; el !== document.body; el = el.parentElement) {
+      behind.push(...[...el.parentElement.children].filter((other) => other !== el && !other.inert))
+    }
     behind.forEach((el) => { el.inert = true })
     masthead.querySelector('#site-nav a').focus()
     const wide = window.matchMedia?.('(min-width: 941px)')
@@ -121,7 +125,8 @@ function Navigation() {
   return (
     <div className={`bw bw-masthead ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="topbar-wrap">
-        <div className="topbar">
+        {/* Every link closes the menu, also the one to the page the reader is on. */}
+        <div className="topbar" onClick={(e) => { if (e.target.closest('a')) setMenuOpen(false) }}>
           <Link className="brand" to="/" aria-label={`${BRAND.name} home`}>
             <span className="brand-mark"><img src="/capitol-logo.svg" alt="" /></span>
             <span className="brand-name">{BRAND.name}</span>
@@ -139,7 +144,7 @@ function Navigation() {
             ))}
             <div className="topnav-foot">
               {accountLink('topnav-account-mobile')}
-              <Link className="btn-primary topnav-cta-mobile" to={cta.to} onClick={() => setMenuOpen(false)}>{cta.label}</Link>
+              <Link className="btn-primary topnav-cta-mobile" to={cta.to}>{cta.label}</Link>
             </div>
           </nav>
 

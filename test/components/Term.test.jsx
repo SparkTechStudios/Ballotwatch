@@ -57,6 +57,9 @@ describe('Term', () => {
     expect(screen.getByRole('tooltip')).toBeTruthy()
     fireEvent.pointerDown(screen.getByTestId('away'))
     expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.click(screen.getByRole('button'))
+    fireEvent.click(screen.getByTestId('away'))   // the keyboard sends a click, no press
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('takes a one-off definition and renders nothing for an unknown id', () => {

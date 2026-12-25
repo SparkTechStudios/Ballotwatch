@@ -42,14 +42,31 @@ describe('Navigation', () => {
   it('the open phone menu keeps focus: the page behind it is inert until it closes', () => {
     const { container, getByRole, getByTestId } = renderAt('/about')
     const page = getByTestId('where')
+    const bubble = document.body.appendChild(document.createElement('span'))   // where Term.jsx puts a definition
     fireEvent.click(getByRole('button', { name: 'Open menu' }))
     expect(page.inert).toBe(true)
+    expect(bubble.inert).toBe(true)
     expect(container.querySelector('.bw-masthead').inert).not.toBe(true)
     expect(document.activeElement.textContent).toBe('How it works')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(page.inert).toBe(false)
+    expect(bubble.inert).toBe(false)
     expect(document.activeElement).toBe(getByRole('button', { name: 'Open menu' }))
+    bubble.remove()
   })
+
+  it.each([['The government', '/government'], ['Find my reps', '/find-my-representative'], ['BallotWatch home', '/']])(
+    'the open phone menu closes on a link to the page the reader is on: %s', (name, path) => {
+      const { getByRole, getAllByRole, getByTestId } = renderAt(path)
+      fireEvent.click(getByRole('button', { name: 'Open menu' }))
+      getAllByRole('link', { name }).forEach((link) => {
+        if (!document.querySelector('.open-mobile')) fireEvent.click(getByRole('button', { name: 'Open menu' }))
+        fireEvent.click(link)
+        expect(document.querySelector('.open-mobile')).toBe(null)
+        expect(getByTestId('where').inert).toBe(false)
+        expect(document.body.classList.contains('nav-sheet-open')).toBe(false)
+      })
+    })
 
   it('signed out: Sign in returns to the current page and Find my reps opens the lookup', () => {
     const { container } = renderAt('/vote/119/house/2/295?x=1')

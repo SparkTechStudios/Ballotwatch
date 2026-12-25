@@ -59,11 +59,13 @@ export function InfoDot({ id, def, label, glossaryLink = true }) {
     }
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onDown)
+    document.addEventListener('click', onDown)   // another control, used from the keyboard
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
     return () => {
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('click', onDown)
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
