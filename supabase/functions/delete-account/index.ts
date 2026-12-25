@@ -6,9 +6,10 @@
 //
 // Every user-owned table references auth.users or profiles ON DELETE CASCADE
 // (profiles, organizations -> api_keys, watchlists, briefings, alerts), so
-// deleting the auth user removes all of it. An active Stripe subscription is
-// cancelled first: if that fails the account is left intact, so nobody is
-// billed for an account that no longer exists.
+// deleting the auth user removes all of it. Everything the account has open at
+// Stripe is closed first: payment pages, so nothing new can be paid, then
+// subscriptions. If that fails the account is left intact, so nobody is billed
+// for an account that no longer exists.
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Stripe from 'https://esm.sh/stripe@14?target=deno'
@@ -25,7 +26,7 @@ function json(body: unknown, status = 200) {
   })
 }
 
-const LIVE_SUBSCRIPTION = new Set(['active', 'past_due', 'trialing'])
+const ENDED = new Set(['canceled', 'incomplete_expired'])
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -52,37 +53,29 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     )
 
-    const subscriptionIds = new Set<string>()
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('subscription_id, subscription_status')
-      .eq('id', user.id)
-      .maybeSingle()
-    if (profile?.subscription_id && LIVE_SUBSCRIPTION.has(profile.subscription_status ?? '')) {
-      subscriptionIds.add(profile.subscription_id)
-    }
-    const { data: orgs } = await admin
-      .from('organizations')
-      .select('subscription_id, subscription_status')
-      .eq('owner_id', user.id)
-    for (const org of orgs ?? []) {
-      if (org.subscription_id && LIVE_SUBSCRIPTION.has(org.subscription_status ?? '')) {
-        subscriptionIds.add(org.subscription_id)
-      }
+    const accounts = await Promise.all([
+      admin.from('profiles').select('stripe_customer_id').eq('id', user.id),
+      admin.from('organizations').select('stripe_customer_id').eq('owner_id', user.id),
+    ])
+    const customers: string[] = []
+    for (const { data, error } of accounts) {
+      if (error) throw error
+      for (const row of data ?? []) if (row.stripe_customer_id) customers.push(row.stripe_customer_id)
     }
 
-    if (subscriptionIds.size > 0) {
+    if (customers.length > 0) {
       const stripeKey = Deno.env.get('STRIPE_SECRET_KEY')
       if (!stripeKey) {
         return json({ error: 'Your subscription could not be cancelled. Your account was not deleted.' }, 500)
       }
       const stripe = new Stripe(stripeKey, { apiVersion: '2023-10-16' })
-      for (const id of subscriptionIds) {
-        try {
-          await stripe.subscriptions.cancel(id)
-        } catch (err) {
-          // Already cancelled upstream is fine; anything else stops the delete.
-          if ((err as { code?: string })?.code !== 'resource_missing') throw err
+      // Stripe is asked, not the database: a payment made a moment ago may not be in there yet.
+      for (const customer of customers) {
+        for await (const session of stripe.checkout.sessions.list({ customer, status: 'open', limit: 100 })) {
+          await stripe.checkout.sessions.expire(session.id)
+        }
+        for await (const subscription of stripe.subscriptions.list({ customer, status: 'all', limit: 100 })) {
+          if (!ENDED.has(subscription.status)) await stripe.subscriptions.cancel(subscription.id)
         }
       }
     }

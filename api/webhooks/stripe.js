@@ -38,40 +38,45 @@ async function syncCustomer(stripe, customer) {
   // starts over, so an older answer can never replace a newer one.
   for (let attempt = 0; attempt < 5; attempt++) {
     const owner = await findOwner(customer)
-    const { data } = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 })
+    const all = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 }).autoPagingToArray({ limit: 10000 })
+    const running = all.filter((sub) => RUNNING[STATUS[sub.status]])
     if (!owner) {
       // Somebody else's customer is none of our business. Ours, still paying for an account that is gone, is: failing
       // here makes Stripe report it.
-      if (data.some((sub) => RUNNING[STATUS[sub.status]] && (sub.metadata?.org_id || sub.metadata?.supabase_user_id))) {
+      if (running.some(({ metadata }) => metadata?.org_id || metadata?.supabase_user_id)) {
         throw new Error(`Stripe customer ${customer} pays for an account that no longer exists`)
       }
       return
     }
 
     // One that runs before one that ended, then the newest.
-    const [subscription] = data
+    const [subscription] = all
       .map((sub) => ({ ...sub, saved: STATUS[sub.status] || 'inactive' }))
       .sort((a, b) => (RUNNING[b.saved] || 0) - (RUNNING[a.saved] || 0) || b.created - a.created)
     if (!subscription) return
-    // Nothing runs and nothing is on file: the account may be on the free API plan by now, which Stripe knows nothing about.
-    if (!RUNNING[subscription.saved] && !owner.subscription_id) return
 
-    const periodEnd = subscription.current_period_end ?? subscription.items?.data?.[0]?.current_period_end
-    const row = {
-      subscription_id: subscription.id,
-      subscription_status: subscription.saved,
-      current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
-      billing_version: owner.billing_version + 1,
-      updated_at: new Date().toISOString(),
-    }
-    const { plan } = subscription.metadata || {}
-    if (owner.table === 'organizations' && plan in MONTHLY_LIMITS) {
-      row.plan = plan
-      row.monthly_limit = MONTHLY_LIMITS[plan]
+    const row = { billing_version: owner.billing_version + 1 }
+    // When nothing runs and nothing is on file, the account may be on the free API plan, which Stripe knows nothing
+    // about. Only the version goes up then, so that an older answer still on its way is not saved after this.
+    if (RUNNING[subscription.saved] || owner.subscription_id) {
+      const periodEnd = subscription.current_period_end ?? subscription.items?.data?.[0]?.current_period_end
+      Object.assign(row, {
+        subscription_id: subscription.id,
+        subscription_status: subscription.saved,
+        current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+        updated_at: new Date().toISOString(),
+      })
+      const { plan } = subscription.metadata || {}
+      if (owner.table === 'organizations' && plan in MONTHLY_LIMITS) {
+        row.plan = plan
+        row.monthly_limit = MONTHLY_LIMITS[plan]
+      }
     }
     const saved = await run(supabaseAdmin.from(owner.table).update(row).eq('id', owner.id).eq('billing_version', owner.billing_version).select('id'))
     if (saved.length) {
       console.log(`Subscription ${subscription.id} is ${subscription.saved} (${owner.table} ${owner.id})`)
+      // Checkout prevents this. If it happens anyway, somebody has to pay one back: let Stripe report it.
+      if (running.length > 1) throw new Error(`Stripe customer ${customer} pays for ${running.length} subscriptions at once`)
       return
     }
   }
@@ -112,14 +117,8 @@ async function route(req) {
 
   try {
     const { customer } = event.data.object
-    switch (event.type) {
-      case 'checkout.session.completed':
-      case 'customer.subscription.updated':
-      case 'customer.subscription.deleted':
-      case 'invoice.payment_failed':
-        if (customer) await syncCustomer(stripe, customer)
-        break
-    }
+    const about = event.type.startsWith('customer.subscription.') || ['checkout.session.completed', 'invoice.payment_failed'].includes(event.type)
+    if (about && customer) await syncCustomer(stripe, customer)
   } catch (err) {
     console.error('Error processing webhook:', err)
     return new Response(`Webhook handler error: ${err.message}`, { status: 500 })

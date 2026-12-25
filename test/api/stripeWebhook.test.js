@@ -36,6 +36,12 @@ vi.mock('@supabase/supabase-js', () => {
   return { createClient: () => ({ from, auth: { getUser: async () => ({ data: { user: db.user }, error: null }) } }) }
 })
 
+// What Stripe's list calls give back: pages of at most 100, or all of them on request.
+const pages = (rows, after) => ({
+  autoPagingToArray: async () => { const all = rows.map((row) => ({ ...row })); await after?.(); return all },
+  then: (resolve) => resolve({ data: rows.slice(0, 100) }),
+})
+
 vi.mock('stripe', () => ({
   default: class {
     webhooks = { constructEvent: () => stripe.event }
@@ -48,7 +54,7 @@ vi.mock('stripe', () => ({
           stripe.sessions.push(session)
           return { ...session }
         },
-        list: async ({ customer, status }) => ({ data: stripe.sessions.filter((s) => s.customer === customer && s.status === status).map((s) => ({ ...s })) }),
+        list: ({ customer, status }) => pages(stripe.sessions.filter((s) => s.customer === customer && s.status === status).reverse()),
         retrieve: async (id) => ({ ...stripe.sessions.find((s) => s.id === id) }),
         expire: async (id) => {
           const session = stripe.sessions.find((s) => s.id === id)
@@ -58,10 +64,11 @@ vi.mock('stripe', () => ({
       },
     }
     subscriptions = {
-      list: async ({ customer, status }) => {
-        const data = stripe.subs.filter((s) => s.customer === customer && status === 'all').map((s) => ({ ...s }))
-        await stripe.beforeAnswer?.()
-        return { data }
+      list: ({ customer, status }) => pages(stripe.subs.filter((s) => s.customer === customer && status === 'all').reverse(), () => stripe.beforeAnswer?.()),
+      cancel: async (id) => {
+        const sub = stripe.subs.find((s) => s.id === id)
+        if (sub.status === 'canceled') throw new Error('No such subscription')
+        sub.status = 'canceled'
       },
     }
   },
@@ -189,6 +196,36 @@ describe('the Stripe webhook', () => {
     expect(db.organizations[0]).toMatchObject({ plan: 'free', subscription_status: 'active', subscription_id: null, monthly_limit: 0 })
   })
 
+  it('a cancellation seen before the activation was saved still counts', async () => {
+    const sub = subscribe('sub_1', 'active')
+    let nested = false
+    stripe.beforeAnswer = async () => {
+      if (nested) return
+      nested = true
+      sub.status = 'canceled'
+      expect((await send('customer.subscription.deleted')).status).toBe(200)
+    }
+    expect((await send('checkout.session.completed')).status).toBe(200)
+    expect(db.organizations[0].subscription_status).not.toBe('active')
+  })
+
+  it.each(['customer.subscription.paused', 'customer.subscription.resumed'])('follows %s', async (type) => {
+    db.organizations[0].subscription_id = 'sub_1'
+    subscribe('sub_1', type.endsWith('paused') ? 'paused' : 'active')
+    await send(type)
+    expect(db.organizations[0].subscription_status).toBe(type.endsWith('paused') ? 'inactive' : 'active')
+  })
+
+  it('finds the running subscription behind a hundred ended ones, and reports two that run at once', async () => {
+    subscribe('sub_1', 'active')
+    for (let i = 0; i < 100; i++) subscribe(`old_${i}`, 'canceled')
+    expect((await send('customer.subscription.updated')).status).toBe(200)
+    expect(db.organizations[0].subscription_id).toBe('sub_1')
+    subscribe('sub_2', 'active')
+    expect((await send('customer.subscription.updated')).status).toBe(500)
+    expect(db.organizations[0].subscription_id).toBe('sub_2')
+  })
+
   it('gives up, for Stripe to try again, when the account keeps changing', async () => {
     subscribe('sub_1', 'active')
     stripe.beforeAnswer = () => { db.organizations[0].billing_version++ }
@@ -262,6 +299,25 @@ describe('checkout', () => {
     const { url } = await (await checkout({ orgId: 'org-1', plan: 'starter' })).json()
     expect(openPages()).toEqual([url])
     expect(url).toBe('https://checkout.example.com/2')
+  })
+
+  it('two plans at once: only the page that stays open is handed out, for its own plan', async () => {
+    const answers = await Promise.all([checkout(), checkout({ orgId: 'org-1', plan: 'starter' })])
+    expect(openPages()).toHaveLength(1)
+    const plan = stripe.sessions.find((s) => s.status === 'open').metadata.plan
+    for (const [i, asked] of ['pro', 'starter'].entries()) expect(answers[i].status).toBe(asked === plan ? 200 : 409)
+  })
+
+  it('cancels a subscription whose first payment never went through, before selling another', async () => {
+    const sub = subscribe('sub_1', 'incomplete')
+    expect((await checkout()).status).toBe(200)
+    expect(sub.status).toBe('canceled')
+  })
+
+  it('closes every older page, also more than a hundred', async () => {
+    for (let i = 0; i < 101; i++) stripe.sessions.push({ id: `old_${i}`, customer: 'cus_1', status: 'open', created: 0, url: 'old' })
+    expect((await checkout()).status).toBe(200)
+    expect(openPages()).toHaveLength(1)
   })
 
   it('sells nothing when Stripe already has a payment the database has not heard of', async () => {

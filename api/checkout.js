@@ -16,7 +16,7 @@ const PLAN_PRICES = {
   consumer: process.env.STRIPE_PRICE_ID, // Existing $2/mo consumer plan
 }
 
-const alreadyPaid = () => new Response(JSON.stringify({ error: 'This account already has a paid plan' }), {
+const refuse = (error) => new Response(JSON.stringify({ error }), {
   status: 409,
   headers: { ...corsHeaders, 'Content-Type': 'application/json' },
 })
@@ -122,7 +122,7 @@ async function route(req) {
 
     // A second subscription would charge the same account twice. The free API plan has no subscription_id.
     if (account.subscription_id && ['active', 'past_due'].includes(account.subscription_status)) {
-      return alreadyPaid()
+      return refuse('This account already has a paid plan')
     }
     let customerId = account.stripe_customer_id
 
@@ -171,15 +171,18 @@ async function route(req) {
 
     // One account pays once. Only its newest payment page stays open, and then Stripe says whether an earlier one was
     // paid already. In this order a payment made in the meantime is always seen.
-    const { data: open } = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 100 })
+    const open = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 100 }).autoPagingToArray({ limit: 10000 })
     const [newest, ...older] = [session, ...open.filter((other) => other.id !== session.id)]
       .sort((a, b) => b.created - a.created || (b.id > a.id ? 1 : -1))
     for (const other of older) await closeSession(stripe, other.id)
-    const { data: subscriptions } = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })
+    const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 }).autoPagingToArray({ limit: 10000 })
+    // One whose first payment never went through could still be paid. If it just was, this fails and nothing is sold.
+    for (const { id, status } of subscriptions) if (status === 'incomplete') await stripe.subscriptions.cancel(id)
     if (subscriptions.some(({ status }) => ['active', 'trialing', 'past_due'].includes(status))) {
       await closeSession(stripe, newest.id)
-      return alreadyPaid()
+      return refuse('This account already has a paid plan')
     }
+    if (newest.metadata?.plan !== metadata.plan) return refuse('You just opened another payment page. Continue there, or try again.')
 
     return new Response(JSON.stringify({ url: newest.url }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

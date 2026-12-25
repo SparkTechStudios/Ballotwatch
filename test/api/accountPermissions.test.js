@@ -35,9 +35,9 @@ vi.mock('@supabase/supabase-js', () => {
 vi.mock('stripe', () => ({
   default: class {
     customers = { create: stripe.customers }
-    checkout = { sessions: { create: stripe.sessions, list: async () => ({ data: [] }) } }
+    checkout = { sessions: { create: stripe.sessions, list: () => ({ autoPagingToArray: async () => [] }) } }
     webhooks = { constructEvent: () => stripe.event }
-    subscriptions = { list: async () => ({ data: stripe.subs }) }
+    subscriptions = { list: () => ({ autoPagingToArray: async () => stripe.subs }) }
   },
 }))
 
@@ -71,7 +71,7 @@ beforeEach(() => {
   db.failWrites = ''
   stripe.subs = []
   stripe.customers.mockReset().mockResolvedValue({ id: 'cus_new' })
-  stripe.sessions.mockReset().mockResolvedValue({ id: 'cs_1', url: 'https://checkout.example.com' })
+  stripe.sessions.mockReset().mockImplementation(async ({ metadata }) => ({ id: 'cs_1', metadata, url: 'https://checkout.example.com' }))
 })
 
 afterEach(() => {
