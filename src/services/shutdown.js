@@ -368,9 +368,9 @@ export const FUNDING_DEADLINES = {
 // Risk level explainers
 export const RISK_EXPLAINERS = {
   funded: 'All 12 appropriations bills have been signed into law. The government is fully funded for the fiscal year with no shutdown risk.',
-  low: 'While not all appropriations bills are signed, there is significant time before the next funding deadline. Congress has room to negotiate.',
-  moderate: 'The funding deadline is approaching and several bills remain unsigned. Congress needs to act to avoid disruption.',
-  high: 'The funding deadline is very close with most bills unsigned. A continuing resolution or omnibus bill may be needed to prevent a shutdown.',
+  low: 'There is still time before the next funding deadline for Congress to agree on what comes after it.',
+  moderate: 'The funding deadline is approaching. Congress needs to pass new funding to avoid disruption.',
+  high: 'The funding deadline is very close. A continuing resolution or omnibus bill may be needed to prevent a shutdown.',
   critical: 'A government shutdown is imminent unless Congress acts immediately. Essential services could be disrupted within days.',
   shutdown: 'Funding has lapsed. Non-essential government functions are suspended. Federal employees may be furloughed.'
 }
