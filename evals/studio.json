@@ -1,0 +1,28 @@
+{
+  "sets": [
+    {
+      "id": "explanations",
+      "name": "What BallotWatch says a bill does",
+      "about": "The AI that reads a bill's official text and explains it in plain words on the website and in the app. A wrong answer tells voters that their representative backed something the bill does not do.",
+      "run": ["npm", "run", "-s", "eval:explanations"],
+      "cases": 28,
+      "bar": 0.9,
+      "asks_ai": true,
+      "keys": ["OPENAI_API_KEY"],
+      "usd": 0.2,
+      "watch": ["shared/billExplainer.js", "evals/explanations"]
+    },
+    {
+      "id": "title-summaries",
+      "name": "What BallotWatch says when it only knows a bill's title",
+      "about": "The nightly AI that writes a bill's Summary from the title alone. Readers, Google and other AI tools take it for the real summary, so a guess can tell them the opposite of what the bill does.",
+      "run": ["npm", "run", "-s", "eval:title-summaries"],
+      "cases": 24,
+      "bar": 0.9,
+      "asks_ai": true,
+      "keys": ["OPENAI_API_KEY"],
+      "usd": 0.01,
+      "watch": ["etl/enrichBillsWithAI.ts", "evals/title-summaries"]
+    }
+  ]
+}

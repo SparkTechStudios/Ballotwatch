@@ -25,6 +25,8 @@
     "etl:backfill-historical-routings": "npx tsx etl/backfillSponsorAndRoutings.ts --phase b",
     "etl:compute-survival": "npx tsx etl/computeCommitteeSurvival.ts",
     "forecast:provenance": "tsx etl/forecast/runProvenanceAudit.ts etl/forecast/fixtures/provenance-118.json",
+    "eval:explanations": "node --import tsx evals/explanations/run.ts",
+    "eval:title-summaries": "node --import tsx evals/title-summaries/run.ts",
     "test": "vitest run",
     "test:db": "supabase test db",
     "test:watch": "vitest",
