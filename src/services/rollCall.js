@@ -41,6 +41,7 @@ export function fromPrerender(data) {
     tally: data.tally || null,
     party: data.party || null,
     result: data.result || null,
+    resultOfficial: data.resultOfficial === true,
     sourceUrl: data.source_url || null,
     votes: (data.votes || []).map((v) => ({ position: v.position, member: v.member })),
   }

@@ -79,8 +79,10 @@ describe('services/rollCall', () => {
     expect(await getRollCall({ congress: 119, chamber: 'senate', session: 1, roll: 9999 })).toBeNull()
 
     // The server-rendered record adapts to this page's shape so the first render needs no fetch.
-    const embedded = fromPrerender({ kind: 'vote', id: 'senate-119-1-262', question: 'On the Cloture Motion', description: 'Nomination of Jane Doe', voted_at: '2025-07-01', bill: { id: '119-s-1', title: null, source_url: null }, tally: { yea: 52, nay: 48, present: 0, notVoting: 0 }, party: null, result: 'Cloture invoked', source_url: 'https://www.senate.gov/x', votes: [{ position: 'Yea', member: { id: 'P000145', name: 'Alex Padilla' } }] })
-    expect(embedded).toMatchObject({ id: 'senate-119-1-262', chamberKey: 'senate', chamber: 'Senate', congress: 119, session: 1, number: 262, votedAt: '2025-07-01', sourceUrl: 'https://www.senate.gov/x', result: 'Cloture invoked', party: null })
+    const embedded = fromPrerender({ kind: 'vote', id: 'senate-119-1-262', question: 'On the Cloture Motion', description: 'Nomination of Jane Doe', voted_at: '2025-07-01', bill: { id: '119-s-1', title: null, source_url: null }, tally: { yea: 52, nay: 48, present: 0, notVoting: 0 }, party: null, result: 'Cloture invoked', resultOfficial: true, source_url: 'https://www.senate.gov/x', votes: [{ position: 'Yea', member: { id: 'P000145', name: 'Alex Padilla' } }] })
+    expect(embedded).toMatchObject({ id: 'senate-119-1-262', chamberKey: 'senate', chamber: 'Senate', congress: 119, session: 1, number: 262, votedAt: '2025-07-01', sourceUrl: 'https://www.senate.gov/x', result: 'Cloture invoked', resultOfficial: true, party: null })
+    // Both ways into the page give it the same fields.
+    expect(Object.keys(embedded).sort()).toEqual(Object.keys(counted).sort())
     expect(embedded.bill).toEqual({ id: '119-s-1', label: 'S. 1', href: '/bill/119/s/1', title: null, source_url: null })
     expect(embedded.votes).toEqual([{ position: 'Yea', member: { id: 'P000145', name: 'Alex Padilla' } }])
     expect(fromPrerender(null)).toBeNull()

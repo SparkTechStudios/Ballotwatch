@@ -41,7 +41,7 @@ export function resultSource({ id, resultOfficial }) {
 }
 
 /** The same, for a list of votes from either chamber. */
-export const RESULT_SOURCES = 'Results are the ones in the official records of the House and the Senate.'
+export const RESULT_SOURCES = 'Results are the ones in the official records of the House and the Senate. Until we have read one, we say only what the count proves.'
 
 /** The same in a few words, for the Markdown pages and the MCP server. */
 export const resultBasis = ({ resultOfficial }) => (resultOfficial ? 'from the official record' : 'only what the tally proves')

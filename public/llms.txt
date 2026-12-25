@@ -25,7 +25,7 @@
 
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
-- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate.
+- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate; until that has been read, only what the count proves.
 - Bill explanations marked as AI-written summarize the official CRS summary; quote the CRS summary for anything precise.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 

@@ -33,7 +33,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
-- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate.
+- State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate; until that has been read, only what the count proves.
 - Bill explanations marked as AI-written summarize the official CRS summary; quote the CRS summary for anything precise.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 
@@ -194,7 +194,7 @@ Columns:
 
 ## roll_calls: Roll-call votes
 
-Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words. Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.
+Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.
 Files: roll_calls.csv.gz, roll_calls.ndjson.gz; per Congress: roll_calls-{congress}.csv.gz, roll_calls-{congress}.ndjson.gz
 Primary key: id
 Foreign keys: bill_id -> bills.id
@@ -330,7 +330,7 @@ List the open-data bulk files (latest snapshot manifest). The manifest of the la
 
 Endpoint: https://www.ballotwatch.io/mcp. Transport: Streamable HTTP, stateless, no auth (same per-IP limits as the API). POST JSON-RPC 2.0 with Content-Type: application/json and Accept: application/json, text/event-stream. A plain GET returns a JSON manifest.
 Server: ballotwatch 1.1.1. Server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json.
-Instructions the server sends: BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call "result_derived" is the official outcome in plain words. Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.
+Instructions the server sends: BallotWatch serves the U.S. congressional record: members, roll-call votes, bills, and the House weekly floor schedule, sourced from Congress.gov, the House Clerk, and the Senate. Every result includes a canonical BallotWatch URL and an official source_url; cite both. Results are the record as ingested (see data_updated_at), not analysis. Roll-call "result_derived" is the official outcome in plain words, or only what the tally proves until that has been read (get_roll_call says which in "result_official"). Bill ids look like 119-hr-1. Members are addressed by Bioguide ID (e.g. P000197): get one from a name with search_members, or from an address or ZIP code with find_representatives. Recorded votes are available from January 2025 onward as they are ingested.
 
 ## find_representatives (Find representatives)
 
