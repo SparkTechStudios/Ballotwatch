@@ -97,4 +97,54 @@ describe('MCP events', () => {
     const events = mcpEvents(call, [{ tool: 'get_bill', args: { id: '119-hr-1', huge: { a: 1 } }, ok: true, ms: 40 }], { userAgent: 'Claude-User' })
     expect(events).toEqual([{ event: 'mcp_tool', who: { agent: 'Claude-User', operator: 'Anthropic', purpose: 'user' }, tool: 'get_bill', detail: { args: { id: '119-hr-1' }, ok: true, ms: 40 } }])
   })
+
+  const logged = (args) => mcpEvents({}, [{ tool: 't', args, ok: false, ms: 5 }], { userAgent: 'Claude-User' })[0].detail.args
+  const path = (typed) => agentEventFor(new Request(`https://www.ballotwatch.io${typed}`, { headers: { 'user-agent': 'curl/8.4.0' } })).path
+
+  it('never writes down which street address somebody asked about, whatever field it came in', () => {
+    expect(logged({ address: '12 Example St, Springfield, IL', zip: '62701' })).toEqual({ address: '(given)', zip: '62701' })
+    expect(logged({ zip: '1 Main St' })).toEqual({ zip: '(not a ZIP code)' })
+    expect(logged({ id: '450-452 N. Martin Luther King Blvd Apt 3' })).toEqual({ id: '# N. Martin Luther King Blvd Apt #' })
+    for (const [query, hidden] of [
+      ['Who represents 12 Example St, Springfield?', 'Who represents # Example St, Springfield?'],
+      ['123 Broadway, New York, NY 10006', '# Broadway, New York, NY #'],
+      ['1 Infinite Loop, Cupertino, CA', '# Infinite Loop, Cupertino, CA'],
+      ['123 State Route 9, NJ', '# State Route #, NJ'],
+      ['1500 Highway 101', '# Highway #'],
+      ['123 Calle Mayor, Torrance, CA', '# Calle Mayor, Torrance, CA'],
+      ['12 S 5th St', '# S 5th St'],
+      ['123 Congress St, Portland, ME', '# Congress St, Portland, ME'],
+      ['119 Congress Avenue', '# Congress Avenue'],
+      ['250 S 400 E, Salt Lake City, UT', '# S 400 E, Salt Lake City, UT'],
+      ['119 S 400 East', '# S 400 East'],
+      ['2025 S 400 E', '# S 400 E'],
+      ['2025 Martin Luther King Jr Blvd', '# Martin Luther King Jr Blvd'],
+      ['123 Congress Circle', '# Congress Circle'],
+      ['119 Congress, Austin', '# Congress, Austin'],
+      ['119-16 Liberty Ave', '# Liberty Ave'],
+      ['W123N456 Main Street', '# Main Street'],
+      ['2025 Main St', '# Main St'],
+      ['2025 Broadway, New York', '# Broadway, New York'],
+      ["Springfield's 12 Elm", "Springfield's # Elm"],
+    ]) expect(logged({ query })).toEqual({ query: hidden })
+    expect(path('/api/v1/search?q=12%20Example%20Avenue%2C%20Ohio&limit=5')).toBe('/api/v1/search?q=%23+Example+Avenue%2C+Ohio&limit=5')
+    expect(path('/api/v1/members/12%20Main%20St')).toBe('/api/v1/members/%23%20Main%20St')
+    expect(path('/api/v1/members/12%20Main%20St%?limit=5')).toBe('/api/v1/members/(unreadable)?limit=5')
+    expect(path('/api/v1/members/12+Main+St?12+Main+St')).toBe('/api/v1/members/%23%20Main%20St?%23+Main+St=')
+  })
+
+  it('keeps what else people search for', () => {
+    for (const query of [
+      '119 hr 1', '118 S. 5', '119 Congress votes', 'HR 1520 stopgap', 'H.R. 1520', 'hr1520 text', 'S. 5 border', '119-hr-1', 'Public Law 119-163', 'roll call 212',
+      'the 118th Congress 2nd session', '2026 DC Circuit nominees', '2025 Farm Bill funding', 'main street lending 2026', 'Texas district 12',
+    ]) expect(logged({ query })).toEqual({ query })
+    for (const typed of ['/api/v1/votes?limit=5&congress=119', '/api/v1/search?q=farm%20bill%202026']) expect(path(typed)).toBe(typed)
+  })
+
+  it('stays quick on a very long request', () => {
+    const started = performance.now()
+    logged({ query: `a ${'x'.repeat(200_000)}` })
+    path(`/api/v1/search?q=a%20${'x'.repeat(100_000)}`)
+    expect(performance.now() - started).toBeLessThan(200)
+  })
 })

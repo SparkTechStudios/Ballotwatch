@@ -18,7 +18,7 @@
 //    logged. Static build assets are outside the matcher.
 
 import { classifyAgent, classifyClient, agentSurface } from './shared/agents.js'
-import { logAgentEvent, clientIpFromHeaders } from './shared/agentLog.js'
+import { logAgentEvent, clientIpFromHeaders, pathForLog } from './shared/agentLog.js'
 import { isPublicRecordPreview } from './shared/publicRecordPreview.js'
 
 export const config = {
@@ -49,7 +49,7 @@ export function agentEventFor(request) {
   const accept = get('accept') || ''
   return {
     surface: surface || 'page',
-    path: url.pathname + (url.search.length > 1 ? url.search.slice(0, 200) : ''),
+    path: pathForLog(url),
     who,
     userAgent: ua,
     ip: clientIpFromHeaders(get),
