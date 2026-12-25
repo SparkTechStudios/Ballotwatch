@@ -3,6 +3,7 @@ import {
   formatBillNumber,
   congressOrdinal,
   formatDate,
+  sentenceDate,
   clamp,
 } from './_lib/billCard.js'
 
@@ -22,17 +23,23 @@ function originFrom(req) {
   return `${proto}://${host}`
 }
 
+// The site's own font and colours (DESIGN.md), written out because this page
+// stands alone: it is sent by the server without the app's stylesheet.
+const FONT_FACE = `  @font-face { font-family: 'Hanken Grotesk'; src: url('/fonts/hanken-grotesk-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }`
+
 function renderNotFound(origin) {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Bill not found — BallotWatch</title>
+<title>Bill not found | BallotWatch</title>
 <meta name="robots" content="noindex" />
 <style>
-  body { font-family: system-ui, sans-serif; background: #FAFAF7; color: #1A1A18; max-width: 640px; margin: 96px auto; padding: 24px; }
-  a { color: #1D4ED8; }
+${FONT_FACE}
+  body { font-family: 'Hanken Grotesk', sans-serif; background: #fff; color: #10161F; max-width: 680px; margin: 96px auto; padding: 24px; font-size: 18px; line-height: 1.55; }
+  h1 { font-size: clamp(40px, 7vw, 72px); line-height: 1; letter-spacing: -0.05em; margin: 0 0 20px; }
+  a { color: #0155AE; }
 </style>
 </head>
 <body>
@@ -46,7 +53,7 @@ function renderHtml(data, origin) {
   const { bill, parsed, tally, question, aiOneLiner } = data
   const billNumber = formatBillNumber(parsed)
   const congress = congressOrdinal(parsed.congress)
-  const cardDate = tally?.date || formatDate(bill.introduced_at)
+  const cardDate = sentenceDate(tally?.date || formatDate(bill.introduced_at))
   const oneLiner = aiOneLiner || ''
   const title = bill.title || billNumber
   const yea = tally?.yea || 0
@@ -71,14 +78,14 @@ function renderHtml(data, origin) {
   const sourceUrl = bill.source_url || `https://www.congress.gov/bill/${parsed.congress}th-congress/${parsed.billType === 'hr' ? 'house-bill' : parsed.billType === 's' ? 'senate-bill' : `${parsed.billType}-bill`}/${parsed.number}`
 
   const metaDescription = clamp(oneLiner || `${billNumber}: ${title}`, 200)
-  const socialTitle = clamp(`${billNumber} — ${title}`, 110)
+  const socialTitle = clamp(`${billNumber}: ${title}`, 110)
 
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(socialTitle)} — BallotWatch</title>
+<title>${escapeHtml(socialTitle)} | BallotWatch</title>
 <meta name="description" content="${escapeHtml(metaDescription)}" />
 <link rel="canonical" href="${escapeHtml(canonical)}" />
 <meta name="robots" content="noindex, follow" />
@@ -97,117 +104,82 @@ function renderHtml(data, origin) {
 <meta name="twitter:description" content="${escapeHtml(metaDescription)}" />
 <meta name="twitter:image" content="${escapeHtml(ogImage)}" />
 
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Geist+Mono:wght@500&display=swap" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<meta name="theme-color" content="#00479F" />
 
 <style>
-  :root {
-    --bg: #FAFAF7;
-    --surface: #FFFFFF;
-    --text: #1A1A18;
-    --secondary: #6B6861;
-    --muted: #9C9789;
-    --accent: #1D4ED8;
-    --accent-hover: #1E40AF;
-    --border: #E8E6E1;
-    --yea: #16A34A;
-    --nay: #DC2626;
-  }
+${FONT_FACE}
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: 'Inter', system-ui, sans-serif;
-    line-height: 1.5;
+    background: #fff;
+    color: #10161F;
+    font-family: 'Hanken Grotesk', sans-serif;
+    font-size: 18px;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px 96px; }
-  .masthead {
-    display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 48px;
-  }
-  .brand { font-weight: 600; font-size: 14px; letter-spacing: 4px; text-decoration: none; color: var(--text); }
-  .date { font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--muted); letter-spacing: 1px; }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 48px;
-  }
-  .bill-no { font-family: 'Geist Mono', monospace; font-size: 13px; color: var(--accent); letter-spacing: 0.12em; text-transform: uppercase; }
-  h1 {
-    font-family: 'Inter', system-ui, sans-serif;
-    font-style: normal;
-    font-weight: 600;
-    font-size: 44px;
-    line-height: 1.1;
-    letter-spacing: -0.5px;
-    margin: 12px 0 0;
-  }
-  .one-liner { color: var(--secondary); font-size: 17px; margin-top: 20px; }
-  .tally-block { margin-top: 36px; border-top: 2px solid var(--text); padding-top: 18px; }
-  .tally-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 12px; }
-  .tally-label { font-weight: 600; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; }
-  .tally-numbers { font-family: 'Geist Mono', monospace; font-size: 17px; }
-  .tally-numbers .yea { color: var(--yea); }
-  .tally-numbers .nay { color: var(--nay); }
-  .tally-numbers .sep { color: var(--muted); margin: 0 10px; }
-  .tally-bar { display: flex; margin-top: 14px; height: 8px; background: var(--border); border-radius: 2px; overflow: hidden; }
-  .tally-bar .yea-fill { background: var(--yea); }
-  .tally-bar .nay-fill { background: var(--nay); }
-  .no-vote { color: var(--muted); font-weight: 600; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; }
-  .actions {
-    margin-top: 36px; display: flex; gap: 16px; flex-wrap: wrap;
-  }
-  .btn {
-    display: inline-block; padding: 12px 20px; border-radius: 4px;
-    font-weight: 600; font-size: 14px; letter-spacing: 0.3px; text-decoration: none;
-  }
-  .btn-primary { background: var(--accent); color: white; }
-  .btn-primary:hover { background: var(--accent-hover); }
-  .btn-secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
-  .footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; text-align: center; }
-  .footer a { color: var(--secondary); }
+  a { color: #0155AE; }
+  .sky { background: linear-gradient(#00479F, #0155AE); color: #fff; text-align: center; padding: 24px 20px clamp(56px, 7vw, 96px); }
+  .masthead { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 1180px; margin: 0 auto clamp(48px, 7vw, 88px); }
+  .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-size: 20px; font-weight: 650; letter-spacing: -0.03em; text-decoration: none; }
+  .brand img { width: 36px; height: 20px; }
+  .bill-no { font-size: 20px; font-weight: 500; }
+  h1 { max-width: 20ch; margin: 14px auto 0; font-size: clamp(38px, 5.6vw, 76px); font-weight: 680; line-height: 1; letter-spacing: -0.05em; text-wrap: balance; }
+  h1.is-long { max-width: 30ch; font-size: clamp(28px, 3.6vw, 46px); line-height: 1.08; letter-spacing: -0.04em; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: clamp(48px, 6vw, 80px) 20px 96px; }
+  .one-liner { margin: 0; font-size: 21px; line-height: 1.5; }
+  .tally-block { margin-top: 56px; }
+  .tally-numbers { display: flex; flex-wrap: wrap; gap: 8px 48px; font-variant-numeric: tabular-nums; }
+  .tally-numbers span { display: flex; align-items: baseline; gap: 10px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+  .tally-numbers b { font-size: clamp(72px, 12vw, 128px); font-weight: 680; line-height: .9; letter-spacing: -0.06em; }
+  .tally-bar { display: flex; gap: 4px; margin-top: 28px; height: 14px; border-radius: 99px; overflow: hidden; }
+  .tally-bar .yea-fill { background: #0155AE; }
+  .tally-bar .nay-fill { background: #10161F; }
+  .tally-label { margin: 18px 0 0; color: #4B5563; }
+  .actions { margin-top: 48px; display: flex; gap: 12px 28px; align-items: center; flex-wrap: wrap; }
+  .btn-primary { display: inline-block; padding: 15px 28px; border-radius: 99px; background: #0155AE; color: #fff; font-weight: 600; text-decoration: none; }
+  .btn-primary:hover { background: #01418A; }
+  .btn-secondary { padding: 12px 0; font-weight: 600; text-decoration: none; }
+  .btn-secondary:hover { text-decoration: underline; }
+  :focus-visible { outline: 3px solid #7DB8FF; outline-offset: 3px; }
+  .footer { margin-top: 72px; color: #4B5563; font-size: 16px; }
 </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="masthead">
-      <a class="brand" href="${escapeHtml(origin)}/">BALLOTWATCH</a>
+  <header class="sky">
+    <div class="masthead">
+      <a class="brand" href="${escapeHtml(origin)}/"><img src="/capitol-logo.svg" alt="" />BallotWatch</a>
       ${cardDate ? `<span class="date">${escapeHtml(cardDate)}</span>` : ''}
-    </header>
-
-    <article class="card">
-      <div class="bill-no">${escapeHtml(billNumber)} · ${escapeHtml(congress)} Congress</div>
-      <h1>${escapeHtml(title)}</h1>
+    </div>
+    <div class="bill-no">${escapeHtml(billNumber)} · ${escapeHtml(congress)} Congress</div>
+    <h1${title.length > 70 ? ' class="is-long"' : ''}>${escapeHtml(title)}</h1>
+  </header>
+  <div class="wrap">
+    <article>
       ${oneLiner ? `<p class="one-liner">${escapeHtml(oneLiner)}</p>` : ''}
 
       <div class="tally-block">
         ${
           tally
             ? `
-        <div class="tally-head">
-          <span class="tally-label">${escapeHtml(tallyHeadline)}</span>
-          <span class="tally-numbers">
-            <span class="yea">${yea} Yea</span>
-            <span class="sep">·</span>
-            <span class="nay">${nay} Nay</span>
-          </span>
+        <div class="tally-numbers">
+          <span class="yea"><b>${yea}</b> Yes</span>
+          <span class="nay"><b>${nay}</b> No</span>
         </div>
         <div class="tally-bar" aria-hidden="true">
           <span class="yea-fill" style="width: ${yeaPct.toFixed(2)}%"></span>
           <span class="nay-fill" style="width: ${(100 - yeaPct).toFixed(2)}%"></span>
         </div>
+        <p class="tally-label">${escapeHtml(tallyHeadline)}</p>
         `
-            : `<div class="no-vote">${bill.policy_area ? `${escapeHtml(bill.policy_area)} · ` : ''}${bill.introduced_at ? `Introduced ${escapeHtml(formatDate(bill.introduced_at))}` : 'No votes yet'}</div>`
+            : `<p class="tally-label">${bill.policy_area ? `${escapeHtml(bill.policy_area)} · ` : ''}${bill.introduced_at ? `Introduced ${escapeHtml(sentenceDate(formatDate(bill.introduced_at)))}` : 'No votes yet'}</p>`
         }
       </div>
 
       <div class="actions">
-        <a class="btn btn-primary" href="${escapeHtml(appUrl)}">View full details on BallotWatch</a>
-        <a class="btn btn-secondary" href="${escapeHtml(sourceUrl)}" rel="noopener" target="_blank">Source: Congress.gov</a>
+        <a class="btn-primary" href="${escapeHtml(appUrl)}">View full details on BallotWatch</a>
+        <a class="btn-secondary" href="${escapeHtml(sourceUrl)}" rel="noopener" target="_blank">Source: Congress.gov</a>
       </div>
     </article>
 

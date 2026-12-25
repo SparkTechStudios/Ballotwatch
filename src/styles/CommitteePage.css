@@ -1,132 +1,35 @@
-/* CommitteePage: /committee/:code. Tokens only; space separates sections. */
-
-.committee-page {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px 24px 96px;
-}
-
-/* MASTHEAD */
-.committee-masthead { margin-bottom: 72px; }
-
-.committee-title {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin: 0 0 20px;
-  overflow-wrap: anywhere;
-}
-
-.committee-deck {
-  font-size: 18px;
-  line-height: 1.55;
-  color: var(--ink-2);
-  margin: 0 0 16px;
-  max-width: 70ch;
-}
-
-.committee-meta { font-size: 15px; color: var(--ink-3); margin: 0 0 6px; }
-
-.committee-stats { font-size: 16px; line-height: 1.6; color: var(--ink); }
-.committee-stats-sep { margin: 0 6px; color: var(--ink-3); }
+/* CommitteePage (/committee/:code): the committee's name, what it covers, its
+   bills. Tokens only; space separates sections. */
+.committee-page { max-width: 1080px; margin: 0 auto; color: var(--ink-2); }
+.committee-masthead { margin-top: clamp(0px, 2vw, 32px); }
+.committee-title { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(44px, 6vw, 92px); font-weight: 680; line-height: .96; letter-spacing: -0.055em; overflow-wrap: break-word; text-wrap: balance; }
+.committee-deck { max-width: 34em; margin: 24px 0 0; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.38; letter-spacing: -0.018em; }
+.committee-meta { margin: 20px 0 0; color: var(--ink-3); font-size: 18px; }
+.committee-stats { margin-top: 4px; color: var(--ink); font-size: 18px; line-height: 1.5; }
+.committee-stats-sep { margin: 0 8px; color: var(--ink-3); }
 .committee-stats-insufficient { color: var(--ink-2); }
 
-/* SECTIONS */
-.committee-section { margin: 0 0 72px; }
-.committee-section:last-of-type { margin-bottom: 0; }
+.committee-section { margin-top: clamp(80px, 9vw, 136px); }
+.committee-section-title { margin: 0; color: var(--ink); font-size: clamp(34px, 4.6vw, 64px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
+.committee-section-subtitle { margin: 16px 0 clamp(32px, 3.6vw, 52px); font-size: 18px; }
+.committee-loading, .committee-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 18px; }
+.committee-error { margin: 0; color: var(--error); font-size: 18px; }
 
-.committee-section-title {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: clamp(24px, 2.8vw, 32px);
-  line-height: 1.1;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-  margin: 0 0 8px;
-}
-
-.committee-section-subtitle {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin: 0 0 24px;
-}
-
-.committee-loading,
-.committee-empty {
-  font-size: 16px;
-  color: var(--ink-2);
-  padding: 8px 0;
-}
-.committee-error { color: var(--error); font-size: 16px; }
-
-/* Bills list */
-.committee-bills-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 28px;
-}
-@media (min-width: 768px) {
-  .committee-bills-list {
-    grid-template-columns: 1fr 1fr;
-    column-gap: 48px;
-  }
-}
-
+.committee-bills-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(36px, 5vw, 72px); margin: 0; padding: 0; list-style: none; }
 .committee-bill-row { min-width: 0; }
-.committee-bill-link {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-decoration: none;
-  color: inherit;
-}
+.committee-bill-link { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; }
+.committee-bill-title { order: -1; color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); font-weight: 650; line-height: 1.18; letter-spacing: -0.034em; text-wrap: pretty; }
 .committee-bill-link:hover .committee-bill-title { color: var(--accent); }
+.committee-bill-id { color: var(--accent); font-size: 16px; font-weight: 600; }
+.committee-bill-sponsor { font-size: 17px; line-height: 1.4; }
 
-.committee-bill-id {
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--accent);
-}
-.committee-bill-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1.4;
-}
-.committee-bill-sponsor { font-size: 15px; color: var(--ink-2); }
+.committee-historical { display: grid; gap: 18px; margin: 0; }
+.committee-historical-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 20px; align-items: baseline; }
+.committee-historical-row dt { color: var(--ink); font-size: clamp(25px, 2.3vw, 32px); font-weight: 650; letter-spacing: -0.042em; }
+.committee-historical-row dd { margin: 0; font-size: 19px; line-height: 1.4; }
+.committee-page .committee-methodology-link { min-height: 44px; margin-top: 28px; }
 
-/* Party is a coloured letter. */
-.committee-bill-party { font-weight: 600; }
-.committee-bill-party.party-tag-dem { color: var(--party-dem); }
-.committee-bill-party.party-tag-rep { color: var(--party-rep); }
-.committee-bill-party.party-tag-ind { color: var(--party-ind); }
-
-/* Historical activity */
-.committee-historical { margin: 0; }
-.committee-historical-row {
-  display: flex;
-  gap: 12px;
-  padding: 6px 0;
-  font-size: 16px;
-}
-.committee-historical-row dt {
-  flex: 0 0 72px;
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 15px;
-  color: var(--ink-2);
-}
-.committee-historical-row dd { margin: 0; color: var(--ink); }
-
-.committee-page .committee-methodology-link { margin-top: 12px; min-height: 44px; }
-
-@media (max-width: 640px) {
-  .committee-page { padding: 20px 20px 64px; }
-  .committee-masthead, .committee-section { margin-bottom: 56px; }
+@media (max-width: 760px) {
+  .committee-bills-list { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .committee-historical-row { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; }
 }

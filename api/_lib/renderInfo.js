@@ -216,7 +216,7 @@ export function developersMeta() {
 }
 
 export function renderDevelopersBody() {
-  const endpoints = ENDPOINTS.map(([code, text]) => `<li><code>${e(code)}</code><p>${e(text)}</p></li>`).join('')
+  const endpoints = ENDPOINTS.map(([code, text]) => `<li class="dev-endpoint-card"><code>${e(code)}</code><p>${e(text)}</p></li>`).join('')
   return chrome(`<div class="bw dev-portal">
   <section class="dev-hero sky">
     <h1>${e(DEVELOPERS_H1)}</h1>
@@ -226,28 +226,37 @@ export function renderDevelopersBody() {
   <section class="dev-endpoints">
     <h2>Explore the Endpoints</h2>
     <p>The JSON API base URL is <code>${e(API_BASE)}</code>.</p>
-    <ul>${endpoints}</ul>
+    <ul class="dev-endpoint-grid">${endpoints}</ul>
   </section>
   <section class="dev-agents" id="mcp">
-    <h2>Ask Your AI Assistant</h2>
-    <p>${e(MCP_TEXT)}</p>
-    <pre class="dev-curl"><code>${e(MCP_URL)}</code></pre>
-    <p><a href="/.well-known/mcp/server-card.json">MCP server card</a> · <a href="/llms.txt">llms.txt (site map for agents)</a> · <a href="/llms-full.txt">Everything for agents in one file</a></p>
+    <div class="dev-open-data-copy">
+      <h2>Ask Your AI Assistant</h2>
+      <p>${e(MCP_TEXT)}</p>
+      <pre class="dev-curl"><code>${e(MCP_URL)}</code></pre>
+    </div>
+    <div class="dev-open-data-links"><a href="/.well-known/mcp/server-card.json">MCP server card</a> <a href="/llms.txt">llms.txt (site map for agents)</a> <a href="/llms-full.txt">Everything for agents in one file</a></div>
   </section>
   <section class="dev-agents">
-    <h2>The Same Record As JSON</h2>
-    <p>${e(JSON_TEXT)}</p>
-    <pre class="dev-curl"><code>curl ${e(API_BASE)}/members/P000197/votes?limit=5</code></pre>
-    <p><a href="/developers/docs">API documentation</a> · <a href="/openapi.yaml">OpenAPI spec</a> · <a href="/sitemap.xml">Sitemap</a></p>
+    <div class="dev-open-data-copy">
+      <h2>The Same Record As JSON</h2>
+      <p>${e(JSON_TEXT)}</p>
+      <pre class="dev-curl"><code>curl ${e(API_BASE)}/members/P000197/votes?limit=5</code></pre>
+    </div>
+    <div class="dev-open-data-links"><a href="/developers/docs">API documentation</a> <a href="/openapi.yaml">OpenAPI spec</a> <a href="/sitemap.xml">Sitemap</a></div>
   </section>
   <section class="dev-open-data">
-    <h2>Download The Full Record</h2>
-    <p>${e(OPEN_DATA_TEXT)}</p>
-    <p><a href="/open#download">Full record downloads (CC0)</a> · <a href="/data/full/manifest.json">Open-data manifest</a> · <a href="/data/datapackage.json">Sample Data Package metadata</a></p>
+    <div class="dev-open-data-copy">
+      <h2>Download The Full Record</h2>
+      <p>${e(OPEN_DATA_TEXT)}</p>
+    </div>
+    <div class="dev-open-data-links"><a href="/open#download">Full record downloads (CC0)</a> <a href="/data/full/manifest.json">Open-data manifest</a> <a href="/data/datapackage.json">Sample Data Package metadata</a></div>
   </section>
-  <section id="api-keys">
-    <h2>API Keys</h2>
-    <p>${e(KEY_TEXT)} <a href="/developers/keys">Get a free key</a></p>
+  <section class="dev-agents" id="api-keys">
+    <div class="dev-open-data-copy">
+      <h2>API Keys</h2>
+      <p>${e(KEY_TEXT)}</p>
+    </div>
+    <div class="dev-open-data-links"><a href="/developers/keys">Get a free key</a></div>
   </section>
 </div>`)
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -35,6 +35,8 @@ vi.mock('../../src/services/district', async (importOriginal) => {
 })
 
 import Landing from '../../src/components/Landing'
+
+const LOOKUP = '/auth?mode=signup&next=%2Ffind-my-representative'
 
 function renderLanding() {
   return render(
@@ -72,57 +74,51 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('Landing — "See every vote" step', () => {
-  it('keeps both lookup actions explicitly named', async () => {
-    renderLanding()
-
-    const buttons = await screen.findAllByRole('link', { name: 'Find my reps' })
-    expect(buttons).toHaveLength(2)
-    buttons.forEach((button) => {
-      expect(button).toHaveAttribute('href', '/auth?mode=signup&next=%2Ffind-my-representative')
-      // A word button on every screen size: no arrow-only state.
-      expect(button.textContent).toBe('Find my reps')
-      expect(button.querySelector('svg')).toBeNull()
-    })
+describe('Landing: one real vote, told top to bottom (Big Sky, 2026-12-25)', () => {
+  it('names the one primary action the same way in the hero and the closing band', () => {
+    const { container } = renderLanding()
+    const hero = container.querySelector('.hero .btn-primary')
+    const band = container.querySelector('.finale .lookup-action')
+    for (const action of [hero, band]) {
+      expect(action.textContent).toBe('Find my reps')
+      expect(action.querySelector('svg')).toBeNull()
+    }
+    expect(band.getAttribute('href')).toBe(LOOKUP)
+    expect(container.querySelector('.finale input')).toBeNull()
   })
 
-  it('shows the vote record feature as a member record card, with no duplicated list', () => {
-    // 2026-11-14: the three-row vote list repeated the hero ticker, and the
-    // "Any record in 60 seconds" section repeated this one. They are one
-    // section now, illustrated by the record card (skeleton until it loads).
+  it('asks for five digits before it leaves the page, and looks nothing up here', () => {
     const { container } = renderLanding()
-    expect(container.querySelector('.mock-votes')).toBeNull()
-    const card = container.querySelector('.feature-votes .mock-record')
-    expect(card).not.toBeNull()
-    expect(card.querySelectorAll('.mk-skel').length).toBeGreaterThan(0)
-  })
-
-  it.each(['hero', 'finale'])('opens signup from the %s without collecting a ZIP', (place) => {
-    const { container } = renderLanding()
-    const section = container.querySelector('.' + place)
-    expect(section.querySelector('input')).toBeNull()
-    expect(section.querySelector('.lookup-action').getAttribute('href')).toBe('/auth?mode=signup&next=%2Ffind-my-representative')
+    const form = container.querySelector('.hero form')
+    fireEvent.change(screen.getByLabelText('ZIP code'), { target: { value: '12ab' } })
+    fireEvent.submit(form)
+    expect(container.querySelector('.zip-field-note').textContent).toBe('Enter a five-digit ZIP code.')
     expect(sessionStorage.getItem('bw-pending-zip')).toBeNull()
     expect(services.getDistrictFromAddress).not.toHaveBeenCalled()
-    sessionStorage.clear()
   })
 
-  it('shows members and a bill example before individual voting records', () => {
+  it('shows every senator once, grouped by their vote, each with a spoken label', () => {
     const { container } = renderLanding()
-    const features = container.querySelectorAll('.features article.feature')
-    expect(features.length).toBe(3)
-    expect([...features].map((f) => f.className.replace('feature feature-', ''))).toEqual(
-      ['find', 'activity', 'votes'])
-    expect(container.querySelector('a[href="/alerts"]')).toBeNull()
-    features.forEach((f) => {
-      expect(f.querySelector('h2')).not.toBeNull()
-      const link = f.querySelector('a.btn-text')
-      expect(link).not.toBeNull()
-      // Word links: no arrow class, no arrow glyph, no icon.
-      expect(link.className).not.toMatch(/btn-go/)
-      expect(link.textContent).not.toMatch(/[→↗›]/)
-      expect(link.querySelector('svg')).toBeNull()
-    })
+    const crowd = screen.getByRole('group', { name: 'All 100 senators, grouped by vote' })
+    expect(crowd.querySelectorAll('.crowd-yes .crowd-face')).toHaveLength(71)
+    expect(crowd.querySelectorAll('.crowd-no .crowd-face')).toHaveLength(27)
+    expect(crowd.querySelectorAll('.crowd-absent .crowd-face')).toHaveLength(2)
+    expect([...crowd.querySelectorAll('.crowd-count')].map((n) => n.textContent)).toEqual(['71 Yes', '27 No'])
+    const hoeven = screen.getByRole('button', { name: 'John Hoeven, Republican, North Dakota. Voted no.' })
+    fireEvent.click(hoeven)
+    expect(hoeven.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('.crowd-pop a').getAttribute('href')).toBe('/politician/H001061-john-hoeven')
+    fireEvent.keyDown(hoeven, { key: 'Escape' })
+    expect(container.querySelector('.crowd-pop')).toBeNull()
+  })
+
+  it('says the bill summary is AI-written and links the bill, the vote and the official count', () => {
+    const { container } = renderLanding()
+    const does = container.querySelector('.does')
+    expect(does.textContent).toContain('Plain English summary, written by AI from the bill text.')
+    const hrefs = [...does.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+    expect(hrefs).toEqual(expect.arrayContaining(['/bill/119/s/4668', '/vote/119/senate/2/333', '/this-week']))
+    expect(hrefs.some((h) => h.startsWith('https://www.senate.gov/'))).toBe(true)
   })
 
   it('answers common questions in an FAQ', () => {
@@ -142,11 +138,11 @@ describe('Landing — "See every vote" step', () => {
   })
 })
 
-describe('Landing — record-first hero (2026-10 redesign)', () => {
+describe('Landing: what stays off the home page', () => {
   it('keeps the homepage focused on congressional records', () => {
     const { container } = renderLanding()
-    expect(container.querySelector('.hero-title').textContent).toBe('Who’s in Congress?')
-    expect(container.querySelector('.hero-mission').textContent).toContain('what they voted on')
+    expect(container.querySelector('.hero-title').textContent).toBe('Congress, In Plain English.')
+    expect(container.querySelector('.hero-mission').textContent).toContain('how your senators and House member voted')
     expect(container.querySelector('video, .primer, .more-records, .gov-ladder, .bill-reader')).toBeNull()
     expect(container.querySelector('details:not(.faq-item)')).toBeNull()
     expect(services.getTrendingBills).not.toHaveBeenCalled()
@@ -157,7 +153,7 @@ describe('Landing — record-first hero (2026-10 redesign)', () => {
     expect(container.querySelector('.feature-offices')).toBeNull()
     expect(container.querySelector('a[href="/offices"]')).toBeNull()
     expect(container.querySelector('a[href="/all"]')).toBeNull()
-    expect(container.textContent).not.toMatch(/free trial|pilot|\$\d|pricing/i)
+    expect(container.textContent).not.toMatch(/free trial|pilot|pricing|per month/i)
   })
 
   it('has no dark concept band, no offices band and no italic headline accents', () => {

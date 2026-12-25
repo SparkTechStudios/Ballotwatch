@@ -3,6 +3,35 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.0.0] - 2026-12-25
+
+### Added
+
+- A vote you can point at: on the home page and on every Senate vote, all 100 senators appear as faces, grouped by how they voted. Hover, tap or use the arrow keys to see a name. House votes show the count and a face beside each name.
+- Write to your senators about the latest big vote from the home page. BallotWatch starts the message and opens each senator's official contact page.
+- A ZIP code field in the home page header. The ZIP is kept in the browser until you have signed in, then used for the lookup.
+- Share images for members and bills in the new look, with larger names and counts.
+
+### Changed
+
+- The whole site has a new design, "Big Sky": the Capitol under a blue sky at the top of every public page, white below, one typeface (Hanken Grotesk, served from our own domain), larger type and buttons, and a dark theme to match. DESIGN.md describes it.
+- Pages say Yes and No. The API, the open data and the Markdown pages still say Yea and Nay, as the official record does.
+- Vote pages lead with the bill's name, the count and how each party voted. Long lists show the first 24 members and a "Show all" button; the full list is still in the page the server sends.
+- The home page reads from BallotWatch's own database and no longer waits for Congress.gov.
+- The site icon is the Capitol on blue.
+- The weekly briefing email and the bill share page use the new colours and type. Their contents are the same.
+
+### Fixed
+
+- Party counts on vote pages no longer add independents to the Democrats when each member's vote is known.
+- Pages sent to readers without JavaScript have the same header and layout as the app.
+
+### Removed
+
+- From the home page: the senator slideshow (every profile is still on the 120th Congress page), the annotated H.R. 82 excerpt (still on How it works), and the featured members block that came from Congress.gov.
+- The footer tagline and the line "Free, nonpartisan and open source."
+- The fonts loaded from Google.
+
 ## [0.15.1.5] - 2026-12-11
 
 ### Added

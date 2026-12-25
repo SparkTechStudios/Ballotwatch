@@ -119,11 +119,13 @@ describe('record share image (api/og.js)', () => {
     expect(text(res.element)).toContain('615')
   })
 
-  it('accepts kind=member and a slugged id, and states the tally in one line', async () => {
+  it('accepts kind=member and a slugged id, and states the tally', async () => {
     og.record.mockResolvedValue(record)
     const res = await ogHandler(new Request('https://www.ballotwatch.io/api/og?kind=member&id=P000197-nancy-pelosi'))
     expect(og.record).toHaveBeenCalledWith('P000197')
-    expect(text(res.element)).toContain('256 yea, 355 nay, 61 not voting in the 119th Congress')
+    for (const words of ['256', 'Yes', '355', 'No', '61', 'Not voting', 'Voted on 615 of 676 roll calls in the 119th Congress', 'Democrat', 'California district 11']) {
+      expect(text(res.element)).toContain(words)
+    }
   })
 
   it('renders the generic card with a short cache when the database is slow or down', async () => {
@@ -141,10 +143,10 @@ describe('record share image (api/og.js)', () => {
     expect(res.headers.get('cache-control')).toBe(CACHE_FALLBACK)
   })
 
-  it('redirects to the static Capitol image when fonts cannot load, never a text error', async () => {
+  it('redirects to the static Capitol image when its font or photograph cannot load, never a text error', async () => {
     og.record.mockResolvedValue(record)
     global.fetch = vi.fn(async () => ({ ok: false, status: 503 }))
-    // A fresh module, so fonts cached by the earlier tests do not mask the failure.
+    // A fresh module, so assets cached by the earlier tests do not mask the failure.
     vi.resetModules()
     const { default: fresh } = await import('../../api/og.js')
     const res = await fresh(req())

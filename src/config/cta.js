@@ -1,4 +1,4 @@
-import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from './access'
+import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from './access.js'
 
 // The site's one primary action. Same words on every page and in every state
 // (nav, hero, closing band, footer), so it never changes after the page loads.

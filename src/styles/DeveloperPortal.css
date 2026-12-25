@@ -43,7 +43,10 @@
   gap: 24px 40px;
   max-width: 960px;
   margin: 0 auto;
+  padding: 0;
+  list-style: none;
 }
+.dev-endpoints > p { margin: 0 0 28px; text-align: center; }
 
 .dev-endpoint-card code {
   display: block;

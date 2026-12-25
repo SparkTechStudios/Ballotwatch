@@ -1,293 +1,58 @@
-/* District map (/map). Party colours and surfaces are theme tokens. */
-.district-map-page {
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-}
+/* District map (/map): the title, then the map as large as the page allows,
+   standing on the page itself. Party colours belong to the map. */
+.main-content:has(.district-map-page) { max-width: calc(1320px + var(--gutter) * 2); padding-left: var(--gutter); padding-right: var(--gutter); }
+.district-map-page { width: 100%; color: var(--ink-2); }
+.map-header { margin-top: clamp(0px, 2vw, 32px); }
+.map-title { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(46px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; text-wrap: balance; }
+.map-subtitle { max-width: 36em; text-wrap: balance; margin: 22px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
 
-.map-header {
-  margin-bottom: 28px;
-}
-
-.map-title {
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  margin: 0 0 16px;
-}
-
-.map-subtitle {
-  font-size: 17px;
-  color: var(--ink-2);
-  max-width: 70ch;
-  margin: 0;
-}
-
-/* Legend */
-.map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin-bottom: 20px;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  color: var(--ink-2);
-}
-
-.legend-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-}
-
+.map-legend { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 28px 0 0; }
+.legend-item { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 17px; font-weight: 550; letter-spacing: -0.015em; }
+.legend-dot { width: 13px; height: 13px; border-radius: 50%; }
 .legend-dem { background: var(--dem); }
 .legend-rep { background: var(--rep); }
 .legend-ind { background: var(--ind); }
 
-/* Map + panel layout */
-.map-and-panel {
-  display: flex;
-  gap: 24px;
-  align-items: flex-start;
-}
+.map-and-panel { display: flex; gap: clamp(24px, 3.4vw, 52px); align-items: flex-start; margin-top: 12px; }
+.map-container { position: relative; flex: 1; min-width: 0; overflow: hidden; aspect-ratio: 16 / 9.6; }
+.map-svg { display: block; width: 100%; height: 100%; }
+.map-loading { position: absolute; z-index: 10; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--bg); font-size: 18px; }
 
-.map-container {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  overflow: hidden;
-  aspect-ratio: 16 / 10;
-  flex: 1;
-  min-width: 0;
-}
+.map-controls { position: absolute; z-index: 5; right: 0; bottom: 12px; display: flex; gap: 8px; }
+.map-control-btn { display: grid; place-items: center; min-width: 52px; height: 52px; padding: 0; border: 0; border-radius: 999px; background: var(--surface-dim); color: var(--ink); font-size: 24px; font-weight: 500; line-height: 1; cursor: pointer; }
+.map-control-btn:hover { background: var(--ink); color: var(--bg); }
+.map-control-reset { padding: 0 22px; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 
-.map-svg {
-  width: 100%;
-  height: 100%;
-}
+/* Hover label */
+.map-tooltip { position: fixed; z-index: 100; display: flex; flex-direction: column; gap: 1px; max-width: 280px; padding: 14px 18px; border-radius: 18px; background: var(--surface-raised); box-shadow: var(--shadow-broad-lg); pointer-events: none; }
+.tooltip-district, .tooltip-party { color: var(--ink-2); font-size: 16px; }
+.tooltip-name { color: var(--ink); font-size: 19px; font-weight: 650; line-height: 1.2; letter-spacing: -0.028em; }
 
-.map-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: var(--surface);
-  z-index: 10;
-}
-
-.map-loading p {
-  font-size: 16px;
-  color: var(--ink-2);
-}
-
-/* Zoom controls float over the map, so they keep a hairline outline. */
-.map-controls {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-  z-index: 5;
-}
-
-.map-control-btn {
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  background: var(--surface);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-icon);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--ink);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.map-control-btn:hover {
-  background: var(--surface-dim);
-}
-
-.map-control-reset {
-  font-size: 16px;
-  padding: 0 14px;
-}
-
-/* Hover label: floats over the map, so it keeps an outline. */
-.map-tooltip {
-  position: fixed;
-  z-index: 100;
-  background: var(--surface-raised);
-  color: var(--ink);
-  border: 1px solid var(--card-edge);
-  padding: 10px 14px;
-  border-radius: var(--r-input);
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  box-shadow: var(--shadow);
-  max-width: 250px;
-}
-
-.tooltip-district {
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-
-.tooltip-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.tooltip-party {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.tooltip-dem { color: var(--dem); }
-.tooltip-rep { color: var(--rep); }
-.tooltip-ind { color: var(--ind); }
-
-/* Side panel */
-.map-panel {
-  width: 320px;
-  flex-shrink: 0;
-  background: var(--surface);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  padding: 24px;
-  max-height: 600px;
-  overflow-y: auto;
-}
-
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.panel-title {
-  font-size: 22px;
-  line-height: 1.2;
-  font-weight: 600;
-  color: var(--ink);
-  margin: 0;
-  padding-top: 8px;
-}
-
-.map-panel .panel-close {
-  flex-shrink: 0;
-  min-height: 44px;
-}
-
-.panel-section {
-  margin-bottom: 24px;
-}
-
-.panel-section:last-child {
-  margin-bottom: 0;
-}
-
-.panel-section-label {
-  font-size: 14px;
-  color: var(--ink-2);
-  display: block;
-  margin-bottom: 4px;
-}
-
+/* The chosen district */
+.map-panel { flex: none; width: 340px; padding-top: 24px; }
+.panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.panel-title { margin: 0; color: var(--ink); font-size: clamp(27px, 2.4vw, 34px); font-weight: 650; line-height: 1.06; letter-spacing: -0.044em; }
+.map-panel .panel-close { flex: none; min-height: 36px; padding-top: 0; padding-bottom: 0; }
+.panel-section { margin-top: 36px; }
+.panel-section-label { display: block; margin-bottom: 4px; color: var(--ink-3); font-size: 17px; }
 /* A member row: the whole row opens the profile. */
-.panel-member {
-  display: grid;
-  gap: 2px;
-  padding: 8px 0;
-  min-height: 44px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  width: 100%;
-}
+.panel-member { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 18px; align-items: center; width: 100%; padding: 10px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.panel-face { grid-row: 1 / 3; display: block; width: 76px; height: 93px; border-radius: 18px; object-fit: cover; object-position: 50% 20%; background: var(--surface-dim); }
+.member-info { display: grid; gap: 2px; align-self: end; }
+.member-name { color: var(--ink); font-size: 22px; font-weight: 650; line-height: 1.15; letter-spacing: -0.036em; }
+.member-role { color: var(--ink-2); font-size: 17px; }
+.member-arrow { align-self: start; color: var(--accent); font-size: 16px; font-weight: 600; }
+.panel-member:hover :is(.member-name, .member-arrow) { color: var(--accent-hover); }
+.panel-empty { margin: 24px 0 0; font-size: 18px; line-height: 1.5; }
 
-.member-info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 10px;
-}
-
-.member-name {
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.member-role {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ind);
-}
-
-.member-dem .member-role { color: var(--dem); }
-.member-rep .member-role { color: var(--rep); }
-
-.member-arrow {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--accent);
-}
-
-.panel-member:hover .member-arrow {
-  color: var(--accent-hover);
-}
-
-.panel-empty {
-  font-size: 16px;
-  color: var(--ink-2);
-}
-
-/* Responsive */
 @media (max-width: 900px) {
-  .map-and-panel {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .map-panel {
-    width: 100%;
-    max-height: none;
-  }
+  .map-and-panel { flex-direction: column; align-items: stretch; }
+  .map-panel { width: 100%; padding-top: 0; }
 }
-
-@media (max-width: 768px) {
-  .map-container {
-    aspect-ratio: 4 / 3;
-  }
-
-  .map-controls {
-    top: auto;
-    bottom: 8px;
-    right: 8px;
-    flex-direction: row;
-    align-items: center;
-  }
+@media (max-width: 760px) {
+  .main-content:has(.district-map-page) { padding-left: 20px; padding-right: 20px; }
+  /* The map runs to both edges of a phone; the buttons sit under it. */
+  .map-container { margin: 0 -20px; padding-bottom: 68px; aspect-ratio: auto; }
+  .map-svg { height: auto; }
+  .map-controls { right: 20px; bottom: 4px; }
 }

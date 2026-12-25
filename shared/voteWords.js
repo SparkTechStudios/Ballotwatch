@@ -18,6 +18,22 @@ export function voteHeadline({ question, bill }) {
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
 
+const kindOf = (party) => (/^r/i.test(party || '') ? 'rep' : /^d/i.test(party || '') ? 'dem' : 'ind')
+
+// Counted from the members' own votes, because the stored split counts an
+// independent with the party they sit with. When the page does not hold every
+// vote in the tally, the stored split is the honest one.
+export function partySplit(votes, stored, tally) {
+  const cast = (position) => (votes || []).filter((v) => v.position === position).length
+  if (!votes?.length || !tally || cast('Yea') !== tally.yea || cast('Nay') !== tally.nay) return stored || null
+  const out = { dem: { yea: 0, nay: 0 }, rep: { yea: 0, nay: 0 }, ind: { yea: 0, nay: 0 } }
+  for (const { position, member } of votes) {
+    const side = { Yea: 'yea', Nay: 'nay' }[position]
+    if (side) out[kindOf(member?.party)][side] += 1
+  }
+  return out
+}
+
 /** "46 Republicans, 24 Democrats, 1 independent", biggest group first. */
 export function partyLine(party, side) {
   if (!party) return ''

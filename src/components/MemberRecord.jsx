@@ -19,6 +19,7 @@ import { copyTextToClipboard } from '../utils/clipboard'
 import { canNativeShare, recordShareLinks } from '../utils/recordShare'
 import { toStateName } from '../utils/states'
 import { bioguideFromSegment, memberPath } from '../../shared/memberSlug.js'
+import { sayPosition } from '../../shared/voteWords.js'
 import SEO from './SEO'
 import '../styles/RollCall.css'
 import '../styles/MemberRecord.css'
@@ -54,12 +55,11 @@ function readEmbedded(bioguideId) {
 function RecordSkeleton() {
   return (
     <article className="rec" aria-busy="true" aria-label="Loading the record">
-      <div className="rec-head">
-        <div className="rec-photo rec-skel" />
+      <div className="rec-head sky sky-plain">
+        <div className="rec-photo" />
         <div className="rec-id">
-          <div className="rec-skel rec-skel-line" style={{ width: '40%' }} />
           <div className="rec-skel rec-skel-title" />
-          <div className="rec-skel rec-skel-line" style={{ width: '60%' }} />
+          <div className="rec-skel rec-skel-line" />
         </div>
       </div>
       <div className="rec-skel rec-skel-block" />
@@ -139,14 +139,14 @@ export default function MemberRecord() {
     <article className="rec">
       <SEO title={title} description={description} path={recordPath(r.id, r.name)} type="profile" image={`${SITE}${recordOgImagePath(r.id)}`} />
 
-      <header className="rec-head">
+      <header className="rec-head sky sky-plain">
         {!photoFailed ? (
           <img
             className="rec-photo"
             src={resolveMemberImageUrl(r.id, r.photo_url)}
             alt={r.name}
-            width="96"
-            height="117"
+            width="190"
+            height="231"
             onError={(e) => handleMemberPhotoError(e, r.id, () => setPhotoFailed(true))}
           />
         ) : (
@@ -154,14 +154,19 @@ export default function MemberRecord() {
         )}
         <div className="rec-id">
           <h1 className="rec-name">{r.name}</h1>
-          <div className="rec-seat">
-            <span className={`rec-party rec-party-${party.toLowerCase()}`}>{party}</span>
-            <InfoDot id="party" />{' '}
-            {recordSeatTitle(r)} · {toStateName(r.state)}{r.district ? <> <Term id="district">district</Term> {r.district}</> : ''} · {r.chamber === 'senate' ? 'Senate' : 'House'}
-          </div>
+          <p className="rec-seat">
+            {recordSeatTitle(r)} · {toStateName(r.state)}{r.district ? <> <Term id="district">district</Term> {r.district}</> : ''} · {r.chamber === 'senate' ? 'Senate' : 'House'} ·{' '}
+            <span className={`rec-party rec-party-${party.toLowerCase()}`}>{party}</span><InfoDot id="party" />
+          </p>
           {r.servingSince && r.congress && (
-            <div className="rec-since">Serving in the {ordinalCongress(r.congress)} Congress since <span className="rc-mono">{longDate(r.servingSince)}</span></div>
+            <p className="rec-since">Serving in the {ordinalCongress(r.congress)} Congress since {longDate(r.servingSince)}</p>
           )}
+          <div className="rec-actions">
+            <Link className="rc-action-btn btn-primary" to={memberPath(r.id, r.name)}>Full record</Link>
+            {nativeShare && <button type="button" className="rc-action-btn btn-outline" onClick={share}>Share</button>}
+            <button type="button" className="rc-action-btn btn-outline" onClick={copy}>Copy link</button>
+            <span className="rec-copied" role="status" aria-live="polite">{copied || ''}</span>
+          </div>
         </div>
       </header>
 
@@ -176,52 +181,46 @@ export default function MemberRecord() {
       )}
 
       <section className="rec-section">
-        <div className="rc-section-label">
-          {r.voteCount ? `${r.recentVotes.length} most recent recorded vote${r.recentVotes.length === 1 ? '' : 's'}` : 'Recorded votes'}
-        </div>
+        <h2 className="rec-title">
+          {r.voteCount ? `${r.recentVotes.length} Most Recent Recorded Vote${r.recentVotes.length === 1 ? '' : 's'}` : 'Recorded Votes'}
+        </h2>
         {r.voteCount === 0 ? (
           <p className="rec-note">No recorded votes for {r.name} in BallotWatch data yet. A member who took office recently may not have voted on a roll call yet.</p>
         ) : (
           <>
             {r.thin && <p className="rec-note">{r.name} has {r.voteCount} recorded vote{r.voteCount === 1 ? '' : 's'} so far. All are shown.</p>}
-            <div className="rc-table-wrap">
-              <table className="rc-table rec-table">
-                <thead><tr><th>Date</th><th><Term id="question">What was voted on</Term></th><th>Their vote</th><th><Term id="voteResult">Result</Term></th><th>Source</th></tr></thead>
-                <tbody>
-                  {r.recentVotes.map((v) => (
-                    <tr key={v.roll_call_id}>
-                      <td className="rc-mono">{recordDate(v.voted_at)}</td>
-                      <td>
-                        {v.path ? <Link to={v.path}>{v.question || 'Recorded vote'}</Link> : (v.question || 'Recorded vote')}
-                        {v.bill && <> <Link className="rec-bill" to={v.bill.path}>{v.bill.label}</Link></>}
-                        {v.bill?.title && <div className="rec-vote-title">{v.bill.title.length > 110 ? `${v.bill.title.slice(0, 109).trimEnd()}…` : v.bill.title}</div>}
-                      </td>
-                      <td className={positionClass(v.position)}>{v.position}</td>
-                      <td className="rec-result">
+            <ul className="rec-table">
+              {r.recentVotes.map((v, i) => (
+                <li key={v.roll_call_id}>
+                  <div>
+                    {v.bill?.title && <p className="rec-vote-title">{v.bill.title.length > 110 ? `${v.bill.title.slice(0, 109).trimEnd()}…` : v.bill.title}</p>}
+                    <p className="rec-vote-q">
+                      {v.path ? <Link className="rec-vote-link" to={v.path}>{v.question || 'Recorded vote'}</Link> : (v.question || 'Recorded vote')}
+                      {i === 0 && <InfoDot id="question" label="What was voted on" />}
+                      {v.bill && <> <Link className="rec-bill" to={v.bill.path}>{v.bill.label}</Link></>}
+                    </p>
+                    <p className="rec-vote-meta">
+                      <span>{recordDate(v.voted_at)}</span>
+                      {v.tally && <span>{v.tally.yea} yes, {v.tally.nay} no</span>}
+                      <span className="rec-result">
                         {v.result
                           ? <span className={`rc-result rc-result-${v.resultKind || ''}`}>{v.result}</span>
                           : <span className="rec-muted">Not derived</span>}
-                      </td>
-                      <td className="rec-src">
-                        {v.source_url && /^https?:\/\//i.test(v.source_url) && (
-                          <a href={v.source_url} target="_blank" rel="noopener noreferrer">{v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        {i === 0 && <InfoDot id="voteResult" label="Result" />}
+                      </span>
+                      {v.source_url && /^https?:\/\//i.test(v.source_url) && (
+                        <a className="rec-src" href={v.source_url} target="_blank" rel="noopener noreferrer">{v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>
+                      )}
+                    </p>
+                  </div>
+                  <strong className={positionClass(v.position)} aria-label={`Voted ${sayPosition(v.position)}`}>{sayPosition(v.position)}</strong>
+                </li>
+              ))}
+            </ul>
           </>
         )}
       </section>
 
-      <div className="rec-actions">
-        <Link className="rc-action-btn btn-outline btn-sm" to={memberPath(r.id, r.name)}>Full record</Link>
-        {nativeShare && <button type="button" className="rc-action-btn btn-outline btn-sm" onClick={share}>Share</button>}
-        <button type="button" className="rc-action-btn btn-outline btn-sm" onClick={copy}>Copy link</button>
-        <span className="rec-copied" role="status" aria-live="polite">{copied || ''}</span>
-      </div>
       <nav className="rec-share" aria-label="Share this record">
         <span className="rec-share-label">Share on</span>
         <ul>

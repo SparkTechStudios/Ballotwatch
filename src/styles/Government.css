@@ -84,8 +84,6 @@
 .gov-ladder a.gov-ladder-link { display: flex; width: fit-content; margin: 28px auto 0; min-height: 44px; }
 
 /* ---------- /government ---------- */
-.gov-page .gov-ladder-inner { padding-top: clamp(64px, 9vw, 120px); }
-.gov-page .gov-ladder-head:not(.sky) .gov-ladder-title { font-size: clamp(36px, 5.4vw, 64px); }
 .gov-page { background: var(--bg); color: var(--ink); }
 .gov-page .gov-wide {
   max-width: var(--maxw);

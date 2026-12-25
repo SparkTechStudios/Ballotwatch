@@ -36,7 +36,7 @@ function renderAt(path) {
   )
 }
 
-const rowNames = (container) => [...container.querySelectorAll('.rc-table tbody tr td:first-child')].map((td) => td.textContent)
+const rowNames = (container) => [...container.querySelectorAll('.rc-list li a')].map((a) => a.textContent)
 
 beforeEach(() => services.getRollCall.mockReset())
 afterEach(cleanup)
@@ -51,16 +51,17 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     await screen.findByRole('heading', { level: 1 })
     expect(services.getRollCall).toHaveBeenCalledWith({ congress: '119', chamber: 'house', session: '2', roll: '295' })
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('On Passage on H.R. 4795')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Water Resources Development Act of 2026')
+    // The question Congress was asked stays right under the bill's name.
+    expect(container.querySelector('.rc-standfirst').textContent).toBe('On Passage on H.R. 4795')
     expect(screen.getByRole('link', { name: 'H.R. 4795' }).getAttribute('href')).toBe('/bill/119/hr/4795')
-    expect(screen.getByText('380 Yea')).toBeTruthy()
-    expect(screen.getByText('40 Nay')).toBeTruthy()
+    expect([...container.querySelectorAll('.crowd-count')].map((n) => n.textContent)).toEqual(['380 Yes', '40 No'])
     expect(container.querySelector('.rc-result').className).toContain('rc-result-passed')
-    expect(container.querySelector('.rc-party').textContent).toBe('By party (yes–no): D 200–10 · R 180–30')
+    expect([...container.querySelectorAll('.crowd-who')].map((n) => n.textContent)).toEqual(['200 Democrats, 180 Republicans', '30 Republicans, 10 Democrats'])
     expect(screen.getByRole('link', { name: 'Official record' }).getAttribute('href')).toBe('https://clerk.house.gov/Votes/2026295')
     expect(screen.getByRole('link', { name: 'Nancy Pelosi' }).getAttribute('href')).toBe('/politician/P000197-nancy-pelosi')
     expect(rowNames(container)).toEqual(['Aaron Bean', 'Nancy Pelosi', 'Robert Aderholt'])
-    expect(container.querySelector('.rc-position-not-voting').textContent).toBe('Not Voting')
+    expect(container.querySelector('.rc-position-not-voting').textContent).toBe('Not voting')
     // The "Tell your rep" hand-off sits on the page, closed until asked for.
     expect(container.querySelector('#tell-your-rep')).not.toBeNull()
     expect(screen.getByRole('button', { name: 'Write to your representative about this' }).getAttribute('aria-expanded')).toBe('false')
@@ -73,11 +74,11 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     expect(rowNames(container)).toEqual(['Robert Aderholt'])
 
     fireEvent.change(search, { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Yea' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
     expect(rowNames(container)).toEqual(['Robert Aderholt'])
-    expect(screen.getByRole('button', { name: 'Yea' }).className).toBe('btn-toggle is-active')
+    expect(screen.getByRole('button', { name: 'Yes' }).className).toBe('btn-toggle is-active')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Not Voting' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Not voting' }))
     expect(rowNames(container)).toEqual(['Aaron Bean'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Present' }))
@@ -85,7 +86,7 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     expect(screen.getByText('No members match that filter.')).toBeTruthy()
 
     // Name and position filters combine.
-    fireEvent.click(screen.getByRole('button', { name: 'Nay' }))
+    fireEvent.click(screen.getByRole('button', { name: 'No' }))
     fireEvent.change(search, { target: { value: 'aderholt' } })
     expect(rowNames(container)).toEqual([])
     fireEvent.click(screen.getByRole('button', { name: 'All' }))
@@ -115,7 +116,7 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     try {
       const { container: embedded } = renderAt('/vote/119/house/2/295')
       expect(screen.queryByText('Loading the roll call…')).toBeNull()
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('On Passage on H.R. 4795')
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Water Resources Development Act of 2026')
       expect(rowNames(embedded)).toEqual(['Robert Aderholt'])
       expect(services.getRollCall).not.toHaveBeenCalled()
 

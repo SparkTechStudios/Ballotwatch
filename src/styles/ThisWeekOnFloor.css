@@ -1,5 +1,5 @@
 /* ThisWeekOnFloor: what the House has scheduled beside what Congress just
-   recorded. Inter for words, Geist Mono for bill numbers, dates and tallies.
+   recorded.
    Space separates rows; tokens come from App.css. */
 
 .twof {
@@ -30,9 +30,10 @@
 .twof-col-title {
   margin: 0 0 var(--space-4);
   font-family: var(--display);
-  font-size: clamp(20px, 2vw, 24px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
   color: var(--ink);
 }
 
@@ -56,19 +57,19 @@
 /* Scheduled sits on the page; Recorded sits on a soft panel. The two columns
    read as different things before a word is read. */
 .twof-col--recorded {
-  padding: clamp(20px, 3vw, 32px);
+  padding: clamp(24px, 3vw, 40px);
   border-radius: var(--r-card);
   background: var(--surface-dim);
 }
 .twof--single .twof-col--recorded { padding: 0; background: none; }
 .twof-col-sub {
-  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
-  font-size: 16px;
+  margin: calc(-1 * var(--space-1)) 0 var(--space-6);
+  font-size: 18px;
   line-height: 1.5;
   color: var(--ink-2);
 }
 
-.twof-row { padding: 16px 0; }
+.twof-row { padding: 18px 0; }
 .twof-list > .twof-row:first-child { padding-top: 4px; }
 
 .twof-row-head,
@@ -83,10 +84,10 @@
 /* The title leads: what the bill or the vote is, in full, up to three lines. */
 .twof-title {
   margin: 0 0 4px;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
+  line-height: 1.25;
+  letter-spacing: -0.022em;
   color: var(--ink);
   text-wrap: pretty;
   display: -webkit-box;
@@ -97,8 +98,7 @@
 
 .twof-num,
 .twof-bill {
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--accent);
   text-decoration: none;
@@ -114,7 +114,7 @@
 .twof a.twof-tell:hover,
 .twof a.twof-more:hover { color: var(--accent-hover); text-decoration: underline; }
 
-.twof-cat { font-size: 14px; color: var(--ink-2); }
+.twof-cat { font-size: 16px; color: var(--ink-2); }
 
 /* A scheduled item's state, said in words. */
 .twof-state { font-size: 16px; font-weight: 600; color: var(--ink-2); }
@@ -135,8 +135,8 @@
 .twof-src:hover { color: var(--ink-2); text-decoration: underline; }
 
 .twof-tally {
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--ink);

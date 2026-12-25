@@ -198,7 +198,7 @@ function UsageDashboard() {
 
           {usage.length === 0 && (
             <div className="usage-empty">
-              <h3>No API requests yet</h3>
+              <h3>No API Requests Yet</h3>
               <button className="btn-primary" onClick={() => navigate('/developers/docs')}>
                 Read the docs
               </button>

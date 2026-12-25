@@ -17,6 +17,8 @@
 .rc-error h1 { font-family: var(--display); font-weight: 600; font-size: clamp(36px, 5.4vw, 64px); letter-spacing: -0.04em; line-height: 1; margin-bottom: 16px; }
 .rc-error a { color: var(--accent); }
 
+.main-content:has(> .rc) { max-width: none; padding: 0; }
+
 /* The sky carries what was voted on; the count stands under it on white. */
 .rc-masthead .rc-kicker { margin-top: 12px; }
 .app .sky:not(.hero) .rc-kicker { font-size: 17px; }
@@ -35,6 +37,7 @@
   margin: clamp(48px, 5vw, 76px) auto 0;
   text-align: left;
 }
+.rc-count .crowd-count { font-size: min(16vw, 236px); }
 .rc-count .crowd-who { min-height: 1.35em; padding-left: 0; }
 .rc-tally-bar { display: flex; grid-column: 1 / -1; gap: 4px; height: 14px; }
 .rc-tally-bar span { flex: 1 1 0; border-radius: 7px; }
@@ -91,8 +94,11 @@
 .rc-position-nay { color: var(--error); }
 .rc-position-present, .rc-position-not-voting { color: var(--ink-3); }
 
+.rc-more { display: flex; justify-content: center; margin-top: 48px; }
+
 .rc-colophon { max-width: 60ch; margin: 0 auto; color: var(--ink-3); font-size: 16px; line-height: 1.6; text-align: center; text-wrap: balance; }
 .rc .tyr { width: fit-content; max-width: 100%; margin: 20px auto 0; }
+@media (max-width: 760px) { .rc .tyr > .btn-outline { padding-left: 20px; padding-right: 20px; font-size: 17px; } }
 .rc-colophon a { color: var(--ink-2); }
 
 /* Server-rendered member page: terms list */
@@ -104,7 +110,8 @@
 }
 @media (max-width: 760px) {
   .rc { padding: 0 20px 24px; }
-  .rc-count { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .rc-count { grid-template-columns: minmax(0, 1fr); gap: 56px; padding: 0 20px; }
+  .rc-count .crowd-count { font-size: min(40vw, 200px); }
   .rc-filter input { flex: 1 1 100%; }
   .rc-filter-positions .btn-toggle { padding-left: 11px; padding-right: 11px; font-size: 15px; }
   .rc-list { grid-template-columns: minmax(0, 1fr); gap: 18px; }

@@ -7,7 +7,7 @@ import { InfoDot } from './Term'
 import VoteCrowd from './VoteCrowd'
 import { toStateName } from '../utils/states'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
-import { absentLine, partyLine, sayPosition, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, partyLine, partySplit, sayPosition, voteHeadline } from '../../shared/voteWords.js'
 import { termForQuestion } from '../../shared/glossary.js'
 import { voteRef } from '../utils/tellYourRepDraft'
 import '../styles/RollCall.css'
@@ -15,6 +15,7 @@ import { memberPath } from '../../shared/memberSlug.js'
 
 const ORD = (n) => { const v = n % 100; const s = ['th', 'st', 'nd', 'rd']; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}` }
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : ''
+const FIRST = 24
 const SIDE = { Yea: 'yes', Nay: 'no' }
 const seatText = (m) => [m.party, `${toStateName(m.state) || m.state || ''}${m.district && m.district !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
 // Same rule as api/_lib/rollCallResult.js resultKind.
@@ -42,6 +43,7 @@ function RollCallPage() {
   const [rc, setRc] = useState(() => readEmbedded(expectedId) ?? undefined)
   const [filter, setFilter] = useState('')
   const [position, setPosition] = useState('all')
+  const [whole, setWhole] = useState(false)
 
   useEffect(() => {
     if (rc && rc.id === expectedId) return undefined
@@ -82,7 +84,10 @@ function RollCallPage() {
   const subject = rc.bill ? `${rc.bill.label}${rc.bill.title ? `: ${rc.bill.title}` : ''}` : (rc.description || '')
   const title = `${rc.chamber} Roll Call ${rc.number} (${ORD(rc.congress)} Congress)${rc.question ? `: ${rc.question}` : ''}`
   const description = `${rc.chamber} vote ${rc.number}, session ${rc.session} of the ${ORD(rc.congress)} Congress${rc.votedAt ? `, ${fmtDate(rc.votedAt)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${rc.tally ? `${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : ''}`
+  // A first look, then everybody. A search or a filter always shows every match.
+  const shown = whole || filter.trim() || position !== 'all' ? visible : visible.slice(0, FIRST)
   const headline = voteHeadline(rc)
+  const party = partySplit(rc.votes, rc.party, rc.tally)
   const senate = rc.chamberKey === 'senate' && rc.votes.length > 0 && rc.votes.length <= 110
   const questionTerm = termForQuestion(rc.question)
   const tellContext = {
@@ -123,15 +128,15 @@ function RollCallPage() {
             {senate ? (
               <VoteCrowd
                 votes={crowd}
-                yesLine={partyLine(rc.party, 'yea')}
-                noLine={partyLine(rc.party, 'nay')}
+                yesLine={partyLine(party, 'yea')}
+                noLine={partyLine(party, 'nay')}
                 absentLine={absentLine(rc.tally)}
                 terms={{ yes: <InfoDot id="yea" />, no: <InfoDot id="nay" />, absent: <InfoDot id="notVoting" /> }}
               />
             ) : (
               <div className="rc-count">
-                <div><p className="crowd-count rc-yea"><span>{rc.tally.yea}</span> <span className="crowd-word">Yes<InfoDot id="yea" /></span></p><p className="crowd-who">{partyLine(rc.party, 'yea')}</p></div>
-                <div><p className="crowd-count rc-nay"><span>{rc.tally.nay}</span> <span className="crowd-word">No<InfoDot id="nay" /></span></p><p className="crowd-who">{partyLine(rc.party, 'nay')}</p></div>
+                <div><p className="crowd-count rc-yea"><span>{rc.tally.yea}</span> <span className="crowd-word">Yes<InfoDot id="yea" /></span></p><p className="crowd-who">{partyLine(party, 'yea')}</p></div>
+                <div><p className="crowd-count rc-nay"><span>{rc.tally.nay}</span> <span className="crowd-word">No<InfoDot id="nay" /></span></p><p className="crowd-who">{partyLine(party, 'nay')}</p></div>
                 <div className="rc-tally-bar" aria-hidden="true">
                   <span className="rc-tally-yea" style={{ flexGrow: rc.tally.yea }} />
                   <span className="rc-tally-nay" style={{ flexGrow: rc.tally.nay }} />
@@ -174,7 +179,7 @@ function RollCallPage() {
               </div>
             </div>
             <ul className="rc-list">
-              {visible.map((v) => (
+              {shown.map((v) => (
                 <li key={v.member.id}>
                   <img
                     src={senate ? `/faces/${v.member.id}.webp` : congressThumbUrl(v.member.id)} width="56" height="56" alt="" loading="lazy"
@@ -188,6 +193,9 @@ function RollCallPage() {
                 </li>
               ))}
             </ul>
+            {shown.length < visible.length && (
+              <p className="rc-more"><button type="button" className="btn-outline" onClick={() => setWhole(true)}>Show all {visible.length}</button></p>
+            )}
             {!visible.length && <p className="rc-muted">No members match that filter.</p>}
           </>
         ) : (

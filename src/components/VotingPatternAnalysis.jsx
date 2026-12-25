@@ -12,6 +12,7 @@
  * ─────────────────────────────────────────────
  */
 
+import { sayPosition } from '../../shared/voteWords.js'
 import { useState, useEffect, useRef } from 'react'
 import { getCurrentCongress } from '../utils/congressUtil'
 import { getMemberDashboardData } from '../services/supabaseVotes'
@@ -375,7 +376,7 @@ function NotableColumn({ title, items, empty }) {
               <div className="vpa-notable-meta">
                 <span className="vpa-notable-bill">{item.vote.bill?.title ?? 'Unlabeled measure'}</span>
                 <span className="vpa-notable-stats">
-                  {item.vote.position ?? 'No position'}
+                  {sayPosition(item.vote.position) || 'No position'}
                   {item.margin != null && ` · margin ${item.margin}`}
                 </span>
               </div>

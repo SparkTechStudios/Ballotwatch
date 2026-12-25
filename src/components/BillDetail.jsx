@@ -17,11 +17,35 @@ import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
+import { congressImageUrl, congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 
 // Feature flag (per outside-voice D16). Off by default. Gates:
 //  - "Where this bill goes" section
 //  - Smart status pill survival popover (default pill stays a plain label)
 const SHOW_ROUTING_PANEL = import.meta.env.VITE_BILLS_SHOW_ROUTING_PANEL === 'true'
+
+// The newest steps that show before "Show more".
+const ACTIONS_SHOWN = 5
+
+// Congress.gov writes "Sen. Cruz, Ted [R-TX]". The seat is printed once, as
+// its own word beside the name (district kept).
+export function nameAndSeat(person) {
+  const full = person?.fullName || `${person?.firstName || ''} ${person?.lastName || ''}`.trim()
+  const m = full.match(/^(.*?)\s*\[([A-Z]{1,3}-[A-Z]{2}(?:-[^\]]*)?)\]\s*$/)
+  return m ? { name: m[1], seat: m[2] } : { name: full, seat: '' }
+}
+
+function Face({ id, size, big = false }) {
+  return (
+    <img
+      className="bill-face" src={big ? congressImageUrl(id) : congressThumbUrl(id)} width={size} height={size} alt="" loading="lazy"
+      onError={(e) => handleMemberPhotoError(e, id, (img) => { img.style.visibility = 'hidden' })}
+    />
+  )
+}
+
+// A first paragraph this short is set large, as the answer to "what is it?".
+const LEAD_CHARS = 320
 
 // How much of a long official summary shows before "Show the full summary".
 const SUMMARY_PREVIEW_CHARS = 1200
@@ -68,6 +92,7 @@ function BillDetail() {
   const [voteTallies, setVoteTallies] = useState([])
   const [talliesLoading, setTalliesLoading] = useState(false)
   const [showAllCosponsors, setShowAllCosponsors] = useState(false)
+  const [showAllActions, setShowAllActions] = useState(false)
 
   const [aiExplanation, setAiExplanation] = useState(null)
   const [aiLoading, setAiLoading] = useState(false)
@@ -185,14 +210,6 @@ function BillDetail() {
     return { label: 'In progress', cls: 'status-progress' }
   }
 
-  const partyClass = (party) => {
-    if (!party) return 'party-tag-ind'
-    const p = party.toLowerCase()
-    if (p.startsWith('d')) return 'party-tag-dem'
-    if (p.startsWith('r')) return 'party-tag-rep'
-    return 'party-tag-ind'
-  }
-
   const partyAbbrev = (party) => {
     if (!party) return ''
     const p = party.toLowerCase()
@@ -205,7 +222,7 @@ function BillDetail() {
     return (
       <div className="bill-detail-loading">
         <div className="loading-spinner"></div>
-        <p>Loading bill details...</p>
+        <p>Loading bill details…</p>
       </div>
     )
   }
@@ -220,6 +237,7 @@ function BillDetail() {
   }
 
   const sponsor = bill.sponsors?.[0]
+  const sponsorAs = nameAndSeat(sponsor)
   const status = getStatusInfo()
   const displayTitle = getBillDisplayTitle(bill, billType, number)
   // An official summary can run to hundreds of paragraphs (H.R. 1 is one).
@@ -281,7 +299,7 @@ function BillDetail() {
       />
 
       {/* MASTHEAD */}
-      <header className="bill-masthead">
+      <header className="bill-masthead sky sky-plain sky-long">
         <h1 className="bill-masthead-title">{displayTitle}</h1>
         <div className="bill-id-row">
           <span className="bill-masthead-id">{formatBillId(bill, billType, number)}<InfoDot id="billNumber" /></span>
@@ -304,32 +322,33 @@ function BillDetail() {
         </div>
         <p className="bill-masthead-byline">
           {sponsor && (
-            <>
+            <span>
               <Term id="sponsor">Sponsored</Term> by <Link className="bill-byline-sponsor" to={memberPath(sponsor.bioguideId, `${sponsor.firstName || ''} ${sponsor.lastName || ''}`)}>
-                {sponsor.fullName || `${sponsor.firstName} ${sponsor.lastName}`}
-              </Link>
-              <span className={`bill-byline-party ${partyClass(sponsor.party)}`}>
-                {partyAbbrev(sponsor.party)}{sponsor.state ? `-${sponsor.state}` : ''}
+                {sponsorAs.name}
+              </Link>{' '}
+              <span className="bill-byline-party">
+                {sponsorAs.seat || `${partyAbbrev(sponsor.party)}${sponsor.state ? `-${sponsor.state}` : ''}`}
               </span>
-              {' '}·{' '}
-            </>
+            </span>
           )}
-          {bill.introducedDate && <><Term id="introduced">introduced</Term> <span className="bill-byline-mono">{formatDate(bill.introducedDate)}</span></>}
-          {cosponsors.length > 0 && <> · with <strong>{cosponsors.length}</strong> <Term id="cosponsor">{`cosponsor${cosponsors.length !== 1 ? 's' : ''}`}</Term></>}
-          {bill.policyArea?.name && <> · <Term id="policyArea">topic</Term> {bill.policyArea.name}</>}
+          {' '}
+          {bill.introducedDate && <span><Term id="introduced">introduced</Term> {formatDate(bill.introducedDate)}</span>}
+          {' '}
+          {cosponsors.length > 0 && <span>with <strong>{cosponsors.length}</strong> <Term id="cosponsor">{`cosponsor${cosponsors.length !== 1 ? 's' : ''}`}</Term></span>}
+          {' '}
+          {bill.policyArea?.name && <span><Term id="policyArea">topic</Term> {bill.policyArea.name}</span>}
         </p>
         <div className="bill-masthead-actions">
           {textVersions[0]?.formats?.[0]?.url && (
-            <a href={textVersions[0].formats[0].url} target="_blank" rel="noopener noreferrer" className="bill-action-btn btn-secondary btn-sm">Read full text</a>
+            <a href={textVersions[0].formats[0].url} target="_blank" rel="noopener noreferrer" className="bill-action-btn btn-primary">Read full text</a>
           )}
           {bill.url && (
-            <a href={bill.url} target="_blank" rel="noopener noreferrer" className="bill-action-btn btn-secondary btn-sm">Congress.gov</a>
+            <a href={bill.url} target="_blank" rel="noopener noreferrer" className="bill-action-btn btn-outline">Congress.gov</a>
           )}
-          <button type="button" onClick={handleShare} className="bill-action-btn btn-secondary btn-sm">{shareLabel}</button>
+          <button type="button" onClick={handleShare} className="bill-action-btn btn-outline">{shareLabel}</button>
         </div>
       </header>
 
-      {/* TWO-COLUMN LAYOUT */}
       <div className="bill-layout">
         <div className="bill-main">
 
@@ -362,7 +381,7 @@ function BillDetail() {
               </div>
             )}
             {!aiLoading && aiExplanation && (
-              <div className="bill-ai-prose" id="bill-explanation-prose">
+              <div className={`bill-ai-prose${prose.shown[0]?.length <= LEAD_CHARS ? ' has-lead' : ''}`} id="bill-explanation-prose">
                 {prose.shown.map((p, i) => <p key={i}>{p}</p>)}
               </div>
             )}
@@ -397,6 +416,10 @@ function BillDetail() {
             </details>
           )}
 
+          {SHOW_BILL_ALERTS && (
+            <BillWatchControl billId={`${congress}-${billType.toLowerCase()}-${number}`} />
+          )}
+
           {/* "WHERE THIS BILL GOES": routing panel + AI narrative (behind flag) */}
           {SHOW_ROUTING_PANEL && (
             <BillRoutingPanel
@@ -405,6 +428,30 @@ function BillDetail() {
             />
           )}
 
+          {/* TIMELINE OF ACTIONS */}
+          {actions.length > 0 && (
+            <section className="bill-editorial-section" id="actions-section">
+              <h2 className="bill-section-title">What's Happened So Far<InfoDot id="latestAction" /></h2>
+              <div className="bill-timeline">
+                {actions.slice(0, showAllActions ? 12 : ACTIONS_SHOWN).map((action, index) => {
+                  return (
+                    <div key={index} className={`bill-tl-item ${index === 0 ? 'recent' : ''}`}>
+                      <div className="bill-tl-date">{formatDate(action.actionDate)}</div>
+                      <div className="bill-tl-text">
+                        {action.text}
+                        {action.actionCode && <span className="bill-tl-code">{action.actionCode}</span>}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              {actions.length > ACTIONS_SHOWN && (
+                <button type="button" className="bill-tl-more btn-outline" aria-expanded={showAllActions} onClick={() => setShowAllActions((v) => !v)}>
+                  {showAllActions ? 'Show fewer' : `Show ${Math.min(actions.length, 12) - ACTIONS_SHOWN} more`}
+                </button>
+              )}
+            </section>
+          )}
           {/* VOTE TALLIES */}
           {voteTallies.length > 0 && (
             <section className="bill-editorial-section">
@@ -420,21 +467,21 @@ function BillDetail() {
                     <div key={index} className="bill-tally-card">
                       <div className="bill-tally-chamber">{tally.chamber || 'Congress'}</div>
                       {tally.date && <div className="bill-tally-date">{formatDate(tally.date)}</div>}
-                      <div className="bill-tally-result-row">
-                        <span className={`bill-tally-result ${passed ? 'passed' : 'failed'}`}>{tally.result || 'N/A'}</span>
-                        {index === 0 && tally.result && <InfoDot id="voteResult" label={tally.result} />}
+                      <div className="bill-tally-counts">
+                        <span><b>{tally.totalYea || 0}</b> Yes{index === 0 && <InfoDot id="yea" />}</span>
+                        <span><b>{tally.totalNay || 0}</b> No{index === 0 && <InfoDot id="nay" />}</span>
                       </div>
                       <div className="bill-tally-bar">
                         <div className="bill-tally-bar-yea" style={{ flex: yeaFlex }}></div>
                         <div className="bill-tally-bar-nay" style={{ flex: nayFlex }}></div>
                         {otherFlex > 0 && <div className="bill-tally-bar-other" style={{ flex: otherFlex }}></div>}
                       </div>
-                      <div className="bill-tally-counts">
-                        <span>{tally.totalYea || 0} Yea (yes){index === 0 && <InfoDot id="yea" />}</span>
-                        <span>{tally.totalNay || 0} Nay (no){index === 0 && <InfoDot id="nay" />}</span>
-                        {(tally.totalNotVoting > 0 || tally.totalPresent > 0) && (
-                          <span>{(tally.totalNotVoting || 0) + (tally.totalPresent || 0)} Other{index === 0 && <InfoDot def="Members who answered Present (there, but not voting yes or no) or did not vote at all." label="Other" glossaryLink={false} />}</span>
-                        )}
+                      {(tally.totalNotVoting > 0 || tally.totalPresent > 0) && (
+                        <div className="bill-tally-other">{(tally.totalNotVoting || 0) + (tally.totalPresent || 0)} Other{index === 0 && <InfoDot def="Members who answered Present (there, but not voting yes or no) or did not vote at all." label="Other" glossaryLink={false} />}</div>
+                      )}
+                      <div className="bill-tally-result-row">
+                        <span className={`bill-tally-result ${passed ? 'passed' : 'failed'}`}>{tally.result || 'N/A'}</span>
+                        {index === 0 && tally.result && <InfoDot id="voteResult" label={tally.result} />}
                       </div>
                     </div>
                   )
@@ -447,7 +494,7 @@ function BillDetail() {
             <section className="bill-editorial-section">
               <div className="bill-section-loading">
                 <span className="loading-spinner-small"></span>
-                <span>Loading vote results...</span>
+                <span>Loading vote results…</span>
               </div>
             </section>
           )}
@@ -455,128 +502,96 @@ function BillDetail() {
           <YouWroteNotes billId={tellContext.billId} />
           <TellYourRep context={tellContext} />
 
-          {/* TIMELINE OF ACTIONS */}
-          {actions.length > 0 && (
-            <section className="bill-editorial-section" id="actions-section">
-              <h2 className="bill-section-title">What's Happened So Far<InfoDot id="latestAction" /></h2>
-              <div className="bill-timeline">
-                {actions.slice(0, 12).map((action, index) => {
-                  const text = (action.text || '').toLowerCase()
-                  let kind = 'default'
-                  if (text.includes('signed by president') || text.includes('became public law')) kind = 'enacted'
-                  else if (text.includes('passed') || text.includes('agreed to')) kind = 'passed'
-                  else if (text.includes('committee')) kind = 'committee'
-                  else if (text.includes('introduced')) kind = 'introduced'
-
-                  return (
-                    <div key={index} className={`bill-tl-item ${index === 0 ? 'recent' : ''}`}>
-                      <div className="bill-tl-date">{formatDate(action.actionDate)}</div>
-                      <div className="bill-tl-text">
-                        {action.text}
-                        {action.actionCode && <span className="bill-tl-code">{action.actionCode}</span>}
+          {/* WHO IS BEHIND IT */}
+          {(sponsor || cosponsors.length > 0) && (
+            <section className="bill-editorial-section bill-pair" aria-label="Sponsors">
+              {sponsor && (
+                <div className="bill-sponsor-card">
+                  <h2 className="bill-pair-title"><Term id="sponsor">Sponsor</Term></h2>
+                  <div className="bill-sponsor">
+                    <Face id={sponsor.bioguideId} size={132} big />
+                    <div>
+                      <Link to={memberPath(sponsor.bioguideId, `${sponsor.firstName || ''} ${sponsor.lastName || ''}`)} className="bill-sp-name">
+                        {sponsorAs.name}
+                      </Link>
+                      <div className="bill-sp-meta">
+                        {sponsor.party} · {sponsor.state}{sponsor.district ? `-${sponsor.district}` : ''}
                       </div>
                     </div>
-                  )
-                })}
-              </div>
-            </section>
-          )}
-        </div>
+                  </div>
+                </div>
+              )}
 
-        {/* RIGHT RAIL */}
-        <aside className="bill-rail">
-          {SHOW_BILL_ALERTS && (
-            <BillWatchControl billId={`${congress}-${billType.toLowerCase()}-${number}`} />
-          )}
-          {sponsor && (
-            <div className="bill-rail-card bill-sponsor-card">
-              <h3 className="bill-rail-h3"><Term id="sponsor">Sponsor</Term></h3>
-              <Link to={memberPath(sponsor.bioguideId, `${sponsor.firstName || ''} ${sponsor.lastName || ''}`)} className="bill-sp-name">
-                {sponsor.fullName || `${sponsor.firstName} ${sponsor.lastName}`}
-              </Link>
-              <div className="bill-sp-meta">
-                {sponsor.party} · {sponsor.state}{sponsor.district ? `-${sponsor.district}` : ''}
-              </div>
-            </div>
-          )}
+              {cosponsors.length > 0 && (
+                <div id="sponsors-section">
+                  <h2 className="bill-pair-title"><Term id="cosponsor">{`Cosponsors (${cosponsors.length})`}</Term></h2>
+                  <ul className="bill-cosp-breakdown">
+                    {cosponsorByParty.dem > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.dem}</b> Democrat{cosponsorByParty.dem !== 1 ? 's' : ''}</li>}
+                    {cosponsorByParty.rep > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.rep}</b> Republican{cosponsorByParty.rep !== 1 ? 's' : ''}</li>}
+                    {cosponsorByParty.ind > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.ind}</b> Independent{cosponsorByParty.ind !== 1 ? 's' : ''}</li>}
+                  </ul>
+                  <button
+                    type="button"
+                    className="bill-cosp-toggle btn-outline btn-sm"
+                    aria-expanded={showAllCosponsors}
+                    onClick={() => setShowAllCosponsors(!showAllCosponsors)}
+                  >
+                    {showAllCosponsors ? 'Hide list' : `View all ${cosponsors.length}`}
+                  </button>
+                </div>
+              )}
 
-          {cosponsors.length > 0 && (
-            <div className="bill-rail-card" id="sponsors-section">
-              <h3 className="bill-rail-h3"><Term id="cosponsor">{`Cosponsors (${cosponsors.length})`}</Term></h3>
-              <div className="bill-cosp-breakdown">
-                {cosponsorByParty.dem > 0 && (
-                  <div className="bill-cosp-row">
-                    <span className="bill-cosp-party party-tag-dem">Democrats</span>
-                    <span className="bill-cosp-count">{cosponsorByParty.dem}</span>
-                  </div>
-                )}
-                {cosponsorByParty.rep > 0 && (
-                  <div className="bill-cosp-row">
-                    <span className="bill-cosp-party party-tag-rep">Republicans</span>
-                    <span className="bill-cosp-count">{cosponsorByParty.rep}</span>
-                  </div>
-                )}
-                {cosponsorByParty.ind > 0 && (
-                  <div className="bill-cosp-row">
-                    <span className="bill-cosp-party party-tag-ind">Independents</span>
-                    <span className="bill-cosp-count">{cosponsorByParty.ind}</span>
-                  </div>
-                )}
-              </div>
-              <button
-                className="bill-cosp-toggle btn-text"
-                onClick={() => setShowAllCosponsors(!showAllCosponsors)}
-              >
-                {showAllCosponsors ? 'Hide list' : `View all ${cosponsors.length}`}
-              </button>
               {showAllCosponsors && (
                 <div className="bill-cosp-list">
-                  {cosponsors.map((c) => (
-                    <Link key={c.bioguideId} to={memberPath(c.bioguideId, `${c.firstName || ''} ${c.lastName || ''}`)} className="bill-cosp-item">
-                      {c.fullName || `${c.firstName} ${c.lastName}`}
-                      <span className={`bill-cosp-item-party ${partyClass(c.party)}`}>
-                        {partyAbbrev(c.party)}
-                      </span>
-                    </Link>
+                  {cosponsors.map((c) => {
+                    const { name, seat } = nameAndSeat(c)
+                    return (
+                      <Link key={c.bioguideId} to={memberPath(c.bioguideId, `${c.firstName || ''} ${c.lastName || ''}`)} className="bill-cosp-item">
+                        <Face id={c.bioguideId} size={56} />
+                        <span><b>{name}</b> <span className="bill-cosp-item-party">{seat || partyAbbrev(c.party)}</span></span>
+                      </Link>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* WHERE IT SITS, AND THE TEXT. The flat committee list shows only
+              when the routing panel is off; "Where This Bill Goes" covers it
+              otherwise. */}
+          {((!SHOW_ROUTING_PANEL && (committees.length > 0 || bill.committees?.count > 0)) || textVersions.length > 0) && (
+            <section className="bill-editorial-section bill-pair" aria-label="Committees and bill text">
+              {!SHOW_ROUTING_PANEL && (committees.length > 0 || bill.committees?.count > 0) && (
+                <div id="committees-section">
+                  <h2 className="bill-pair-title"><Term id="committee">Committees</Term></h2>
+                  {committees.length > 0 ? committees.map((c, i) => (
+                    <div key={i} className="bill-committee-item">
+                      <div className="bill-committee-name">{c.name}</div>
+                      {c.chamber && <div className="bill-committee-chamber">{c.chamber}</div>}
+                    </div>
+                  )) : (
+                    <div className="bill-committee-item">
+                      <div className="bill-committee-name">Sent to {bill.committees.count} committee{bill.committees.count !== 1 ? 's' : ''} · see Congress.gov for details</div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {textVersions.length > 0 && (
+                <div>
+                  <h2 className="bill-pair-title">Bill Text</h2>
+                  {textVersions.slice(0, 3).map((v, i) => (
+                    <a key={i} href={v.formats?.[0]?.url || bill.url} target="_blank" rel="noopener noreferrer" className="bill-text-version">
+                      <span className="bill-tv-type">{v.type || 'Full Text'}</span>
+                      <span className="bill-tv-date">{formatDate(v.date)}</span>
+                    </a>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
           )}
-
-          {/* Flat committee list: only shown when the new routing panel is
-              OFF. When the flag is on, the richer "Where this bill goes"
-              section in the main column covers it. */}
-          {!SHOW_ROUTING_PANEL && (committees.length > 0 || bill.committees?.count > 0) && (
-            <div className="bill-rail-card" id="committees-section">
-              <h3 className="bill-rail-h3">
-                <Term id="committee">Committees</Term>
-              </h3>
-              {committees.length > 0 ? committees.map((c, i) => (
-                <div key={i} className="bill-committee-item">
-                  {c.chamber && <div className="bill-committee-chamber">{c.chamber}</div>}
-                  <div className="bill-committee-name">{c.name}</div>
-                </div>
-              )) : (
-                <div className="bill-committee-item">
-                  <div className="bill-committee-name">Sent to {bill.committees.count} committee{bill.committees.count !== 1 ? 's' : ''} · see Congress.gov for details</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {textVersions.length > 0 && (
-            <div className="bill-rail-card">
-              <h3 className="bill-rail-h3">Bill text</h3>
-              {textVersions.slice(0, 3).map((v, i) => (
-                <a key={i} href={v.formats?.[0]?.url || bill.url} target="_blank" rel="noopener noreferrer" className="bill-text-version">
-                  <span className="bill-tv-type">{v.type || 'Full Text'}</span>
-                  <span className="bill-tv-date">{formatDate(v.date)}</span>
-                </a>
-              ))}
-            </div>
-          )}
-        </aside>
+        </div>
       </div>
 
       {/* Methodology modal: anchor-driven; opened by routing-panel /

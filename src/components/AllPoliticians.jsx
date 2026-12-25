@@ -63,19 +63,17 @@ function CompositionBlock({ name, term, total, majority, counts, note }) {
         <span className="ch-name">{term ? <Term id={term}>{name}</Term> : name}</span>
         <span className="ch-total">{total} voting seats · {majority} needed for a <Term id="majorityVote">majority</Term></span>
       </div>
-      <div className="comp-bar">
-        {segs.map((s) => (
-          <div key={s.cls} className={`comp-seg ${s.cls}`} style={{ flex: s.n }} title={`${s.label}: ${s.n}`}>
-            {s.cls === 'v' || s.n / total < 0.08 ? '' : `${s.n} ${s.cls.toUpperCase()}`}
-          </div>
-        ))}
-      </div>
       <div className="comp-legend">
         {segs.map((s) => (
-          <span key={s.cls}><i className={`lg-${s.cls}`}></i>{s.label} {s.n}</span>
+          <span key={s.cls}><b>{s.n}</b> <i className={`lg-${s.cls}`}></i>{s.label}</span>
         ))}
-        {note && <span>{note}</span>}
       </div>
+      <div className="comp-bar">
+        {segs.map((s) => (
+          <div key={s.cls} className={`comp-seg ${s.cls}`} style={{ flex: s.n }} title={`${s.label}: ${s.n}`} />
+        ))}
+      </div>
+      {note && <p className="comp-note">{note}</p>}
     </div>
   )
 }

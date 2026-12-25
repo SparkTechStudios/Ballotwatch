@@ -221,6 +221,10 @@
   margin: 0 auto;
   padding: 0 20px;
 }
+/* The header is as wide as the window, not as wide as the column. */
+.how-article > .ip-hero { margin-inline: calc(50% - 50vw); padding-inline: 20px; }
+/* The server's copy has the sky header outside the article. */
+.ip-hero + .how-article { padding-top: clamp(40px, 5vw, 72px); }
 .how-article h2 { margin: 36px 0 12px; font-size: clamp(25px, 3vw, 32px); }
 .how-article p { font-size: clamp(17px, 1.6vw, 19px); line-height: 1.62; }
 .how-article .bill-figure { margin-block: 24px; }

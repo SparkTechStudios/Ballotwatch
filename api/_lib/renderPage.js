@@ -17,7 +17,7 @@ import {
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
-import { absentLine, partyLine, sayPosition, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, partyLine, partySplit, sayPosition, voteHeadline } from '../../shared/voteWords.js'
 import { memberTally, memberTallySentence, memberFaq, memberFaqJsonLd as faqJsonLd } from '../../shared/memberFaq.js'
 
 
@@ -206,12 +206,29 @@ export function renderMemberBills(bills) {
 export function renderMemberBody(m) {
   const meta = memberMeta(m)
   const stats = m.stats
+  const tally = memberTallySentence(m)
+  const seat = m.chamber === 'senate'
+    ? `U.S. Senator for ${stateName(m.state)}`
+    : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? `'s ${String(m.district) === '0' ? 'at-large' : ordinal(m.district)} district` : ''}`
+  const facts = stats ? [
+    ['Recorded votes', Number(stats.total_votes) || 0],
+    ['Yes', Number(stats.yea_count) || 0],
+    ['No', Number(stats.nay_count) || 0],
+    ['Not voting', Number(stats.not_voting_count) || 0],
+    ['Votes with party', `${Number(stats.party_loyalty_pct) || 0}%`],
+  ] : []
+  // One row per vote, in the class names VoteDashboard.jsx uses: the bill's
+  // title leads when it has one, otherwise the question does.
   const rows = m.votes.map((v) => {
     const vp = rollCallPath(v.roll_call_id)
     const bp = v.bill ? billPath(v.bill.id) : null
-    const billText = v.bill ? `${escapeHtml(billLabel(v.bill.id))}${v.bill.title ? ` · ${escapeHtml(clampText(v.bill.title, 90))}` : ''}` : ''
+    const label = v.bill ? escapeHtml(billLabel(v.bill.id)) : ''
+    const asked = escapeHtml(v.question || v.roll_call_id || '')
+    const question = vp ? `<a href="${vp}">${asked}</a>` : asked
     const src = safeUrl(v.source_url)
-    return `<tr><td class="rc-mono">${escapeHtml(v.voted_at || '')}</td><td>${vp ? `<a href="${vp}">${escapeHtml(v.question || v.roll_call_id)}</a>` : escapeHtml(v.question || '')}</td><td>${bp ? `<a href="${bp}">${billText}</a>` : billText}</td><td class="rc-position rc-position-${escapeHtml(String(v.position || '').toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(v.position)}</td><td>${src ? `<a href="${src}" rel="noopener">Source</a>` : ''}</td></tr>`
+    const cls = { yea: 'dash-vote-yea', nay: 'dash-vote-nay' }[String(v.position || '').toLowerCase()] || 'dash-vote-other'
+    const title = v.bill?.title ? escapeHtml(clampText(v.bill.title, 90)) : ''
+    return `<div class="dash-vote-card"><div class="dash-card-content"><div class="dash-card-meta">${bp ? `<a class="dash-bill-number" href="${bp}">${label}</a>` : ''}<span class="dash-vote-badge ${cls}">${escapeHtml(sayPosition(v.position))}</span><span class="dash-card-date">${escapeHtml(v.voted_at || '')}${src ? ` · <a href="${src}" rel="noopener">Source</a>` : ''}</span></div><h3 class="dash-bill-title">${title || question}</h3>${title ? `<p class="dash-bill-desc">${question}</p>` : ''}</div></div>`
   }).join('')
 
   const terms = m.terms.slice(0, 12).map((t) =>
@@ -225,21 +242,21 @@ export function renderMemberBody(m) {
     : `<div class="pol-photo-placeholder"><span>${escapeHtml(initials(m.name))}</span></div>`
 
   return chrome(`<article class="pol">
-  <header class="pol-masthead">
+  <header class="pol-masthead sky sky-plain">
     <div class="pol-photo-wrap">${photoHtml}</div>
     <div class="pol-lede">
       <h1 class="pol-name">${escapeHtml(m.name)}</h1>
-      <div class="pol-kicker">${escapeHtml(memberTitle(m))} · ${escapeHtml(m.party)} · ${escapeHtml(stateName(m.state))}${m.district ? ` district ${escapeHtml(m.district)}` : ''}</div>
-      ${memberTallySentence(m) ? `<p class="pol-standfirst pol-tally">${escapeHtml(memberTallySentence(m))}</p>` : `<p class="pol-standfirst">${escapeHtml(meta.description)}</p>`}
-      ${stats ? `<dl class="pol-meta-grid"><dt>Recorded votes</dt><dd><span class="pol-meta-mono">${Number(stats.total_votes) || 0}</span></dd><dt>Yea</dt><dd><span class="pol-meta-mono">${Number(stats.yea_count) || 0}</span></dd><dt>Nay</dt><dd><span class="pol-meta-mono">${Number(stats.nay_count) || 0}</span></dd><dt>Not voting</dt><dd><span class="pol-meta-mono">${Number(stats.not_voting_count) || 0}</span></dd><dt>Votes with party</dt><dd><span class="pol-meta-mono">${Number(stats.party_loyalty_pct) || 0}%</span></dd></dl>` : ''}
-      <div class="pol-actions"><a class="pol-action-btn" href="${escapeHtml(recordPath(m.id, m.name))}">Record in 60 seconds</a> <a class="pol-action-btn" href="${safeUrl(m.congress_gov_url)}" rel="noopener">Congress.gov</a> <a class="pol-action-btn" href="${safeUrl(m.source_url)}" rel="noopener">Bioguide</a></div>
+      <p class="pol-kicker">${escapeHtml(seat)}<span class="pol-party"><span> · </span>${escapeHtml(String(m.party || '').replace(/^Democratic$/, 'Democrat'))}</span></p>
+      ${tally ? '' : `<p class="pol-standfirst">${escapeHtml(meta.description)}</p>`}
+      <div class="pol-actions"><a class="pol-action-btn btn-primary" href="${escapeHtml(recordPath(m.id, m.name))}">Record in 60 seconds</a> <a class="pol-action-btn btn-outline" href="${safeUrl(m.congress_gov_url)}" rel="noopener">Congress.gov</a> <a class="pol-action-btn btn-outline" href="${safeUrl(m.source_url)}" rel="noopener">Bioguide</a></div>
     </div>
   </header>
+  ${tally || stats ? `<div class="pol-intro"><div class="pol-say">${tally ? `<p class="pol-standfirst pol-tally">${escapeHtml(tally)}</p>` : ''}</div>${stats ? `<dl class="pol-meta-grid">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}</div>` : ''}
   ${terms ? `<section class="pol-editorial"><h2 class="pol-section-title">Congress History</h2><ul class="pol-terms">${terms}</ul></section>` : ''}
   <section class="pol-editorial">
     <h2 class="pol-section-title">How They Voted</h2>
     <div class="pol-section-label">Voting record · ${Number(m.voteCount) || 0} recorded votes${m.votes.length < m.voteCount ? ` · latest ${m.votes.length} shown` : ''}</div>
-    <div class="rc-table-wrap"><table class="rc-table"><thead><tr><th>Date</th><th>Question</th><th>Bill</th><th>Vote</th><th>Record</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="vote-dashboard"><div class="dash-vote-list">${rows}</div></div>
   </section>
   ${billsHtml}
   ${memberFaqHtml(m)}
@@ -301,36 +318,37 @@ export function renderRecordBody(r) {
   const seat = `${escapeHtml(recordSeatTitle(r))} · ${escapeHtml(stateName(r.state))}${r.district ? ` district ${escapeHtml(r.district)}` : ''}`
 
   const facts = s
-    ? `<dl class="rec-facts"><div><dt>Roll calls, ${escapeHtml(ordinal(s.congress))} Congress</dt><dd>${s.total}</dd></div><div><dt>Votes cast</dt><dd>${s.cast}</dd></div><div><dt>Not voting</dt><dd>${s.notVoting} <span class="rec-facts-sub">(${s.notVotingPct}%)</span></dd></div></dl>`
+    ? `<dl class="rec-facts"><div><dt>Recorded votes, ${escapeHtml(ordinal(s.congress))} Congress</dt><dd>${s.total}</dd></div><div><dt>Times they voted</dt><dd>${s.cast}</dd></div><div><dt>Not voting</dt><dd>${s.notVoting} <span class="rec-facts-sub">(${s.notVotingPct}%)</span></dd></div></dl>`
     : `<p class="rec-note">Vote totals for the current Congress are not available yet.</p>`
 
   const rows = r.recentVotes.map((v) => {
     const q = escapeHtml(v.question || 'Recorded vote')
     const bill = v.bill ? ` <a class="rec-bill" href="${escapeHtml(v.bill.path)}">${escapeHtml(v.bill.label)}</a>` : ''
-    const title = v.bill?.title ? `<div class="rec-vote-title">${escapeHtml(clampText(v.bill.title, 110))}</div>` : ''
-    const question = v.path ? `<a href="${escapeHtml(v.path)}">${q}</a>` : q
-    return `<tr><td class="rc-mono">${escapeHtml(recordDate(v.voted_at))}</td><td>${question}${bill}${title}</td><td class="${escapeHtml(positionClass(v.position))}">${escapeHtml(v.position || '')}</td><td class="rec-result">${v.result ? `<span class="rc-result rc-result-${escapeHtml(v.resultKind || '')}">${escapeHtml(v.result)}</span>` : '<span class="rec-muted">Not derived</span>'}</td><td class="rec-src">${safeUrl(v.source_url) ? `<a href="${safeUrl(v.source_url)}" rel="noopener">${v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>` : ''}</td></tr>`
+    const title = v.bill?.title ? `<p class="rec-vote-title">${escapeHtml(clampText(v.bill.title, 110))}</p>` : ''
+    const question = v.path ? `<a class="rec-vote-link" href="${escapeHtml(v.path)}">${q}</a>` : q
+    const src = safeUrl(v.source_url)
+    return `<li><div>${title}<p class="rec-vote-q">${question}${bill}</p><p class="rec-vote-meta"><span>${escapeHtml(recordDate(v.voted_at))}</span>${v.tally ? `<span>${Number(v.tally.yea)} yes, ${Number(v.tally.nay)} no</span>` : ''}<span class="rec-result">${v.result ? `<span class="rc-result rc-result-${escapeHtml(v.resultKind || '')}">${escapeHtml(v.result)}</span>` : '<span class="rec-muted">Not derived</span>'}</span>${src ? `<a class="rec-src" href="${src}" rel="noopener">${v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>` : ''}</p></div><strong class="${escapeHtml(positionClass(v.position))}">${escapeHtml(sayPosition(v.position))}</strong></li>`
   }).join('')
 
   const votesBlock = r.voteCount === 0
     ? `<p class="rec-note">No recorded votes for ${escapeHtml(r.name)} in BallotWatch data yet. A member who took office recently may not have voted on a roll call yet.</p>`
-    : `${r.thin ? `<p class="rec-note">${escapeHtml(r.name)} has ${r.voteCount} recorded vote${r.voteCount === 1 ? '' : 's'} so far. All are shown.</p>` : ''}<div class="rc-table-wrap"><table class="rc-table rec-table"><thead><tr><th>Date</th><th>Question</th><th>Vote</th><th>Result</th><th>Source</th></tr></thead><tbody>${rows}</tbody></table></div>`
+    : `${r.thin ? `<p class="rec-note">${escapeHtml(r.name)} has ${r.voteCount} recorded vote${r.voteCount === 1 ? '' : 's'} so far. All are shown.</p>` : ''}<ul class="rec-table">${rows}</ul>`
 
   return chrome(`<article class="rec">
-  <header class="rec-head">
-    <img class="rec-photo" src="${photo}" alt="${escapeHtml(r.name)}" width="96" height="117" />
+  <header class="rec-head sky sky-plain">
+    <img class="rec-photo" src="${photo}" alt="${escapeHtml(r.name)}" width="190" height="231" />
     <div class="rec-id">
       <h1 class="rec-name">${escapeHtml(r.name)}</h1>
-      <div class="rec-seat"><span class="rec-party rec-party-${escapeHtml(party.toLowerCase())}">${escapeHtml(party)}</span>${seat} · ${r.chamber === 'senate' ? 'Senate' : 'House'}</div>
-      ${r.servingSince && r.congress ? `<div class="rec-since">Serving in the ${escapeHtml(ordinal(r.congress))} Congress since <span class="rc-mono">${escapeHtml(fmtDate(r.servingSince))}</span></div>` : ''}
+      <p class="rec-seat">${seat} · ${r.chamber === 'senate' ? 'Senate' : 'House'} · <span class="rec-party rec-party-${escapeHtml(party.toLowerCase())}">${escapeHtml(party)}</span></p>
+      ${r.servingSince && r.congress ? `<p class="rec-since">Serving in the ${escapeHtml(ordinal(r.congress))} Congress since ${escapeHtml(fmtDate(r.servingSince))}</p>` : ''}
+      <div class="rec-actions"><a class="rc-action-btn btn-primary" href="${escapeHtml(memberPath(r.id, r.name))}">Full record</a><button type="button" class="rc-action-btn btn-outline" disabled>Copy link</button></div>
     </div>
   </header>
   ${facts}
   <section class="rec-section">
-    <div class="rc-section-label">${r.voteCount ? `${r.recentVotes.length} most recent recorded vote${r.recentVotes.length === 1 ? '' : 's'}` : 'Recorded votes'}</div>
+    <h2 class="rec-title">${r.voteCount ? `${r.recentVotes.length} Most Recent Recorded Vote${r.recentVotes.length === 1 ? '' : 's'}` : 'Recorded Votes'}</h2>
     ${votesBlock}
   </section>
-  <div class="rec-actions"><a class="rc-action-btn btn-secondary btn-sm" href="${escapeHtml(memberPath(r.id, r.name))}">Full record</a><button type="button" class="rc-action-btn btn-secondary btn-sm" disabled>Copy link</button></div>
   <footer class="rec-colophon">
     <p>Every member's card uses this same template and the same facts. The votes listed are the ${RECORD_VOTE_LIMIT} most recent on record, not a selection. Results are derived from the official tally and the question.</p>
     <p>${r.updatedAt ? `Data recorded through ${escapeHtml(fmtDate(r.updatedAt))}. ` : ''}Sources: <a href="${safeUrl(r.sources.congressGov)}" rel="noopener">Congress.gov</a> · <a href="${safeUrl(r.sources.bioguide)}" rel="noopener">Bioguide</a> · <a href="${safeUrl(r.sources.chamberVotes)}" rel="noopener">${r.chamber === 'senate' ? 'Senate.gov roll call votes' : 'House Clerk roll call votes'}</a> · <a href="/methodology">Methodology</a></p>
@@ -382,6 +400,7 @@ export function renderRollCallBody(rc) {
   const t = rc.tally
   const bp = rc.bill ? billPath(rc.bill.id) : null
   const headline = voteHeadline(rc)
+  const party = partySplit(rc.votes, rc.party, rc.tally)
   const label = rc.bill ? billLabel(rc.bill.id) : ''
   const billLink = rc.bill && bp ? `<a href="${bp}">${escapeHtml(label)}</a>` : ''
   const seat = (m) => [m.party, `${stateName(m.state)}${m.district && String(m.district) !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
@@ -404,7 +423,7 @@ export function renderRollCallBody(rc) {
     <p class="rc-kicker">${escapeHtml(rc.chamber)}${rc.voted_at ? ` · ${escapeHtml(fmtDate(rc.voted_at))}` : ''} · Roll call ${rc.roll} · Session ${rc.session} · ${escapeHtml(ordinal(rc.congress))} Congress</p>
   </header>
   <section class="rc-tally" aria-label="The count">
-    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(rc.party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(rc.party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
+    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
     <div class="rc-actions">${src ? `<a class="rc-action-btn btn-outline btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}${billSrc ? `<a class="rc-action-btn btn-outline btn-sm" href="${billSrc}" target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>` : ''}</div>
   </section>
   <section class="rc-section">
@@ -464,17 +483,19 @@ function renderExplanation(e) {
 export function renderBillBody(b) {
   const votes = b.rollCalls.map((r) => {
     const p = rollCallPath(r.id)
-    return `<li class="bill-tally-card"><div class="bill-tally-chamber">${escapeHtml(r.chamber || '')}${r.voted_at ? ` · <span class="bill-tally-date">${escapeHtml(fmtDate(r.voted_at))}</span>` : ''}</div><div>${p ? `<a href="${p}">${escapeHtml(r.question || 'Recorded vote')}</a>` : escapeHtml(r.question || 'Recorded vote')}</div>${r.tally ? `<div class="rc-mono">${r.tally.yea} yea · ${r.tally.nay} nay${r.result ? ` · <span class="bill-tally-result ${escapeHtml(r.resultKind || '')}">${escapeHtml(r.result)}</span>` : ''}</div>` : ''}</li>`
+    const asked = escapeHtml(r.question || 'Recorded vote')
+    const t = r.tally
+    return `<li class="bill-tally-card"><div class="bill-tally-chamber">${escapeHtml(r.chamber || '')}</div>${r.voted_at ? `<div class="bill-tally-date">${escapeHtml(fmtDate(r.voted_at))}</div>` : ''}<div class="bill-tally-question">${p ? `<a href="${p}">${asked}</a>` : asked}</div>${t ? `<div class="bill-tally-counts"><span><b>${t.yea}</b> Yes</span><span><b>${t.nay}</b> No</span></div><div class="bill-tally-bar" aria-hidden="true"><div class="bill-tally-bar-yea" style="flex:${t.yea}"></div><div class="bill-tally-bar-nay" style="flex:${t.nay}"></div></div>${r.result ? `<div class="bill-tally-result-row"><span class="bill-tally-result ${escapeHtml(r.resultKind || '')}">${escapeHtml(r.result)}</span></div>` : ''}` : ''}</li>`
   }).join('')
   const status = stageStatus(b.legislative_stage)
   const src = safeUrl(b.source_url)
 
   return chrome(`<article class="bill-detail">
-  <header class="bill-masthead">
-    <div class="bill-id-row"><span class="bill-masthead-id">${escapeHtml(b.label)}</span><span class="bill-masthead-congress">${escapeHtml(ordinal(b.congress))} Congress</span>${status ? `<span class="bill-status-pill ${escapeHtml(status.cls)}">${escapeHtml(status.label)}</span>` : ''}</div>
+  <header class="bill-masthead sky sky-plain sky-long">
     <h1 class="bill-masthead-title">${escapeHtml(b.title)}</h1>
-    <p class="bill-masthead-byline">${b.sponsor ? `Sponsored by <a class="bill-byline-sponsor" href="${escapeHtml(memberPath(b.sponsor.id, b.sponsor.name))}">${escapeHtml(b.sponsor.name)}</a>${b.sponsor.party ? ` (${escapeHtml(b.sponsor.party)}-${escapeHtml(b.sponsor.state || '')})` : ''}${b.introduced_at ? ', ' : ''}` : ''}${b.introduced_at ? `introduced <span class="bill-byline-mono">${escapeHtml(fmtDate(b.introduced_at))}</span>` : ''}${b.policy_area ? ` · ${escapeHtml(b.policy_area)}` : ''}</p>
-    <div class="bill-masthead-actions">${src ? `<a class="bill-action-btn btn-secondary btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Congress.gov</a>` : ''}</div>
+    <div class="bill-id-row"><span class="bill-masthead-id">${escapeHtml(b.label)}</span> <span class="bill-masthead-congress">${escapeHtml(ordinal(b.congress))} Congress</span>${status ? ` <span class="bill-status-wrap"><span class="bill-status-pill ${escapeHtml(status.cls)}">${escapeHtml(status.label)}</span></span>` : ''}</div>
+    <p class="bill-masthead-byline">${b.sponsor ? `<span>Sponsored by <a class="bill-byline-sponsor" href="${escapeHtml(memberPath(b.sponsor.id, b.sponsor.name))}">${escapeHtml(b.sponsor.name)}</a>${b.sponsor.party ? ` <span class="bill-byline-party">${escapeHtml(b.sponsor.party)}-${escapeHtml(b.sponsor.state || '')}</span>` : ''}</span>` : ''}${b.introduced_at ? ` <span>introduced ${escapeHtml(fmtDate(b.introduced_at))}</span>` : ''}${b.policy_area ? ` <span>topic ${escapeHtml(b.policy_area)}</span>` : ''}</p>
+    <div class="bill-masthead-actions">${src ? `<a class="bill-action-btn btn-outline" href="${src}" target="_blank" rel="noopener noreferrer">Congress.gov</a>` : ''}</div>
   </header>
   <div class="bill-layout"><div class="bill-main">
     ${renderExplanation(b.explanation)}

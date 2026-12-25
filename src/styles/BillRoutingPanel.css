@@ -1,143 +1,57 @@
-/* BillRoutingPanel: "Where this bill goes", the analysis note under it and
-   the status word's popover. Tokens only. */
+/* BillRoutingPanel: "Where This Bill Goes", the analysis note under it and
+   the status word's popover. The heading comes from BillDetail.css. */
+.bill-routing-section { margin-top: clamp(96px, 11vw, 168px); }
+.bill-routing-empty, .bill-routing-error { max-width: 920px; margin: 0 auto 16px; font-size: 18px; }
+.bill-routing-empty { color: var(--ink-2); }
+.bill-routing-error { color: var(--error); }
 
-.bill-routing-section { padding: 28px 0; }
-
-.bill-routing-empty {
-  font-size: 16px;
-  color: var(--ink-2);
-  margin: 0 0 16px;
-}
-.bill-routing-error { color: var(--error); font-size: 16px; }
-
-.bill-routing-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 20px;
-}
-.bill-routing-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
+.bill-routing-list { display: grid; gap: 32px; max-width: 920px; margin: 0 auto; padding: 0; list-style: none; }
+.bill-routing-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 32px; }
 .bill-routing-row-main { flex: 1; min-width: 0; }
-
-.bill-routing-committee-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-}
+.bill-routing-committee-name { color: var(--ink); font-size: clamp(20px, 1.8vw, 25px); font-weight: 600; line-height: 1.2; letter-spacing: -0.028em; text-decoration: none; }
 .bill-routing-committee-name:hover { color: var(--accent); }
+.bill-routing-subcommittee, .bill-routing-gloss { margin-top: 6px; color: var(--ink-2); font-size: 17px; line-height: 1.5; }
+.bill-routing-row-side { display: flex; flex-direction: column; flex-shrink: 0; align-items: flex-end; gap: 4px; text-align: right; }
+.bill-routing-activity { color: var(--ink); font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+.bill-routing-date { color: var(--ink-3); font-size: 16px; }
 
-.bill-routing-subcommittee { font-size: 15px; color: var(--ink-2); margin-top: 2px; }
-.bill-routing-gloss { font-size: 16px; color: var(--ink-2); margin-top: 4px; line-height: 1.5; }
+/* The analysis note: the same soft block as the watch card. */
+.bill-routing-marginalia { display: block; max-width: 920px; margin: 48px auto 0; padding: 28px 32px; border-radius: var(--r-card); background: var(--surface-dim); color: var(--ink); font-size: 18px; line-height: 1.55; }
+.bill-routing-marginalia-label { display: block; margin-bottom: 8px; color: var(--ink); font-weight: 650; letter-spacing: -0.02em; }
+.bill-routing-marginalia-version { color: var(--ink-3); font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.bill-routing-marginalia .methodology-link { display: flex; align-items: center; width: fit-content; min-height: 44px; margin-top: 8px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.bill-routing-marginalia .methodology-link:hover { color: var(--accent-hover); }
 
-.bill-routing-row-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex-shrink: 0;
-  text-align: right;
-}
-.bill-routing-activity { font-size: 15px; font-weight: 600; color: var(--ink); }
-.bill-routing-date { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-3); }
-
-/* The analysis note: one annotation block, marked by its left rule. */
-.bill-routing-marginalia {
-  display: block;
-  border-left: 3px solid var(--info);
-  padding: 2px 0 2px 20px;
-  margin: 28px 0 0;
-  max-width: 72ch;
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink);
-}
-.bill-routing-marginalia-label {
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink-2);
-  margin-bottom: 6px;
-}
-.bill-routing-marginalia-version {
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--ink-3);
-}
-.bill-routing-marginalia .methodology-link {
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  min-height: 44px;
-  margin-top: 4px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-/* Status word popover: a plain note, no gauges. */
+/* The status word's popover: a plain note, no gauges. */
 .bill-status-pill-wrap { position: relative; display: inline-block; }
-
 .bill-status-popover {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 280px;
-  max-width: calc(100vw - 40px);
-  background: var(--surface-raised);
-  border: 1px solid var(--card-edge);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow);
-  padding: 16px;
   z-index: 60;
-  animation: bill-status-popover-in 150ms ease-out;
+  top: calc(100% + 8px);
+  left: 50%;
+  width: 300px;
+  max-width: calc(100vw - 40px);
+  padding: 20px 22px;
+  transform: translateX(-50%);
+  border-radius: var(--r-card);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-broad-lg);
+  color: var(--ink-2);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: left;
+  animation: bill-status-popover-in .15s ease-out;
 }
-@keyframes bill-status-popover-in {
-  from { opacity: 0; transform: translateY(2px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
+@keyframes bill-status-popover-in { from { opacity: 0; } to { opacity: 1; } }
+.bill-status-popover-dl, .bill-status-popover-dl dd { margin: 0; }
+.bill-status-popover-committee { margin-bottom: 6px; color: var(--ink); font-weight: 650; letter-spacing: -0.015em; }
+.bill-status-popover-pct { display: inline-block; margin-right: 6px; color: var(--ink); font-size: 24px; font-weight: 680; letter-spacing: -0.045em; }
+.bill-status-popover .bill-status-popover-method { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: var(--accent); font-weight: 600; text-decoration: none; }
 
-.bill-status-popover-dl { margin: 0; }
-.bill-status-popover-dl dt,
-.bill-status-popover-dl dd { margin: 0; }
-
-.bill-status-popover-committee {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  margin-bottom: 4px;
-}
-.bill-status-popover-pct {
-  font-family: var(--sans); font-variant-numeric: tabular-nums;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
-  display: inline-block;
-  margin-right: 6px;
-}
-.bill-status-popover-caption { font-size: 16px; color: var(--ink-2); }
-.bill-status-popover-insufficient { font-size: 16px; color: var(--ink-2); }
-
-.bill-status-popover-method {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-top: 4px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-@media (max-width: 500px) {
-  .bill-routing-row { flex-direction: column; gap: 4px; }
-  .bill-routing-row-side { align-items: flex-start; text-align: left; flex-direction: row; gap: 10px; align-items: baseline; }
+@media (max-width: 760px) {
+  .bill-routing-row { flex-direction: column; gap: 8px; }
+  .bill-routing-row-side { flex-direction: row; align-items: baseline; gap: 12px; text-align: left; }
+  .bill-routing-marginalia { padding: 22px; }
 }

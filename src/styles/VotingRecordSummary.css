@@ -1,202 +1,40 @@
-.pol-record-summary {
-  padding: 56px 0;
-}
+/* The Record, Up Front: where a member's votes put them, then four numbers. */
+.pol-record-summary { margin-top: clamp(88px, 9.5vw, 148px); }
+.pol-record-heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: clamp(36px, 4.4vw, 64px); }
+.pol .pol-record-heading-row .pol-section-title { margin-bottom: 0; }
+.pol-record-congress { color: var(--ink-3); font-size: 18px; white-space: nowrap; }
 
-.pol-record-heading-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
+.pol-record-grid { display: grid; gap: clamp(56px, 6.4vw, 96px); }
+.pol-ideology-summary { min-width: 0; }
+.pol-ideology-label { display: block; color: var(--ink); font-size: clamp(27px, 3.1vw, 44px); font-weight: 650; line-height: 1.08; letter-spacing: -0.042em; text-wrap: balance; }
+/* The scale is a chart axis. */
+.pol-ideology-scale { margin-top: clamp(32px, 3.6vw, 52px); }
+.pol-ideology-line { position: relative; display: block; height: 14px; border-radius: 7px; background: var(--surface-dim); }
+.pol-ideology-marker { position: absolute; top: 50%; width: 32px; height: 32px; box-sizing: content-box; border: 5px solid var(--bg); border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); }
+.pol-ideology-endpoints { display: flex; justify-content: space-between; gap: 16px; margin-top: 20px; font-size: 18px; }
+.pol-record-source-line { display: flex; flex-wrap: wrap; gap: 0 28px; margin-top: 16px; color: var(--ink-3); font-size: 17px; line-height: 1.5; }
 
-.pol-record-heading-row .pol-section-title { margin-bottom: 0; }
+.pol-record-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px clamp(24px, 3.4vw, 48px); margin: 0; }
+.pol-record-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }
+.pol-record-stats dt { margin-top: 16px; color: var(--ink-2); font-size: 18px; line-height: 1.35; }
+.pol-record-stats dd { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(56px, 7.4vw, 108px); font-weight: 680; line-height: .84; letter-spacing: -0.05em; }
 
-.pol-record-congress,
-.pol-record-source-line,
-.pol-ideology-endpoints,
-.pol-record-stats dt {
-  font-size: 14px;
-  color: var(--ink-3);
-}
-
-.pol-record-congress { font-family: var(--font-mono); white-space: nowrap; }
-
-.pol-record-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
-  gap: var(--space-8);
-  align-items: end;
-  margin-top: var(--space-6);
-}
-
-.pol-ideology-summary {
-  min-width: 0;
-}
-
-.pol-ideology-label {
-  display: block;
-  margin: 0 0 var(--space-5);
-  font-family: var(--font-display);
-  font-size: clamp(26px, 3.4vw, 36px);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  color: var(--ink);
-  text-wrap: balance;
-}
-
-.pol-ideology-scale {
-  max-width: 560px;
-}
-
-/* The scale is a chart axis, not a divider. */
-.pol-ideology-line {
-  position: relative;
-  display: block;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--fill-soft);
-}
-
-.pol-ideology-marker {
-  position: absolute;
-  top: 50%;
-  width: 14px;
-  height: 14px;
-  border: 3px solid var(--bg);
-  border-radius: 50%;
-  background: var(--accent);
-  box-sizing: content-box;
-  transform: translate(-50%, -50%);
-}
-
-.pol-ideology-endpoints,
-.pol-record-source-line {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-
-.pol-record-source-line {
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  margin-top: var(--space-4);
-}
-
-.pol-record-source-line span + span::before {
-  content: '\00B7';
-  margin-right: var(--space-3);
-}
-
-.pol-record-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5) var(--space-6);
-  margin: 0;
-}
-
-.pol-record-stats > div { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
-
-.pol-record-stats dt {
-  margin-bottom: var(--space-1);
-}
-
-.pol-record-stats dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 26px;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.pol-record-method {
-  margin-top: var(--space-5);
-  max-width: 70ch;
-  font-size: 16px;
-  color: var(--ink-2);
-}
-
-.pol-record-method summary {
-  width: fit-content;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  font-weight: 600;
-  color: var(--accent);
-  cursor: pointer;
-  list-style: none;
-}
+.pol-record-method { margin-top: clamp(32px, 3.6vw, 48px); max-width: 68ch; font-size: 17px; }
+.pol-record-method summary { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--accent); font-weight: 600; list-style: none; cursor: pointer; }
 .pol-record-method summary::-webkit-details-marker { display: none; }
+.pol-record-method summary:hover { color: var(--accent-hover); }
+.pol-record-method-body { padding-top: 8px; line-height: 1.6; }
+.pol-record-method-body p { margin: 0 0 14px; }
+.pol-record-method-body a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.pol-record-method-body a:hover { color: var(--accent-hover); }
 
-.pol-record-method summary:hover {
-  color: var(--accent-hover);
+.pol-record-skeleton { height: 360px; border-radius: var(--r-card); background: var(--surface-dim); }
+
+@media (max-width: 860px) {
+  .pol-record-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
-.pol-record-method summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 8px;
-}
-
-.pol-record-method-body {
-  padding: var(--space-2) 0 var(--space-1);
-  line-height: 1.65;
-}
-
-.pol-record-method-body p {
-  margin: 0 0 var(--space-3);
-}
-
-.pol-record-method-body a {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.pol-record-skeleton {
-  width: 100%;
-  height: 220px;
-  border-radius: var(--r-card);
-  background: var(--surface-dim);
-}
-
-.pol-analysis-top .vpa-section {
-  margin-top: 0;
-  padding-right: 0;
-  padding-left: 0;
-}
-
-@media (max-width: 780px) {
-  .pol-record-summary {
-    padding: 40px 0;
-  }
-
-  .pol-record-heading-row,
-  .pol-record-grid {
-    display: block;
-  }
-
-  .pol-record-congress {
-    display: block;
-    margin-top: var(--space-2);
-  }
-
-  .pol-record-stats {
-    margin-top: var(--space-7);
-  }
-}
-
-@media (max-width: 460px) {
-  .pol-record-source-line {
-    display: block;
-  }
-
-  .pol-record-source-line span {
-    display: block;
-    margin-top: var(--space-1);
-  }
-
-  .pol-record-source-line span + span::before {
-    content: none;
-  }
+@media (max-width: 760px) {
+  .pol-record-heading-row { display: block; }
+  .pol-record-congress { display: block; margin-top: 12px; }
+  .pol-record-stats dt { font-size: 17px; }
 }

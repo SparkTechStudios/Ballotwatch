@@ -13,6 +13,7 @@
 }
 .members-index .mi-list li { display: grid; grid-template-columns: 56px 1fr; column-gap: 14px; align-content: center; min-height: 56px; line-height: 1.3; }
 .members-index .mi-face { grid-row: 1 / 3; display: block; width: 56px; height: 56px; object-fit: cover; object-position: 50% 12%; border-radius: 50%; background: var(--surface-dim); outline: 1px solid rgba(16, 22, 31, .08); outline-offset: -1px; }
-.members-index .mi-list a { align-self: end; color: var(--ink); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
-.members-index .mi-list a:hover { color: var(--accent); }
-.members-index .mi-meta { display: block; color: var(--ink-2); font-size: 16px; }
+.members-index .mi-list li > a:not([class]) { align-self: end; color: var(--ink); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.members-index .mi-list li > a:not([class]):hover { text-decoration: none; color: var(--accent); }
+.members-index .mi-more { display: flex; justify-content: center; margin-top: 48px; }
+.members-index .mi-meta { display: block; text-wrap: balance; color: var(--ink-2); font-size: 16px; }

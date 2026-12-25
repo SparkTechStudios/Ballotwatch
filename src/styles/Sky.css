@@ -42,7 +42,7 @@
 .sky.sky-plain::before { background: linear-gradient(var(--sky-top), var(--sky)); }
 
 .app .sky:not(.hero) :is(h1, .ip-title) {
-  max-width: 18ch;
+  max-width: 24ch;
   margin: 0 auto;
   color: #fff;
   font-size: clamp(44px, 6.4vw, 108px);
@@ -65,12 +65,14 @@
 }
 .app .sky:not(.hero) :is(h1, .ip-title) + p,
 .app .sky:not(.hero) .ip-lede { max-width: 34em; margin: 20px auto 0; text-wrap: balance; }
+.info-page > .ip-hero.sky:not(:last-child) { margin-bottom: 0; }
+.app .sky .ip-quote { max-width: 40em; margin: 20px auto 0; }
+.app .sky .ip-quote p { font-weight: 400; }
 .app .sky .ip-inner { max-width: none; padding: 0; }
 /* A page that opens on the sky starts at the very top of the window, and what
    follows stands clear of the photograph. */
 .main-content:has(.sky), .app .main-content > :has(> .sky:first-child), .app .main-content > * > :has(> .sky:first-child) { padding-top: 0; }
 .sky:not(.hero) { margin-bottom: clamp(48px, 5vw, 76px); }
-.info-page > .ip-hero.sky:not(:last-child) { margin-bottom: 0; }
 .sky .term-dot { color: rgba(255, 255, 255, .8); }
 .sky .term-dot:hover, .sky .term-dot.is-open { color: #fff; background: rgba(255, 255, 255, .18); }
 .sky a:not([class]) { color: #fff; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
@@ -141,12 +143,13 @@
 .sky .zip-field input { color: #10161F; }
 .sky .zip-field input::placeholder { color: #5F6875; }
 .sky .zip-field:focus-within { box-shadow: 0 0 0 4px rgba(255, 255, 255, .45); }
-.sky .zip-field .btn-primary, :root[data-theme="dark"] .sky .zip-field .btn-primary { background: var(--sky-night); color: #fff; }
+.sky .zip-field .btn-primary, .bw .sky .zip-field a.btn-primary, :root[data-theme="dark"] .sky .zip-field .btn-primary { background: var(--sky-night); color: #fff; }
 .sky .zip-field .btn-primary:hover:not(:disabled), :root[data-theme="dark"] .sky .zip-field .btn-primary:hover:not(:disabled) { background: #10161F; color: #fff; }
 .zip-field-note:not(:empty) { margin: 16px auto 0; max-width: 460px; font-size: 18px; font-weight: 500; line-height: 1.4; }
 
 @media (max-width: 760px) {
   .sky { padding-left: 0; padding-right: 0; }
+  .info-page > .sky { padding-left: 20px; padding-right: 20px; }
   .sky :is(h1, .ip-title) { font-size: clamp(42px, 12vw, 64px); }
   .app .sky.sky-long:not(.hero) h1 { font-size: clamp(32px, 8.4vw, 48px); }
   .zip-field { height: 62px; }

@@ -77,7 +77,7 @@ describe('prerender kind=home', () => {
     const html = res.body
     const text = rootText(html)
 
-    expect(html).toMatch(/<div id="root">[\s\S]*<h1 class="hero-title">Who’s in Congress\?<\/h1>/)
+    expect(html).toMatch(/<div id="root">[\s\S]*<h1 class="hero-title">Congress, <span>In Plain English\.<\/span><\/h1>/)
     expect(html.match(/<h1[\s>]/g)).toHaveLength(1)
     expect(text).not.toContain('Enter your ZIP code to get started.')
     expect(html).toContain('/auth?mode=signup&amp;next=%2Ffind-my-representative')
@@ -91,7 +91,7 @@ describe('prerender kind=home', () => {
     expect(text).not.toContain('180 yea')
     expect(text).not.toMatch(/HR 2\b/)
     // Features and links.
-    for (const href of ['/my-representative', '/this-week', '/bills', '/how-it-works', '/methodology', '/about', '/developers']) {
+    for (const href of ['/members', '/this-week', '/bills', '/how-it-works', '/methodology', '/about', '/developers']) {
       expect(html).toContain(`href="${href}"`)
     }
     for (const { q, a } of LANDING_FAQ) {
@@ -167,7 +167,7 @@ describe('prerender kind=home', () => {
     expect(res.statusCode).toBe(200)
     expect(res.getHeader('content-type')).toContain('text/markdown')
     expect(res.getHeader('link')).toBe('<https://www.ballotwatch.io/>; rel="canonical"')
-    expect(res.body.startsWith('# BallotWatch: Who’s in Congress?')).toBe(true)
+    expect(res.body.startsWith('# BallotWatch: Congress, In Plain English.')).toBe(true)
     expect(res.body).toContain('- Tally: 215 yea, 205 nay')
     expect(res.body).toContain('https://www.ballotwatch.io/vote/119/house/2/295')
     expect(res.body).toContain(`### ${LANDING_FAQ[0].q}`)
@@ -185,7 +185,7 @@ describe('prerender kind=home', () => {
     expect(res.getHeader('x-ballotwatch-prerender')).toBe('index:no-votes')
     expect(res.body).not.toContain('home-latest')
     expect(res.body).not.toContain('Recent roll calls')
-    expect(res.body).toContain('Who’s in Congress?')
+    expect(res.body).toContain('Congress, <span>In Plain English.</span>')
     expect(rootText(res.body)).toContain(LANDING_FAQ[0].q)
   })
 

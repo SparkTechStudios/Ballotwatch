@@ -10,6 +10,10 @@ import { toStateName } from '../utils/states'
 import '../styles/InfoPage.css'
 import '../styles/MembersIndex.css'
 
+// A first look at each group; one button opens the rest. The server-rendered
+// page lists everybody, for readers and crawlers without JavaScript.
+const FIRST = 24
+
 // The server-rendered page embeds its list; the first render needs no fetch.
 function readEmbedded() {
   try {
@@ -24,6 +28,7 @@ function readEmbedded() {
 export default function MembersIndex() {
   const [data, setData] = useState(() => readEmbedded() ?? undefined)
   const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState({}) // group key -> every member shown
 
   useEffect(() => {
     if (data) return undefined
@@ -60,7 +65,7 @@ export default function MembersIndex() {
             <h2>{label}</h2>
             <p className="mi-count">{groups[key].length} members</p>
             <ul className="mi-list">
-              {groups[key].map((m) => (
+              {groups[key].slice(0, open[key] ? undefined : FIRST).map((m) => (
                 <li key={m.id}>
                   <img className="mi-face" src={congressThumbUrl(m.id)} width="56" height="56" alt="" loading="lazy"
                     onError={(e) => handleMemberPhotoError(e, m.id, (img) => { img.style.visibility = 'hidden' })} />
@@ -69,6 +74,9 @@ export default function MembersIndex() {
                 </li>
               ))}
             </ul>
+            {!open[key] && groups[key].length > FIRST && (
+              <p className="mi-more"><button type="button" className="btn-outline" onClick={() => setOpen((o) => ({ ...o, [key]: true }))}>Show all {groups[key].length}</button></p>
+            )}
           </div>
         </section>
       ))}

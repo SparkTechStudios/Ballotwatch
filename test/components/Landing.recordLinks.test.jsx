@@ -61,9 +61,13 @@ it('opens account creation without putting a ZIP in the URL', () => {
       <Route path="/auth" element={<LookupHandoff />} />
     </Routes></MemoryRouter></HelmetProvider>,
   )
-  expect(screen.queryByLabelText('ZIP code')).toBeNull()
-  fireEvent.click(document.querySelector('.hero .lookup-action'))
-  expect(screen.getByRole('status').textContent).toBe('/auth?mode=signup&next=%2Ffind-my-representative')
+  fireEvent.change(screen.getByLabelText('ZIP code'), { target: { value: '05401' } })
+  fireEvent.submit(document.querySelector('.hero form'))
+  // The ZIP waits in this browser for the lookup page; the address only says that one is waiting.
+  const next = document.querySelector('output').textContent
+  expect(next).toBe('/auth?mode=signup&next=%2Ffind-my-representative%3Fresume%3Dzip')
+  expect(next).not.toContain('05401')
+  expect(JSON.parse(sessionStorage.getItem('bw-pending-zip')).zip).toBe('05401')
   expect(services.findMembersForDistrict).not.toHaveBeenCalled()
 })
 

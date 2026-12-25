@@ -536,73 +536,73 @@ export function renderBriefingEmail(briefing) {
     year: 'numeric',
   })
   const subject = `BallotWatch Civic Briefing: ${briefing.target.name}`
-  const sectionTitle = 'font:600 12px Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#1D4ED8;margin:0 0 12px;'
-  const itemBox = 'border-top:1px solid #E8E6E1;padding:14px 0;'
+  const sectionTitle = 'font:700 24px/1.2 Arial,sans-serif;letter-spacing:-.03em;color:#10161F;margin:0 0 14px;'
+  const itemBox = 'padding:0 0 22px;'
 
   const voteRows = briefing.votes.length
     ? briefing.votes.map((vote) => `
       <div style="${itemBox}">
-        <div style="font:600 13px Arial,sans-serif;color:#1A1A18;">${escapeHtml(vote.position)} / ${escapeHtml(vote.billNumber || `Roll Call ${vote.rollNumber}`)}</div>
-        <div style="font:400 15px/1.45 Georgia,serif;color:#1A1A18;margin-top:4px;">${escapeHtml(vote.title)}</div>
-        <div style="font:400 12px Arial,sans-serif;color:#6B6861;margin-top:6px;">${escapeHtml(vote.chamber)} / ${escapeHtml(vote.result || 'Recorded')} / <a href="${escapeHtml(vote.sourceUrl)}" style="color:#1D4ED8;">source</a></div>
+        <div style="font:700 16px Arial,sans-serif;color:#10161F;">${escapeHtml(vote.position)} / ${escapeHtml(vote.billNumber || `Roll Call ${vote.rollNumber}`)}</div>
+        <div style="font:400 17px/1.45 Arial,sans-serif;color:#10161F;margin-top:4px;">${escapeHtml(vote.title)}</div>
+        <div style="font:400 16px/1.45 Arial,sans-serif;color:#4B5563;margin-top:6px;">${escapeHtml(vote.chamber)} / ${escapeHtml(vote.result || 'Recorded')} / <a href="${escapeHtml(vote.sourceUrl)}" style="color:#0155AE;">source</a></div>
       </div>
     `).join('')
-    : `<div style="${itemBox};font:400 14px Arial,sans-serif;color:#6B6861;">No recent recorded votes were found in the checked official feeds.</div>`
+    : `<div style="${itemBox};font:400 16px/1.5 Arial,sans-serif;color:#4B5563;">No recent recorded votes were found in the checked official feeds.</div>`
 
   const billRows = briefing.bills.length
     ? briefing.bills.map((bill) => `
       <div style="${itemBox}">
-        <div style="font:600 13px Arial,sans-serif;color:#1D4ED8;">${escapeHtml(bill.number)}</div>
-        <div style="font:400 15px/1.45 Georgia,serif;color:#1A1A18;margin-top:4px;">${escapeHtml(bill.title)}</div>
-        <div style="font:400 12px Arial,sans-serif;color:#6B6861;margin-top:6px;">${escapeHtml(bill.latestAction)} / <a href="${escapeHtml(bill.sourceUrl)}" style="color:#1D4ED8;">source</a></div>
+        <div style="font:700 16px Arial,sans-serif;color:#0155AE;">${escapeHtml(bill.number)}</div>
+        <div style="font:400 17px/1.45 Arial,sans-serif;color:#10161F;margin-top:4px;">${escapeHtml(bill.title)}</div>
+        <div style="font:400 16px/1.45 Arial,sans-serif;color:#4B5563;margin-top:6px;">${escapeHtml(bill.latestAction)} / <a href="${escapeHtml(bill.sourceUrl)}" style="color:#0155AE;">source</a></div>
       </div>
     `).join('')
-    : `<div style="${itemBox};font:400 14px Arial,sans-serif;color:#6B6861;">No recently sponsored bills were returned by Congress.gov.</div>`
+    : `<div style="${itemBox};font:400 16px/1.5 Arial,sans-serif;color:#4B5563;">No recently sponsored bills were returned by Congress.gov.</div>`
 
   const positionRows = briefing.positions.length
     ? briefing.positions.map((position) => `
-      <li style="margin:0 0 10px;color:#1A1A18;">
+      <li style="margin:0 0 10px;color:#10161F;">
         ${escapeHtml(position.statement)}
-        <a href="${escapeHtml(position.sourceUrl)}" style="color:#1D4ED8;">source</a>
+        <a href="${escapeHtml(position.sourceUrl)}" style="color:#0155AE;">source</a>
       </li>
     `).join('')
-    : '<li style="margin:0;color:#6B6861;">No source-backed vote-position notes are available yet.</li>'
+    : '<li style="margin:0;color:#4B5563;">No source-backed vote-position notes are available yet.</li>'
 
   const html = `<!doctype html>
 <html>
-  <body style="margin:0;background:#FAFAF7;color:#1A1A18;">
+  <body style="margin:0;background:#FFFFFF;color:#10161F;">
     <div style="display:none;max-height:0;overflow:hidden;">A neutral, source-linked briefing from BallotWatch.</div>
-    <main style="max-width:680px;margin:0 auto;padding:32px 20px 40px;background:#FAFAF7;">
-      <div style="border-top:3px solid #1A1A18;border-bottom:1px solid #E8E6E1;padding:18px 0 20px;">
-        <div style="font:600 11px Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#1D4ED8;">BallotWatch Civic Briefing</div>
-        <h1 style="font:400 38px/1 Georgia,serif;letter-spacing:0;color:#1A1A18;margin:10px 0 8px;">${escapeHtml(briefing.target.name)}</h1>
-        <p style="font:400 14px/1.55 Arial,sans-serif;color:#6B6861;margin:0;">${escapeHtml(date)} / ${escapeHtml(briefing.target.party)} / Neutral, source-based summary</p>
+    <main style="max-width:680px;margin:0 auto;padding:32px 20px 40px;background:#FFFFFF;">
+      <div style="background:#0155AE;border-radius:20px;padding:32px 28px 34px;">
+        <div style="font:700 17px Arial,sans-serif;letter-spacing:-.02em;color:#FFFFFF;">BallotWatch Civic Briefing</div>
+        <h1 style="font:700 44px/1 Arial,sans-serif;letter-spacing:-.045em;color:#FFFFFF;margin:26px 0 12px;">${escapeHtml(briefing.target.name)}</h1>
+        <p style="font:400 16px/1.5 Arial,sans-serif;color:#FFFFFF;margin:0;">${escapeHtml(date)} / ${escapeHtml(briefing.target.party)} / Neutral, source-based summary</p>
       </div>
 
-      <section style="padding:22px 0;border-bottom:1px solid #E8E6E1;">
+      <section style="padding:40px 0 0;">
         <p style="${sectionTitle}">Summary</p>
-        ${briefing.summary.map((line) => `<p style="font:400 16px/1.55 Arial,sans-serif;margin:0 0 12px;color:#1A1A18;">${escapeHtml(line)}</p>`).join('')}
+        ${briefing.summary.map((line) => `<p style="font:400 17px/1.55 Arial,sans-serif;margin:0 0 12px;color:#10161F;">${escapeHtml(line)}</p>`).join('')}
       </section>
 
-      <section style="padding:22px 0;border-bottom:1px solid #E8E6E1;">
+      <section style="padding:40px 0 0;">
         <p style="${sectionTitle}">Recent Votes</p>
         ${voteRows}
       </section>
 
-      <section style="padding:22px 0;border-bottom:1px solid #E8E6E1;">
+      <section style="padding:40px 0 0;">
         <p style="${sectionTitle}">Bills And Activity</p>
         ${billRows}
       </section>
 
-      <section style="padding:22px 0;border-bottom:1px solid #E8E6E1;">
+      <section style="padding:40px 0 0;">
         <p style="${sectionTitle}">Observed Positions</p>
-        <ul style="font:400 14px/1.5 Arial,sans-serif;margin:0;padding-left:20px;">${positionRows}</ul>
+        <ul style="font:400 17px/1.5 Arial,sans-serif;margin:0;padding-left:20px;">${positionRows}</ul>
       </section>
 
-      <footer style="padding-top:20px;font:400 12px/1.6 Arial,sans-serif;color:#6B6861;">
+      <footer style="padding-top:44px;font:400 16px/1.55 Arial,sans-serif;color:#4B5563;">
         This briefing uses public congressional records and avoids inferred intent beyond recorded votes, bill sponsorship, and official actions.
         <div style="margin-top:12px;">
-          ${briefing.sources.map((source) => `<a href="${escapeHtml(source.url)}" style="color:#1D4ED8;margin-right:12px;">${escapeHtml(source.label)}</a>`).join('')}
+          ${briefing.sources.map((source) => `<a href="${escapeHtml(source.url)}" style="color:#0155AE;margin-right:12px;">${escapeHtml(source.label)}</a>`).join('')}
         </div>
       </footer>
     </main>

@@ -76,7 +76,7 @@ describe('renderPage', () => {
 
   it('renders roll-call and bill pages with tallies and links', () => {
     const rc = renderPage(shell, rollCall)
-    expect(rc).toContain('380 Yea')
+    expect(rc).toContain('<span>380</span> <span class="crowd-word">Yes</span>')
     expect(rc).toContain('rc-result-passed')
     expect(rc).toContain('href="/politician/A000055-robert-aderholt"')
     expect(rc).toContain('"@type":"Event"')

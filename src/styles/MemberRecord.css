@@ -1,200 +1,89 @@
-/* "Record in 60 seconds" (/politician/:id/record). One narrow column that
-   fits a phone screen: identity, three counts, ten votes, sources. Shares the
-   roll-call table styles in RollCall.css. Party colour appears only in the
-   party letter. api/_lib/renderPage.js renders the same class names. */
+/* "Record in 60 seconds" (/politician/:id/record): the member on the sky,
+   three numbers, ten votes, the sources. api/_lib/renderPage.js renders the
+   same class names. */
+.main-content:has(.rec) { max-width: calc(1000px + var(--gutter) * 2); padding-left: var(--gutter); padding-right: var(--gutter); }
+.rec { width: 100%; color: var(--ink-2); }
 
-.rec {
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 32px 24px 80px;
-}
-
-
-.rec-head {
-  display: flex;
-  gap: 24px;
-  align-items: flex-start;
-}
-
-.rec-photo {
-  flex: 0 0 96px;
-  width: 96px;
-  height: 117px;
-  object-fit: cover;
-  border-radius: var(--r-card);
-  background: var(--surface-dim);
-  display: block;
-}
-
-.rec-photo-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-size: 32px;
-  color: var(--ink-3);
-}
-
-/* The name leads. `order` keeps that true for the server-rendered markup,
-   which still prints a line above it. */
-.rec-id { min-width: 0; flex: 1; display: flex; flex-direction: column; }
-.rec-name { order: -1; }
-
-.rec-kicker {
-  font-size: 16px;
-  color: var(--ink-3);
-  margin-bottom: 6px;
-}
-
-.rec-name {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(32px, 5.4vw, 48px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  margin: 0 0 12px;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.rec-seat {
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-
-/* Party is a coloured letter, not a chip. */
-.rec-party {
-  font-family: var(--font-mono);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-.rec-party-d { color: var(--party-dem); }
-.rec-party-r { color: var(--party-rep); }
-.rec-party-i { color: var(--party-ind); }
-
-.rec-since { margin-top: 6px; font-size: 16px; color: var(--ink-3); }
-
-.rec-facts {
+/* ============ THE MEMBER, ON THE SKY ============ */
+.app .rec .rec-head.sky {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  margin: 0;
-  padding: 40px 0 16px;
-}
-.rec-facts > div { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.rec-facts dt {
-  font-size: 14px;
-  line-height: 1.35;
-  color: var(--ink-3);
-  margin-bottom: 6px;
-}
-.rec-facts dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 30px;
-  line-height: 1.1;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.rec-facts-sub { font-size: 16px; color: var(--ink-2); }
-
-.rec-section { padding: 32px 0 24px; }
-.rec-section .rc-section-label { font-size: 18px; font-weight: 600; color: var(--ink); margin-bottom: 12px; }
-.rec-note { font-size: 16px; color: var(--ink-2); margin: 0 0 12px; max-width: 70ch; }
-.rec > .rec-note { padding-top: 32px; }
-.rec-muted { color: var(--ink-3); font-size: 13px; }
-.rec-table td { font-size: 15px; }
-.rec-table .rec-bill {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  white-space: nowrap;
-}
-.rec-vote-title { color: var(--ink-2); font-size: 14px; margin-top: 2px; line-height: 1.4; }
-.rec-result { white-space: nowrap; }
-.rec-src { white-space: nowrap; font-size: 14px; }
-
-.rec-actions {
-  display: flex;
-  flex-wrap: wrap;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: clamp(28px, 3.6vw, 48px);
   align-items: center;
-  gap: 12px;
-  padding: 8px 0 20px;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: left;
 }
-.rec-copied { font-size: 16px; color: var(--ink-3); }
+.rec-photo { display: block; width: 100%; height: auto; aspect-ratio: 28 / 34; object-fit: cover; object-position: 50% 20%; border-radius: 28px; background: var(--sky-night); }
+.rec-photo-empty { display: grid; place-items: center; color: inherit; font-size: 60px; font-weight: 650; letter-spacing: -0.05em; }
+.rec-id { min-width: 0; }
+.app .rec .rec-head.sky .rec-name { max-width: none; margin: 0 0 0 -.03em; font-size: clamp(42px, 5.4vw, 80px); overflow-wrap: break-word; }
+.app .rec .rec-head.sky .rec-seat { max-width: none; margin: 16px 0 0; font-size: clamp(19px, 1.55vw, 23px); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+.app .rec .rec-head.sky .rec-since { margin: 4px 0 0; font-size: 18px; text-wrap: balance; }
+.rec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 26px; }
+.rec-copied { font-size: 17px; font-weight: 500; }
+.rec-copied:empty { display: none; }
 
-/* Plain share links: text, not branded buttons, so the card stays neutral. */
-.rec-share {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 16px;
-  padding: 0 0 40px;
-  font-size: 16px;
-}
-.rec-share-label { color: var(--ink-3); }
-.rec-share ul { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0; padding: 0; list-style: none; }
+/* ============ THREE NUMBERS ============ */
+.rec-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(20px, 4vw, 56px); margin: 0; }
+.rec-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }
+.rec-facts dt { margin-top: 16px; font-size: 18px; line-height: 1.35; }
+.rec-facts dd { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(56px, 8.4vw, 116px); font-weight: 680; line-height: .84; letter-spacing: -0.05em; white-space: nowrap; }
+.rec-facts-sub { color: var(--ink-3); font-size: max(16px, .26em); font-weight: 600; letter-spacing: -0.03em; }
+
+/* ============ THE VOTES ============ */
+.rec-section { margin-top: clamp(80px, 9vw, 128px); }
+.rec-title { margin: 0 0 clamp(32px, 4vw, 52px); color: var(--ink); font-size: clamp(34px, 4.4vw, 60px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
+.rec-note { max-width: 38em; margin: 0 0 28px; font-size: 18px; line-height: 1.5; }
+.rec-table { display: grid; gap: clamp(30px, 3vw, 40px); margin: 0; padding: 0; list-style: none; }
+.rec-table li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 clamp(16px, 4vw, 48px); }
+.rec-table p { margin: 0; }
+.rec-vote-title, .rec-vote-q:first-child { max-width: 32em; color: var(--ink); font-size: clamp(20px, 1.7vw, 23px); font-weight: 600; line-height: 1.22; letter-spacing: -0.026em; text-wrap: pretty; }
+.rec-vote-title + .rec-vote-q { margin-top: 5px; color: var(--ink-2); font-size: 17px; line-height: 1.45; }
+.rec-vote-link { color: inherit; text-decoration: none; }
+/* The whole row opens the vote; the bill and the source sit above that link. */
+.rec-vote-link::after { content: ''; position: absolute; inset: -12px 0; }
+.rec-table li:hover .rec-vote-title, .rec-table li:hover .rec-vote-q:first-child { color: var(--accent); }
+.rec-table .rec-bill, .rec-table .rec-src, .rec-table .term-dot { position: relative; z-index: 1; }
+/* The gap sits after the question, so a bill that wraps starts at the edge. */
+.rec-vote-link { margin-right: 6px; }
+.rec-table .rec-bill { color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.rec-vote-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; padding-top: 4px; color: var(--ink-3); font-size: 16px; line-height: 1.55; }
+.rec-vote-meta .rc-result { font-size: 16px; }
+.rec-table .rec-src { color: var(--accent); text-decoration: none; }
+.rec-table :is(.rec-bill, .rec-src):hover { color: var(--accent-hover); }
+.rec-table .rc-position { color: var(--ink); font-size: clamp(34px, 3.6vw, 48px); font-weight: 680; line-height: .9; letter-spacing: -0.05em; text-align: right; }
+.rec-table :is(.rc-position-present, .rc-position-not-voting) { color: var(--ink-3); font-size: clamp(19px, 1.7vw, 23px); font-weight: 600; line-height: 1.22; letter-spacing: -0.026em; }
+
+/* ============ SHARE, SOURCES ============ */
+.rec-share { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin-top: clamp(64px, 7vw, 96px); font-size: 18px; }
+.rec-share-label { color: var(--ink); font-weight: 600; }
+.rec-share ul { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0; padding: 0; list-style: none; }
 .rec-share a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 600; text-decoration: none; }
 .rec-share a:hover { color: var(--accent-hover); }
-
-.rec-colophon {
-  font-size: 16px;
-  line-height: 1.6;
-  color: var(--ink-3);
-  max-width: 70ch;
-}
+.rec-colophon { max-width: 68ch; margin-top: 24px; color: var(--ink-3); font-size: 16px; line-height: 1.6; }
+.rec-section + .rec-colophon { margin-top: clamp(64px, 7vw, 96px); }
 .rec-colophon p { margin: 0 0 8px; }
-.rec-colophon a { color: var(--ink-2); }
+.rec-colophon a { color: var(--ink-2); text-underline-offset: .18em; text-decoration-thickness: 1px; }
 
-/* Loading skeleton: shape only, never placeholder content. */
-.rec-skel {
-  background: var(--surface-dim);
-  border-radius: 8px;
-  animation: rec-pulse 1.4s ease-in-out infinite;
-}
-.rec-skel-line { height: 12px; margin-bottom: 12px; }
-.rec-skel-title { height: 36px; width: 70%; margin-bottom: 12px; }
-.rec-skel-block { height: 72px; margin: 24px 0; }
-.rec-skel-row { height: 28px; margin-bottom: 8px; }
-@keyframes rec-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+/* Loading: shape only, never placeholder content. */
+.rec-skel { border-radius: 12px; background: var(--surface-dim); animation: rec-pulse 1.4s ease-in-out infinite; }
+.sky .rec-skel { background: rgba(255, 255, 255, .2); }
+.rec-skel-title { width: min(420px, 90%); height: 64px; }
+.rec-skel-line { width: min(300px, 70%); height: 22px; margin-top: 20px; }
+.rec-skel-block { height: 120px; margin-bottom: 96px; }
+.rec-skel-row { height: 60px; margin-bottom: 28px; }
+@keyframes rec-pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .rec-skel { animation: none; } }
 
-@media (max-width: 640px) {
-  /* .main-content already gives a 16px gutter here. */
-  .rec { padding: 8px 4px 48px; }
-  .rec-head { gap: 16px; }
-  .rec-photo { flex-basis: 72px; width: 72px; height: 88px; }
-  .rec-facts { gap: 12px; }
-  .rec-facts dd { font-size: 24px; }
-  .rec-facts dt { font-size: 13px; }
-
-  /* The table becomes one block per vote: date, question, then the vote,
-     the result and the source on one line. No sideways scroll. */
-  .rec-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-  }
-  .rec-table, .rec-table tbody { display: block; }
-  .rec-table tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 16px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--rule-light);
-  }
-  .rec-table td { display: block; padding: 0; border: 0; }
-  .rec-table td:nth-child(1),
-  .rec-table td:nth-child(2) { flex: 1 1 100%; }
-  .rec-table td:nth-child(2) { font-size: 16px; }
-  .rec-table td:nth-child(3)::before,
-  .rec-table td:nth-child(4)::before { font-weight: 400; color: var(--ink-3); }
-  .rec-table td:nth-child(3)::before { content: "Voted "; }
-  .rec-table td:nth-child(4)::before { content: "Result: "; }
-  .rec-table .rec-src { margin-left: auto; }
+@media (max-width: 760px) {
+  .main-content:has(.rec) { padding-left: 20px; padding-right: 20px; }
+  .app .rec .rec-head.sky { grid-template-columns: minmax(0, 1fr); gap: 24px; justify-items: center; text-align: center; }
+  .rec-photo { width: 156px; }
+  .rec-id { width: 100%; }
+  .app .rec .rec-head.sky .rec-name { margin-left: 0; font-size: clamp(42px, 12.4vw, 66px); }
+  .rec-actions { justify-content: center; }
+  .rec-facts { gap: 32px 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rec-facts dt { margin-top: 12px; font-size: 17px; }
+  .rec-skel-title, .rec-skel-line { margin-left: auto; margin-right: auto; }
 }
