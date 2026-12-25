@@ -6,6 +6,9 @@ import { shell } from '../fixtures/pages.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
 import { BRAND } from '../../src/config/brand.js'
 import { HOME_TITLE, HOME_DESCRIPTION, homeJsonLdGraph } from '../../src/data/homeSeo.js'
+import { FEATURED_VOTE } from '../../src/data/featuredVote.js'
+import { newSenatorsCopy } from '../../src/data/newCongress.js'
+import { renderHomeBody } from '../../api/_lib/renderHome.js'
 
 const db = makeSupabaseMock()
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: (t) => db.from(t) } }))
@@ -83,7 +86,7 @@ describe('prerender kind=home', () => {
     expect(html).toContain('/auth?mode=signup&amp;next=%2Ffind-my-representative')
     // Headline is the newest roll call with a sane tally, not the corrupt one.
     expect(html).toMatch(/home-latest[\s\S]*href="\/vote\/119\/house\/2\/295">On Passage<\/a> on <a href="\/bill\/119\/hr\/1">H\.R\. 1<\/a>/)
-    expect(text).toContain('215 yea, 205 nay · Passed')
+    expect(text).toContain('215 yes, 205 no · Passed')
     expect(text).toContain('Lower Costs Act')
     // Recent list: all three, the corrupt one without a tally, placeholder title dropped.
     expect(html).toContain('href="/vote/119/senate/2/510"')
@@ -98,6 +101,15 @@ describe('prerender kind=home', () => {
       expect(text).toContain(q)
       expect(text).toContain(a.replace(/’/g, '’'))
     }
+  })
+
+  it('carries the featured vote and the new Congress, like the page React draws', async () => {
+    const html = renderHomeBody({ votes: null })
+    expect(html).toContain(FEATURED_VOTE.title)
+    expect(html).toContain('71 yes, 27 no, 2 did not vote')
+    for (const [lead] of FEATURED_VOTE.does) expect(html).toContain(`<b>${lead}</b>`)
+    expect(html).toContain(newSenatorsCopy().title)
+    expect(html).toContain('href="/incoming-congress"')
   })
 
   it('sets the homepage head: title, description, canonical, Open Graph and Twitter', async () => {

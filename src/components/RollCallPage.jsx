@@ -88,7 +88,10 @@ function RollCallPage() {
   const shown = whole || filter.trim() || position !== 'all' ? visible : visible.slice(0, FIRST)
   const headline = voteHeadline(rc)
   const party = partySplit(rc.votes, rc.party, rc.tally)
-  const senate = rc.chamberKey === 'senate' && rc.votes.length > 0 && rc.votes.length <= 110
+  // The crowd counts itself, so it is drawn only when the members on file add
+  // up to the official count. Otherwise the page shows the official numbers.
+  const onSide = (side) => crowd.filter((v) => v.vote === side).length
+  const senate = rc.chamberKey === 'senate' && rc.tally && rc.votes.length <= 110 && onSide('yes') === rc.tally.yea && onSide('no') === rc.tally.nay
   const questionTerm = termForQuestion(rc.question)
   const tellContext = {
     kind: 'vote',
@@ -116,7 +119,7 @@ function RollCallPage() {
         <p className="rc-standfirst">
           {headline.billLeads
             ? <>{headline.asked}{asked}{rc.bill && <> on <Link to={rc.bill.href}>{rc.bill.label}</Link></>}</>
-            : rc.bill ? <>On <Link to={rc.bill.href}>{rc.bill.label}</Link>{rc.bill.title && `: ${rc.bill.title}`}</> : rc.description}
+            : rc.bill ? <>On <Link to={rc.bill.href}>{rc.bill.label}</Link>{(rc.bill.title || rc.description) && `: ${rc.bill.title || rc.description}`}</> : rc.description}
         </p>
         <p className="rc-kicker">
           {rc.chamber}{rc.votedAt ? ` · ${fmtDate(rc.votedAt)}` : ''} · Roll call {rc.number}<InfoDot id="rollCall" label="Roll call" /> · Session {rc.session}<InfoDot id="session" /> · {ORD(rc.congress)} Congress

@@ -18,7 +18,7 @@ export function voteHeadline({ question, bill }) {
 
 const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-const kindOf = (party) => (/^r/i.test(party || '') ? 'rep' : /^d/i.test(party || '') ? 'dem' : 'ind')
+const kindOf = (party) => (/^r/i.test(party || '') ? 'rep' : /^d/i.test(party || '') ? 'dem' : /^i/i.test(party || '') ? 'ind' : null)
 
 // Counted from the members' own votes, because the stored split counts an
 // independent with the party they sit with. When the page does not hold every
@@ -26,6 +26,8 @@ const kindOf = (party) => (/^r/i.test(party || '') ? 'rep' : /^d/i.test(party ||
 export function partySplit(votes, stored, tally) {
   const cast = (position) => (votes || []).filter((v) => v.position === position).length
   if (!votes?.length || !tally || cast('Yea') !== tally.yea || cast('Nay') !== tally.nay) return stored || null
+  // One member without a party on file, and the split cannot be counted here.
+  if (votes.some((v) => (v.position === 'Yea' || v.position === 'Nay') && !kindOf(v.member?.party))) return stored || null
   const out = { dem: { yea: 0, nay: 0 }, rep: { yea: 0, nay: 0 }, ind: { yea: 0, nay: 0 } }
   for (const { position, member } of votes) {
     const side = { Yea: 'yea', Nay: 'nay' }[position]

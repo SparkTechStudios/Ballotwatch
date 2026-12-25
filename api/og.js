@@ -52,9 +52,13 @@ const FONT = "Hanken Grotesk";
 let assetCache = null;
 async function loadAssets(origin) {
   if (assetCache) return assetCache;
-  const load = (path) => fetch(new URL(path, origin)).then((r) => {
+  // A wrong file with a 200 (an HTML error page, say) must not be kept, or
+  // every later card on this instance would fail with it.
+  const load = (path) => fetch(new URL(path, origin)).then(async (r) => {
     if (!r.ok) throw new Error(`${path} ${r.status}`);
-    return r.arrayBuffer();
+    const data = await r.arrayBuffer();
+    if (!startsRight(path, new Uint8Array(data, 0, Math.min(4, data.byteLength)))) throw new Error(`${path} is not the file expected`);
+    return data;
   });
   const [medium, bold, sky, mark] = await Promise.all([ASSETS.medium, ASSETS.bold, ASSETS.sky, ASSETS.mark].map(load));
   assetCache = {
@@ -67,6 +71,8 @@ async function loadAssets(origin) {
   };
   return assetCache;
 }
+const FIRST_BYTES = { woff: "wOFF", jpg: "\xFF\xD8\xFF", svg: "<svg" };
+const startsRight = (path, bytes) => String.fromCharCode(...bytes).startsWith(FIRST_BYTES[path.split(".").pop()]);
 function toBase64(buffer) {
   let binary = "";
   for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
@@ -181,19 +187,21 @@ export default async function handler(request) {
       if (!record) cache = CACHE_FALLBACK;
     } else {
       const billId = url.searchParams.get("bill");
-      const data = billId ? await fetchCardData(billId) : null;
+      const data = billId ? await withTimeout(fetchCardData(billId), DATA_TIMEOUT_MS, "bill") : null;
       element = data ? renderCard(assets, data) : renderFallback(assets);
     }
-    return new ImageResponse(element, {
+    // Drawn in full before answering, so a card that cannot be drawn becomes
+    // the static picture below instead of a broken image kept for a day.
+    const image = await new ImageResponse(element, {
       width: 1200,
       height: 630,
-      fonts: assets.fonts,
-      // Lowercase on purpose: @vercel/og sets its own lowercase cache-control (one year,
-      // immutable), and a differently cased key would be merged with it instead of replacing it.
-      headers: { "cache-control": cache }
-    });
+      fonts: assets.fonts
+    }).arrayBuffer();
+    if (!image.byteLength) throw new Error("empty image");
+    return new Response(image, { status: 200, headers: { "content-type": "image/png", "cache-control": cache } });
   } catch (err) {
     console.error("[og] render failed:", err.message);
+    assetCache = null;
     const location = url ? new URL(STATIC_IMAGE, url.origin).toString() : STATIC_IMAGE;
     return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });
   }

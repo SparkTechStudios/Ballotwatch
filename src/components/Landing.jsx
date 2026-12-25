@@ -9,12 +9,14 @@ import ZipField from './ZipField'
 import { FEATURED_VOTE, FEATURED_VOTES } from '../data/featuredVote'
 import { LANDING_FAQ as FAQ } from '../data/landingFaq'
 import { newSenatorsCopy } from '../data/newCongress'
+import { useTermStarted } from '../utils/useTermStarted'
 import { HOME_TITLE, HOME_DESCRIPTION, HOME_H1, HOME_MISSION, homeJsonLdGraph } from '../data/homeSeo'
 import '../styles/Landing.css'
 
 const [H1_START, H1_END] = HOME_H1.split(/(?<=,) /)
 
 function Landing() {
+  useTermStarted() // draws the page again when the new Congress begins
   const newSenators = newSenatorsCopy()
   return (
     <div className="bw landing">

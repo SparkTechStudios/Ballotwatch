@@ -46,7 +46,9 @@ describe('featured vote', () => {
       const l = crowdLayout(yes, no)
       expect(l.columns[0] + l.columns[1]).toBeGreaterThanOrEqual(17)
       expect(l.yes.desktop[0]).toBeGreaterThan(0)
-      if (no) expect(l.no.desktop[1]).toBeGreaterThan(0)
+      expect(l.no.desktop[1]).toBeGreaterThan(0)
+      // Room for the number on both sides, even when it is 0.
+      expect(Math.min(...l.columns)).toBeGreaterThanOrEqual(5)
       expect(Boolean(l.rows.yes[0])).toBe(yes > 0)
       expect(Boolean(l.rows.no[0])).toBe(no > 0)
     }

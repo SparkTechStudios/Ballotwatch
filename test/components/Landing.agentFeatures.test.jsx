@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -53,6 +53,8 @@ describe('Landing: a member record and a message, from live data', () => {
     expect(rows[0].querySelector('strong').textContent).toBe('Yes')
     expect(container.querySelector('.phone-end a').getAttribute('href')).toBe('/politician/H001061-john-hoeven')
     expect(container.querySelector('.record-pick a').getAttribute('href')).toBe('/members')
+    expect(container.querySelector('.record-links a[href$="/record"]').getAttribute('href')).toBe('/politician/H001061-john-hoeven/record')
+    expect(container.querySelector('a[href$="#tell-your-rep"]').getAttribute('href')).toBe('/vote/119/house/2/281#tell-your-rep')
   })
 
   it('reads another member when the reader picks one', async () => {
@@ -71,6 +73,43 @@ describe('Landing: a member record and a message, from live data', () => {
     const { container } = renderLanding()
     await waitFor(() => expect(container.querySelector('.phone-empty')).toBeTruthy())
     expect(container.querySelector('.phone-votes')).toBeNull()
+  })
+
+  it('does not call a record without bill votes an error', async () => {
+    services.getMemberRecord.mockResolvedValue({ ...record, recentVotes: [record.recentVotes[1]] })
+    const { container } = renderLanding()
+    await waitFor(() => expect(container.querySelector('.phone-empty')).toBeTruthy())
+    expect(container.querySelector('.phone-empty').textContent).toBe('The most recent votes were not on bills.')
+  })
+
+  it('never carries a rewritten sentence about one senator’s vote to another', () => {
+    const { container } = renderLanding()
+    const box = container.querySelector('.letter textarea')
+    const select = container.querySelector('.letter select')
+    fireEvent.change(box, { target: { value: box.value.replace('you voted yes on', 'you voted YES on') } })
+    fireEvent.change(select, { target: { value: 'H001061' } })
+    expect(box.value).toContain('you voted no on')
+    expect(box.value).not.toContain('YES')
+    expect(container.querySelector('.letter-send [role="status"]').textContent).toContain('choose Christopher Coons again')
+    fireEvent.change(select, { target: { value: 'C001088' } })
+    expect(box.value).toContain('Dear Senator Coons,')
+    expect(box.value).toContain('you voted YES on')
+  })
+
+  it('drops departed senators and changes tense when the new Congress begins on an open page', () => {
+    vi.useFakeTimers({ now: Date.parse('2027-01-03T16:58:00Z') })
+    try {
+      const { container } = renderLanding()
+      const options = () => container.querySelectorAll('.letter select option').length
+      fireEvent.change(container.querySelector('.letter select'), { target: { value: 'M000355' } })
+      expect(options()).toBe(100)
+      expect(container.querySelector('.home-incoming').textContent).toContain('begins January 3')
+      act(() => { vi.advanceTimersByTime(3 * 60 * 1000) })
+      expect(options()).toBeLessThan(100)
+      expect(container.querySelector('.home-incoming').textContent).toContain('began January 3')
+      expect(container.querySelector('.letter textarea').value).not.toContain('McConnell')
+      expect(container.querySelector('.letter-send [role="status"]').textContent).toContain('has left the Senate')
+    } finally { vi.useRealTimers() }
   })
 
   it('starts the letter with the senator’s own vote and keeps what the reader typed', () => {

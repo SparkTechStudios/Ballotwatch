@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FEATURED_VOTE, senatorsToWrite } from '../data/featuredVote'
 import { toStateName } from '../utils/states'
+import { useTermStarted } from '../utils/useTermStarted'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 
 // The start of a message to a senator about the featured vote. It states the
@@ -23,22 +24,40 @@ const KEYS = ['hello', 'home', 'act', 'stance']
 const START_NOTE = 'You send it yourself, on the senator’s official page.'
 
 export default function LetterStarter() {
-  const senators = useMemo(() => senatorsToWrite().sort((a, b) => toStateName(a.state).localeCompare(toStateName(b.state)) || a.last.localeCompare(b.last)), [])
-  const [who, setWho] = useState(() => senators.find((s) => s.id === 'C001088') || senators[0])
+  const started = useTermStarted()
+  const senators = useMemo(() => senatorsToWrite(started ? Infinity : undefined).sort((a, b) => toStateName(a.state).localeCompare(toStateName(b.state)) || a.last.localeCompare(b.last)), [started])
+  const usual = () => senators.find((s) => s.id === 'C001088') || senators[0]
+  const [who, setWho] = useState(usual)
   const [view, setView] = useState('agree')
   const [text, setText] = useState(() => letter(parts(who, 'agree')))
   const [note, setNote] = useState(START_NOTE)
   const box = useRef(null)
+  const drafts = useRef({}) // senator id -> an edited message left behind
 
-  // Swap only the sentences BallotWatch wrote; keep what the person typed.
+  // Swap only the sentences BallotWatch wrote; keep what the person typed. If
+  // the reader rewrote one of those sentences it may state this senator's
+  // vote, so another senator gets a fresh message and the edited one is kept.
   function change(nextWho, nextView) {
     const was = parts(who, view)
-    const now = parts(nextWho, nextView)
-    setText((t) => KEYS.reduce((out, k) => out.replace(was[k], now[k]), t))
+    const moved = nextWho.id !== who.id
+    const draft = moved && drafts.current[nextWho.id]
+    const rewritten = moved && KEYS.some((k) => !text.includes(was[k]))
+    if (rewritten) drafts.current[who.id] = { text, view }
+    const useView = draft ? draft.view : nextView
+    const now = parts(nextWho, useView)
+    setText(draft ? draft.text : rewritten ? letter(now) : KEYS.reduce((out, k) => out.replace(was[k], now[k]), text))
+    if (draft) delete drafts.current[nextWho.id]
     setWho(nextWho)
-    setView(nextView)
-    setNote(START_NOTE)
+    setView(useView)
+    setNote(rewritten ? `This is a new message. Your edited one is kept: choose ${who.name} again to see it.` : START_NOTE)
   }
+
+  // On January 3 some senators leave. A message to one of them starts again.
+  useEffect(() => {
+    if (senators.some((s) => s.id === who.id)) return
+    change(usual(), view)
+    setNote(`${who.name} has left the Senate, so this message is to ${usual().name}.`)
+  }, [senators]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     const fit = () => { const el = box.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` } }

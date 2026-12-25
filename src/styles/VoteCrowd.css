@@ -28,7 +28,7 @@
 .crowd-side { display: flex; flex-direction: column; min-width: 0; }
 .crowd-faces { position: relative; box-sizing: content-box; margin-top: clamp(32px, 3.4vw, 48px); }
 .crowd-yes .crowd-faces { height: calc(var(--r) * (var(--yes-rows) - 1) + var(--c)); }
-.crowd-no .crowd-faces { height: calc(var(--r) * max(var(--no-rows) - 1, 0) + var(--c)); }
+.crowd-no .crowd-faces { height: calc(var(--r) * (var(--no-rows) - 1) + var(--c)); }
 .crowd-face {
   position: absolute;
   left: calc(var(--x) * var(--c));
@@ -58,7 +58,9 @@
 .crowd-face[aria-expanded="true"] img { transform: scale(1.1); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
 .crowd-face:focus-visible { z-index: 3; outline: 3px solid var(--accent); outline-offset: 0; }
 .crowd-absent { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: center; gap: 16px; margin-top: 56px; }
-.crowd-absent .crowd-faces { flex: none; width: calc(var(--c) * min(var(--n), 10)); height: var(--c); margin: 0; }
+.crowd-absent .crowd-faces { display: flex; flex: 0 1 auto; flex-wrap: wrap; max-width: calc(var(--c) * 10); margin: 0; }
+.crowd-absent .crowd-face { position: relative; left: 0; top: 0; }
+.crowd-absent p { flex: 1 0 auto; max-width: max-content; }
 .crowd-absent p { margin: 0; color: var(--ink-2); font-size: 18px; }
 
 .crowd-pop {
@@ -88,7 +90,11 @@
   .crowd { --gap: 72px; --c: min((100vw - 40px) / 7, 62px); width: calc(var(--c) * 7); grid-template-columns: minmax(0, 1fr); row-gap: var(--gap); }
   .crowd-face { left: calc(var(--px) * var(--c)); top: calc(var(--py) * var(--r)); }
   .crowd-count { font-size: min(56vw, 250px); }
+  .crowd.is-hundred .crowd-count { font-size: min(42vw, 250px); }
   .crowd-yes .crowd-faces { height: calc(var(--r) * (var(--yes-rows-phone) - 1) + var(--c)); }
-  .crowd-no .crowd-faces { height: calc(var(--r) * max(var(--no-rows-phone) - 1, 0) + var(--c)); }
-  .crowd-absent { margin-top: -16px; justify-content: flex-start; }
+  .crowd-no .crowd-faces { height: calc(var(--r) * (var(--no-rows-phone) - 1) + var(--c)); }
+  .crowd-absent { flex-wrap: wrap; margin-top: -16px; justify-content: flex-start; }
+}
+@media print {
+  .crowd.is-waiting :is(.crowd-face, .crowd-count, .crowd-who, .crowd-absent > p) { opacity: 1; }
 }

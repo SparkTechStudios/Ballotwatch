@@ -142,4 +142,26 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.queryByRole('link', { name: /Official record/ })).toBeNull()
   })
+
+  it('draws the Senate as a crowd only when the members on file add up to the official count', async () => {
+    const senate = { ...rollCall, chamberKey: 'senate', chamber: 'Senate', tally: { yea: 60, nay: 40, present: 0, notVoting: 0 }, party: { dem: { yea: 60, nay: 0 }, rep: { yea: 0, nay: 40 }, ind: { yea: 0, nay: 0 } } }
+    services.getRollCall.mockResolvedValue({ ...senate, votes: rollCall.votes.slice(1) })
+    const { container, unmount } = renderAt('/vote/119/senate/2/1')
+    await screen.findByRole('heading', { level: 1 })
+    expect(container.querySelector('.crowd')).toBeNull()
+    expect([...container.querySelectorAll('.crowd-count')].map((n) => n.textContent)).toEqual(['60 Yes', '40 No'])
+    unmount()
+
+    services.getRollCall.mockResolvedValue({ ...senate, tally: { yea: 1, nay: 1, present: 0, notVoting: 1 }, votes: rollCall.votes })
+    const full = renderAt('/vote/119/senate/2/1').container
+    await screen.findByRole('heading', { level: 1 })
+    expect(full.querySelectorAll('.crowd .crowd-face')).toHaveLength(3)
+  })
+
+  it('says what a bill without a title is about, from the roll call', async () => {
+    services.getRollCall.mockResolvedValue({ ...rollCall, bill: { ...rollCall.bill, title: null }, description: 'Water projects for ports and rivers' })
+    const { container } = renderAt('/vote/119/house/2/295')
+    await screen.findByRole('heading', { level: 1 })
+    expect(container.querySelector('.rc-standfirst').textContent).toBe('On H.R. 4795: Water projects for ports and rivers')
+  })
 })

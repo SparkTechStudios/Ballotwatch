@@ -27,8 +27,8 @@ const rowsFor = (count, wide, odd) => (count ? seat(count - 1, wide, odd)[1] + 1
 
 export function crowdLayout(yes, no) {
   // Both sides end up about as tall as each other, and neither gets narrower
-  // than its own number.
-  const wide = no ? Math.min(COLUMNS - 5, Math.max(5, Math.round((COLUMNS * yes) / (yes + no || 1)))) : COLUMNS
+  // than its own number, even when that number is 0.
+  const wide = Math.min(COLUMNS - 5, Math.max(5, Math.round((COLUMNS * yes) / (yes + no || 1))))
   const noWide = COLUMNS - wide
   const noPhone = no > 35 ? [7, 6] : [5, 4]
   return {
@@ -37,7 +37,7 @@ export function crowdLayout(yes, no) {
     columns: [wide + 0.5, noWide],
     rows: {
       yes: [rowsFor(yes, wide, wide), rowsFor(yes, 7, 6)],
-      no: [no ? rowsFor(no, noWide, noWide - 1) : 0, rowsFor(no, ...noPhone)],
+      no: [rowsFor(no, noWide, noWide - 1), rowsFor(no, ...noPhone)],
     },
   }
 }
@@ -113,8 +113,9 @@ export default function VoteCrowd({ votes, yesLine, noLine, absentLine, terms = 
 
   const draw = (side, offset) => groups[side].map((v, i) => {
     const n = offset + i
-    const [x, y] = side === 'absent' ? [i, 0] : seat(i, ...layout[side].desktop)
-    const [px, py] = side === 'absent' ? [i, 0] : seat(i, ...layout[side].phone)
+    // The absent row is laid out by the browser, so it wraps at any width.
+    const [x, y] = side === 'absent' ? [0, 0] : seat(i, ...layout[side].desktop)
+    const [px, py] = side === 'absent' ? [0, 0] : seat(i, ...layout[side].phone)
     return (
       <button key={v.id} type="button" className="crowd-face" ref={(el) => { faces.current[n] = el }}
         tabIndex={n === current ? 0 : -1} aria-expanded={open === n}
@@ -133,22 +134,22 @@ export default function VoteCrowd({ votes, yesLine, noLine, absentLine, terms = 
   const chosen = open === null ? null : all[open]
   const [yesCols, noCols] = layout.columns
   return (
-    <div className={`crowd ${waiting ? 'is-waiting' : ''}`} ref={root} role="group" aria-label={`All ${all.length} senators, grouped by vote`}
+    <div className={`crowd ${waiting ? 'is-waiting' : ''} ${Math.max(groups.yes.length, groups.no.length) > 99 ? 'is-hundred' : ''}`} ref={root} role="group" aria-label={`All ${all.length} senators, grouped by vote`}
       onKeyDown={onKeyDown}
       style={{ '--yes-cols': yesCols, '--no-cols': noCols, '--yes-rows': layout.rows.yes[0], '--yes-rows-phone': layout.rows.yes[1], '--no-rows': layout.rows.no[0], '--no-rows-phone': layout.rows.no[1] }}>
       <div className="crowd-side crowd-yes">
         <p className="crowd-count"><span>{groups.yes.length}</span> <span className="crowd-word">Yes{terms.yes}</span></p>
         {yesLine && <p className="crowd-who">{yesLine}{terms.split}</p>}
-        <div className="crowd-faces">{draw('yes', 0)}</div>
+        {groups.yes.length > 0 && <div className="crowd-faces">{draw('yes', 0)}</div>}
       </div>
       <div className="crowd-side crowd-no">
         <p className="crowd-count"><span>{groups.no.length}</span> <span className="crowd-word">No{terms.no}</span></p>
         {noLine && <p className="crowd-who">{noLine}</p>}
-        <div className="crowd-faces">{draw('no', groups.yes.length)}</div>
+        {groups.no.length > 0 && <div className="crowd-faces">{draw('no', groups.yes.length)}</div>}
       </div>
       {groups.absent.length > 0 && (
         <div className="crowd-side crowd-absent">
-          <div className="crowd-faces" style={{ '--n': groups.absent.length }}>{draw('absent', groups.yes.length + groups.no.length)}</div>
+          <div className="crowd-faces">{draw('absent', groups.yes.length + groups.no.length)}</div>
           <p>{absentLine || `${groups.absent.length} did not vote`}{terms.absent}</p>
         </div>
       )}

@@ -106,7 +106,7 @@ describe('renderPage', () => {
 
   it('mirrors the real masthead and embeds roll-call data for the React page', () => {
     const html = renderPage(shell, rollCall)
-    expect(html).toContain('<div class="bw bw-masthead"><div class="topbar-wrap"><div class="topbar"><a class="brand"')
+    expect(html).toContain('<div class="bw bw-masthead is-server"><div class="topbar-wrap"><div class="topbar"><a class="brand"')
     expect(html).toContain('<nav class="topnav">')
     expect(html).toContain('<script type="application/json" id="__bw_page">')
     expect(html).toContain('class="rc-filter"')

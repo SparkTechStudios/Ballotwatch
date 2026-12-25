@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { memberPath } from '../../shared/memberSlug.js'
+import { recordPath } from '../../shared/memberRecord.js'
 import { getMemberRecord } from '../services/memberRecord'
 import { toStateName } from '../utils/states'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -29,6 +30,8 @@ export function phoneVotes(record) {
     return true
   }).slice(0, 3)
 }
+
+const lastName = (member) => member.name.split(' ').pop()
 
 function Photo({ member }) {
   return <img src={congressImageUrl(member.id)} width="450" height="550" alt="" loading="lazy" onError={(e) => handleMemberPhotoError(e, member.id, (img) => { img.style.visibility = 'hidden' })} />
@@ -59,7 +62,11 @@ export default function RecordPhone() {
             </button>
           ))}
         </div>
-        <Link className="btn-outline" to="/members">All members of Congress</Link>
+        <div className="record-links">
+          <Link className="btn-outline" to="/members">All members of Congress</Link>
+          <Link className="btn-text" to={recordPath(chosen.id, chosen.name)}>{lastName(chosen)}’s record in 60 seconds</Link>
+          {votes[0]?.path && <Link className="btn-text" to={`${votes[0].path}#tell-your-rep`}>Write about the latest vote</Link>}
+        </div>
       </div>
       <div className="phone">
         <div className="phone-screen">
@@ -75,7 +82,7 @@ export default function RecordPhone() {
             </div>
             <p className="phone-title">Latest votes on bills</p>
             {record === null || (record && !votes.length) ? (
-              <p className="phone-empty">The latest votes could not be loaded right now.</p>
+              <p className="phone-empty">{record ? 'The most recent votes were not on bills.' : 'The latest votes could not be loaded right now.'}</p>
             ) : (
               <ul className="phone-votes">
                 {(record ? votes : [0, 1, 2]).map((v) => (record ? (

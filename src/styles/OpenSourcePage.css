@@ -171,3 +171,6 @@
   .open-feature-table td:first-child { font-size: 18px; }
   .open-data-files a { margin: 0; }
 }
+
+/* A long label wraps on the narrowest phones instead of leaving the screen. */
+.open-callout .btn-outline { max-width: 100%; white-space: normal; }

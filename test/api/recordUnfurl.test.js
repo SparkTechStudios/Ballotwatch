@@ -10,7 +10,7 @@ import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
 const db = makeSupabaseMock()
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: (t) => db.from(t) } }))
 
-const og = vi.hoisted(() => ({ record: vi.fn() }))
+const og = vi.hoisted(() => ({ record: vi.fn(), drawn: null, fail: false }))
 vi.mock('../../api/_lib/recordCard.js', () => ({ fetchRecordCardData: og.record }))
 // Stand-in for @vercel/og so the test never fetches fonts or rasterizes.
 vi.mock('@vercel/og', () => ({
@@ -18,8 +18,13 @@ vi.mock('@vercel/og', () => ({
     constructor(element, opts) {
       this.element = element
       this.status = 200
-      this.headers = new Headers(opts.headers)
       this.opts = opts
+      og.drawn = this
+    }
+
+    async arrayBuffer() {
+      if (og.fail) throw new Error('could not draw')
+      return new ArrayBuffer(8)
     }
   },
 }))
@@ -93,6 +98,13 @@ describe('record card link preview (prerendered HTML)', () => {
   })
 })
 
+// The first bytes of the font, photograph and logo files the card is drawn with.
+const asset = (url) => {
+  const path = String(url)
+  const start = path.endsWith('.woff') ? 'wOFF' : path.endsWith('.jpg') ? '\xFF\xD8\xFF\xE0' : '<svg'
+  return Uint8Array.from(`${start} rest of the file`, (c) => c.charCodeAt(0)).buffer
+}
+
 describe('record share image (api/og.js)', () => {
   const record = shapeMemberRecord({
     member: { id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: '11', party: 'Democratic' },
@@ -104,7 +116,8 @@ describe('record share image (api/og.js)', () => {
 
   beforeEach(() => {
     og.record.mockReset()
-    global.fetch = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }))
+    og.fail = false
+    global.fetch = vi.fn(async (url) => ({ ok: true, arrayBuffer: async () => asset(url) }))
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
@@ -113,10 +126,10 @@ describe('record share image (api/og.js)', () => {
     og.record.mockResolvedValue(record)
     const res = await ogHandler(req())
     expect(og.record).toHaveBeenCalledWith('P000197')
-    expect(res.opts).toMatchObject({ width: 1200, height: 630 })
+    expect(og.drawn.opts).toMatchObject({ width: 1200, height: 630 })
     expect(res.headers.get('cache-control')).toBe(CACHE_OK)
-    expect(text(res.element)).toContain('Nancy Pelosi')
-    expect(text(res.element)).toContain('615')
+    expect(text(og.drawn.element)).toContain('Nancy Pelosi')
+    expect(text(og.drawn.element)).toContain('615')
   })
 
   it('accepts kind=member and a slugged id, and states the tally', async () => {
@@ -124,7 +137,7 @@ describe('record share image (api/og.js)', () => {
     const res = await ogHandler(new Request('https://www.ballotwatch.io/api/og?kind=member&id=P000197-nancy-pelosi'))
     expect(og.record).toHaveBeenCalledWith('P000197')
     for (const words of ['256', 'Yes', '355', 'No', '61', 'Not voting', 'Voted on 615 of 676 roll calls in the 119th Congress', 'Democrat', 'California district 11']) {
-      expect(text(res.element)).toContain(words)
+      expect(text(og.drawn.element)).toContain(words)
     }
   })
 
@@ -133,7 +146,7 @@ describe('record share image (api/og.js)', () => {
     let res = await ogHandler(req())
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toBe(CACHE_FALLBACK)
-    expect(text(res.element)).not.toContain('Nancy Pelosi')
+    expect(text(og.drawn.element)).not.toContain('Nancy Pelosi')
 
     vi.useFakeTimers()
     og.record.mockReturnValue(new Promise(() => {}))
@@ -152,6 +165,24 @@ describe('record share image (api/og.js)', () => {
     const res = await fresh(req())
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('https://www.ballotwatch.io/congress.jpg')
+    expect(res.headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('redirects when a file is not what it should be, and works again once it is', async () => {
+    og.record.mockResolvedValue(record)
+    vi.resetModules()
+    const { default: fresh } = await import('../../api/og.js')
+    global.fetch = vi.fn(async (url) => ({ ok: true, arrayBuffer: async () => (String(url).endsWith('.jpg') ? new TextEncoder().encode('<!doctype html>').buffer : asset(url)) }))
+    expect((await fresh(req())).status).toBe(302)
+    global.fetch = vi.fn(async (url) => ({ ok: true, arrayBuffer: async () => asset(url) }))
+    expect((await fresh(req())).status).toBe(200)
+  })
+
+  it('redirects when the card cannot be drawn, instead of sending a broken image', async () => {
+    og.record.mockResolvedValue(record)
+    og.fail = true
+    const res = await ogHandler(req())
+    expect(res.status).toBe(302)
     expect(res.headers.get('cache-control')).toBe('no-store')
   })
 })

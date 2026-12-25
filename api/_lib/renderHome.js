@@ -15,6 +15,8 @@ import { staticContent } from './staticContent.js'
 import { BRAND } from '../../src/config/brand.js'
 import { CTA_LABEL, lookupHref } from '../../src/config/cta.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
+import { FEATURED_VOTE, FEATURED_VOTES } from '../../src/data/featuredVote.js'
+import { newSenatorsCopy } from '../../src/data/newCongress.js'
 import {
   HOME_TITLE, HOME_DESCRIPTION, HOME_ABOUT, HOME_FEATURES, HOME_LINKS, DEFAULT_OG_IMAGE, homeJsonLd,
   HOME_H1, HOME_MISSION,
@@ -24,7 +26,7 @@ import {
 
 export function voteSummary(v) {
   const parts = []
-  if (v.tally) parts.push(`${v.tally.yea} yea, ${v.tally.nay} nay`)
+  if (v.tally) parts.push(`${v.tally.yea} yes, ${v.tally.nay} no`)
   if (v.result) parts.push(v.result)
   return parts.join(' · ')
 }
@@ -91,6 +93,30 @@ export function recentVotesHtml(list, { more = true } = {}) {
     </section>`
 }
 
+// The vote the page opens with (Landing.jsx draws it as 100 portraits).
+function featuredVoteHtml() {
+  const v = FEATURED_VOTE
+  const names = (side) => FEATURED_VOTES.filter((s) => s.vote === side)
+  const absent = names('absent').length
+  return `<section class="home-copy" aria-labelledby="home-vote-h">
+      <h2 id="home-vote-h">${escapeHtml(v.title)}</h2>
+      <p class="home-vote-meta">The ${escapeHtml(v.chamber)}, ${escapeHtml(v.date)}</p>
+      <p class="home-vote-question">${names('yes').length} yes, ${names('no').length} no${absent ? `, ${absent} did not vote` : ''}</p>
+      <h3>What The Bill Does</h3>
+      ${v.does.map(([lead, rest]) => `<p><b>${escapeHtml(lead)}</b>${escapeHtml(rest)}</p>`).join('')}
+      <p>Plain English summary, written by AI from the <a href="${v.billPath}">bill text</a>. Count from the <a href="${escapeHtml(v.source)}">official Senate record</a>.</p>
+      <p><a href="${v.path}">See the full vote</a></p>
+    </section>`
+}
+
+function newSenatorsHtml() {
+  const copy = newSenatorsCopy()
+  return `<section class="home-copy" aria-labelledby="home-incoming-h">
+      <h2 id="home-incoming-h">${escapeHtml(copy.title)}</h2>
+      <p>${escapeHtml(copy.body)} <a href="/incoming-congress">${escapeHtml(copy.link)}</a></p>
+    </section>`
+}
+
 export function renderHomeBody(data) {
   const votes = data.votes
   const latest = votes?.latest || null
@@ -113,12 +139,14 @@ export function renderHomeBody(data) {
     </div>
     <div class="hero-building"><picture><source media="(max-width: 760px)" srcset="/sky/capitol-phone.webp" /><img src="/sky/capitol-2000.webp" srcset="/sky/capitol-2000.webp 2000w, /sky/capitol-3360.webp 3360w" sizes="max(107vw, 1500px)" width="3360" height="2799" alt="The United States Capitol under a deep blue sky" /></picture></div>
   </section>
+  ${featuredVoteHtml()}
   ${latest ? latestVoteHtml(latest) : ''}
   ${recent.length ? recentVotesHtml(recent, { more: false }) : ''}
   <section class="home-features" aria-labelledby="home-features-h">
     <h2 id="home-features-h">Members and Votes</h2>
     <ul>${features}</ul>
   </section>
+  ${newSenatorsHtml()}
   <section class="home-faq" aria-labelledby="home-faq-h">
     <h2 id="home-faq-h">Common Questions</h2>
     ${faq}

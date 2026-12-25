@@ -25,6 +25,8 @@
    on it (Sky.css), white with a soft blur everywhere else. Links are plain
    words; the current page is shown by weight, never an underline or a box. */
 .bw.bw-masthead { position: sticky; top: 0; z-index: 100; }
+/* The server's copy cannot turn white on scroll, so it stays with the header. */
+.bw.bw-masthead.is-server { position: relative; }
 .bw .topbar-wrap {
   color: var(--ink);
   background: color-mix(in srgb, var(--bg) 92%, transparent);
@@ -313,4 +315,9 @@ body.nav-sheet-open { overflow: hidden; }
   .bw .brand-mark { width: 34px; height: 17px; }
   .bw .brand-name { font-size: 18px; }
   .bw .topbar-right .nav-cta { padding-left: 14px; padding-right: 14px; font-size: 15px; }
+}
+@media (max-width: 340px) {
+  .bw .topbar { padding: 0 2px 0 16px; gap: 4px; }
+  .bw .topbar-right { gap: 0; }
+  .bw .brand { gap: 6px; }
 }

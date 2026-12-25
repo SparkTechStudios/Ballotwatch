@@ -26,6 +26,11 @@ describe('voteWords', () => {
     expect(partyLine(partySplit(votes.slice(1), stored, tally), 'yea')).toBe('2 Democrats')
     expect(partyLine(partySplit([], stored, tally), 'yea')).toBe('2 Democrats')
     expect(partyLine(null, 'yea')).toBe('')
+    // Nor does it call somebody an independent because their party is missing.
+    const unknown = [{ position: 'Yea', member: { party: null } }]
+    const one = { dem: { yea: 1, nay: 0 }, rep: { yea: 0, nay: 0 }, ind: { yea: 0, nay: 0 } }
+    expect(partyLine(partySplit(unknown, one, { yea: 1, nay: 0 }), 'yea')).toBe('1 Democrat')
+    expect(partySplit(unknown, null, { yea: 1, nay: 0 })).toBeNull()
   })
 
   it('names who did not take a side', () => {
