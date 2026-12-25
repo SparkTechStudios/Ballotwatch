@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
@@ -35,6 +35,9 @@ function MyPolitician() {
   const [error, setError] = useState(null)
   const [hasSearched, setHasSearched] = useState(!!savedAddress?.state)
   const [favorites, setFavorites] = useState([])
+  // The newest lookup. Clearing the address or leaving the page ends the one
+  // that is running: it shows nothing and is not counted.
+  const lookup = useRef(0)
 
   useEffect(() => {
     setFavorites(getFavorites())
@@ -44,6 +47,7 @@ function MyPolitician() {
     if (savedAddress?.street && savedAddress?.state) {
       findRepresentatives(savedAddress)
     }
+    return () => { lookup.current += 1 }
   }, [])
 
   const refreshFavorites = () => {
@@ -62,6 +66,9 @@ function MyPolitician() {
       return
     }
 
+    const mine = lookup.current += 1
+    const ended = () => lookup.current !== mine
+
     setLoadingHouse(true)
     setLoadingSenators(true)
     setError(null)
@@ -78,6 +85,7 @@ function MyPolitician() {
       const districtInfo = await getCongressionalDistrict(
         data.street, data.city, stateAbbr, data.zip
       )
+      if (ended()) return
 
       let resolvedState = stateAbbr
       let resolvedDistrict = null
@@ -104,11 +112,13 @@ function MyPolitician() {
       const housePromise = resolvedDistrict !== null
         ? getHouseRepForDistrict(resolvedState, resolvedDistrict)
             .then(rep => {
+              if (ended()) return
               setHouseRep(rep)
               setLoadingHouse(false)
               if (rep) found = 'house'
             })
             .catch(err => {
+              if (ended()) return
               failed = true
               console.error('[MyPolitician] Error fetching House rep:', err)
               setLoadingHouse(false)
@@ -117,21 +127,25 @@ function MyPolitician() {
 
       const senatePromise = getSenatorsForState(resolvedState)
         .then(sens => {
+          if (ended()) return
           setSenators(sens)
           setLoadingSenators(false)
           if (sens.length) found ??= 'senate'
         })
         .catch(err => {
+          if (ended()) return
           failed = true
           console.error('[MyPolitician] Error fetching Senators:', err)
           setLoadingSenators(false)
         })
 
       await Promise.all([housePromise, senatePromise])
+      if (ended()) return
       if (!found && failed) countLookupError(by)
       else countLookup(by, found)
 
     } catch (err) {
+      if (ended()) return
       countLookupError(by)
       console.error('[MyPolitician] Error:', err)
       setError('We could not find your representatives. Check your address and try again.')
@@ -146,6 +160,9 @@ function MyPolitician() {
   }
 
   const handleReset = () => {
+    lookup.current += 1
+    setLoadingHouse(false)
+    setLoadingSenators(false)
     clearUserAddress()
     setFormData({ street: '', city: '', state: '', zip: '' })
     setHouseRep(null)

@@ -39,10 +39,10 @@ export default function LetterStarter() {
   const [note, setNote] = useState(START_NOTE)
   const box = useRef(null)
   const drafts = useRef({}) // senator id -> the message as the reader left it
-  const counted = useRef(false)
+  const counted = useRef(new Set())
   function countStart(member) {
-    if (counted.current) return
-    counted.current = true
+    if (counted.current.has(member)) return
+    counted.current.add(member)
     measure('draft_opened', { ref: REF, member })
   }
 

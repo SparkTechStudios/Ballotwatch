@@ -151,8 +151,10 @@ function PrivacyPage() {
           <h2>Analytics</h2>
           <p>
             We use Vercel Web Analytics to count page views in aggregate. It is cookieless and does not build a
-            profile of you across sites. These are the only custom events, with every field each one carries. None
-            of them ever carries an address, a ZIP code, your name or anything you typed:
+            profile of you across sites. A page is counted without what follows the question mark in its address,
+            except the labels a link uses to name its source (<code>ref</code> and <code>utm_…</code>). These are the
+            only custom events, with every field each one carries. None of them ever carries an address, a ZIP code,
+            your name or anything you typed:
           </p>
           <ul className="ip-bullets" data-testid="analytics-events">
             <li>
@@ -162,11 +164,14 @@ function PrivacyPage() {
             <li>
               <code>lookup_first</code>, <code>lookup_returned</code> and <code>lookup_again</code>: a finished lookup
               of representatives. The name says whether it was this browser’s first, its first in a later week, or
-              another one in the same week. Each carries how you looked (ZIP code, street address or saved address)
-              and what was found (House member, delegate or Senate).
+              any other. Each carries how you looked (ZIP code, street address or saved address) and what was found
+              (House member, delegate or Senate).
             </li>
             <li><code>lookup_no_match</code> and <code>lookup_error</code>: how you looked.</li>
-            <li><code>signed_up</code> and <code>signed_in</code>: whether it was with email or Google.</li>
+            <li>
+              <code>signed_up</code> and <code>signed_in</code>: an account was created, or somebody signed in. Each
+              carries whether it was with email or Google.
+            </li>
             <li><code>draft_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
             <li><code>contact_page_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
             <li><code>message_sent_confirmed</code>: the vote or bill reference and the member’s Bioguide ID.</li>
@@ -211,7 +216,6 @@ function PrivacyPage() {
             at any time by clearing this site’s data. The site’s local storage holds:
           </p>
           <ul className="ip-bullets" data-testid="storage-keys">
-            <li><code>bw-pending-zip</code>: the ZIP code you enter on the home page, kept in this tab until the lookup page reads and removes it. We ignore it after 30 minutes.</li>
             <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
             <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone signs in another way or saves another address first, and ignored after 30 minutes.</li>
             <li>
@@ -234,7 +238,9 @@ function PrivacyPage() {
             </li>
           </ul>
           <p>
-            Session storage (cleared when you close the tab) remembers whether you dismissed the shutdown banner
+            Session storage (cleared when you close the tab) holds the ZIP code you enter on the home page until the
+            lookup page reads and removes it (<code>bw-pending-zip</code>, ignored after 30 minutes), that you opened a
+            password reset link (<code>bw-recovery</code>), and whether you dismissed the shutdown banner
             (<code>shutdownBannerDismissed</code>). Stripe may set its own cookies on its pages when you pay. Google may do the same if Google sign-in is
             offered and you use it.
           </p>

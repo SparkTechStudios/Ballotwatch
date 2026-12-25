@@ -14,17 +14,24 @@ const A_MONDAY = Date.UTC(2026, 0, 5)
  */
 export function countLookup(by, found) {
   if (!found) return measure('lookup_no_match', { by })
-  const week = String(Math.floor((easternDay() - A_MONDAY) / WEEK))
-  let last = null
-  try {
-    last = localStorage.getItem(LOOKUP_WEEK_KEY)
-    localStorage.setItem(LOOKUP_WEEK_KEY, week)
-  } catch {
-    // Without storage every lookup looks like the first.
+  const count = () => {
+    const week = String(Math.floor((easternDay() - A_MONDAY) / WEEK))
+    let last = week
+    try {
+      const saved = localStorage.getItem(LOOKUP_WEEK_KEY)
+      localStorage.setItem(LOOKUP_WEEK_KEY, week)
+      last = saved
+    } catch {
+      // A browser that cannot remember this week would count the same return
+      // again and again, so its lookups never count as a first or a return.
+    }
+    if (last === null) measure('lookup_first', { by, found })
+    else if (last === week) measure('lookup_again', { by, found })
+    else measure('lookup_returned', { by, found })
   }
-  if (last === null) measure('lookup_first', { by, found })
-  else if (last === week) measure('lookup_again', { by, found })
-  else measure('lookup_returned', { by, found })
+  // Two tabs can finish a lookup at the same moment. One waits for the other.
+  if (navigator.locks) void navigator.locks.request(LOOKUP_WEEK_KEY, count).catch(() => {})
+  else count()
 }
 
 export function countLookupError(by) {

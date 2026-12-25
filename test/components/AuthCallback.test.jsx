@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+
+const { track, pageview } = vi.hoisted(() => ({ track: vi.fn(), pageview: vi.fn() }))
+vi.mock('@vercel/analytics', () => ({ track, pageview }))
+
 import AuthCallback from '../../src/components/AuthCallback'
 import { getUserAddress, holdAddress } from '../../src/services/userService'
 
@@ -80,6 +84,24 @@ describe('AuthCallback', () => {
     localStorage.clear()
   })
 
+  // Value: protects=the count of sign-ins; fails_when=one that did not finish counts, or a reader who passes through counts as a page view;
+  //   why_new=sign-ins were not counted; seam=the analytics call
+  it('counts a sign-in once it has finished, and this page only when it stops the reader', async () => {
+    track.mockReset(); pageview.mockReset()
+    authMock.exchangeCodeForSession.mockResolvedValue({ data: { session: { user: {} } }, error: null })
+    renderAt('/auth/callback?code=c&next=%2Fbriefings')
+    expect(await screen.findByText('Briefings destination')).toBeInTheDocument()
+    expect(track.mock.calls).toEqual([['signed_in', { method: 'email' }]])
+    expect(pageview).not.toHaveBeenCalled()
+    cleanup(); track.mockReset()
+
+    authMock.getSession.mockResolvedValue({ data: { session: null }, error: null })
+    renderAt('/auth/callback?code=c&next=%2Fbriefings')
+    expect(await screen.findByText('Sign-in did not finish. Please try again.')).toBeInTheDocument()
+    expect(track).not.toHaveBeenCalled()
+    expect(pageview.mock.calls).toEqual([[{ route: '/auth/callback', path: '/auth/callback' }]])
+  })
+
   it('ignores tokens in the URL hash and shows an error', async () => {
     authMock.getSession.mockResolvedValue({ data: { session: null }, error: null })
     renderAt('/auth/callback#access_token=crafted-token&refresh_token=crafted-refresh')
@@ -139,11 +161,14 @@ describe('AuthCallback', () => {
   //   seam=none;
   //   no_claim=Supabase accepting the code or sending the email (auth client mocked)
   it('lands a password-reset link on the reset page', async () => {
+    track.mockReset()
+    authMock.exchangeCodeForSession.mockResolvedValue({ data: { session: { user: {} } }, error: null })
     renderAt('/auth/callback?code=reset-code&next=%2Fauth%2Freset')
 
     expect(await screen.findByText('Reset destination')).toBeInTheDocument()
     expect(authMock.exchangeCodeForSession).toHaveBeenCalledWith('reset-code')
     expect(sessionStorage.getItem('bw-recovery')).toBe('1')
+    expect(track).not.toHaveBeenCalled() // a reset is not a sign-in
     sessionStorage.clear()
   })
 

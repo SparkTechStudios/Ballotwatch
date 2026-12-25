@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -83,6 +83,22 @@ describe('guest representative lookup', () => {
     submit()
     await screen.findByText(/couldn’t find a current House member/)
     expect(screen.getByText('NY · District 7')).toBeTruthy()
+  })
+
+  it('counts nothing when the reader leaves before the answer', async () => {
+    let answer
+    geocode.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    members.mockResolvedValue([rep, senator])
+    const { unmount } = renderGuest()
+    input('Street address', '123 Main St')
+    submit()
+    await waitFor(() => expect(geocode).toHaveBeenCalled())
+    unmount()
+    answer({ state: 'NY', district: '7' })
+    await waitFor(() => expect(members).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(track).not.toHaveBeenCalled()
+    expect(localStorage.getItem('bw-lookup-week')).toBeNull()
   })
 
   it('looks up an at-large delegate and labels the seat correctly', async () => {

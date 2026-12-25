@@ -1,14 +1,14 @@
 // Value: protects=page views: every page a reader ends up on is counted once, and readable by kind;
-//   fails_when=a redirect counts twice, a page is missed, or a new route has no kind; why_new=views were counted by address only; seam=window.va
-import { readFileSync } from 'node:fs'
+//   fails_when=a redirect counts twice (also with a slow session), a page is missed, or a new route has no kind; why_new=views were counted by address only; seam=window.va
+import { readFileSync, readdirSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 
-const auth = vi.hoisted(() => ({ user: null }))
+const auth = vi.hoisted(() => ({ user: null, loading: false }))
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => auth }))
 
-import Measurement, { pageKind } from '../../src/components/Measurement'
+import Measurement, { ACCOUNT_PAGES, pageKind } from '../../src/components/Measurement'
 
 let go
 function Page() { go = useNavigate(); return null }
@@ -17,7 +17,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 5)
 const app = () => (
   <BrowserRouter>
     <Routes>
-      {['/', '/auth', '/bills', '/politician/:id'].map((path) => <Route key={path} path={path} element={<Page />} />)}
+      {['/', '/auth', '/auth/callback', '/bills', '/developers/keys', '/privacy', '/politician/:id'].map((path) => <Route key={path} path={path} element={<Page />} />)}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     <Measurement />
@@ -25,7 +25,7 @@ const app = () => (
 )
 const open = (at) => { window.history.replaceState(null, '', at); return render(app()) }
 
-beforeEach(() => { auth.user = null; window.va = vi.fn() })
+beforeEach(() => { auth.user = null; auth.loading = false; window.va = vi.fn() })
 afterEach(() => { cleanup(); delete window.va; document.head.querySelectorAll('script').forEach((s) => s.remove()) })
 
 describe('page views', () => {
@@ -55,6 +55,38 @@ describe('page views', () => {
     auth.user = { id: 'a' }
     rerender(app()); await settle()
     expect(views()).toEqual([['/bills', '/bills']])
+  })
+
+  // However long the session takes to load.
+  it.each(['/auth?next=%2Fprivacy', '/auth/callback?code=c&next=%2Fprivacy'])('does not count %s for a reader it sends on', async (at) => {
+    auth.loading = true
+    const { rerender } = open(at); await settle()
+    expect(views()).toEqual([])
+    auth.loading = false; auth.user = { id: 'a' }
+    rerender(app()); await settle()
+    act(() => go('/privacy', { replace: true })); await settle()
+    expect(views()).toEqual([['/privacy', '/privacy']])
+  })
+
+  it('counts the sign-in page for a reader who has to sign in there', async () => {
+    auth.loading = true
+    const { rerender } = open('/developers/keys'); await settle()
+    auth.loading = false
+    rerender(app()); await settle()
+    act(() => go('/auth?next=%2Fdevelopers%2Fkeys', { replace: true })); await settle()
+    expect(views()).toEqual([['/auth', '/auth']])
+  })
+
+  it('knows every page that sends signed-out readers to sign in by itself', () => {
+    const own = readdirSync('src/components').filter((f) => f.endsWith('.jsx'))
+      .flatMap((f) => [...readFileSync(`src/components/${f}`, 'utf8').matchAll(/navigate\(`\/auth\?next=\$\{encodeURIComponent\('([^']+)'\)/g)].map((m) => m[1]))
+    expect(own.sort()).toEqual([...ACCOUNT_PAGES].sort())
+  })
+
+  it('sends no sign-in code with anything it counts', async () => {
+    open('/privacy?code=c'); await settle()
+    const [, trim] = window.va.mock.calls.find(([type]) => type === 'beforeSend')
+    expect(trim({ type: 'pageview', url: 'https://x.test/privacy?code=c' }).url).toBe('https://x.test/privacy')
   })
 })
 

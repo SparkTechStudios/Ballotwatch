@@ -86,7 +86,8 @@ describe('Auth: an address waiting for this sign-up', () => {
     auth.user = { id: 'a' }
     rerender(tree(page))
     expect(screen.queryByTestId('where')).toBeNull()
-    answer({ data: { session: {}, user: { confirmed_at: new Date().toISOString() } }, error: null })
+    const now = new Date().toISOString()
+    answer({ data: { session: {}, user: { identities: [{}], created_at: now, last_sign_in_at: now } }, error: null })
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine'))
     expect(getUserAddress()).toEqual(address)
     expect(track.mock.calls).toEqual([['signed_up', { method: 'email' }]])
@@ -198,7 +199,9 @@ describe('Auth: email and password', () => {
   })
 
   it('sign-up without a session asks the reader to confirm by email and does not navigate', async () => {
-    auth.signUp.mockResolvedValue({ data: { user: { id: 'u1' }, session: null }, error: null })
+    track.mockReset()
+    const now = new Date().toISOString()
+    auth.signUp.mockResolvedValue({ data: { user: { id: 'u1', identities: [{}], created_at: now, confirmation_sent_at: now }, session: null }, error: null })
     renderAt('/auth?next=%2Fbills')
     fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create Your Account')
@@ -210,6 +213,12 @@ describe('Auth: email and password', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Welcome Back')
     expect(screen.getByLabelText(/password/i).value).toBe('')
     expect(auth.signUp).toHaveBeenCalledWith('new@b.co', 'secret2', '/bills')
+    // The account is counted here. The first sign-in, right after confirming, is only a sign-in.
+    auth.signIn.mockResolvedValue({ data: { session: { user: { created_at: now, confirmed_at: now, last_sign_in_at: now } } }, error: null })
+    fill('new@b.co', 'secret2')
+    submit()
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bills'))
+    expect(track.mock.calls).toEqual([['signed_up', { method: 'email' }], ['signed_in', { method: 'email' }]])
   })
 
   it('sign-up with a session goes straight to ?next=', async () => {

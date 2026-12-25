@@ -6,7 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
 import { claimHeldAddress } from '../services/userService'
-import { countSignIn } from '../utils/measure'
+import { countSignIn, countSignUp } from '../utils/measure'
 import SEO from './SEO'
 import '../styles/Auth.css'
 
@@ -115,16 +115,16 @@ function Auth() {
           setError(friendlyAuthError(error))
         } else {
           claimHeldAddress(nextPath)
-          countSignIn(data?.user)
+          countSignIn(data?.session)
           navigate(nextPath)
         }
       } else {
         const { data, error } = await signUp(email, password, nextPath)
+        if (!error) countSignUp(data?.user)
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {
           claimHeldAddress(nextPath)
-          countSignIn(data.user)
           navigate(nextPath)
         } else {
           // Email confirmation is on: there is no session until the link is

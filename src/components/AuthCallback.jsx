@@ -6,7 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { markRecovery } from '../utils/recovery'
 import { claimHeldAddress } from '../services/userService'
-import { countSignIn } from '../utils/measure'
+import { countPage, countSignIn } from '../utils/measure'
 import '../styles/Auth.css'
 
 // The client uses the PKCE flow, so the only valid callback carries ?code=.
@@ -44,6 +44,7 @@ function AuthCallback() {
       const hash = hashParams(location.hash)
       const code = params.get('code')
       const providerError = authError(params) || authError(hash)
+      let signedIn = null
 
       try {
         // The provider's text is attacker-controllable (anyone can craft the
@@ -67,12 +68,13 @@ function AuthCallback() {
             throw exchangeError
           }
           claimHeldAddress(next)
-          if (!isResetPath(next)) countSignIn(data?.user)
+          signedIn = data?.session
         }
 
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         if (sessionError) throw sessionError
         if (!session) throw new Error('Sign-in did not finish. Please try again.')
+        if (signedIn && !isResetPath(next)) countSignIn(signedIn)
         if (cancelled) return
         // Only a reset link that signed the reader in here opens the password form.
         if (code && isResetPath(next)) markRecovery()
@@ -84,6 +86,10 @@ function AuthCallback() {
 
     return () => { cancelled = true }
   }, [location.search, location.hash, navigate, next])
+
+  // Most readers pass through. This page counts as one only when it stops them.
+  const stopped = Boolean(error) || needsSignIn
+  useEffect(() => { if (stopped) countPage('/auth/callback') }, [stopped])
 
   const isReset = isResetPath(next)
 
