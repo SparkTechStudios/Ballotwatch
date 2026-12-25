@@ -26,6 +26,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - That page also has two Senate seats right again, after the Senate's own state pages: Sherrod Brown has served since December 15, when Jon Husted left, and South Carolina's outgoing senator is Darline Graham.
 - Three House votes on a veto say how they ended. H.R. 504 and H.R. 131 said "Passed", although the House fell short of two-thirds and the vetoes stood. H.R. 185 now says "Veto overridden" instead of "Passed".
 
+## [0.16.0.2] - 2026-12-25
+
+### Fixed
+
+- 28 Senate votes of June 8 to 24, 2026 no longer count for Darline Graham, whose term began on July 13. Lindsey Graham's record already has all 28. Nineteen of them showed one yes or no too many, the other nine one absence too many.
+- A Voting Pattern Analysis your browser saved earlier is made again when you ask for it, because it could hold those votes.
+
 ## [0.16.0.1] - 2026-12-25
 
 ### Added

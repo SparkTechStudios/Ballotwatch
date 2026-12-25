@@ -17,7 +17,9 @@
  *      re-attributed rather than deleted — deleting would erase the vote
  *      instead of fixing who cast it.
  *
- * Rows dated after the handoff are left untouched.
+ * Rows dated after the handoff are left untouched. The handoff date below was
+ * too early: the 28 copies of June 8 to 24 it left behind are removed by
+ * supabase/migrations/20261225120000_remove_june_graham_duplicates.sql.
  *
  * Usage:
  *   npx tsx etl/repairGrahamVoteAttribution.ts            # dry run, default
@@ -35,10 +37,9 @@ const PREDECESSOR = 'G000359'; // Lindsey Graham, SC, Senate term 2003-2026
 const SUCCESSOR = 'G000608';   // Darline Graham, SC, Senate term 2026-
 
 /**
- * Last date the predecessor is recorded voting. Everything the successor holds
- * on or before this belongs to the predecessor; everything after is genuinely
- * theirs. Derived from the data rather than hardcoded to a swearing-in date,
- * because the roll calls are the thing being repaired.
+ * The date the July run took for the predecessor's last recorded vote. The run
+ * assumed that everything the successor holds after it is genuinely theirs. That
+ * was wrong: the predecessor's last vote was on June 24 (see above).
  */
 const HANDOFF_DATE = '2026-06-05';
 
