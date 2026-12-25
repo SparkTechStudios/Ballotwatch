@@ -47,7 +47,7 @@
   font-size: 15px;
 }
 .bill-masthead-id {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   color: var(--accent);
   font-weight: 600;
@@ -79,7 +79,7 @@
 .bill-byline-party.party-tag-dem { color: var(--party-dem); }
 .bill-byline-party.party-tag-rep { color: var(--party-rep); }
 .bill-byline-party.party-tag-ind { color: var(--party-ind); }
-.bill-byline-mono { font-family: var(--mono); font-size: 15px; }
+.bill-byline-mono { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 15px; }
 
 .bill-masthead-actions {
   display: flex;
@@ -226,7 +226,7 @@
   margin-bottom: 2px;
 }
 .bill-tally-date {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 400;
   color: var(--ink-3);
@@ -256,7 +256,7 @@
 .bill-tally-bar-nay { background: var(--error); }
 .bill-tally-bar-other { background: var(--ink-3); }
 .bill-tally-counts {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   color: var(--ink-2);
   display: flex;
@@ -274,7 +274,7 @@
   align-items: baseline;
 }
 .bill-tl-date {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   color: var(--ink-3);
 }
@@ -285,7 +285,7 @@
   line-height: 1.5;
 }
 .bill-tl-code {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   color: var(--ink-3);
   margin-left: 8px;
@@ -350,7 +350,7 @@
 .bill-cosp-party.party-tag-dem { color: var(--party-dem); }
 .bill-cosp-party.party-tag-rep { color: var(--party-rep); }
 .bill-cosp-party.party-tag-ind { color: var(--party-ind); }
-.bill-cosp-count { font-family: var(--mono); color: var(--ink); }
+.bill-cosp-count { font-family: var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); }
 
 .bill-rail .bill-cosp-toggle { min-height: 44px; font-size: 16px; }
 
@@ -394,7 +394,7 @@
 .bill-text-version:hover { color: var(--accent); }
 .bill-tv-type { font-weight: 500; }
 .bill-tv-date {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   color: var(--ink-3);
   white-space: nowrap;

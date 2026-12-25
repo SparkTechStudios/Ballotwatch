@@ -45,7 +45,7 @@
   text-align: right;
 }
 .bill-routing-activity { font-size: 15px; font-weight: 600; color: var(--ink); }
-.bill-routing-date { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+.bill-routing-date { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-3); }
 
 /* The analysis note: one annotation block, marked by its left rule. */
 .bill-routing-marginalia {
@@ -66,7 +66,7 @@
   margin-bottom: 6px;
 }
 .bill-routing-marginalia-version {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 400;
   color: var(--ink-3);
@@ -116,7 +116,7 @@
   margin-bottom: 4px;
 }
 .bill-status-popover-pct {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 600;
   color: var(--ink);

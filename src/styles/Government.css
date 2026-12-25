@@ -9,9 +9,9 @@
 .gov-ladder-inner {
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: calc(var(--section-y) / 2) 40px;
+  padding: 0 40px calc(var(--section-y) / 2);
 }
-.gov-ladder .gov-ladder-title {
+.gov-ladder-head:not(.sky) .gov-ladder-title {
   font-family: var(--serif);
   font-weight: 600;
   font-size: clamp(30px, 4.4vw, 56px);
@@ -22,7 +22,7 @@
   color: var(--ink);
   margin: 0;
 }
-.gov-ladder .gov-ladder-lede {
+.gov-ladder-head:not(.sky) .gov-ladder-lede {
   max-width: 36rem;
   margin: 20px auto 0;
   text-align: center;
@@ -32,7 +32,6 @@
   text-wrap: pretty;
 }
 .gov-ladder-stage {
-  margin-top: clamp(40px, 5vw, 64px);
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: clamp(32px, 5vw, 72px);
@@ -86,7 +85,7 @@
 
 /* ---------- /government ---------- */
 .gov-page .gov-ladder-inner { padding-top: clamp(64px, 9vw, 120px); }
-.gov-page .gov-ladder .gov-ladder-title { font-size: clamp(36px, 5.4vw, 64px); }
+.gov-page .gov-ladder-head:not(.sky) .gov-ladder-title { font-size: clamp(36px, 5.4vw, 64px); }
 .gov-page { background: var(--bg); color: var(--ink); }
 .gov-page .gov-wide {
   max-width: var(--maxw);

@@ -1,223 +1,98 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import SenatorSlides from './SenatorSlides'
+import LetterStarter from './LetterStarter'
 import LookupStudy from './LookupStudy'
-import { LookupAction, LookupBand } from './ClosingCta'
-import { displayName } from '../utils/tellYourRepDraft'
-import { toStateName } from '../utils/states'
-import { getFeaturedMembers } from '../services/congress'
-import BillReader from './BillReader'
-import { rollCallHref } from '../services/floorVotes'
-import { getMemberRecord } from '../services/memberRecord'
+import { LookupBand } from './ClosingCta'
+import RecordPhone from './RecordPhone'
 import SEO from './SEO'
+import VoteCrowd from './VoteCrowd'
+import ZipField from './ZipField'
+import { FEATURED_VOTE, FEATURED_VOTES } from '../data/featuredVote'
 import { LANDING_FAQ as FAQ } from '../data/landingFaq'
-import { HOME_TITLE, HOME_DESCRIPTION, HOME_H1, HOME_MISSION, HOME_FEATURES, homeJsonLdGraph } from '../data/homeSeo'
-import { recordPath } from '../../shared/memberRecord.js'
+import { newSenatorsCopy } from '../data/newCongress'
+import { HOME_TITLE, HOME_DESCRIPTION, HOME_H1, HOME_MISSION, homeJsonLdGraph } from '../data/homeSeo'
 import '../styles/Landing.css'
 
-function voteDate(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-  })
-}
+const [H1_START, H1_END] = HOME_H1.split(/(?<=,) /)
 
-const NO_RECORD = 'The record could not be loaded right now.'
 function Landing() {
-  const [featuredMembers, setFeaturedMembers] = useState([])
-  const [featuredRecord, setFeaturedRecord] = useState(null)
-  // Failures end the skeletons: a mock shows a one-line fallback instead of
-  // loading forever.
-  const [membersFailed, setMembersFailed] = useState(false)
-  const [recordFailed, setRecordFailed] = useState(false)
-
-  // These are examples from the current roster, never a guessed local delegation.
-  useEffect(() => {
-    let cancelled = false
-    getFeaturedMembers(3)
-      .then((members) => {
-        if (cancelled) return
-        if (members?.length) setFeaturedMembers(members)
-        else { setMembersFailed(true); setRecordFailed(true) }
-      })
-      .catch(() => { if (!cancelled) { setMembersFailed(true); setRecordFailed(true) } })
-    return () => { cancelled = true }
-  }, [])
-
-  // The vote record illustration: the real card for the first
-  // featured member. Best-effort; a skeleton while it loads, a one-line
-  // fallback if it fails.
-  const recordMemberId = featuredMembers[0]?.bioguideId
-  useEffect(() => {
-    if (!recordMemberId) return undefined
-    let cancelled = false
-    getMemberRecord(recordMemberId)
-      .then((r) => {
-        if (cancelled) return
-        if (r) setFeaturedRecord(r)
-        else setRecordFailed(true)
-      })
-      .catch(() => { if (!cancelled) setRecordFailed(true) })
-    return () => { cancelled = true }
-  }, [recordMemberId])
-
-  // The find feature's illustration, built from real members, with a skeleton fallback.
-  const repsRows = featuredMembers.length ? featuredMembers : membersFailed ? [] : [null, null, null]
-  const repsVisual = (
-    <div className="mock mock-reps">
-      {membersFailed && <p className="mk-unavailable">Members could not be loaded right now.</p>}
-      {repsRows.map((m, i) => {
-        const bioguideId = m?.bioguideId
-        const photo = m && (m.imageUrl || m.photoFallbackUrl)
-        const partyKey = (m?.party || '').toLowerCase()
-        const party = { d: 'Democrat', r: 'Republican', i: 'Independent' }[partyKey] || m?.party
-        const Row = m ? Link : 'div'
-        return (
-          <Row className="mk-rep" key={bioguideId || i} to={m ? recordPath(bioguideId, displayName(m.name)) : undefined}>
-            {photo ? (
-              <img
-                className="mk-avatar"
-                src={photo}
-                alt=""
-                loading="lazy"
-                onError={(e) => {
-                  // High-res unitedstates portrait failed (e.g. a brand-new
-                  // member): fall back to the API's own portrait, then hide.
-                  const el = e.currentTarget
-                  const fb = m.photoFallbackUrl
-                  if (fb && el.dataset.fb !== '1') { el.dataset.fb = '1'; el.src = fb }
-                  else el.style.visibility = 'hidden'
-                }}
-              />
-            ) : (
-              <span className="mk-avatar" />
-            )}
-            <span className="mk-lines">
-              {m ? <b>{displayName(m.name)}</b> : <b className="mk-skel" />}
-              {m
-                ? <small>{[m.chamber === 'senate' ? 'Senate' : 'House', toStateName(m.state), party].filter(Boolean).join(' · ')}</small>
-                : <small className="mk-skel mk-skel-sm" />}
-            </span>
-          </Row>
-        )
-      })}
-    </div>
-  )
-
-  // The vote record feature: the real one-screen record card for a featured member,
-  // laid out like their profile (photo, seat, totals, latest votes).
-  const rs = featuredRecord?.stats
-  const recordPhoto = featuredRecord ? (featuredMembers[0]?.imageUrl || featuredRecord.photo_url || featuredMembers[0]?.photoFallbackUrl) : null
-  const recordVisual = (
-    <div className="mock mock-record">
-      {featuredRecord ? (
-        <>
-          <div className="mk-rec-head">
-            {recordPhoto ? (
-              <img
-                className="mk-rec-photo"
-                src={recordPhoto}
-                alt=""
-                loading="lazy"
-                onError={(e) => {
-                  const el = e.currentTarget
-                  const fb = featuredMembers[0]?.photoFallbackUrl
-                  if (fb && el.dataset.fb !== '1') { el.dataset.fb = '1'; el.src = fb }
-                  else el.style.visibility = 'hidden'
-                }}
-              />
-            ) : <span className="mk-rec-photo" />}
-            <span className="mk-rec-id">
-              <b>{displayName(featuredRecord.name)}</b>
-              <small>{featuredRecord.chamber === 'senate' ? 'U.S. Senate' : 'U.S. House'} · {toStateName(featuredRecord.state)}</small>
-            </span>
-          </div>
-          {rs && (
-            <div className="mk-rec-stats">
-              <span><b>{rs.total}</b><small>Votes held</small></span>
-              <span><b>{rs.cast}</b><small>Votes cast</small></span>
-              <span><b>{rs.notVoting}</b><small>Didn’t vote</small></span>
-            </div>
-          )}
-          {(featuredRecord.recentVotes || []).slice(0, 3).map((v) => (
-            <Link className="mk-rec-vote" key={v.roll_call_id} to={v.path || rollCallHref(v.roll_call_id)}>
-              <span className="mk-desc">{[v.bill?.label || (v.roll && `Vote ${v.roll}`), v.bill?.title || v.question?.replace(/^On Agreeing to the Resolution$/i, 'Approve the resolution')].filter(Boolean).join(' · ')}</span>
-              {v.position && <span className={`mk-pos ${String(v.position).toLowerCase().replace(/\s+/g, '-')}`}>{{ Yea: 'Yes', Nay: 'No' }[v.position] || v.position}</span>}
-            </Link>
-          ))}
-        </>
-      ) : recordFailed ? (
-        <p className="mk-unavailable">{NO_RECORD}</p>
-      ) : (
-        <>
-          <div className="mk-rec-head"><span className="mk-rec-photo" /><b className="mk-skel" style={{ width: 140, maxWidth: 'none', height: 14 }} /></div>
-          <span className="mk-skel" style={{ width: '80%', maxWidth: 'none', marginTop: 14 }} />
-          <span className="mk-skel" style={{ width: '64%', maxWidth: 'none', marginTop: 8 }} />
-        </>
-      )}
-    </div>
-  )
-
-  const VISUALS = { find: repsVisual, activity: <BillReader />, votes: recordVisual }
-  const exampleVote = featuredRecord?.recentVotes?.[0]
-  const votePath = exampleVote?.path || rollCallHref(exampleVote?.roll_call_id)
-  const exampleName = featuredRecord && displayName(featuredRecord.name)
-  const LINK_OVERRIDES = {
-    votes: featuredRecord && { to: recordPath(featuredRecord.id, featuredRecord.name), label: 'Full voting record' },
-  }
-  function renderFeature(feature) {
-    const link = LINK_OVERRIDES[feature.id] || { to: feature.href, label: feature.label }
-    return (
-      <article className={`feature feature-${feature.id}`} key={feature.id}>
-        <div className="feature-text">
-          <h2>{feature.title}</h2>
-          <p>{feature.id === 'votes' && exampleVote?.voted_at && voteDate(exampleVote.voted_at)
-            ? `See ${exampleName}’s voting record through ${voteDate(exampleVote.voted_at)}.`
-            : feature.body}</p>
-          <Link className="btn-text feature-link" to={link.to}>{link.label}</Link>
-          {feature.id === 'votes' && votePath && (
-            <Link className="btn-text feature-link" to={votePath + '#tell-your-rep'}>Write about the latest vote</Link>
-          )}
-        </div>
-        <div className="feature-visual">{VISUALS[feature.id]}</div>
-      </article>
-    )
-  }
-
+  const newSenators = newSenatorsCopy()
   return (
     <div className="bw landing">
       <SEO fullTitle={HOME_TITLE} description={HOME_DESCRIPTION} path="/" schema={homeJsonLdGraph({ dateModified: null })} />
 
-      {/* ===== HERO: centered question and lookup ===== */}
-      <section className="hero">
+      {/* ===== HERO: the Capitol under its own sky, and the lookup ===== */}
+      <section className="hero sky">
         <div className="hero-inner">
-          <h1 className="hero-title">{HOME_H1}</h1>
+          <h1 className="hero-title">{H1_START} <span>{H1_END}</span></h1>
           <p className="hero-mission">{HOME_MISSION}</p>
-          <LookupAction />
+          <ZipField />
           <LookupStudy />
+        </div>
+        <div className="hero-building">
+          <picture>
+            <source media="(max-width: 760px)" srcSet="/sky/capitol-phone.webp" />
+            <img src="/sky/capitol-2000.webp" srcSet="/sky/capitol-2000.webp 2000w, /sky/capitol-3360.webp 3360w" sizes="max(107vw, 1500px)"
+              width="3360" height="2799" alt="The United States Capitol under a deep blue sky" />
+          </picture>
         </div>
       </section>
 
-      <SenatorSlides />
+      {/* ===== ONE REAL VOTE: every senator, grouped by how they voted ===== */}
+      <section className="home-vote" aria-labelledby="home-vote-h">
+        <div className="say">
+          <h2 id="home-vote-h">{FEATURED_VOTE.title}</h2>
+          <p>The {FEATURED_VOTE.chamber}, {FEATURED_VOTE.date}. Choose any face to see who it is.</p>
+        </div>
+        <VoteCrowd votes={FEATURED_VOTES} />
+      </section>
 
-      {/* ===== FEATURES: one idea per section, a simple real-data image each ===== */}
-      <section className="features">
-        {HOME_FEATURES.map(renderFeature)}
+      <section className="does" aria-labelledby="does-h">
+        <h2 id="does-h">What The Bill Does</h2>
+        <div className="does-lines">
+          {FEATURED_VOTE.does.map(([lead, rest]) => <p key={lead}><b>{lead}</b>{rest}</p>)}
+        </div>
+        <p className="does-source">Plain English summary, written by AI from the <Link to={FEATURED_VOTE.billPath}>bill text</Link>. Count from the <a href={FEATURED_VOTE.source}>official Senate record</a>.</p>
+        <div className="does-links">
+          <Link className="btn-outline" to={FEATURED_VOTE.path}>See the full vote</Link>
+          <Link className="btn-text" to="/this-week">Recent votes</Link>
+        </div>
+      </section>
+
+      <section className="home-record" aria-labelledby="home-record-h">
+        <div className="say"><h2 id="home-record-h">Know Their Record</h2></div>
+        <RecordPhone />
+      </section>
+
+      <section className="home-write" aria-labelledby="home-write-h">
+        <div className="say">
+          <h2 id="home-write-h">Tell Them What You Think</h2>
+          <p>BallotWatch starts the message. You make it yours.</p>
+        </div>
+        <LetterStarter />
+      </section>
+
+      <section className="home-incoming" aria-labelledby="home-incoming-h">
+        <div className="say">
+          <h2 id="home-incoming-h">{newSenators.title}</h2>
+          <p>{newSenators.body}</p>
+        </div>
+        <figure>
+          <img src="/gov/primer-vote.jpg" width="1400" height="914" alt="Senators seated at their desks in the Senate chamber" loading="lazy" />
+          <figcaption>The Senate in 2010. Photo by the U.S. Senate Photo Studio.</figcaption>
+        </figure>
+        <Link className="btn-outline" to="/incoming-congress">{newSenators.link}</Link>
       </section>
 
       {/* ===== FAQ: one question open at a time ===== */}
       <section className="faq" aria-labelledby="faq-title">
-        <div className="faq-inner">
-          <h2 id="faq-title">Common Questions</h2>
-          <div className="faq-list">
-            {FAQ.map((item) => (
-              <details key={item.q} className="faq-item" name="landing-faq">
-                <summary>{item.q}</summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
-          </div>
+        <h2 id="faq-title">Common Questions</h2>
+        <div className="faq-list">
+          {FAQ.map((item) => (
+            <details key={item.q} className="faq-item" name="landing-faq">
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
         </div>
       </section>
 

@@ -36,7 +36,7 @@ function OpenSourcePage() {
         path="/open"
       />
 
-      <section className="open-hero">
+      <section className="open-hero sky">
         <div className="open-hero-copy">
           <h1>Congressional Records You Can Download, Inspect And Reuse</h1>
           <p>

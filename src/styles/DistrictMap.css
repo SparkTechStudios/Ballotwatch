@@ -146,7 +146,7 @@
 }
 
 .tooltip-district {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   color: var(--ink-2);
 }

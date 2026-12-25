@@ -120,7 +120,7 @@ export function renderThisWeekBody(data) {
   const updated = data.updatedAt ? `<p class="ip-updated">Data updated ${e(fmtDate(data.updatedAt))}.</p>` : ''
   return chrome(`<div class="bw twof-page">
   <div class="info-page ip-wide">
-    <section class="ip-hero"><div class="ip-inner">
+    <section class="ip-hero sky"><div class="ip-inner">
       <h1 class="ip-title">${e(THIS_WEEK_H1)}</h1>
       <p class="ip-lede">${e(THIS_WEEK_LEDE)}</p>
       ${updated}
@@ -218,7 +218,7 @@ export function developersMeta() {
 export function renderDevelopersBody() {
   const endpoints = ENDPOINTS.map(([code, text]) => `<li><code>${e(code)}</code><p>${e(text)}</p></li>`).join('')
   return chrome(`<div class="bw dev-portal">
-  <section class="dev-hero">
+  <section class="dev-hero sky">
     <h1>${e(DEVELOPERS_H1)}</h1>
     <p class="dev-hero-subtitle">${e(DEVELOPERS_LEDE)}</p>
     <p><a href="/developers/docs">Read the docs</a> · <a href="/open">Explore open data</a> · <a href="/developers/keys">Get a free API key</a></p>

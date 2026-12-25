@@ -18,30 +18,9 @@
   margin: 0;
 }
 
-.dev-hero {
-  text-align: center;
-  padding: clamp(24px, 5vw, 64px) 0 0;
-}
-
-.dev-hero h1 {
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-  max-width: 30ch;
-  margin: 0 auto 20px;
-}
-
-.dev-hero-subtitle {
-  font-size: 18px;
-  color: var(--ink-2);
-  max-width: 600px;
-  margin: 0 auto 32px;
-  line-height: 1.6;
-}
-
 .dev-hero-actions {
   display: flex;
+  margin-top: 32px;
   gap: 12px 20px;
   justify-content: center;
   align-items: center;

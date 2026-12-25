@@ -221,7 +221,7 @@ function ChamberPage() {
     <div className="chamber-page">
       <SEO title={seoTitle} description={seoDescription} />
 
-      <header className="chamber-header">
+      <header className="chamber-header sky">
         <h1 className="chamber-title">
           The {chamberView === 'house' ? 'House' : 'Senate'} Chamber
           <InfoDot id={chamberView === 'house' ? 'house' : 'senate'} />

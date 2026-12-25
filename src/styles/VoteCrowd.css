@@ -1,0 +1,94 @@
+/* A vote as a crowd (VoteCrowd.jsx): every portrait is one unit, so the two
+   groups are the count. --c is one portrait, --r the height of a row. */
+.crowd {
+  --gap: clamp(44px, 5vw, 76px);
+  --c: min((100vw - var(--gutter) * 2 - var(--gap)) / 17.5, 70px);
+  --r: calc(var(--c) * .9);
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--c) * var(--yes-cols)) calc(var(--c) * var(--no-cols));
+  column-gap: var(--gap);
+  width: calc(var(--c) * 17.5 + var(--gap));
+  margin: clamp(48px, 6vw, 88px) auto 0;
+  text-align: left;
+}
+.crowd-count {
+  display: flex;
+  align-items: baseline;
+  gap: .05em;
+  margin: 0 0 0 -.014em;
+  color: var(--ink);
+  font-size: min(18.6vw, 272px);
+  font-weight: 680;
+  line-height: .76;
+  letter-spacing: -0.07em;
+}
+.crowd-word { margin-left: .24em; font-size: .21em; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+.crowd-who { margin: 24px 0 0; padding-left: calc(var(--c) * .055); color: var(--ink-2); font-size: 17px; line-height: 1.35; letter-spacing: -0.012em; }
+.crowd-side { display: flex; flex-direction: column; min-width: 0; }
+.crowd-faces { position: relative; box-sizing: content-box; margin-top: clamp(32px, 3.4vw, 48px); }
+.crowd-yes .crowd-faces { height: calc(var(--r) * (var(--yes-rows) - 1) + var(--c)); }
+.crowd-no .crowd-faces { height: calc(var(--r) * max(var(--no-rows) - 1, 0) + var(--c)); }
+.crowd-face {
+  position: absolute;
+  left: calc(var(--x) * var(--c));
+  top: calc(var(--y) * var(--r));
+  width: var(--c);
+  height: var(--c);
+  padding: calc(var(--c) * .055);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.crowd-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+  border-radius: 50%;
+  background: var(--surface-dim);
+  outline: 1px solid rgba(16, 22, 31, .1);
+  outline-offset: -1px;
+  transition: transform .2s var(--ease), box-shadow .2s;
+}
+.crowd-face:hover img { transform: scale(1.1); }
+.crowd-face:hover, .crowd-face[aria-expanded="true"] { z-index: 2; }
+.crowd-face[aria-expanded="true"] img { transform: scale(1.1); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+.crowd-face:focus-visible { z-index: 3; outline: 3px solid var(--accent); outline-offset: 0; }
+.crowd-absent { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: center; gap: 16px; margin-top: 56px; }
+.crowd-absent .crowd-faces { flex: none; width: calc(var(--c) * min(var(--n), 10)); height: var(--c); margin: 0; }
+.crowd-absent p { margin: 0; color: var(--ink-2); font-size: 18px; }
+
+.crowd-pop {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: min(344px, calc(100vw - 40px));
+  padding: 14px;
+  border-radius: 24px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-broad-lg);
+  color: var(--ink-2);
+  text-align: left;
+}
+.crowd-pop img { flex: none; width: 84px; height: 103px; object-fit: cover; border-radius: 14px; background: var(--surface-dim); }
+.crowd-pop p { margin: 0; font-size: 17px; line-height: 1.35; }
+.crowd-pop b { display: block; margin-bottom: 4px; color: var(--ink); font-size: 20px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.15; }
+.crowd-pop strong { color: var(--ink); font-weight: 650; }
+.crowd-pop a { display: block; width: fit-content; padding-top: 6px; color: var(--accent); font-weight: 600; text-decoration: none; }
+.crowd-pop a:hover { color: var(--accent-hover); }
+.crowd.is-waiting :is(.crowd-face, .crowd-count, .crowd-who, .crowd-absent > p) { opacity: 0; }
+
+/* The same crowd, stacked: every portrait is still one size on both sides. */
+@media (max-width: 900px) {
+  .crowd { --gap: 72px; --c: min((100vw - 40px) / 7, 62px); width: calc(var(--c) * 7); grid-template-columns: minmax(0, 1fr); row-gap: var(--gap); }
+  .crowd-face { left: calc(var(--px) * var(--c)); top: calc(var(--py) * var(--r)); }
+  .crowd-count { font-size: min(56vw, 250px); }
+  .crowd-yes .crowd-faces { height: calc(var(--r) * (var(--yes-rows-phone) - 1) + var(--c)); }
+  .crowd-no .crowd-faces { height: calc(var(--r) * max(var(--no-rows-phone) - 1, 0) + var(--c)); }
+  .crowd-absent { margin-top: -16px; justify-content: flex-start; }
+}

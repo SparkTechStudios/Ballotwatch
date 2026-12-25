@@ -31,7 +31,7 @@
   .senate-person { animation: senator-in .24s ease-out; }
 }
 @keyframes senator-in { from { transform: translateX(12%); opacity: 0; } }
-.senate-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 380px; margin-top: 8px; color: var(--ink-2); font: 16px var(--mono); }
+.senate-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 380px; margin-top: 8px; color: var(--ink-2); font: 16px var(--sans); }
 .transition-profile header { margin: 42px 0 28px; gap: 24px; }
 .transition-profile header h1 { margin: 0 0 8px; }
 .transition-profile header p { margin: 0; }
@@ -40,7 +40,7 @@
 
 .transition-profile h2 { margin: 36px 0 12px; }
 .transition-profile p, .transition-page section p { color: var(--ink-2); font-size: 18px; line-height: 1.55; margin-bottom: 16px; }
-.transition-page input { display: block; width: min(100%,520px); margin: 0 auto 20px; border-radius: 14px; background: var(--surface); color: var(--ink); padding: 16px; font: inherit; border: 1px solid var(--ink-3); }
+.transition-page input { display: block; width: min(100%,460px); min-height: 60px; margin: 0 auto 20px; border: 0; border-radius: 999px; background: var(--surface-dim); color: var(--ink); padding: 0 28px; font: inherit; font-size: 18px; }
 .transition-page nav { display:flex; flex-wrap: wrap; justify-content:center; column-gap: 20px; }
 .transition-page nav .btn-text, .transition-page section .btn-text,
 .transition-profile .btn-text, .senate-slides .btn-text { display: inline-flex; align-items: center; min-height: 44px; }

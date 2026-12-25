@@ -13,7 +13,7 @@ function HowItWorksPage() {
         path="/how-it-works"
       />
       <article className="how-article">
-        <section className="ip-hero">
+        <section className="ip-hero sky">
           <h1 className="ip-title">How BallotWatch Works</h1>
           <p className="ip-lede">What does a vote to strike one paragraph mean for a retired teacher?</p>
         </section>

@@ -29,7 +29,7 @@ function PrivacyPage() {
         path="/privacy"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">Privacy Notice</h1>
           <p className="ip-lede">

@@ -128,7 +128,7 @@ export default function GuestRepresentativeLookup() {
     <div className="my-politician guest-lookup">
       <SEO noindex title="Find My Representative" path={GUEST_LOOKUP_PATH}
         description="Find your House member and senators and read their votes." />
-      <div className="page-header">
+      <div className="page-header sky">
         <h1>Find Your Representatives</h1>
       </div>
 

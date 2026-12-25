@@ -28,53 +28,11 @@
 
 /* ----- Header ----- */
 
-.chamber-header {
-  margin-bottom: 32px;
-}
-
-.chamber-title {
-  font-family: var(--display);
-  font-size: clamp(36px, 5.4vw, 64px);
-  font-weight: 600;
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  margin: 0 0 12px 0;
-  color: var(--ink);
-}
-
-.chamber-subtitle {
-  font-family: var(--sans);
-  font-size: clamp(20px, 2vw, 24px);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: var(--ink-2);
-  margin-bottom: 8px;
-}
-
-.chamber-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 20px;
-  font-size: 15px;
-  color: var(--ink-2);
-}
-
-.chamber-caption {
-  font-family: var(--mono);
-  font-size: 14px;
-  color: var(--ink-2);
-}
-
-.chamber-header-aside {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink);
-}
+/* The sky carries the title; its lines are white and centred. */
+.chamber-header .chamber-subtitle { margin-top: 16px; font-size: clamp(20px, 1.8vw, 26px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+.chamber-header .chamber-meta { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 20px; margin-top: 8px; font-size: 17px; }
+.chamber-header-aside { display: inline-flex; align-items: center; gap: 8px; }
+.chamber-header .chamber-fidelity-dot-inline { background: #fff; }
 
 /* Fidelity dots: one colour per tier, shared by the header, the scrubber
    and the methodology page. */
@@ -169,7 +127,7 @@ dt .chamber-fidelity-dot-inline {
 
 .desk-number,
 .desk-number-mobile {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-weight: 400;
   fill: var(--ink-2);
 }
@@ -229,7 +187,7 @@ dt .chamber-fidelity-dot-inline {
 }
 
 .chamber-readout-meta {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--ink-2);
 }
@@ -315,7 +273,7 @@ dt .chamber-fidelity-dot-inline {
 }
 
 .composition-count {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   color: var(--ink-2);
   margin-left: 8px;
 }
@@ -330,7 +288,7 @@ dt .chamber-fidelity-dot-inline {
 }
 
 .house-composition-totals {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   color: var(--ink-2);
   margin-bottom: 20px;
@@ -462,7 +420,7 @@ dt .chamber-fidelity-dot-inline {
 
 .chamber-scrubber-tick {
   position: absolute;
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   line-height: 20px;
   color: var(--ink-2);
@@ -490,7 +448,7 @@ dt .chamber-fidelity-dot-inline {
   top: -24px;
   left: 50%;
   transform: translateX(-50%);
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   line-height: 20px;
   font-weight: 600;
@@ -613,7 +571,7 @@ dt .chamber-fidelity-dot-inline {
 .chamber-drawer-row-meta,
 .chamber-drawer-row-years,
 .chamber-drawer-row-party {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--ink-2);
   margin-top: 2px;
@@ -709,7 +667,7 @@ dt .chamber-fidelity-dot-inline {
 
 .historic-moment-item-meta {
   display: block;
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 400;
   color: var(--ink-2);
@@ -737,7 +695,7 @@ dt .chamber-fidelity-dot-inline {
 }
 
 .historic-moment-detail-tally {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   color: var(--ink-2);
   margin-bottom: 12px;
@@ -866,7 +824,7 @@ dt .chamber-fidelity-dot-inline {
 }
 
 .chamber-methodology-body code {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   color: var(--ink);
 }

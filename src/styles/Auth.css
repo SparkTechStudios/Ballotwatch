@@ -3,7 +3,7 @@
    Case heading, one line, soft-filled fields and one primary pill. */
 
 .auth-page {
-  min-height: calc(100vh - 68px);
+  min-height: calc(100vh - var(--nav-h));
   background: var(--bg);
   display: grid;
   place-items: center;
@@ -21,13 +21,13 @@
   margin-bottom: 32px;
 }
 
-/* The Capitol mark, drawn in ink with no tile behind it. */
+/* The Capitol mark, in the sky blue with no tile behind it. */
 .auth-mark {
   display: block;
   width: 64px;
   height: 36px;
   margin: 0 auto 24px;
-  background-color: var(--ink);
+  background-color: var(--accent);
   -webkit-mask: url('/capitol-logo.svg') center / contain no-repeat;
   mask: url('/capitol-logo.svg') center / contain no-repeat;
   forced-color-adjust: none;

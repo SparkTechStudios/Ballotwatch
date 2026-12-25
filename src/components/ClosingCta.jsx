@@ -16,12 +16,21 @@ export function showsClosingCta(pathname) {
   return !SKIP.some((re) => re.test(pathname)) && !isGatedPath(pathname)
 }
 
+// The words follow the page: a vote page asks about that vote.
+export function closingTitle(pathname) {
+  return /^\/vote\//i.test(pathname) ? 'How Did Yours Vote?' : 'Who Speaks For You?'
+}
+
 export function LookupBand() {
+  const { pathname } = useLocation()
   return (
     <section className="closing-cta finale" aria-labelledby="closing-cta-title">
-      <div className="closing-cta-band">
-        <h2 id="closing-cta-title">See How Your Reps Voted</h2>
+      <div className="closing-cta-copy">
+        <h2 id="closing-cta-title">{closingTitle(pathname)}</h2>
         <LookupAction />
+      </div>
+      <div className="closing-cta-dome">
+        <img src="/sky/dome-1800.webp" srcSet="/sky/dome-1800.webp 1800w, /sky/dome-3200.webp 3200w" sizes="max(100vw, 3300px)" width="4000" height="2130" alt="" loading="lazy" />
       </div>
     </section>
   )

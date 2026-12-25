@@ -23,7 +23,7 @@ function MethodologyIndex() {
         path="/methodology"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">How Each Number Is Made</h1>
           <p className="ip-lede">
@@ -54,7 +54,7 @@ function MethodologyDetail({ page }) {
         path={`/methodology/${page.slug}`}
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">{titleCase(page.title)}</h1>
           <p className="ip-lede">{page.dek}</p>

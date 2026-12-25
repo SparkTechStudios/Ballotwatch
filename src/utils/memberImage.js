@@ -24,6 +24,11 @@ export function congressImageUrl(bioguideId) {
   return bioguideId ? `https://unitedstates.github.io/images/congress/450x550/${bioguideId}.jpg` : null
 }
 
+// The same portrait at about a third of the weight, for faces under 100px.
+export function congressThumbUrl(bioguideId) {
+  return bioguideId ? `https://unitedstates.github.io/images/congress/225x275/${bioguideId}.jpg` : null
+}
+
 // The official Biographical Directory photo, used as the onError fallback for a
 // member not yet in the unitedstates collection (everyone sworn in after the
 // collection's last update). The old fallback, congress.gov's

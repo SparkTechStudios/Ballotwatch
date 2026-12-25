@@ -73,10 +73,12 @@ function GovernmentLadder({ linkTo = '/government', linkLabel = 'Meet the 15 dep
   return (
     <section className="gov-ladder" aria-labelledby="gov-ladder-title">
       <div className="gov-ladder-inner">
-        <Heading id="gov-ladder-title" className="gov-ladder-title">Who Runs The Government</Heading>
-        <p className="gov-ladder-lede">
-          Congress writes the laws. The executive branch puts them into practice.
-        </p>
+        <div className={headingLevel === 'h1' ? 'gov-ladder-head sky' : 'gov-ladder-head'}>
+          <Heading id="gov-ladder-title" className="gov-ladder-title">Who Runs The Government</Heading>
+          <p className="gov-ladder-lede">
+            Congress writes the laws. The executive branch puts them into practice.
+          </p>
+        </div>
 
         <div className="gov-ladder-stage">
           <div className="gov-film">

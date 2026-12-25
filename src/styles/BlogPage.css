@@ -3,25 +3,6 @@
 
 .blog-page { width: 100%; max-width: 760px; margin: 0 auto; }
 
-.blog-header { padding-top: clamp(16px, 4vw, 56px); margin-bottom: 40px; text-align: center; }
-.blog-header h1 {
-  margin: 0;
-  font-family: var(--serif);
-  font-weight: 600;
-  font-size: clamp(36px, 5.4vw, 64px);
-  line-height: 1.02;
-  letter-spacing: -0.04em;
-  color: var(--ink);
-}
-.blog-subtitle {
-  max-width: 36rem;
-  margin: 24px auto 0;
-  font-size: clamp(17px, 1.6vw, 19px);
-  line-height: 1.55;
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-
 .blog-filters { margin-bottom: 16px; }
 .blog-results-info { margin-bottom: 40px; font-size: 16px; color: var(--ink-3); }
 

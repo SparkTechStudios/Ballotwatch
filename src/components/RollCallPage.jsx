@@ -4,6 +4,10 @@ import { getRollCall, fromPrerender } from '../services/rollCall'
 import SEO from './SEO'
 import TellYourRep from './TellYourRep'
 import { InfoDot } from './Term'
+import VoteCrowd from './VoteCrowd'
+import { toStateName } from '../utils/states'
+import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
+import { absentLine, partyLine, sayPosition, voteHeadline } from '../../shared/voteWords.js'
 import { termForQuestion } from '../../shared/glossary.js'
 import { voteRef } from '../utils/tellYourRepDraft'
 import '../styles/RollCall.css'
@@ -11,7 +15,8 @@ import { memberPath } from '../../shared/memberSlug.js'
 
 const ORD = (n) => { const v = n % 100; const s = ['th', 'st', 'nd', 'rd']; return `${n}${s[(v - 20) % 10] || s[v] || s[0]}` }
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : ''
-const partyShort = (p) => { const s = String(p || ''); return /^dem/i.test(s) ? 'D' : /^rep/i.test(s) ? 'R' : /^ind/i.test(s) ? 'I' : s.slice(0, 1) }
+const SIDE = { Yea: 'yes', Nay: 'no' }
+const seatText = (m) => [m.party, `${toStateName(m.state) || m.state || ''}${m.district && m.district !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
 // Same rule as api/_lib/rollCallResult.js resultKind.
 const resultKind = (r) => !r ? '' : /^passed|invoked|confirmed|agreed|overridden|^ratified$/i.test(r) ? 'passed' : 'failed'
 
@@ -54,8 +59,11 @@ function RollCallPage() {
     const q = filter.trim().toLowerCase()
     return rc.votes.filter((v) =>
       (position === 'all' || v.position === position) &&
-      (!q || String(v.member.name || '').toLowerCase().includes(q) || String(v.member.state || '').toLowerCase() === q))
+      (!q || String(v.member.name || '').toLowerCase().includes(q) || String(v.member.state || '').toLowerCase() === q || String(toStateName(v.member.state) || '').toLowerCase().startsWith(q)))
   }, [rc, filter, position])
+
+  // One stable list, so the crowd plays once and not on every keystroke.
+  const crowd = useMemo(() => (rc ? rc.votes.map((v) => ({ ...v.member, vote: SIDE[v.position] || 'absent', position: v.position })) : []), [rc])
 
   if (rc === undefined) {
     return <div className="rc rc-loading"><div className="loading-spinner" /><p>Loading the roll call…</p></div>
@@ -74,8 +82,8 @@ function RollCallPage() {
   const subject = rc.bill ? `${rc.bill.label}${rc.bill.title ? `: ${rc.bill.title}` : ''}` : (rc.description || '')
   const title = `${rc.chamber} Roll Call ${rc.number} (${ORD(rc.congress)} Congress)${rc.question ? `: ${rc.question}` : ''}`
   const description = `${rc.chamber} vote ${rc.number}, session ${rc.session} of the ${ORD(rc.congress)} Congress${rc.votedAt ? `, ${fmtDate(rc.votedAt)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${rc.tally ? `${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : ''}`
-  const total = rc.tally ? rc.tally.yea + rc.tally.nay : 0
-  const yeaPct = total ? (rc.tally.yea / total) * 100 : 0
+  const headline = voteHeadline(rc)
+  const senate = rc.chamberKey === 'senate' && rc.votes.length > 0 && rc.votes.length <= 110
   const questionTerm = termForQuestion(rc.question)
   const tellContext = {
     kind: 'vote',
@@ -91,65 +99,64 @@ function RollCallPage() {
     memberVotes: Object.fromEntries(rc.votes.map((v) => [v.member.id, v.position])),
   }
 
+  const asked = questionTerm ? <InfoDot id={questionTerm} /> : <InfoDot id="question" label="What this vote decided" />
+
   return (
     <article className="rc">
       <SEO title={title.slice(0, 110)} description={description.slice(0, 200)} path={path} type="article" />
 
-      <header className="rc-masthead">
-        <h1 className="rc-title">
-          {rc.question || 'Recorded vote'}
-          {questionTerm ? <InfoDot id={questionTerm} /> : <InfoDot id="question" label="What this vote decided" />}
-          {rc.bill && <> on <Link to={rc.bill.href}>{rc.bill.label}</Link></>}
-        </h1>
-        {rc.bill?.title
-          ? <p className="rc-standfirst">{rc.bill.title}</p>
-          : rc.description ? <p className="rc-standfirst">{rc.description}</p> : null}
-        <div className="rc-kicker">
-          {rc.chamber} · Roll call {rc.number}<InfoDot id="rollCall" label="Roll call" /> · Session {rc.session}<InfoDot id="session" /> · {ORD(rc.congress)} Congress{rc.votedAt ? ` · ${fmtDate(rc.votedAt)}` : ''}
-        </div>
+      <header className="rc-masthead sky sky-long">
+        <h1 className="rc-title">{headline.title}{headline.billLeads ? null : asked}</h1>
+        <p className="rc-standfirst">
+          {headline.billLeads
+            ? <>{headline.asked}{asked}{rc.bill && <> on <Link to={rc.bill.href}>{rc.bill.label}</Link></>}</>
+            : rc.bill ? <>On <Link to={rc.bill.href}>{rc.bill.label}</Link>{rc.bill.title && `: ${rc.bill.title}`}</> : rc.description}
+        </p>
+        <p className="rc-kicker">
+          {rc.chamber}{rc.votedAt ? ` · ${fmtDate(rc.votedAt)}` : ''} · Roll call {rc.number}<InfoDot id="rollCall" label="Roll call" /> · Session {rc.session}<InfoDot id="session" /> · {ORD(rc.congress)} Congress
+        </p>
+      </header>
 
+      <section className="rc-tally" aria-label="The count">
         {rc.tally ? (
-          <div className="rc-tally">
-            <div className="rc-tally-head">
-              <span className="rc-tally-numbers">
-                <span className="rc-yea">{rc.tally.yea} Yea</span><InfoDot id="yea" /> · <span className="rc-nay">{rc.tally.nay} Nay</span><InfoDot id="nay" />
-                {rc.tally.present ? <> · {rc.tally.present} Present<InfoDot id="present" /></> : null}
-                {rc.tally.notVoting ? <> · {rc.tally.notVoting} Not voting<InfoDot id="notVoting" /></> : null}
-              </span>
-              {rc.result && (
-                <span className="rc-result-wrap">
-                  <span className={`rc-result rc-result-${resultKind(rc.result)}`}>{rc.result}</span>
-                  <InfoDot id="voteResult" label={rc.result} />
-                </span>
-              )}
-            </div>
-            <div className="rc-tally-bar" aria-hidden="true">
-              <span className="rc-tally-yea" style={{ width: `${yeaPct.toFixed(1)}%` }} />
-              <span className="rc-tally-nay" style={{ width: `${(100 - yeaPct).toFixed(1)}%` }} />
-            </div>
-            {rc.party && (
-              <div className="rc-party">
-                By party<InfoDot id="partySplit" /> (yes–no): D {rc.party.dem.yea}–{rc.party.dem.nay} · R {rc.party.rep.yea}–{rc.party.rep.nay}
-                {rc.party.ind.yea + rc.party.ind.nay ? <> · I {rc.party.ind.yea}–{rc.party.ind.nay}</> : null}
-                <InfoDot id="party" label="D, R and I" />
+          <>
+            {senate ? (
+              <VoteCrowd
+                votes={crowd}
+                yesLine={partyLine(rc.party, 'yea')}
+                noLine={partyLine(rc.party, 'nay')}
+                absentLine={absentLine(rc.tally)}
+                terms={{ yes: <InfoDot id="yea" />, no: <InfoDot id="nay" />, absent: <InfoDot id="notVoting" /> }}
+              />
+            ) : (
+              <div className="rc-count">
+                <div><p className="crowd-count rc-yea"><span>{rc.tally.yea}</span> <span className="crowd-word">Yes<InfoDot id="yea" /></span></p><p className="crowd-who">{partyLine(rc.party, 'yea')}</p></div>
+                <div><p className="crowd-count rc-nay"><span>{rc.tally.nay}</span> <span className="crowd-word">No<InfoDot id="nay" /></span></p><p className="crowd-who">{partyLine(rc.party, 'nay')}</p></div>
+                <div className="rc-tally-bar" aria-hidden="true">
+                  <span className="rc-tally-yea" style={{ flexGrow: rc.tally.yea }} />
+                  <span className="rc-tally-nay" style={{ flexGrow: rc.tally.nay }} />
+                </div>
+                {absentLine(rc.tally) && <p className="rc-absent">{absentLine(rc.tally)}<InfoDot id="notVoting" /></p>}
               </div>
             )}
-          </div>
+            {rc.result && (
+              <p className={`rc-result rc-result-${resultKind(rc.result)}`}>{rc.result}<InfoDot id="voteResult" label={rc.result} /></p>
+            )}
+          </>
         ) : (
-          <p className="rc-standfirst rc-muted">Tally not yet recorded.</p>
+          <p className="rc-muted">Tally not yet recorded.</p>
         )}
-
         <div className="rc-actions">
-          {rc.sourceUrl && <a className="rc-action-btn btn-secondary btn-sm" href={rc.sourceUrl} target="_blank" rel="noopener noreferrer">Official record</a>}
-          {rc.bill?.source_url && <a className="rc-action-btn btn-secondary btn-sm" href={rc.bill.source_url} target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>}
+          {rc.sourceUrl && <a className="rc-action-btn btn-outline btn-sm" href={rc.sourceUrl} target="_blank" rel="noopener noreferrer">Official record</a>}
+          {rc.bill?.source_url && <a className="rc-action-btn btn-outline btn-sm" href={rc.bill.source_url} target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>}
         </div>
-      </header>
+      </section>
 
       <TellYourRep context={tellContext} />
 
       <section className="rc-section">
         <h2 className="rc-section-title">How Each Member Voted</h2>
-        <div className="rc-section-label">Every member · {rc.votes.length} recorded</div>
+        
         {rc.votes.length ? (
           <>
             <div className="rc-filter">
@@ -162,25 +169,26 @@ function RollCallPage() {
               />
               <div className="rc-filter-positions" role="group" aria-label="Filter by vote">
                 {['all', 'Yea', 'Nay', 'Present', 'Not Voting'].map((p) => (
-                  <button key={p} type="button" className={position === p ? 'btn-toggle is-active' : 'btn-toggle'} onClick={() => setPosition(p)}>{p === 'all' ? 'All' : p}</button>
+                  <button key={p} type="button" className={position === p ? 'btn-toggle is-active' : 'btn-toggle'} onClick={() => setPosition(p)}>{p === 'all' ? 'All' : sayPosition(p)}</button>
                 ))}
               </div>
             </div>
-            <div className="rc-table-wrap">
-              <table className="rc-table">
-                <thead><tr><th>Member</th><th>Party and state<InfoDot id="party" /></th><th>Vote</th></tr></thead>
-                <tbody>
-                  {visible.map((v) => (
-                    <tr key={v.member.id}>
-                      <td><Link to={memberPath(v.member.id, v.member.name)}>{v.member.name}</Link></td>
-                      <td className="rc-mono">{partyShort(v.member.party)}-{v.member.state || ''}{v.member.district ? `-${v.member.district}` : ''}</td>
-                      <td className={`rc-position rc-position-${v.position.toLowerCase().replace(/\s+/g, '-')}`}>{v.position}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!visible.length && <p className="rc-muted">No members match that filter.</p>}
-            </div>
+            <ul className="rc-list">
+              {visible.map((v) => (
+                <li key={v.member.id}>
+                  <img
+                    src={senate ? `/faces/${v.member.id}.webp` : congressThumbUrl(v.member.id)} width="56" height="56" alt="" loading="lazy"
+                    onError={(e) => {
+                      const el = e.currentTarget
+                      if (senate && !el.dataset.big) { el.dataset.big = '1'; el.src = congressThumbUrl(v.member.id) } else handleMemberPhotoError(e, v.member.id, (img) => { img.style.visibility = 'hidden' })
+                    }}
+                  />
+                  <span><Link to={memberPath(v.member.id, v.member.name)}>{v.member.name}</Link><small>{seatText(v.member)}</small></span>
+                  <strong className={`rc-position rc-position-${v.position.toLowerCase().replace(/\s+/g, '-')}`}>{sayPosition(v.position)}</strong>
+                </li>
+              ))}
+            </ul>
+            {!visible.length && <p className="rc-muted">No members match that filter.</p>}
           </>
         ) : (
           <p className="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>

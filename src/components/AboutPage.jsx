@@ -14,7 +14,7 @@ function AboutPage() {
         path="/about"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">An Open, Nonpartisan Record Of Congress</h1>
           <blockquote className="ip-quote">

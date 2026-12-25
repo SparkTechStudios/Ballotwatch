@@ -100,7 +100,7 @@ export function renderHomeBody(data) {
   const links = HOME_LINKS.map((l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`).join(' · ')
 
   return chrome(`<div class="bw landing">
-  <section class="hero">
+  <section class="hero sky">
     <div class="hero-inner">
       <h1 class="hero-title">${escapeHtml(HOME_H1)}</h1>
       <p class="hero-mission">${escapeHtml(HOME_MISSION)}</p>
@@ -186,7 +186,7 @@ export function renderStaticPage(shell, data) {
   // carry the headline and opening paragraph.
   const content = staticContent(data.path)
   const body = chrome(`<div class="bw info-page">
-  <section class="ip-hero"><div class="ip-inner">
+  <section class="ip-hero sky"><div class="ip-inner">
     <h1>${escapeHtml(data.page.h1)}</h1>
     <p class="ip-lede">${escapeHtml(data.page.lede)}</p>
   </div></section>

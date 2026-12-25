@@ -5,6 +5,7 @@ import { getMembersIndex, membersFromPrerender, groupMembers } from '../services
 import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberSeat } from '../../shared/membersIndex.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { ordinalCongress, partyLetter } from '../../shared/memberRecord.js'
+import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { toStateName } from '../utils/states'
 import '../styles/InfoPage.css'
 import '../styles/MembersIndex.css'
@@ -43,7 +44,7 @@ export default function MembersIndex() {
   return (
     <div className="bw info-page ip-wide members-index">
       <SEO title={membersIndexTitle(congress)} description={membersIndexDescription(congress)} path="/members" />
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">{MEMBERS_H1}</h1>
           <p className="ip-lede">
@@ -61,6 +62,8 @@ export default function MembersIndex() {
             <ul className="mi-list">
               {groups[key].map((m) => (
                 <li key={m.id}>
+                  <img className="mi-face" src={congressThumbUrl(m.id)} width="56" height="56" alt="" loading="lazy"
+                    onError={(e) => handleMemberPhotoError(e, m.id, (img) => { img.style.visibility = 'hidden' })} />
                   <Link to={memberPath(m.id, m.name)}>{m.name}</Link>{' '}
                   <span className="mi-meta">{partyLetter(m.party)} · {toStateName(m.state) || m.state} · {memberSeat(m)}</span>
                 </li>

@@ -29,7 +29,7 @@
   justify-content: center;
   gap: 4px;
   margin-bottom: 16px;
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 .pricing-dollar { font-size: 28px; color: var(--ink-2); }

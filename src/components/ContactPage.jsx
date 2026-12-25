@@ -19,7 +19,7 @@ function ContactPage() {
         path="/contact"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">How To Reach Us</h1>
           <p className="ip-lede">

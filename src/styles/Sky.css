@@ -1,0 +1,155 @@
+/* ============================================================
+   The sky: one photograph of the U.S. Capitol, used three ways.
+   - .sky           the header of a public page: a short band with the top of
+                    the dome rising at its foot
+   - .sky.sky-plain the same sky without the building (member and bill pages,
+                    where a portrait or a long title takes its place)
+   - .closing-cta   the band every public page ends on
+   The home page's hero (Landing.css) is the full photograph.
+   Any page that opens on .sky gets the clear masthead (broadsheet.css).
+   The colours come from the photograph itself, so a taller band continues its
+   sky with no visible join. The band is drawn by ::before at the full width of
+   the window, so .sky can sit inside a narrower column.
+   ============================================================ */
+
+.sky {
+  --peek: clamp(112px, 9.4vw, 168px);
+  --photo: max(1080px, 107vw);
+  position: relative;
+  isolation: isolate;
+  margin-top: calc(var(--nav-h) * -1);
+  padding: calc(var(--nav-h) + clamp(34px, 3.4vw, 64px)) 20px calc(var(--peek) + clamp(30px, 2.8vw, 48px));
+  color: #fff;
+  text-align: center;
+}
+.sky::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  background: var(--sky-top) url('/sky/capitol-2000.webp') calc(50% + var(--photo) * .0003) calc(100% + var(--photo) * .39665 - var(--peek)) / var(--photo) auto no-repeat;
+}
+@media (min-width: 1500px), (min-resolution: 1.5dppx) and (min-width: 900px) {
+  .sky::before { background-image: url('/sky/capitol-3360.webp'); }
+}
+.sky.sky-plain {
+  --peek: 0px;
+  padding-bottom: clamp(48px, 5vw, 80px);
+}
+.sky.sky-plain::before { background: linear-gradient(var(--sky-top), var(--sky)); }
+
+.app .sky:not(.hero) :is(h1, .ip-title) {
+  max-width: 18ch;
+  margin: 0 auto;
+  color: #fff;
+  font-size: clamp(44px, 6.4vw, 108px);
+  font-weight: 680;
+  line-height: .96;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+.app .sky.sky-long:not(.hero) h1 {
+  max-width: 24ch;
+  font-size: clamp(34px, 4.5vw, 72px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.app .sky:not(.hero) :is(p, li, .ip-lede) {
+  color: #fff;
+  font-size: clamp(19px, 1.6vw, 24px);
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+}
+.app .sky:not(.hero) :is(h1, .ip-title) + p,
+.app .sky:not(.hero) .ip-lede { max-width: 34em; margin: 20px auto 0; text-wrap: balance; }
+.app .sky .ip-inner { max-width: none; padding: 0; }
+/* A page that opens on the sky starts at the very top of the window, and what
+   follows stands clear of the photograph. */
+.main-content:has(.sky), .app .main-content > :has(> .sky:first-child), .app .main-content > * > :has(> .sky:first-child) { padding-top: 0; }
+.sky:not(.hero) { margin-bottom: clamp(48px, 5vw, 76px); }
+.info-page > .ip-hero.sky:not(:last-child) { margin-bottom: 0; }
+.sky .term-dot { color: rgba(255, 255, 255, .8); }
+.sky .term-dot:hover, .sky .term-dot.is-open { color: #fff; background: rgba(255, 255, 255, .18); }
+.sky a:not([class]) { color: #fff; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+.sky :focus-visible { outline-color: #fff; }
+.sky :is(.btn-text, .btn-secondary), .bw .sky a:is(.btn-text, .btn-secondary) { color: #fff; }
+.sky :is(.btn-text, .btn-secondary):hover:not(:disabled), .bw .sky a:is(.btn-text, .btn-secondary):hover { color: #fff; text-decoration: underline; text-underline-offset: .2em; }
+
+/* The main action on the sky is a white pill with the sky's own blue. */
+.sky .btn-primary, .closing-cta .btn-primary,
+.bw .sky a.btn-primary, .bw .sky a.btn-primary:hover, .closing-cta a.btn-primary, .closing-cta a.btn-primary:hover,
+:root[data-theme="dark"] :is(.sky, .closing-cta) .btn-primary,
+:root[data-theme="dark"] :is(.sky, .closing-cta) .btn-primary:hover:not(:disabled) { background: #fff; color: var(--sky); }
+.sky .btn-primary:hover:not(:disabled), .closing-cta .btn-primary:hover:not(:disabled) { background: #fff; color: var(--sky); box-shadow: 0 10px 30px rgba(0, 24, 60, .35); }
+.sky .btn-outline, .bw .sky a.btn-outline { color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .6); }
+.sky .btn-outline:hover:not(:disabled), .bw .sky a.btn-outline:hover { background: #fff; color: var(--sky); box-shadow: inset 0 0 0 1.5px #fff; }
+
+/* ============ CLOSING CALL TO ACTION ============
+   src/components/ClosingCta.jsx. The top of the dome, close, under the same
+   sky. */
+.closing-cta {
+  position: relative;
+  overflow: hidden;
+  margin-top: var(--section-y);
+  background: var(--sky-top);
+  color: #fff;
+  text-align: center;
+}
+.closing-cta-copy { position: relative; z-index: 1; padding: clamp(80px, 9vw, 136px) 20px 0; }
+.closing-cta h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(52px, 8vw, 128px);
+  font-weight: 680;
+  letter-spacing: -0.055em;
+  line-height: .95;
+}
+.closing-cta .btn-primary { margin-top: clamp(28px, 3vw, 44px); min-height: 60px; padding: 0 36px; font-size: 19px; }
+.closing-cta :focus-visible { outline-color: #fff; }
+.closing-cta-dome { --air: clamp(56px, 7vw, 100px); position: relative; height: clamp(400px, 46vw, 660px); container-type: size; }
+.closing-cta-dome img {
+  /* the width of the photograph when the crop ends at the dome's shoulder */
+  --s: calc((100cqh - var(--air)) / .1696);
+  position: absolute;
+  display: block;
+  width: max(var(--s), 100cqw);
+  max-width: none;
+  height: auto;
+  left: 50%;
+  top: calc(var(--air) - max(var(--s), 100cqw) * .3107);
+  transform: translateX(-50%);
+}
+
+/* ============ ZIP FIELD ============
+   src/components/ZipField.jsx. One pill; the button fills its end. */
+.zip-field { position: relative; display: flex; width: min(100%, 460px); height: 68px; margin: 0 auto; border-radius: 999px; background: var(--surface-dim); }
+.zip-field input {
+  flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 30px; border: 0; border-radius: 999px; background: none;
+  color: var(--ink); font: 500 21px/1 var(--sans); letter-spacing: -0.01em;
+}
+.zip-field input::placeholder { color: var(--ink-3); opacity: 1; }
+.zip-field input:focus { outline: none; }
+.zip-field:focus-within { box-shadow: 0 0 0 3px var(--accent); }
+.zip-field .btn-primary { height: 100%; min-height: 0; padding: 0 32px; font-size: 19px; }
+.zip-field .btn-primary:hover:not(:disabled) { transform: none; box-shadow: none; }
+/* On the sky the field is white in both themes and its button is the sky in
+   shade, so it stands off the photograph. */
+.sky .zip-field { color-scheme: light; background: #fff; }
+.sky .zip-field input { color: #10161F; }
+.sky .zip-field input::placeholder { color: #5F6875; }
+.sky .zip-field:focus-within { box-shadow: 0 0 0 4px rgba(255, 255, 255, .45); }
+.sky .zip-field .btn-primary, :root[data-theme="dark"] .sky .zip-field .btn-primary { background: var(--sky-night); color: #fff; }
+.sky .zip-field .btn-primary:hover:not(:disabled), :root[data-theme="dark"] .sky .zip-field .btn-primary:hover:not(:disabled) { background: #10161F; color: #fff; }
+.zip-field-note:not(:empty) { margin: 16px auto 0; max-width: 460px; font-size: 18px; font-weight: 500; line-height: 1.4; }
+
+@media (max-width: 760px) {
+  .sky { padding-left: 0; padding-right: 0; }
+  .sky :is(h1, .ip-title) { font-size: clamp(42px, 12vw, 64px); }
+  .app .sky.sky-long:not(.hero) h1 { font-size: clamp(32px, 8.4vw, 48px); }
+  .zip-field { height: 62px; }
+  .zip-field input { font-size: 19px; padding-left: 26px; }
+  .zip-field .btn-primary { padding: 0 24px; font-size: 18px; }
+}

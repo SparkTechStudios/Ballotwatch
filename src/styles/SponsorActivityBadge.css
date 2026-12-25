@@ -15,14 +15,14 @@
   line-height: 1.5;
 }
 .sponsor-badge-number {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 18px;
   font-weight: 600;
   color: var(--ink);
   padding: 0 2px;
 }
 .sponsor-badge-number-small {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--ink);
 }

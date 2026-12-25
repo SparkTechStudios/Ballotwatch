@@ -44,6 +44,9 @@ function Navigation() {
   const [accountOpen, setAccountOpen] = useState(false)
   const { user, signOut } = useAuth()
   const burgerRef = useRef(null)
+  // Clear over the sky at the top of a page, white once the reader moves
+  // (broadsheet.css); on a page without a sky header it changes nothing.
+  const [scrolled, setScrolled] = useState(false)
 
   // The landing page is marketing: it never shows signed-in state.
   const signedIn = Boolean(user) && location.pathname !== '/'
@@ -52,6 +55,13 @@ function Navigation() {
     setMenuOpen(false)
     setAccountOpen(false)
   }, [location.pathname])
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   // The mobile menu is a full-screen sheet: lock the page behind it and close
   // it on Escape, returning focus to the menu button.
@@ -97,7 +107,7 @@ function Navigation() {
   ))
 
   return (
-    <div className="bw bw-masthead">
+    <div className={`bw bw-masthead ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="topbar-wrap">
         <div className="topbar">
           <Link className="brand" to="/" aria-label={`${BRAND.name} home`}>

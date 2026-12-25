@@ -11,7 +11,7 @@ import { partyLetter, ordinalCongress } from '../../shared/memberRecord.js'
 import { MEMBERS_H1, MEMBER_GROUPS, membersIndexTitle, membersIndexDescription, memberSeat } from '../../shared/membersIndex.js'
 
 function itemHtml(m) {
-  return `<li><a href="${escapeHtml(memberPath(m.id, m.name))}">${escapeHtml(m.name)}</a> <span class="mi-meta">${escapeHtml(partyLetter(m.party))} · ${escapeHtml(stateName(m.state))} · ${escapeHtml(memberSeat(m))}</span></li>`
+  return `<li><i class="mi-face"></i><a href="${escapeHtml(memberPath(m.id, m.name))}">${escapeHtml(m.name)}</a> <span class="mi-meta">${escapeHtml(partyLetter(m.party))} · ${escapeHtml(stateName(m.state))} · ${escapeHtml(memberSeat(m))}</span></li>`
 }
 
 export function renderMembersBody(data) {
@@ -20,7 +20,7 @@ export function renderMembersBody(data) {
     `<section><div class="ip-inner"><h2>${escapeHtml(label)}</h2><p class="mi-count">${groups[key].length} members</p><ul class="mi-list">${groups[key].map(itemHtml).join('')}</ul></div></section>`,
   ).join('\n')
   return chrome(`<div class="bw info-page ip-wide members-index">
-  <section class="ip-hero"><div class="ip-inner">
+  <section class="ip-hero sky"><div class="ip-inner">
     <h1 class="ip-title">${escapeHtml(MEMBERS_H1)}</h1>
     <p class="ip-lede">${data.total} members with a recorded vote in the ${escapeHtml(ordinalCongress(data.congress))} Congress. Each page lists the member's votes, linked to the official roll call.</p>
   </div></section>
@@ -97,6 +97,6 @@ export function notFoundHtml(shell, { title = 'Member not found | BallotWatch', 
     ogType: 'website',
     robots: 'noindex',
     jsonLd: [],
-    body: chrome(`<div class="bw info-page"><section class="ip-hero"><div class="ip-inner"><h1 class="ip-title">${escapeHtml(heading)}</h1><p class="ip-lede">${escapeHtml(note)} <a href="/members">Browse all members of Congress</a>.</p></div></section></div>`),
+    body: chrome(`<div class="bw info-page"><section class="ip-hero sky"><div class="ip-inner"><h1 class="ip-title">${escapeHtml(heading)}</h1><p class="ip-lede">${escapeHtml(note)} <a href="/members">Browse all members of Congress</a>.</p></div></section></div>`),
   })
 }

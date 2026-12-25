@@ -19,7 +19,7 @@ export default function ThisWeekPage() {
         path="/this-week"
       />
       <div className="info-page ip-wide">
-        <section className="ip-hero">
+        <section className="ip-hero sky">
           <div className="ip-inner">
             <h1 className="ip-title">This Week On The Floor<InfoDot id="floor" /></h1>
             <p className="ip-lede">

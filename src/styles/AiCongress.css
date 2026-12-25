@@ -63,7 +63,7 @@
 }
 
 .ai-session-number {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--ink-2);
   min-width: 84px;
@@ -98,7 +98,7 @@
 }
 
 .ai-session-date {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--ink-3);
 }
@@ -177,7 +177,7 @@
 }
 
 .ai-scoreboard-number {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
   font-size: 40px;
   font-weight: 600;
@@ -191,7 +191,7 @@
 }
 
 .ai-scoreboard-detail {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--ink-3);
   margin-left: auto;
@@ -242,7 +242,7 @@
 }
 
 .ai-vote-chamber {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
 }
 

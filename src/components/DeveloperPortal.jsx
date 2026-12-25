@@ -15,7 +15,7 @@ function DeveloperPortal() {
         path="/developers"
       />
 
-      <section className="dev-hero">
+      <section className="dev-hero sky">
         <h1>Build With Congressional Data</h1>
         <p className="dev-hero-subtitle">
           Look up votes with your AI assistant or download the full record.

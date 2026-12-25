@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthContext'
 import App from './App.jsx'
 import './styles/App.css'
 import './styles/broadsheet.css'
+import './styles/Sky.css'
 
 // The shell (or the server-rendered page) ships its own canonical and social
 // tags for crawlers. Once the app runs, react-helmet-async writes the right

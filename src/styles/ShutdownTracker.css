@@ -74,7 +74,7 @@
 }
 
 .countdown__number {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
   font-size: clamp(40px, 6vw, 64px);
   font-weight: 600;
@@ -83,7 +83,7 @@
 }
 
 .countdown__separator {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: clamp(40px, 6vw, 64px);
   line-height: 1;
   color: var(--ink-3);
@@ -213,7 +213,7 @@
 }
 
 .progress-stat__number {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
   font-size: 40px;
   font-weight: 600;
@@ -313,7 +313,7 @@
 }
 
 .approp-bill-card__funding-amount {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 16px;
   font-weight: 600;
   color: var(--ink);
@@ -347,7 +347,7 @@
 }
 
 .api-bill-item__type {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   font-weight: 600;
   color: var(--ink);
@@ -379,7 +379,7 @@
 }
 
 .deadline-date {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 600;
   color: var(--ink);
@@ -413,7 +413,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 12px;
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   color: var(--ink-2);
   margin-bottom: 4px;

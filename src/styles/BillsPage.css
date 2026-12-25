@@ -56,7 +56,7 @@
   text-align: left;
 }
 .bills-desk .tr-pill:hover { color: var(--accent); }
-.bills-desk .tr-pill .n { font-family: var(--mono); font-size: 14px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.bills-desk .tr-pill .n { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 14px; color: var(--accent); font-weight: 600; white-space: nowrap; }
 .bills-desk .tr-pill .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- layout: sidebar + index ---- */
@@ -74,7 +74,7 @@
   text-align: left;
   white-space: normal;
 }
-.bills-desk .facet-item .c { font-family: var(--mono); font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.bills-desk .facet-item .c { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 400; color: var(--ink-3); }
 .bills-desk .facet-status-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; display: inline-block; }
 .bills-desk .facet-row { display: flex; align-items: center; min-width: 0; }
 
@@ -89,7 +89,7 @@
   margin-bottom: 8px;
 }
 .bills-desk .results-count { font-size: 15px; color: var(--ink-2); }
-.bills-desk .results-count b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+.bills-desk .results-count b { color: var(--ink); font-family: var(--sans); font-variant-numeric: tabular-nums; font-weight: 600; }
 .bills-desk .results-sort { font-size: 16px; font-weight: 500; color: var(--ink-2); display: flex; align-items: center; gap: 10px; }
 .bills-desk .results-sort select { width: auto; min-height: 44px; font-size: 16px; cursor: pointer; }
 
@@ -111,7 +111,7 @@
   transition: background .14s ease;
 }
 .bills-desk .bill-row:hover { background: var(--surface-dim); }
-.bills-desk .bill-rail .rid { font-family: var(--mono); font-size: 16px; font-weight: 600; color: var(--accent); }
+.bills-desk .bill-rail .rid { font-family: var(--sans); font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; color: var(--accent); }
 .bills-desk .bill-rail .policy { font-size: 14px; color: var(--ink-3); margin-top: 6px; line-height: 1.4; }
 .bills-desk .bill-main { min-width: 0; }
 .bills-desk .bill-title { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.2; letter-spacing: -0.015em; margin-bottom: 8px; color: var(--ink); overflow-wrap: anywhere; }

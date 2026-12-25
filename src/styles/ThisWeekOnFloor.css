@@ -45,7 +45,7 @@
 }
 .twof-week:first-of-type .twof-week-label { margin-top: 0; }
 
-.twof-mono { font-family: var(--mono); }
+.twof-mono { font-family: var(--sans); font-variant-numeric: tabular-nums; }
 
 .twof-list {
   list-style: none;
@@ -97,7 +97,7 @@
 
 .twof-num,
 .twof-bill {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   font-weight: 600;
   color: var(--accent);
@@ -135,7 +135,7 @@
 .twof-src:hover { color: var(--ink-2); text-decoration: underline; }
 
 .twof-tally {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -207,11 +207,10 @@
    component sits in its own body below, outside `.info-page`, on the same
    `--maxw` column. */
 .twof-page { background: var(--bg); }
-.twof-page .ip-hero .ip-lede { max-width: 44rem; }
 .twof-page-body {
   max-width: var(--maxw);
   margin: 0 auto;
-  padding: 8px 32px clamp(64px, 8vw, 96px);
+  padding: 0 32px;
 }
 @media (max-width: 640px) {
   .twof-page-body { padding-left: 20px; padding-right: 20px; }

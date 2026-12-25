@@ -17,6 +17,7 @@ import {
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
+import { absentLine, partyLine, sayPosition, voteHeadline } from '../../shared/voteWords.js'
 import { memberTally, memberTallySentence, memberFaq, memberFaqJsonLd as faqJsonLd } from '../../shared/memberFaq.js'
 
 
@@ -379,29 +380,36 @@ export function rollCallJsonLd(rc) {
 
 export function renderRollCallBody(rc) {
   const t = rc.tally
-  const total = t ? t.yea + t.nay : 0
-  const yeaPct = total ? (t.yea / total) * 100 : 0
   const bp = rc.bill ? billPath(rc.bill.id) : null
-  const rows = rc.votes.map((v) => `<tr><td><a href="${escapeHtml(memberPath(v.member.id, v.member.name))}">${escapeHtml(v.member.name)}</a></td><td class="rc-mono">${escapeHtml(partyShort(v.member.party))}-${escapeHtml(v.member.state || '')}${v.member.district ? `-${escapeHtml(v.member.district)}` : ''}</td><td class="rc-position rc-position-${escapeHtml(String(v.position).toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(v.position)}</td></tr>`).join('')
+  const headline = voteHeadline(rc)
+  const label = rc.bill ? billLabel(rc.bill.id) : ''
+  const billLink = rc.bill && bp ? `<a href="${bp}">${escapeHtml(label)}</a>` : ''
+  const seat = (m) => [m.party, `${stateName(m.state)}${m.district && String(m.district) !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
+  const rows = rc.votes.map((v) => `<li><i class="rc-face"></i><span><a href="${escapeHtml(memberPath(v.member.id, v.member.name))}">${escapeHtml(v.member.name)}</a><small>${escapeHtml(seat(v.member))}</small></span><strong class="rc-position rc-position-${escapeHtml(String(v.position).toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(sayPosition(v.position))}</strong></li>`).join('')
   const src = safeUrl(rc.source_url)
   const billSrc = safeUrl(rc.bill?.source_url)
+  const standfirst = headline.billLeads
+    ? `${escapeHtml(headline.asked)}${billLink ? ` on ${billLink}` : ''}`
+    : billLink ? `On ${billLink}${rc.bill.title ? `: ${escapeHtml(rc.bill.title)}` : ''}` : escapeHtml(rc.description || '')
+  const side = (n, word, cls, line) => `<div><p class="crowd-count ${cls}"><span>${n}</span> <span class="crowd-word">${word}</span></p><p class="crowd-who">${escapeHtml(line)}</p></div>`
 
   // Same control row RollCallPage.jsx renders, so mounting replaces it in
-  // place instead of pushing the table down.
-  const filter = `<div class="rc-filter"><input type="search" placeholder="Filter by name or state" aria-label="Filter members by name or state" disabled /><div class="rc-filter-positions" role="group" aria-label="Filter by vote"><button type="button" class="is-active" disabled>All</button><button type="button" disabled>Yea</button><button type="button" disabled>Nay</button><button type="button" disabled>Present</button><button type="button" disabled>Not Voting</button></div></div>`
+  // place instead of pushing the list down.
+  const filter = `<div class="rc-filter"><input type="search" placeholder="Filter by name or state" aria-label="Filter members by name or state" disabled /><div class="rc-filter-positions" role="group" aria-label="Filter by vote"><button type="button" class="btn-toggle is-active" disabled>All</button><button type="button" class="btn-toggle" disabled>Yes</button><button type="button" class="btn-toggle" disabled>No</button><button type="button" class="btn-toggle" disabled>Present</button><button type="button" class="btn-toggle" disabled>Not voting</button></div></div>`
 
   return chrome(`<article class="rc">
-  <header class="rc-masthead">
-    <div class="rc-kicker">${escapeHtml(rc.chamber)} · Roll call ${rc.roll} · Session ${rc.session} · ${escapeHtml(ordinal(rc.congress))} Congress${rc.voted_at ? ` · ${escapeHtml(fmtDate(rc.voted_at))}` : ''}</div>
-    <h1 class="rc-title">${escapeHtml(rc.question || 'Recorded vote')}${rc.bill && bp ? ` on <a href="${bp}">${escapeHtml(billLabel(rc.bill.id))}</a>` : ''}</h1>
-    ${rc.bill?.title ? `<p class="rc-standfirst">${escapeHtml(rc.bill.title)}</p>` : (rc.description ? `<p class="rc-standfirst">${escapeHtml(rc.description)}</p>` : '')}
-    ${t ? `<div class="rc-tally"><div class="rc-tally-head"><span class="rc-tally-numbers"><span class="rc-yea">${t.yea} Yea</span> · <span class="rc-nay">${t.nay} Nay</span>${t.present ? ` · ${t.present} Present` : ''}${t.notVoting ? ` · ${t.notVoting} Not voting` : ''}</span>${rc.result ? `<span class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</span>` : ''}</div><div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="width:${yeaPct.toFixed(1)}%"></span><span class="rc-tally-nay" style="width:${(100 - yeaPct).toFixed(1)}%"></span></div>${rc.party ? `<div class="rc-party">D ${rc.party.dem.yea}–${rc.party.dem.nay} · R ${rc.party.rep.yea}–${rc.party.rep.nay}${rc.party.ind.yea + rc.party.ind.nay ? ` · I ${rc.party.ind.yea}–${rc.party.ind.nay}` : ''}</div>` : ''}</div>` : '<p class="rc-standfirst rc-muted">Tally not yet recorded.</p>'}
-    <div class="rc-actions">${src ? `<a class="rc-action-btn btn-secondary btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}${billSrc ? `<a class="rc-action-btn btn-secondary btn-sm" href="${billSrc}" target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>` : ''}</div>
+  <header class="rc-masthead sky sky-long">
+    <h1 class="rc-title">${escapeHtml(headline.title)}</h1>
+    <p class="rc-standfirst">${standfirst}</p>
+    <p class="rc-kicker">${escapeHtml(rc.chamber)}${rc.voted_at ? ` · ${escapeHtml(fmtDate(rc.voted_at))}` : ''} · Roll call ${rc.roll} · Session ${rc.session} · ${escapeHtml(ordinal(rc.congress))} Congress</p>
   </header>
+  <section class="rc-tally" aria-label="The count">
+    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(rc.party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(rc.party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
+    <div class="rc-actions">${src ? `<a class="rc-action-btn btn-outline btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}${billSrc ? `<a class="rc-action-btn btn-outline btn-sm" href="${billSrc}" target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>` : ''}</div>
+  </section>
   <section class="rc-section">
     <h2 class="rc-section-title">How Each Member Voted</h2>
-    <div class="rc-section-label">Every member · ${rc.votes.length} recorded</div>
-    ${rows ? `${filter}<div class="rc-table-wrap"><table class="rc-table"><thead><tr><th>Member</th><th>Seat</th><th>Vote</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
+    ${rows ? `${filter}<ul class="rc-list">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
   </section>
   <footer class="rc-colophon">${COLOPHON_RC} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)

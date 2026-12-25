@@ -38,7 +38,7 @@ function GlossaryPage() {
         image="https://www.ballotwatch.io/gov/og-glossary.jpg"
       />
 
-      <section className="ip-hero">
+      <section className="ip-hero sky">
         <div className="ip-inner">
           <h1 className="ip-title">Congress, Explained In Plain English</h1>
           <p className="ip-lede">

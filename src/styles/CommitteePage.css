@@ -89,7 +89,7 @@
 .committee-bill-link:hover .committee-bill-title { color: var(--accent); }
 
 .committee-bill-id {
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 14px;
   font-weight: 600;
   color: var(--accent);
@@ -118,7 +118,7 @@
 }
 .committee-historical-row dt {
   flex: 0 0 72px;
-  font-family: var(--mono);
+  font-family: var(--sans); font-variant-numeric: tabular-nums;
   font-size: 15px;
   color: var(--ink-2);
 }
