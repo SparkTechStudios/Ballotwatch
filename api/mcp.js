@@ -105,7 +105,7 @@ export const TOOLS = [
   {
     name: 'get_member_bills',
     title: 'Get member bills',
-    description: 'Bills a member sponsored (the newest 20) and cosponsored (the newest 10), with totals. The lists can be incomplete; each result links the member\'s full list on Congress.gov.',
+    description: 'Bills a member sponsored (the newest 20) and cosponsored (the newest 10) since January 2025, with totals. Each result links the member\'s full list on Congress.gov.',
     inputSchema: { bioguide_id: BIOGUIDE() },
     run: tools.getMemberBills,
   },
@@ -155,7 +155,7 @@ export const TOOLS = [
       query: z.string().max(100).optional().describe('Title words or a bill number. Optional when another filter is given.'),
       congress: z.number().int().min(93).max(200).optional().describe('e.g. 119'),
       stage: z.enum(tools.BILL_STAGES).optional().describe(`Legislative stage, one of ${tools.BILL_STAGES.join(', ')} (passed_one: passed one chamber; passed_both: passed both), e.g. "enacted"`),
-      sponsor: z.string().max(7).optional().describe('Bioguide ID of the sponsor'),
+      sponsor: z.string().max(7).optional().describe('Bioguide ID of the sponsor, on record for bills since January 2025'),
       has_vote: z.boolean().optional().describe('Only bills with a recorded floor vote'),
       limit: z.number().int().min(1).max(50).optional().describe('Default 20'),
     },

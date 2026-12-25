@@ -378,7 +378,7 @@ Arguments:
 
 ## get_member_bills (Get member bills)
 
-Bills a member sponsored (the newest 20) and cosponsored (the newest 10), with totals. The lists can be incomplete; each result links the member's full list on Congress.gov.
+Bills a member sponsored (the newest 20) and cosponsored (the newest 10) since January 2025, with totals. Each result links the member's full list on Congress.gov.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
 
@@ -421,7 +421,7 @@ Arguments:
   - query (string, optional, max length 100): Title words or a bill number. Optional when another filter is given.
   - congress (integer, optional, min 93, max 200): e.g. 119
   - stage (one of introduced|referred|subcommittee|committee|floor|passed_one|passed_both|enacted|dead, optional): Legislative stage, one of introduced, referred, subcommittee, committee, floor, passed_one, passed_both, enacted, dead (passed_one: passed one chamber; passed_both: passed both), e.g. "enacted"
-  - sponsor (string, optional, max length 7): Bioguide ID of the sponsor
+  - sponsor (string, optional, max length 7): Bioguide ID of the sponsor, on record for bills since January 2025
   - has_vote (boolean, optional): Only bills with a recorded floor vote
   - limit (integer, optional, min 1, max 50): Default 20
 

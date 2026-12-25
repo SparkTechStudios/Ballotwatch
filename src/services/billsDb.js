@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { autocompletePoliticians } from '../utils/politicianMatch'
 import { BILL_CONGRESS_MIN, getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
+import { allRows } from '../../shared/allRows.js'
 
 // Bill IDs in the browse archive start with a three-digit Congress. Read
 // just the newest prefix, and require sponsor data for sponsor comparisons.
@@ -155,7 +156,8 @@ export async function searchBillsInDb({
   }
 
   // Order + pagination last (these return a non-filterable transform builder).
-  q = q.order('introduced_at', { ascending: false, nullsFirst: false })
+  // Hundreds of bills can share a day. The id settles their order, so "Load more" repeats and misses none.
+  q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id')
   if (offset > 0) {
     q = q.range(offset, offset + limit - 1)
   } else {
@@ -297,7 +299,8 @@ export async function getCommitteeSurvival(committeeCode, congress) {
 
 /**
  * Bills currently referred to a committee, scoped to a recent window.
- * Used by CommitteePage Section 1.
+ * Used by CommitteePage Section 1. The committee's own row for a bill, not
+ * those of its subcommittees, so each bill is listed once.
  */
 export async function getBillsForCommittee(committeeCode, { sinceDays = 90, limit = 50 } = {}) {
   const since = new Date(Date.now() - sinceDays * 86_400_000).toISOString().slice(0, 10)
@@ -310,6 +313,7 @@ export async function getBillsForCommittee(committeeCode, { sinceDays = 90, limi
       bills!inner(id, title, introduced_at, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, source_url)
     `)
     .eq('committee_code', committeeCode)
+    .is('subcommittee_code', null)
     .gte('referred_at', since)
     .order('referred_at', { ascending: false })
     .limit(limit)
@@ -329,6 +333,7 @@ export async function getAllBillsForCommittee(committeeCode, { limit = 100 } = {
       bills!inner(id, title, introduced_at, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, source_url)
     `)
     .eq('committee_code', committeeCode)
+    .is('subcommittee_code', null)
     .order('referred_at', { ascending: false, nullsFirst: false })
     .limit(limit)
   if (error) throw error
@@ -362,22 +367,17 @@ export async function getSponsorActivity(bioguideId, congress, now = new Date())
     .maybeSingle()
   const chamber = pol?.chamber || null
 
-  // 3) Per-chamber distribution of bill counts.
-  // Pull all bills in this Congress with sponsor_bioguide_id + join chamber
-  // through politicians. Then bucket by sponsor + compute median.
-  const { data: allBills } = await supabase
-    .from('bills')
-    .select('sponsor_bioguide_id, politicians:sponsor_bioguide_id(chamber)')
-    .like('id', `${congress}-%`)
-    .not('sponsor_bioguide_id', 'is', null)
-
-  const byChamber = { house: new Map(), senate: new Map() }
-  for (const row of allBills || []) {
-    const bg = row.sponsor_bioguide_id
-    const ch = row.politicians?.chamber
-    if (!bg || !ch || !byChamber[ch]) continue
-    byChamber[ch].set(bg, (byChamber[ch].get(bg) || 0) + 1)
-  }
+  // 3) How many bills each member of that chamber introduced. The type in a
+  // bill's id says the chamber: hr, hres, hjres, hconres, or s, sres, sjres, sconres.
+  const chamberBills = chamber
+    ? await allRows(() => supabase
+      .from('bills')
+      .select('sponsor_bioguide_id')
+      .like('id', `${congress}-${chamber === 'senate' ? 's' : 'h'}%`)
+      .not('sponsor_bioguide_id', 'is', null), 'id')
+    : []
+  const byMember = new Map()
+  for (const { sponsor_bioguide_id: id } of chamberBills) byMember.set(id, (byMember.get(id) || 0) + 1)
 
   function median(arr) {
     if (!arr.length) return null
@@ -386,7 +386,7 @@ export async function getSponsorActivity(bioguideId, congress, now = new Date())
     return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
   }
 
-  const chamberMedian = chamber ? median(Array.from(byChamber[chamber].values())) : null
+  const chamberMedian = median(Array.from(byMember.values()))
 
   return {
     count: candidateCount,

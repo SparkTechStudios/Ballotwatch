@@ -8,6 +8,7 @@ import { isDelegateJurisdiction } from './atLargeStates.js'
 import { memberService, newCongressNote, TERM_COLUMNS } from './memberService.js'
 
 import { getCurrentCongress, getSeatedCongress } from './congressCalendar.js'
+import { allRows } from './allRows.js'
 
 export const MEMBERS_H1 = 'Members of Congress'
 
@@ -18,17 +19,6 @@ export function membersIndexTitle(congress) {
 export function membersIndexDescription(congress) {
   const session = congress ? ` of the ${ordinalCongress(congress)} U.S. Congress` : ' of the U.S. Congress'
   return `Every member${session} with a recorded vote: senators, representatives and delegates, each linked to a source-cited voting record.`
-}
-
-async function allRows(query, orderBy) {
-  const rows = []
-  const pageSize = 1000
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await query().order(orderBy).range(offset, offset + pageSize - 1)
-    if (error) throw new Error(error.message)
-    rows.push(...(data || []))
-    if (!data || data.length < pageSize) return rows
-  }
 }
 
 export async function loadMembersIndex(supabase, now = new Date()) {

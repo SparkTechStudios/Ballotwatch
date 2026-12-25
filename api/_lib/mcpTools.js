@@ -5,7 +5,7 @@
 import { supabaseAdmin } from './supabase.js'
 import { getOrCreateExplanation, explanationPayload } from './explanations.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
-import { getMemberPage, getRecordPage, getRollCallPage, getBillPage, getMemberBills as loadMemberBills, billPath, billLabel } from './pages.js'
+import { getMemberPage, getRecordPage, getRollCallPage, getBillPage, getMemberBills as loadMemberBills, billPath, billLabel, SPONSORS_SINCE } from './pages.js'
 import { buildRollCallId, parseRollCallId, rollCallPath, voteSourceUrl, deriveResult, saneTally, tallyFromStats, TIED } from './rollCallResult.js'
 import { geocodeAddress, geocodeZip } from './geocode.js'
 import { zipDistricts, zipDistrictsCongress, territoryForZip } from './zipDistricts.js'
@@ -565,7 +565,7 @@ export async function getMemberBills({ bioguide_id }) {
     name: member.name,
     sponsored: { total: bills.sponsored.total, bills: bills.sponsored.items.map(shape) },
     cosponsored: { total: bills.cosponsored.total, bills: bills.cosponsored.items.map(shape) },
-    note: 'Newest first; bills whose title is only a number are left out. BallotWatch has not recorded a sponsor for every bill, so these lists can be incomplete: source_url is the member\'s full list on Congress.gov.',
+    note: `Newest first; bills whose title is only a number are left out. The totals count bills since ${SPONSORS_SINCE}: source_url is the member's full list on Congress.gov.`,
     canonical: `${SITE}${memberPath(id, member.name)}`,
     source_url: congressGovMemberUrl(id),
     data_updated_at: updatedAt,

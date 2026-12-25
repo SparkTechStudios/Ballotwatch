@@ -71,6 +71,9 @@ function realTitledBillIds(rows) {
   return new Set(rows.filter((b) => !isPlaceholderTitle(b.title)).map((b) => b.id))
 }
 
+// Sponsors and cosponsors are on record from the 119th Congress on (etl/billFacts.ts).
+export const SPONSORS_SINCE = 'January 2025'
+
 const byRecent = (a, b) => (b.congress - a.congress) || String(b.introduced_at || '').localeCompare(String(a.introduced_at || ''))
 
 export async function getMemberBills(id) {

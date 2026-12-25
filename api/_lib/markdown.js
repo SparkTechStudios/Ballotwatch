@@ -2,7 +2,7 @@
 // `Accept: text/markdown`. About a tenth of the tokens of the HTML page.
 
 import { rollCallPath } from './rollCallResult.js'
-import { billPath, billLabel } from './pages.js'
+import { billPath, billLabel, SPONSORS_SINCE } from './pages.js'
 import { congressOrdinal as ord } from './billCard.js'
 import { membersMarkdown } from './renderMembers.js'
 import { memberTallySentence, memberFaq } from './renderPage.js'
@@ -52,7 +52,7 @@ export function memberMarkdown(m) {
   }
   for (const [title, list] of [['Bills sponsored', m.bills?.sponsored], ['Bills cosponsored', m.bills?.cosponsored]]) {
     if (!list?.items?.length) continue
-    lines.push('', `## ${title} (${list.total}, most recent ${list.items.length} shown)`, '')
+    lines.push('', `## ${title} since ${SPONSORS_SINCE} (${list.total}, most recent ${list.items.length} shown)`, '')
     for (const b of list.items) lines.push(`- [${b.label}](${SITE}${b.path}) ${cell(b.title)}${b.introduced_at ? `, introduced ${String(b.introduced_at).slice(0, 10)}` : ''}${b.source_url ? ` ([Congress.gov](${b.source_url}))` : ''}`)
   }
   const faq = memberFaq(m)
