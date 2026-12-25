@@ -4,6 +4,7 @@ import { getRollCall, fromPrerender } from '../services/rollCall'
 import SEO from './SEO'
 import TellYourRep from './TellYourRep'
 import { InfoDot } from './Term'
+import { useBeforePrint } from '../utils/useBeforePrint'
 import VoteCrowd from './VoteCrowd'
 import { toStateName } from '../utils/states'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -44,6 +45,7 @@ function RollCallPage() {
   const [filter, setFilter] = useState('')
   const [position, setPosition] = useState('all')
   const [whole, setWhole] = useState(false)
+  useBeforePrint(() => setWhole(true))
 
   useEffect(() => {
     if (rc && rc.id === expectedId) return undefined

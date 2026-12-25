@@ -9,7 +9,7 @@ import { memberGate, rollCallGate, billGate, explanationMatchesBill, isPlacehold
 import { getDataUpdatedAt } from './etlMeta.js'
 import { MAX_ROLL_CALL_ROWS, EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION, congressGovMemberUrl, bioguideUrl } from './site.js'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
-import { shapeMemberRecord, houseDistrict, RECORD_VOTE_LIMIT } from '../../shared/memberRecord.js'
+import { shapeMemberRecord, houseDistrict, newestVotes, RECORD_VOTE_READ } from '../../shared/memberRecord.js'
 import { loadMembersIndex, groupMembers } from '../../shared/membersIndex.js'
 import { partyBreaks } from '../../shared/partyBreaks.js'
 
@@ -189,7 +189,7 @@ export async function getRecordPage(bioguideId) {
       .select('roll_call_id, position, voted_at, source_url, bill_id, bills:bill_id ( id, title )', { count: 'exact' })
       .eq('politician_id', id)
       .order('voted_at', { ascending: false, nullsFirst: false })
-      .limit(RECORD_VOTE_LIMIT),
+      .limit(RECORD_VOTE_READ),
     lastRun(),
   ])
   // A failed read must not render a real member as "no recorded votes" (and
@@ -201,7 +201,7 @@ export async function getRecordPage(bioguideId) {
   const terms = must(termsRes, 'member_congress_terms')
   const stats = must(statsRes, 'member_stats')
 
-  const votes = votesRes.data || []
+  const votes = newestVotes(votesRes.data)
   const ids = [...new Set(votes.map((v) => v.roll_call_id).filter(Boolean))]
   let rollCalls = []
   let rollCallStats = []

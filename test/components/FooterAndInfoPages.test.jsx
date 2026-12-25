@@ -181,7 +181,7 @@ describe('information pages', () => {
   it('privacy notice says Tell your rep text is not sent or stored', () => {
     const { container } = renderAt('/privacy', <PrivacyPage />)
     expect(container.textContent).toMatch(/Tell your rep messages are never sent to or stored by us/)
-    expect(container.textContent).toMatch(/Last updated: December 11, 2026/)
+    expect(container.textContent).toMatch(/Last updated: December 25, 2026/)
   })
 
   it('privacy notice is accurate about accounts and the ZIP lookup', () => {

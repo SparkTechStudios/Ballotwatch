@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
-import { shapeMemberRecord, RECORD_VOTE_LIMIT, houseDistrict } from '../../shared/memberRecord.js'
+import { shapeMemberRecord, newestVotes, RECORD_VOTE_READ, houseDistrict } from '../../shared/memberRecord.js'
 
 /**
  * The "record in 60 seconds" card for one member, shaped by the same pure
@@ -20,7 +20,7 @@ export async function getMemberRecord(bioguideId) {
       .select('roll_call_id, position, voted_at, source_url, bill_id, bills:bill_id ( id, title )', { count: 'exact' })
       .eq('politician_id', id)
       .order('voted_at', { ascending: false, nullsFirst: false })
-      .limit(RECORD_VOTE_LIMIT),
+      .limit(RECORD_VOTE_READ),
     supabase.from('etl_metadata').select('value').eq('key', 'last_successful_run').maybeSingle(),
   ])
   if (memberRes.error) throw new Error(memberRes.error.message)
@@ -31,7 +31,7 @@ export async function getMemberRecord(bioguideId) {
     if (res.error) throw new Error(res.error.message)
   }
 
-  const votes = votesRes.data || []
+  const votes = newestVotes(votesRes.data)
   const ids = [...new Set(votes.map((v) => v.roll_call_id).filter(Boolean))]
   let rollCalls = []
   let rollCallStats = []

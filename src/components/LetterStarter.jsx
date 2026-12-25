@@ -48,7 +48,8 @@ export default function LetterStarter() {
   function changeWho(next) {
     const start = opening(parts(who, view))
     const untouched = text.startsWith(start)
-    if (text !== letter(parts(who, view))) drafts.current[who.id] = { text, view }
+    if (text !== letter(parts(who, view))) drafts.current[who.id] = { who, text, view }
+    else delete drafts.current[who.id]
     const draft = drafts.current[next.id]
     if (draft) {
       setText(draft.text)
@@ -60,12 +61,15 @@ export default function LetterStarter() {
     setNote(draft || untouched ? START_NOTE : `This is a new message. Your edited one is kept: choose ${who.name} again to see it.`)
   }
 
-  // On January 3 some senators leave. A message to one of them starts again.
+  // On January 3 some senators leave. An untouched message moves on to a sitting
+  // senator; an edited one stays, with its senator still on the list.
+  const gone = (senator) => !senators.some((s) => s.id === senator.id)
   useEffect(() => {
-    if (senators.some((s) => s.id === who.id)) return
-    changeWho(usual())
-    setNote(`${who.name} has left the Senate, so this message is to ${usual().name}.`)
+    if (!gone(who)) return
+    if (text === letter(parts(who, view))) changeWho(usual())
+    setNote(`${who.name} has left the Senate. Choose who to write to.`)
   }, [senators]) // eslint-disable-line react-hooks/exhaustive-deps
+  const kept = [who, ...Object.values(drafts.current).map((d) => d.who)].filter((s, i, all) => gone(s) && all.findIndex((x) => x.id === s.id) === i)
 
   useLayoutEffect(() => {
     const fit = () => { const el = box.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` } }
@@ -94,8 +98,9 @@ export default function LetterStarter() {
       </figure>
       <form className="letter-form" onSubmit={submit}>
         <div className="letter-row">
-          <label className="letter-to">To <select value={who.id} aria-label="Senator" onChange={(e) => changeWho(senators.find((s) => s.id === e.target.value))}>
+          <label className="letter-to">To <select value={who.id} aria-label="Senator" onChange={(e) => changeWho([...senators, ...kept].find((s) => s.id === e.target.value))}>
             {senators.map((s) => <option key={s.id} value={s.id}>{s.name}, {toStateName(s.state)}</option>)}
+            {kept.map((s) => <option key={s.id} value={s.id}>{s.name} (left the Senate)</option>)}
           </select></label>
           <div className="segment" role="radiogroup" aria-label="Your view of this vote">
             {[['agree', 'I agree'], ['disagree', 'I disagree']].map(([value, label]) => (

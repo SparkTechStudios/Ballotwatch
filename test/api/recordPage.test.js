@@ -14,6 +14,7 @@ import { renderMarkdown } from '../../api/_lib/markdown.js'
 import handler, { resolveTarget } from '../../api/prerender.js'
 import { recordEntries, buildPart, _resetSitemapMemo } from '../../api/sitemap.js'
 import { fetchRecordCardData } from '../../api/_lib/recordCard.js'
+import { RECORD_VOTE_READ } from '../../shared/memberRecord.js'
 
 const reset = () => { db.reset(); _resetEtlMetaCache(); _resetSitemapMemo() }
 
@@ -50,7 +51,7 @@ describe('record in 60 seconds: loader', () => {
     expect(r).toMatchObject({ kind: 'record', id: 'P000197', district: '11', voteCount: 676, indexable: true, noindexReason: null, thin: false, updatedAt: '2026-10-02T12:12:53Z' })
     expect(r.recentVotes[0]).toMatchObject({ result: 'Passed', position: 'Nay', bill: { label: 'H.R. 4795' } })
     expect(r.recentVotes[1]).toMatchObject({ result: null, position: 'Not Voting', question: 'On Motion to Adjourn' })
-    expect(db.ops('votes', 'limit')[0]).toEqual(['limit', 10])
+    expect(db.ops('votes', 'limit')[0]).toEqual(['limit', RECORD_VOTE_READ])
     expect(db.ops('roll_calls', 'in')[0]).toEqual(['in', 'id', ['house-119-2-295', 'house-119-2-294']])
     expect(db.ops('roll_call_stats', 'in')[0]).toEqual(['in', 'roll_call_id', ['house-119-2-295', 'house-119-2-294']])
     // The card never reads campaign-finance tables or the party-majority score.

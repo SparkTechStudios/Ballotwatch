@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Votes, bill actions and introduction dates show the official day. Readers in the United States saw them one day early on member and bill pages.
+- The record card lists the newest votes first when a chamber voted many times in one day.
 - Party counts on vote pages no longer add independents to the Democrats when each member's vote is known.
 - Pages sent to readers without JavaScript have the same header and layout as the app, and the home page's copy has the featured vote and the new Congress.
 - Every page fits a 320-pixel phone.

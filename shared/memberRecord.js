@@ -30,6 +30,15 @@ import { memberPath } from './memberSlug.js'
 import { isAtLargeState, isDelegateJurisdiction } from './atLargeStates.js'
 
 export const RECORD_VOTE_LIMIT = 10
+// The database dates votes by day and a chamber can vote dozens of times in
+// one, so read a full day's worth and let the roll call number decide.
+export const RECORD_VOTE_READ = 60
+export function newestVotes(rows, limit = RECORD_VOTE_LIMIT) {
+  const roll = (v) => Number(String(v.roll_call_id || '').split('-').pop()) || 0
+  return [...(rows || [])]
+    .sort((a, b) => String(b.voted_at || '').localeCompare(String(a.voted_at || '')) || roll(b) - roll(a))
+    .slice(0, limit)
+}
 
 const BILL_TYPE_LABELS = {
   hr: 'H.R.', s: 'S.', hjres: 'H.J.Res.', sjres: 'S.J.Res.',

@@ -5,6 +5,7 @@ import { getMembersIndex, membersFromPrerender, groupMembers } from '../services
 import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberSeat } from '../../shared/membersIndex.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { ordinalCongress, partyLetter } from '../../shared/memberRecord.js'
+import { useBeforePrint } from '../utils/useBeforePrint'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { toStateName } from '../utils/states'
 import '../styles/InfoPage.css'
@@ -29,6 +30,7 @@ export default function MembersIndex() {
   const [data, setData] = useState(() => readEmbedded() ?? undefined)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState({}) // group key -> every member shown
+  useBeforePrint(() => setOpen(Object.fromEntries(MEMBER_GROUPS.map(([key]) => [key, true]))))
 
   useEffect(() => {
     if (data) return undefined

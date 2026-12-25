@@ -123,6 +123,37 @@ describe('Landing: a member record and a message, from live data', () => {
     expect(box.value).toContain('my son plays for Minot')
   })
 
+  it('forgets a rewritten message once the reader has put the original back', () => {
+    const { container } = renderLanding()
+    const box = container.querySelector('.letter textarea')
+    const original = box.value
+    const pick = (id) => fireEvent.change(container.querySelector('.letter select'), { target: { value: id } })
+    fireEvent.change(box, { target: { value: 'personal' } })
+    pick('H001061'); pick('C001088')
+    expect(box.value).toBe('personal')
+    fireEvent.change(box, { target: { value: original } })
+    pick('H001061'); pick('C001088')
+    expect(box.value).toBe(original)
+  })
+
+  it('keeps an edited message to a senator who leaves while the page is open', () => {
+    vi.useFakeTimers({ now: Date.parse('2027-01-03T16:58:00Z') })
+    try {
+      const { container } = renderLanding()
+      const box = container.querySelector('.letter textarea')
+      const pick = (id) => fireEvent.change(container.querySelector('.letter select'), { target: { value: id } })
+      pick('M000355')
+      fireEvent.change(box, { target: { value: 'My own words to the senator' } })
+      act(() => { vi.advanceTimersByTime(3 * 60 * 1000) })
+      expect(box.value).toBe('My own words to the senator')
+      expect(container.querySelector('.letter-send [role="status"]').textContent).toContain('has left the Senate')
+      pick('C001088')
+      expect(box.value).toContain('Dear Senator Coons,')
+      pick('M000355')
+      expect(box.value).toBe('My own words to the senator')
+    } finally { vi.useRealTimers() }
+  })
+
   it('drops departed senators and changes tense when the new Congress begins on an open page', () => {
     vi.useFakeTimers({ now: Date.parse('2027-01-03T16:58:00Z') })
     try {

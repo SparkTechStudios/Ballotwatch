@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -163,5 +163,15 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     const { container } = renderAt('/vote/119/house/2/295')
     await screen.findByRole('heading', { level: 1 })
     expect(container.querySelector('.rc-standfirst').textContent).toBe('On H.R. 4795: Water projects for ports and rivers')
+  })
+
+  it('prints every member, not the first look', async () => {
+    const votes = Array.from({ length: 30 }, (_, i) => ({ position: 'Yea', member: { id: `A0000${String(i).padStart(2, '0')}`, name: `Member ${i}`, party: 'Republican', state: 'AL', district: '1' } }))
+    services.getRollCall.mockResolvedValue({ ...rollCall, votes })
+    const { container } = renderAt('/vote/119/house/2/295')
+    await screen.findByRole('heading', { level: 1 })
+    expect(container.querySelectorAll('.rc-list li')).toHaveLength(24)
+    act(() => { window.dispatchEvent(new Event('beforeprint')) })
+    expect(container.querySelectorAll('.rc-list li')).toHaveLength(30)
   })
 })

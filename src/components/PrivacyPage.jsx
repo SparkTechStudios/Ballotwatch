@@ -10,7 +10,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-const LAST_UPDATED = 'December 11, 2026'
+const LAST_UPDATED = 'December 25, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -33,8 +33,8 @@ function PrivacyPage() {
         <div className="ip-inner">
           <h1 className="ip-title">Privacy Notice</h1>
           <p className="ip-lede">
-            Member profiles, record cards, bills, roll call votes, this week’s votes and
-            the members list need no account. The app’s tools (representative lookup, saved representatives, the bills browser, the district
+            Member profiles, record cards, bills, roll call votes, this week’s votes,
+            the members list and the representative lookup need no account. The app’s tools (saved representatives, the bills browser, the district
             map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page
             explains, in plain language, the small amount of information we do handle and why.
           </p>
@@ -101,9 +101,9 @@ function PrivacyPage() {
         <div className="ip-inner">
           <h2>Accounts</h2>
           <p>
-            An account is free. You need one for the app’s tools (representative lookup, saved representatives, the bills browser, the district map, the shutdown
+            An account is free. You need one for the app’s tools (saved representatives, the bills browser, the district map, the shutdown
             tracker, campaign-finance comparison and AI Congress) and for an API
-            key. Member profiles, record cards, bills, votes and the members list don’t need one. Accounts are handled by Supabase
+            key. Member profiles, record cards, bills, votes, the members list and the representative lookup don’t need one. Accounts are handled by Supabase
             Auth. It stores your email address and a hash of your password, never the password itself, and we keep a
             profile record linked to it. If you ask to reset your password, a one-time link is emailed to your
             account address. Your signed-in session is kept in your browser’s local storage.
