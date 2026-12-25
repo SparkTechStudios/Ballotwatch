@@ -54,7 +54,7 @@ export const STATIC_PAGES = {
     title: 'How We Get Our Data',
     description: `Where ${name}'s data comes from: Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, the U.S. Census Bureau, and the FEC. What we take from each, how often, and what we compute.`,
     h1: 'How We Get Our Data',
-    lede: `Everything on ${name} comes from official public sources, shown as published and linked back to where it came from.`,
+    lede: `Everything on ${name} comes from public sources, shown as published and linked back to where it came from.`,
     changefreq: 'monthly',
     priority: 0.7,
   },

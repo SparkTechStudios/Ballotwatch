@@ -21,6 +21,8 @@ export const AI_NEVER = [
 // - etl/extractHouseVotes.ts: House roll calls through Congress.gov's
 //   /house-vote endpoint (the Clerk's record, linked to clerk.house.gov);
 //   Senate roll calls straight from senate.gov LIS XML.
+// - etl/memberTerms.ts: congress-legislators, every night, for the Congress that
+//   sits and the one before it.
 // - api/_lib/floorSchedule.js: docs.house.gov fetched on request, memoized 5 min.
 // - src/services/district.js: Census geocoder called from the browser (JSONP);
 //   Zippopotam.us maps a bare ZIP code to its state.
@@ -52,6 +54,14 @@ export const DATA_SOURCES = [
     cadence: 'Daily',
     url: 'https://www.senate.gov/legislative/votes_new.htm',
     linkLabel: 'senate.gov',
+  },
+  {
+    name: 'congress-legislators',
+    publisher: 'The unitedstates project, a group of volunteers',
+    takes: 'The first and last day each member served, from a public-domain list that volunteers keep up to date.',
+    cadence: 'Daily',
+    url: 'https://github.com/unitedstates/congress-legislators',
+    linkLabel: 'congress-legislators on GitHub',
   },
   {
     name: 'docs.house.gov',
