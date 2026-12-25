@@ -252,7 +252,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     const votesDeadline = timeLimitsOn()
       ? Math.min(startTime.getTime() + minutesFromEnv('ETL_VOTES_BUDGET_MINUTES', 20) * 60_000, jobDeadline)
       : Number.POSITIVE_INFINITY;
-    const votesReport: VoteExtractReport = { skippedForTime: 0, cutShort: [] };
+    const votesReport: VoteExtractReport = { skippedForTime: 0, cutShort: [], officialResults: new Map() };
     const extractedData = await extractRecentVotes(config, startTime, votesDeadline, votesReport);
     result.extractedVotes = extractedData.length;
     // What was fetched still loads. A cut-short fetch fails the run and keeps
@@ -277,6 +277,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // ===========================================
     logger.info('=== TRANSFORM PHASE ===');
     const transformedData = transformVoteData(extractedData, config);
+    transformedData.officialResults = votesReport.officialResults;
     reportValidation(transformedData, result);
     logger.info('Transform statistics', getTransformStats(transformedData));
 

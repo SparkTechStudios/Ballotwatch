@@ -47,8 +47,8 @@ function badDates(pairs) {
 
 // The record holds members' votes only. A tied Senate roll call can be
 // decided by the Vice President, whose vote is not stored (H.R. 1 passed the
-// Senate 51-50 on a 50-50 tally of senators). The Senate's own lists say how a
-// tie ended; until they reach a vote it stays "Tied" (rollCallResult.js).
+// Senate 51-50 on a 50-50 tally of senators). The official result says how a
+// tie ended; until the import has read it, the vote stays "Tied".
 const TIE_NOTE = 'The senators\' votes are tied. The Vice President may have cast the deciding vote, which is not in this record; see source_url for the official result.'
 const resultNote = (vote) => (vote.result === TIED ? TIE_NOTE : tieLine(vote))
 
@@ -735,6 +735,7 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
     tally: unrecorded ? null : rc.tally,
     by_party: byParty,
     result_derived: unrecorded ? null : rc.result,
+    result_official: !unrecorded && rc.resultOfficial,
     members_listed: all.length,
   }
   if (note) out.result_note = note
@@ -772,7 +773,7 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
   }
 }
 
-const ROLL_CALL_COLUMNS = 'id, bill_id, question, description, voted_at, bills:bill_id ( id, title )'
+const ROLL_CALL_COLUMNS = 'id, bill_id, question, description, voted_at, official_result, bills:bill_id ( id, title )'
 const KEYWORD_TTL_MS = 5 * 60 * 1000
 const keywordMemo = new Map()
 
@@ -900,7 +901,7 @@ export async function getRecentVotes({ chamber, since, until, query, bill, limit
       const unrecorded = namedBallot(r.question)
       const sane = !unrecorded && t.yea != null && saneTally(t.yea, t.nay, r.meta.chamber)
       const tally = sane ? { yea: t.yea, nay: t.nay } : null
-      const result = sane ? deriveResult(r.question, t.yea, t.nay, r.meta.chamber, r.description, r.id) : null
+      const result = sane ? deriveResult(r.question, t.yea, t.nay, r.meta.chamber, r.description, r.official_result) : null
       const note = resultNote({ id: r.id, result, tally })
       const { chamberKey, congress, session, roll } = r.meta
       const vote = {
@@ -1279,7 +1280,7 @@ export async function fetchDocument({ id } = {}) {
   if (out.voted_at) lines.push(`- Date: ${out.voted_at}`)
   if (out.tally) lines.push(`- Tally: ${out.tally.yea} yea, ${out.tally.nay} nay${out.tally.present ? `, ${out.tally.present} present` : ''}${out.tally.notVoting ? `, ${out.tally.notVoting} not voting` : ''}`)
   if (out.by_party) lines.push(`- By party (yea-nay): Democrats ${out.by_party.dem.yea}-${out.by_party.dem.nay}, Republicans ${out.by_party.rep.yea}-${out.by_party.rep.nay}, Independents ${out.by_party.ind.yea}-${out.by_party.ind.nay}`)
-  if (out.result_derived) lines.push(`- Result (${resultBasis(out.roll_call_id)}): ${out.result_derived}${out.result_note ? `. ${out.result_note}` : ''}`)
+  if (out.result_derived) lines.push(`- Result (${resultBasis({ resultOfficial: out.result_official })}): ${out.result_derived}${out.result_note ? `. ${out.result_note}` : ''}`)
   lines.push(`- Canonical: ${out.canonical}`)
   if (out.source_url) lines.push(`- Official record: ${out.source_url}`)
   if (out.data_updated_at) lines.push(`- Data updated: ${out.data_updated_at}`)

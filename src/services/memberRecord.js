@@ -37,7 +37,7 @@ export async function getMemberRecord(bioguideId) {
   let rollCallStats = []
   if (ids.length) {
     const [rcRes, rcsRes] = await Promise.all([
-      supabase.from('roll_calls').select('id, question, description, bill_id').in('id', ids),
+      supabase.from('roll_calls').select('id, question, description, bill_id, official_result').in('id', ids),
       supabase.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', ids),
     ])
     if (rcRes.error) throw new Error(rcRes.error.message)

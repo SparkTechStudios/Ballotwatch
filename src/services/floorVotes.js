@@ -115,7 +115,7 @@ async function fetchRecentFloorVotes(fetchCount) {
     // they drop out of the feed instead of crowding it.
     let { data: calls, error } = await supabase
       .from('roll_calls')
-      .select('id, bill_id, question, description, created_at, voted_at')
+      .select('id, bill_id, question, description, created_at, voted_at, official_result')
       .order('voted_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
       .limit(fetchCount)
@@ -164,9 +164,10 @@ async function fetchRecentFloorVotes(fetchCount) {
         description: c.description || null,
         bill: parseBill(c.bill_id),
         votedAt: c.voted_at || null,
+        officialResult: c.official_result || null,
         yea,
         nay,
-        result: deriveResult(c.question, yea, nay, chamber, c.description, c.id),
+        result: deriveResult(c.question, yea, nay, chamber, c.description, c.official_result),
       }
     })
 
@@ -185,7 +186,7 @@ async function fetchRecentFloorVotes(fetchCount) {
       if (!t) return
       v.yea = t.yea
       v.nay = t.nay
-      v.result = deriveResult(v.question, t.yea, t.nay, v.chamber, v.description, v.id)
+      v.result = deriveResult(v.question, t.yea, t.nay, v.chamber, v.description, v.officialResult)
     }))
 
     return { votes, recordedThrough }

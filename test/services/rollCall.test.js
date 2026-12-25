@@ -20,9 +20,9 @@ describe('services/rollCall', () => {
   beforeEach(() => db.reset())
 
   it('takes a Senate result from the official record, not from the count', async () => {
-    db.responses.roll_calls = { data: { id: 'senate-119-1-15', bill_id: null, question: 'On the Nomination', description: 'Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense', voted_at: '2025-01-24' } }
+    db.responses.roll_calls = { data: { id: 'senate-119-1-15', bill_id: null, question: 'On the Nomination', description: 'Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense', voted_at: '2025-01-24', official_result: 'Confirmed' } }
     db.responses.roll_call_stats = { data: { dem_yea: 0, dem_nay: 47, rep_yea: 50, rep_nay: 3, ind_yea: 0, ind_nay: 0 } }
-    expect(await getRollCall({ congress: 119, chamber: 'senate', session: 1, roll: 15 })).toMatchObject({ tally: { yea: 50, nay: 50 }, result: 'Confirmed' })
+    expect(await getRollCall({ congress: 119, chamber: 'senate', session: 1, roll: 15 })).toMatchObject({ tally: { yea: 50, nay: 50 }, result: 'Confirmed', resultOfficial: true })
   })
 
   it('loads one roll call with a trusted tally, derived result, bill link, and members sorted by name', async () => {

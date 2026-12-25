@@ -28,6 +28,7 @@ import type {
 
 import {
   fetchCongressApi,
+  formatRollCallId,
   getDateRange,
   logger,
   retry,
@@ -41,6 +42,11 @@ export interface VoteExtractReport {
   skippedForTime: number;
   /** Each chamber and Congress the deadline cut short, e.g. "House 119". */
   cutShort: string[];
+  /**
+   * How every listed roll call ended, in the chamber's own word, by roll-call
+   * id. The lists cover the whole Congress, also outside the window.
+   */
+  officialResults?: Map<string, string>;
 }
 
 /**
@@ -322,6 +328,9 @@ async function extractChamberVotes(
     const voteList = await fetchVoteList(config.congressApiKey, chamber, congress, deadline);
 
     logger.info(`Found ${voteList.length} ${chamber} votes for congress ${congress}`);
+    for (const { session, number, result } of voteList) {
+      if (result) report.officialResults?.set(formatRollCallId(chamber, congress, session, number), result);
+    }
 
     // Filter votes within our date range
     const filteredVotes = voteList.filter((vote) => {
@@ -604,6 +613,14 @@ async function extractSenateVotesFromXML(
       const field = (block: string, tag: string) =>
         (new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(block)?.[1] || '').trim();
 
+      // For a session without a vote yet, senate.gov answers with the newest
+      // list it has. Read as this session's, last January's votes would be
+      // this January's.
+      if (field(listXml, 'congress') !== String(congress) || field(listXml, 'session') !== String(session)) {
+        logger.info(`Senate session ${session} of congress ${congress} has no list yet`);
+        continue;
+      }
+
       const entries: Array<{ number: string; date: string; issue: string; question: string; result: string; title: string }> = [];
       const blockRegex = /<vote>([\s\S]*?)<\/vote>/g;
       let block;
@@ -623,6 +640,8 @@ async function extractSenateVotesFromXML(
           result: field(body, 'result'),
           title: field(body, 'title'),
         });
+        const { result } = entries[entries.length - 1];
+        if (result) report.officialResults?.set(formatRollCallId('senate', congress, session, Number(number)), result);
       }
 
       const blockCount = (listXml.match(/<vote>/g) || []).length;
@@ -770,8 +789,8 @@ async function fetchVoteList(
   chamber: 'house' | 'senate',
   congress: number,
   deadline: number = Number.POSITIVE_INFINITY
-): Promise<Array<{ number: number; session: number; date: string; url: string }>> {
-  const allVotes: Array<{ number: number; session: number; date: string; url: string }> = [];
+): Promise<Array<{ number: number; session: number; date: string; url: string; result: string }>> {
+  const allVotes: Array<{ number: number; session: number; date: string; url: string; result: string }> = [];
   let offset = 0;
   const limit = 250;
   const endpoint = chamber === 'house' ? 'house-vote' : 'senate-vote';
@@ -803,6 +822,7 @@ async function fetchVoteList(
           session: v.sessionNumber,
           date: v.startDate || v.voteDate || '',
           url: v.url || '',
+          result: v.result || '',
         }))
     );
 

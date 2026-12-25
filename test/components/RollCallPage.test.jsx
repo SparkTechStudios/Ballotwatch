@@ -44,7 +44,7 @@ afterEach(cleanup)
 // This one test walks many renders; under load it has exceeded the 5 s default.
 describe('RollCallPage', { timeout: 30000 }, () => {
   it('says who broke a Senate tie, or links the official record when we do not know', async () => {
-    const senate = { ...rollCall, id: 'senate-119-1-15', chamberKey: 'senate', chamber: 'Senate', session: 1, number: 15, question: 'On the Nomination', bill: null, votes: [], tally: { yea: 50, nay: 50, present: 0, notVoting: 0 }, result: 'Confirmed' }
+    const senate = { ...rollCall, id: 'senate-119-1-15', chamberKey: 'senate', chamber: 'Senate', session: 1, number: 15, question: 'On the Nomination', bill: null, votes: [], tally: { yea: 50, nay: 50, present: 0, notVoting: 0 }, result: 'Confirmed', resultOfficial: true }
     services.getRollCall.mockResolvedValue(senate)
     const { container, unmount } = renderAt('/vote/119/senate/1/15')
     expect((await screen.findByText('The Vice President broke the tie.')).className).toBe('rc-tie')

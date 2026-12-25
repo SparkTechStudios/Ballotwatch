@@ -96,7 +96,7 @@ export function rollCallMarkdown(rc) {
   if (rc.voted_at) lines.push(`- Date: ${rc.voted_at}`)
   if (rc.tally) lines.push(`- Tally: ${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.tally.present ? `, ${rc.tally.present} present` : ''}${rc.tally.notVoting ? `, ${rc.tally.notVoting} not voting` : ''}`)
   if (rc.party) lines.push(`- By party: D ${rc.party.dem.yea}-${rc.party.dem.nay}, R ${rc.party.rep.yea}-${rc.party.rep.nay}, I ${rc.party.ind.yea}-${rc.party.ind.nay}`)
-  if (rc.result) lines.push(`- Result (${resultBasis(rc.id)}): ${rc.result}${tieLine(rc) ? `. ${tieLine(rc)}` : ''}`)
+  if (rc.result) lines.push(`- Result (${resultBasis(rc)}): ${rc.result}${tieLine(rc) ? `. ${tieLine(rc)}` : ''}`)
   lines.push(`- Canonical: ${SITE}${rollCallPath(rc.id)}`)
   if (rc.source_url) lines.push(`- Official record: ${rc.source_url}`)
   if (rc.updatedAt) lines.push(`- Data updated: ${rc.updatedAt}`)

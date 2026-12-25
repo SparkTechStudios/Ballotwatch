@@ -432,7 +432,7 @@ export function renderRollCallBody(rc) {
     <h2 class="rc-section-title">How Each Member Voted</h2>
     ${rows ? `${filter}<ul class="rc-list">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
   </section>
-  <footer class="rc-colophon">${COLOPHON_RC} ${resultSource(rc.id)} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
+  <footer class="rc-colophon">${COLOPHON_RC} ${resultSource(rc)} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)
 }
 

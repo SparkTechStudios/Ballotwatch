@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { describe, it, expect, vi } from 'vitest'
-import { deriveResult, officialRollCallUrl, resultKind, TIED } from '../../api/_lib/rollCallResult.js'
+import { describe, it, expect } from 'vitest'
+import { deriveResult, officialRollCallUrl, resultKind, succeeded, TIED } from '../../api/_lib/rollCallResult.js'
 import { resultBasis, resultMarkdown, resultSource, tieLine } from '../../shared/voteWords.js'
-import { SENATE_RESULTS } from '../../shared/senateResults.generated.js'
-import { jsFile, letters, readList, swiftFile, vicePresidentVotedYes } from '../../scripts/build-senate-results.mjs'
 
 const official = JSON.parse(readFileSync('test/fixtures/senateVotes119.json', 'utf8'))
 const at = (text) => {
@@ -14,8 +12,8 @@ const votes = [
   ...official.votes.flatMap(([result, question, list]) => list.split(', ').map((v) => ({ ...at(v), result, question, description: null }))),
   ...official.storedWithoutQuestion.map(([result, v, description]) => ({ ...at(v), result, question: null, description })),
 ]
-const word = (v) => deriveResult(v.question, v.yea, v.nay, 'Senate', v.description, v.id)
-const succeeded = (v) => !['Rejected', 'Not Sustained'].includes(v.result)
+const word = (v) => deriveResult(v.question, v.yea, v.nay, 'Senate', v.description, v.result)
+const won = (v) => !['Rejected', 'Not Sustained'].includes(v.result)
 const byId = (id) => votes.find((v) => v.id === id)
 
 // The site's two words for each question the Senate asks.
@@ -40,15 +38,15 @@ describe('Senate results come from the official record', () => {
   it('agrees with the Senate on all 999 roll calls of the 119th Congress', () => {
     expect(votes).toHaveLength(999)
     expect(new Set(votes.map((v) => v.id)).size).toBe(999)
-    const wrong = votes.filter((v) => resultKind(word(v)) !== (succeeded(v) ? 'passed' : 'failed'))
+    const wrong = votes.filter((v) => resultKind(word(v)) !== (won(v) ? 'passed' : 'failed'))
     expect(wrong).toEqual([])
   })
 
   it('says each one in the site\'s words for that kind of question, also where no question is stored', () => {
     for (const v of votes) {
       const [yes, no] = wordsFor(v)
-      const lostOnTie = !succeeded(v) && no === 'Failed' && v.yea === v.nay
-      expect([v.id, word(v)]).toEqual([v.id, succeeded(v) ? yes : lostOnTie ? 'Failed on a tie' : no])
+      const lostOnTie = !won(v) && no === 'Failed' && v.yea === v.nay
+      expect([v.id, word(v)]).toEqual([v.id, won(v) ? yes : lostOnTie ? 'Failed on a tie' : no])
     }
   })
 
@@ -73,11 +71,13 @@ describe('Senate results come from the official record', () => {
     expect(votes.filter((v) => v.yea === v.nay)).toHaveLength(18)
     // Only next to a tie: never beside a count that does not show one.
     expect(tieLine({ id: 'senate-119-1-15', result: 'Confirmed', tally: { yea: 51, nay: 50 } })).toBe('')
+    // A ruling of the chair stands on a tie without anybody's help.
+    expect(tieLine({ id: 'senate-119-2-4999', result: deriveResult('On the Decision of the Chair', 50, 50, 'Senate', null, 'Sustained'), tally: { yea: 50, nay: 50 } })).toBe('')
   })
 })
 
-describe('a Senate vote newer than the lists says only what its count proves', () => {
-  const result = (question, yea, nay, description = null) => deriveResult(question, yea, nay, 'Senate', description, 'senate-119-2-4999')
+describe('a Senate vote without an official result yet says only what its count proves', () => {
+  const result = (question, yea, nay, description = null) => deriveResult(question, yea, nay, 'Senate', description, null)
 
   it('more no than yes: it failed', () => {
     expect(result('On Passage of the Bill', 40, 58)).toBe('Failed')
@@ -123,61 +123,37 @@ describe('a Senate vote newer than the lists says only what its count proves', (
     expect(result('On the Point of Order', 62, 30)).toBeNull()
   })
 
-  it('never contradicts the official result of a vote we do have, once the lists are out of the picture', () => {
+  it('never contradicts the official result of a vote we do have', () => {
     const proven = votes.map((v) => [v, deriveResult(v.question, v.yea, v.nay, 'Senate', v.description)]).filter(([, w]) => resultKind(w))
     expect(proven.length).toBeGreaterThan(500)
-    expect(proven.filter(([v, w]) => resultKind(w) !== (succeeded(v) ? 'passed' : 'failed'))).toEqual([])
+    expect(proven.filter(([v, w]) => resultKind(w) !== (won(v) ? 'passed' : 'failed'))).toEqual([])
+  })
+})
+
+describe('a House vote takes its official result too', () => {
+  it.each([
+    ['On Motion to Suspend the Rules and Pass', 270, 150, 'Failed', 'Failed'],
+    ['On Motion to Suspend the Rules and Agree', 290, 130, 'Agreed to', 'Passed'],
+    ['On Motion to Recommit', 205, 215, 'Failed', 'Motion rejected'],
+    ['On Passage', 218, 214, 'Passed', 'Passed'],
+    ['On Passage', 215, 215, 'Failed', 'Failed on a tie'],
+    // The record decides, whatever rule we would have applied to the count.
+    ['On Passage', 230, 200, 'Failed', 'Failed'],
+    // Before the import has read it, and for a word nobody has sorted yet, the count does.
+    ['On Passage', 230, 200, null, 'Passed'],
+    ['On Passage', 230, 200, 'Postponed', 'Passed'],
+  ])('%s %i-%i, %s: %s', (question, yea, nay, official, expected) => expect(deriveResult(question, yea, nay, 'House', null, official)).toBe(expected))
+
+  it('knows the words of both chambers, and that a name is neither', () => {
+    expect(['Agreed to', 'Confirmed', 'Passed', 'Sustained', 'Well Taken', 'Veto Overridden'].map(succeeded)).toEqual(Array(6).fill(true))
+    expect(['Failed', 'Rejected', 'Not Sustained', 'Not Agreed to', 'Veto Sustained'].map(succeeded)).toEqual(Array(5).fill(false))
+    expect(['Johnson (LA)', '', null, undefined].map(succeeded)).toEqual(Array(4).fill(null))
   })
 })
 
 it('says where each result comes from', () => {
-  expect(resultSource('senate-119-1-15')).toBe('The result is the one in the Senate’s official record.')
-  expect(resultSource('senate-119-2-4999')).toMatch(/^We have not read the Senate’s official result for this vote yet/)
-  expect(resultSource('house-119-1-145')).toBe('We work out the result from the vote count and what the vote decided.')
-  expect(['senate-119-1-15', 'senate-119-2-4999', 'house-119-1-145'].map(resultBasis)).toEqual(['from the official Senate record', 'only what the tally proves', 'derived from tally and question'])
-})
-
-describe('scripts/build-senate-results.mjs', () => {
-  const vote = (n, result, yeas = 60, nays = 40) => `<vote><vote_number>${String(n).padStart(5, '0')}</vote_number><result>${result}</result><vote_tally><yeas>${yeas}</yeas><nays>${nays}</nays></vote_tally></vote>`
-  const list = (session, ...body) => `<vote_summary><congress>119</congress><session>${session}</session><votes>${body.join('')}</votes></vote_summary>`
-
-  it('writes one letter per roll call and asks who broke only the ties that succeeded', async () => {
-    const enBloc = '<vote><vote_number>00005</vote_number><en_bloc><matter><result>Confirmed</result></matter><matter><result>Confirmed</result></matter></en_bloc><vote_tally><yeas>53</yeas><nays>43</nays></vote_tally></vote>'
-    const xml = list(1, enBloc, vote(4, 'Rejected', 50, 50), vote(3, 'Agreed to', 49, 49), vote(2, 'Confirmed', 50, 50), vote(1, 'Not Sustained', 47, 52), vote(7, 'Well Taken', 51, 47))
-    const brokenTie = vi.fn(async (roll) => roll === 2)
-    expect(await letters(readList(xml, 119, 1), brokenTie)).toBe('nvyny-y')
-    expect(brokenTie.mock.calls.map(([roll]) => roll)).toEqual([2, 3])
-  })
-
-  it('refuses a list that is not the session asked for, which senate.gov sends when a list does not exist yet', () => {
-    expect(readList(list(2, vote(1, 'Passed')), 120, 1)).toBeNull()
-    expect(readList(list(2, vote(1, 'Passed')), 119, 1)).toBeNull()
-  })
-
-  it('stops on a result it does not know, a vote with two outcomes, a repeated number or an empty list', () => {
-    expect(() => readList(list(1, vote(1, 'Postponed')), 119, 1)).toThrow(/119-1 roll 1: unknown result "Postponed"/)
-    expect(() => readList(list(1, '<vote><vote_number>1</vote_number><result>Confirmed</result><result>Rejected</result></vote>'), 119, 1)).toThrow(/expected one result/)
-    expect(() => readList(list(1, vote(1, 'Passed'), vote(1, 'Passed')), 119, 1)).toThrow(/bad or repeated/)
-    expect(() => readList(list(1), 119, 1)).toThrow(/no votes/)
-  })
-
-  it('reads the tie breaker from the vote\'s own record', () => {
-    const record = (who, how) => `<roll_call_vote><tie_breaker><by_whom>${who}</by_whom><tie_breaker_vote>${how}</tie_breaker_vote></tie_breaker></roll_call_vote>`
-    expect(vicePresidentVotedYes(record('Vice President of the United States', 'Yea'))).toBe(true)
-    expect(vicePresidentVotedYes(record('', ''))).toBe(false)
-    expect(vicePresidentVotedYes('<roll_call_vote><tie_breaker><by_whom/><tie_breaker_vote/></tie_breaker></roll_call_vote>')).toBe(false)
-    expect(() => vicePresidentVotedYes('<html>Page not found</html>')).toThrow(/no <tie_breaker>/)
-  })
-
-  it('wrote the website\'s file and the iPhone app\'s from the same results', () => {
-    const { readOn, sessions } = SENATE_RESULTS
-    const list = Object.entries(sessions).map(([key, s]) => {
-      const [congress, session] = key.split('-').map(Number)
-      expect(s.outcomes).toMatch(/^[ynv-]+$/)
-      expect(s.last).toBe(s.outcomes.length)
-      return { congress, session, outcomes: s.outcomes }
-    })
-    expect(readFileSync('shared/senateResults.generated.js', 'utf8')).toBe(jsFile(readOn, list))
-    expect(readFileSync('ios/BallotWatch/Services/SenateResults.generated.swift', 'utf8')).toBe(swiftFile(readOn, list))
-  })
+  expect(resultSource({ id: 'senate-119-1-15', resultOfficial: true })).toBe('The result is the one in the Senate’s official record.')
+  expect(resultSource({ id: 'house-119-1-145', resultOfficial: true })).toBe('The result is the one in the House Clerk’s official record.')
+  expect(resultSource({ id: 'senate-119-2-4999', resultOfficial: false })).toMatch(/^We have not read the official result of this vote yet/)
+  expect([true, false].map((resultOfficial) => resultBasis({ resultOfficial }))).toEqual(['from the official record', 'only what the tally proves'])
 })

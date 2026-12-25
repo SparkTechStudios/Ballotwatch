@@ -1,7 +1,7 @@
 // Plain words for a roll-call page, shared by RollCallPage.jsx and the
 // server-rendered copy (api/_lib/renderPage.js) so the two never disagree.
 
-import { hasOfficialResult, officialRollCallUrl, TIED, vicePresidentBrokeTie } from '../api/_lib/rollCallResult.js'
+import { officialRollCallUrl, resultKind, TIED } from '../api/_lib/rollCallResult.js'
 
 const SAY = { Yea: 'Yes', Nay: 'No', Present: 'Present', 'Not Voting': 'Not voting' }
 
@@ -18,32 +18,33 @@ export function voteHeadline({ question, bill }) {
     : { title: asked, billLeads: false, asked }
 }
 
+const isSenate = (id) => /^senate-/i.test(id || '')
+
 /**
  * The line under the result of a tied Senate vote, or ''. The Vice President is
- * not one of the 100 votes counted. A vote still "Tied" here needs the official
+ * not one of the 100 votes counted. A tie still "Tied" here needs the official
  * record, so the pages link the line to it.
  */
 export function tieLine({ id, result, tally }) {
   if (result === TIED) return 'The official record says whether the Vice President broke the tie.'
-  return result && tally && tally.yea === tally.nay && vicePresidentBrokeTie(id) ? 'The Vice President broke the tie.' : ''
+  // Only the Vice President can make a tied question succeed. A ruling of the
+  // chair is the exception: it stands on a tie by itself.
+  const broken = isSenate(id) && tally && tally.yea === tally.nay && resultKind(result) === 'passed' && result !== 'Ruling upheld'
+  return broken ? 'The Vice President broke the tie.' : ''
 }
 
 /** Where a vote's result comes from, for the foot of its page. */
-export function resultSource(id) {
-  if (!/^senate-/i.test(id || '')) return 'We work out the result from the vote count and what the vote decided.'
-  return hasOfficialResult(id)
-    ? 'The result is the one in the Senate’s official record.'
-    : 'We have not read the Senate’s official result for this vote yet, so we say only what the count proves.'
+export function resultSource({ id, resultOfficial }) {
+  return resultOfficial
+    ? `The result is the one in the ${isSenate(id) ? 'Senate’s' : 'House Clerk’s'} official record.`
+    : 'We have not read the official result of this vote yet, so we say only what the count proves.'
 }
 
 /** The same, for a list of votes from either chamber. */
-export const RESULT_SOURCES = 'Senate results are the ones in the Senate’s official record. House results are worked out from the vote count and what the vote decided.'
+export const RESULT_SOURCES = 'Results are the ones in the official records of the House and the Senate.'
 
 /** The same in a few words, for the Markdown pages and the MCP server. */
-export function resultBasis(id) {
-  if (!/^senate-/i.test(id || '')) return 'derived from tally and question'
-  return hasOfficialResult(id) ? 'from the official Senate record' : 'only what the tally proves'
-}
+export const resultBasis = ({ resultOfficial }) => (resultOfficial ? 'from the official record' : 'only what the tally proves')
 
 /** A result in Markdown. The official record settles a Senate tie we cannot. */
 export const resultMarkdown = ({ id, result }) => (result === TIED ? `${TIED} ([official record](${officialRollCallUrl(id)}))` : result || '')

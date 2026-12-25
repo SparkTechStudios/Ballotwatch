@@ -555,9 +555,9 @@ describe('get_recent_votes', () => {
   })
 
   it('says a new Senate tie is tied, gives the official result of an older one, and withholds a named ballot', async () => {
-    // A roll number the Senate's lists do not hold, and one they do (50-50, broken by the Vice President).
+    // One whose official result is not in yet, and one the Vice President decided.
     const tie = { ...ROWS[2], id: `senate-${C}-2-4999`, question: 'On Passage' }
-    const broken = { ...ROWS[2], id: 'senate-119-1-15', question: 'On the Nomination' }
+    const broken = { ...ROWS[2], id: 'senate-119-1-15', question: 'On the Nomination', official_result: 'Confirmed' }
     const named = { ...ROWS[1], question: 'Election of the Speaker' }
     db.responses.roll_calls = { data: [tie, broken, named] }
     db.responses.roll_call_stats = { data: [
@@ -670,17 +670,18 @@ describe('get_roll_call', () => {
     expect(out.by_party).toBeNull()
   })
 
-  it('gives no winner to a Senate tie the lists do not hold, and the official result to one they do', async () => {
+  it('gives no winner to a Senate tie without an official result, and the official one where it is known', async () => {
     db.responses.roll_calls = { data: { id: `senate-${C}-1-4999`, question: 'On Passage', voted_at: '2025-01-03' } }
     db.responses.roll_call_stats = { data: { dem_nay: 50, rep_yea: 50 } }
     const out = await getRollCall({ ...args, chamber: 'senate', roll: 4999 })
     expect(out.tally).toEqual({ yea: 50, nay: 50, present: 0, notVoting: 0 })
     expect(out.result_derived).toBe('Tied')
     expect(out.result_note).toBe(TIE_NOTE)
+    expect(out.result_official).toBe(false)
 
-    db.responses.roll_calls = { data: { id: 'senate-119-1-372', question: 'On Passage of the Bill', voted_at: '2025-07-01' } }
+    db.responses.roll_calls = { data: { id: 'senate-119-1-372', question: 'On Passage of the Bill', voted_at: '2025-07-01', official_result: 'Passed' } }
     const passed = await getRollCall({ congress: 119, chamber: 'senate', session: 1, roll: 372 })
-    expect(passed).toMatchObject({ tally: { yea: 50, nay: 50 }, result_derived: 'Passed', result_note: 'The Vice President broke the tie.' })
+    expect(passed).toMatchObject({ tally: { yea: 50, nay: 50 }, result_derived: 'Passed', result_official: true, result_note: 'The Vice President broke the tie.' })
   })
 
   const missingPositionsNote = "No member's position on this roll call is in the record; see source_url for the official record."
@@ -1040,7 +1041,7 @@ describe('search and fetch (the generic pair ChatGPT deep research calls)', () =
     expect(out).toMatchObject({ id: `vote:house-${C}-1-145`, url: `${SITE}/vote/${C}/house/1/145`, title: 'House roll call 145, 2025-05-22: On Passage on H.R. 1 One Big Beautiful Bill Act (Passed 215-214)' })
     expect(out.text).toContain(`# House roll call 145, ${C}th Congress, session 1`)
     expect(out.text).toContain('- Tally: 215 yea, 214 nay')
-    expect(out.text).toContain('- Result (derived from tally and question): Passed')
+    expect(out.text).toContain('- Result (only what the tally proves): Passed')
     expect(out.text).toContain('**Yea (1):** Mike Carey (R-OH-15)')
     expect(out.text).toContain('**Nay (2):** Joyce Beatty (D-OH-3); Nancy Pelosi (D-CA-11)')
     expect(out.text).not.toMatch(/[A-Z]\d{6}/)

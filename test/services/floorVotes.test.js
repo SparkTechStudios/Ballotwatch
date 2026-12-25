@@ -103,8 +103,8 @@ describe('getRecentFloorVotes — tally sourcing', () => {
 
   it('takes Senate results from the official record, whichever table the count came from', async () => {
     tableResponses['roll_calls'] = { data: [
-      rollCall('senate-119-1-15', null, 'On the Nomination', 'Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense'),
-      rollCall('senate-119-1-535', '119-hr-5371', 'On Passage of the Bill'),
+      { ...rollCall('senate-119-1-15', null, 'On the Nomination', 'Confirmation: Peter Hegseth, of Tennessee, to be Secretary of Defense'), official_result: 'Confirmed' },
+      { ...rollCall('senate-119-1-535', '119-hr-5371', 'On Passage of the Bill'), official_result: 'Rejected' },
     ], error: null };
     tableResponses['roll_call_stats'] = { data: [{ roll_call_id: 'senate-119-1-15', dem_nay: 47, rep_yea: 50, rep_nay: 3 }], error: null };
     voteCounts['senate-119-1-535|Yea'] = 55;

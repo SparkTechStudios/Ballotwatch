@@ -860,7 +860,7 @@ components:
                   result:
                     type: string
                     nullable: true
-                    description: Derived from the tally and the question
+                    description: The House's official outcome, in plain words
                     example: Passed
                   path:
                     type: string

@@ -152,7 +152,7 @@ describe('deadlines on roll calls and AI summaries', () => {
   })
 
   it('a Senate roll call that times out counts as missing', async () => {
-    const menu = `<vote_summary><votes><vote>
+    const menu = `<vote_summary><congress>119</congress><session>2</session><votes><vote>
       <vote_number>00300</vote_number><vote_date>04-Dec</vote_date>
       <issue>H.R. 1</issue><question>On Passage</question><result>Passed</result>
     </vote></votes></vote_summary>`
