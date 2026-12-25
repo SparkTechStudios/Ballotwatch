@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { explanationMatchesBill } from './indexGate.js'
+import { explanationSentence } from './billSummary.js'
 import { EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION } from './site.js'
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -69,7 +69,7 @@ export async function fetchCardData(billId) {
 
   const { data: bill } = await supabase
     .from('bills')
-    .select('id, title, introduced_at, summary, crs_summary, policy_area, source_url')
+    .select('id, title, introduced_at, crs_summary, policy_area, source_url')
     .eq('id', billId)
     .maybeSingle()
 
@@ -85,7 +85,7 @@ export async function fetchCardData(billId) {
       .maybeSingle(),
     supabase
       .from('bill_explanations')
-      .select('paragraphs, bill_title')
+      .select('explanation, bill_title, source_kind')
       .eq('bill_key', billId.toLowerCase())
       .eq('model', EXPLANATION_MODEL)
       .eq('prompt_version', EXPLANATION_PROMPT_VERSION)
@@ -125,11 +125,7 @@ export async function fetchCardData(billId) {
   // A cached explanation generated for an earlier (wrong) title is not this
   // bill's explanation. H.R. 1 of the 119th once carried "For the People Act"
   // prose on its share card for exactly this reason.
-  const candidate = explanation?.paragraphs?.[0] || null
-  const explanationOk = candidate
-    ? explanationMatchesBill({ explanationTitle: explanation.bill_title, oneLiner: candidate }, bill)
-    : false
-  const aiOneLiner = (explanationOk ? candidate : null) || bill.crs_summary || bill.summary || null
+  const aiOneLiner = explanationSentence(bill, explanation) || bill.crs_summary || null
 
   return { bill, parsed, tally, question, aiOneLiner }
 }

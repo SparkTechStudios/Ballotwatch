@@ -140,7 +140,7 @@ export function billMarkdown(b) {
     for (const p of e.paragraphs || []) lines.push('', p)
     if (e.keyPoints?.length) lines.push('', ...e.keyPoints.map((k) => `- ${k}`))
   }
-  if (b.summary) lines.push('', `## ${b.crs_summary ? 'Official CRS summary' : 'Summary'}`, '', b.summary.trim())
+  if (b.crs_summary) lines.push('', '## Official CRS summary', '', b.crs_summary.trim())
   lines.push('', '## Recorded votes', '')
   if (!b.rollCalls.length) lines.push('No recorded floor vote yet.')
   else {

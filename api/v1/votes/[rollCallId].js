@@ -4,7 +4,8 @@ import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../../_lib
 import { logUsage } from '../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../_lib/etlMeta.js'
 import { voteSourceUrl } from '../../_lib/rollCallResult.js'
-import { billsForRollCalls } from '../../_lib/rollCallBills.js'
+import { BILL_FIELDS, billsForRollCalls } from '../../_lib/rollCallBills.js'
+import { withSummaries } from '../../_lib/explanations.js'
 import { ballotVotes, candidateOf, countCandidates, shapeBallot, UNNAMED_NOTE, withCandidate } from '../../../shared/namedBallot.js'
 
 async function route(req) {
@@ -26,9 +27,7 @@ async function route(req) {
       politicians:politician_id (
         id, name, chamber, state, district, party, photo_url
       ),
-      bills:bill_id (
-        id, title, crs_summary, summary, policy_area, source_url
-      )
+      bills:bill_id ( ${BILL_FIELDS} )
     `)
     .eq('roll_call_id', rollCallId)
     .order('position'))
@@ -70,13 +69,12 @@ async function route(req) {
 
   // A member's vote row often lacks the bill its roll call names.
   let bill = votes.find((v) => v.bills)?.bills || null
-  if (!bill) {
-    try {
-      bill = (await billsForRollCalls([rollCallId])).get(rollCallId)?.bill || null
-    } catch {
-      logUsage(auth.key, `/v1/votes/${rollCallId}`, 'GET', 500, Date.now() - start)
-      return errorResponse('Failed to fetch roll call', 500, 'QUERY_ERROR')
-    }
+  try {
+    bill ||= (await billsForRollCalls([rollCallId])).get(rollCallId)?.bill || null
+    bill = (await withSummaries([bill]))[0]
+  } catch {
+    logUsage(auth.key, `/v1/votes/${rollCallId}`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch roll call', 500, 'QUERY_ERROR')
   }
 
   const formatted = ballotVotes(unnamed, votes).map(v => ({

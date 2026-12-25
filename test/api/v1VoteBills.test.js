@@ -35,8 +35,10 @@ import listHandler, { withRollCallBills } from '../../api/v1/votes.js'
 import { _resetMemory } from '../../api/_lib/rateLimit.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
 
-const HR3495 = { id: '119-hr-3495', title: 'Direct Seller and Real Estate Agent Harmonization Act', crs_summary: null, summary: 'Summary', policy_area: 'Labor and Employment', source_url: 'https://www.congress.gov/bill/119th-congress/house-bill/3495' }
-const HRES1530 = { id: '119-hres-1530', title: 'Rule', crs_summary: null, summary: null, policy_area: null, source_url: null }
+const HR3495 = { id: '119-hr-3495', title: 'Direct Seller and Real Estate Agent Harmonization Act', crs_summary: null, policy_area: 'Labor and Employment', source_url: 'https://www.congress.gov/bill/119th-congress/house-bill/3495' }
+const HRES1530 = { id: '119-hres-1530', title: 'Rule', crs_summary: null, policy_area: null, source_url: null }
+// No summary is on record for either (test/api/billSummaries.test.js covers the ones that have one).
+const served = (bill) => ({ ...bill, summary: null, summary_source: null })
 
 function res() {
   const h = new Map()
@@ -67,14 +69,14 @@ describe('GET /api/v1/votes/:rollCallId', () => {
     db.tables.roll_calls = rollCalls([{ id: 'house-119-2-339', bill_id: HR3495.id, bills: HR3495 }])
     const { status, body } = await get(rollCallHandler, '/api/v1/votes/house-119-2-339')
     expect(status).toBe(200)
-    expect(body.data.bill).toEqual(HR3495)
+    expect(body.data.bill).toEqual(served(HR3495))
     expect(body.data.summary).toMatchObject({ yea: 1, nay: 1, total: 2 })
   })
 
   it('keeps the vote rows’ own bill without asking the roll call', async () => {
     db.tables.votes = { data: [{ id: 1, position: 'Yea', voted_at: '2026-09-15', bill_id: HRES1530.id, politicians: {}, bills: HRES1530 }], error: null }
     const { body } = await get(rollCallHandler, '/api/v1/votes/house-119-2-300')
-    expect(body.data.bill).toEqual(HRES1530)
+    expect(body.data.bill).toEqual(served(HRES1530))
     expect(db.calls.some((c) => c.table === 'roll_calls')).toBe(false)
   })
 
@@ -107,8 +109,8 @@ describe('GET /api/v1/members/:bioguideId/votes', () => {
     const { status, body } = await get(memberVotesHandler, '/api/v1/members/B000490/votes')
     expect(status).toBe(200)
     expect(body.data.map((v) => v.bill_id)).toEqual([HR3495.id, HRES1530.id, null])
-    expect(body.data[0].bill).toEqual(HR3495)
-    expect(body.data[1].bill).toEqual(HRES1530)
+    expect(body.data[0].bill).toEqual(served(HR3495))
+    expect(body.data[1].bill).toEqual(served(HRES1530))
     expect(body.data[2].bill).toBeNull()
     const asked = db.calls.find((c) => c.table === 'roll_calls').filters.find(([op]) => op === 'in')[2]
     expect(asked.sort()).toEqual(['house-119-2-338', 'house-119-2-339'])
@@ -128,7 +130,7 @@ describe('GET /api/v1/votes', () => {
     }
     db.tables.roll_calls = rollCalls([{ id: 'house-119-2-339', bill_id: HR3495.id, bills: HR3495 }])
     const out = await withRollCallBills(rows)
-    expect(out[0]).toEqual({ ...rows[0], roll_call_id: 'house-119-2-339', bill_id: HR3495.id, bill_title: HR3495.title, bill_summary: 'Summary', bill_source_url: HR3495.source_url })
+    expect(out[0]).toEqual({ ...rows[0], roll_call_id: 'house-119-2-339', bill_id: HR3495.id, bill_title: HR3495.title, bill_source_url: HR3495.source_url })
     expect(out[0]).not.toHaveProperty('bill_crs_summary')
     expect(out[1]).toEqual({ ...rows[1], roll_call_id: 'house-119-2-300' })
   })

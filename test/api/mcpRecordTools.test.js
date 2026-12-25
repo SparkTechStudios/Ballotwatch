@@ -1031,7 +1031,7 @@ describe('search and fetch (the generic pair ChatGPT deep research calls)', () =
   })
 
   it('fetch returns a bill with its explanation source and recorded votes', async () => {
-    db.responses.bills = { data: { ...BILL, summary: null, crs_summary: 'Official summary text.', sponsor_bioguide_id: null, sponsor_name: null, sponsor_party: null, sponsor_state: null, updated_at: '2026-01-01' } }
+    db.responses.bills = { data: { ...BILL, crs_summary: 'Official summary text.', sponsor_bioguide_id: null, sponsor_name: null, sponsor_party: null, sponsor_state: null, updated_at: '2026-01-01' } }
     db.responses.roll_calls = { data: [{ id: PASSAGE.id, question: 'On Passage', description: null, voted_at: '2025-05-22' }] }
     db.responses.roll_call_stats = { data: [{ roll_call_id: PASSAGE.id, dem_yea: 0, dem_nay: 212, rep_yea: 214, rep_nay: 2, ind_yea: 1, ind_nay: 0 }] }
     db.responses.bill_explanations = { data: null }
