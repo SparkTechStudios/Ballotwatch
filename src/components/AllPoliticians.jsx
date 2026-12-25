@@ -6,7 +6,7 @@ import SEO from './SEO'
 import { getAllCurrentMembers } from '../services/congress'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { filterMembersByName } from '../utils/searchFilter'
-import { getLeadershipTitle, isLeadership } from '../data/leadership'
+import { getLeadershipTitle, hasLeadership, isLeadership } from '../data/leadership'
 import { toStateAbbr, toStateName } from '../utils/states'
 import { getRosterComposition, isNonVotingDelegate } from '../utils/congressRoster'
 import '../styles/AllPoliticians.css'
@@ -213,7 +213,7 @@ function AllPoliticians() {
 
   const CHIPS = [
     { key: 'all', label: 'All' },
-    { key: 'leadership', label: 'Leadership' },
+    ...(hasLeadership() ? [{ key: 'leadership', label: 'Leadership' }] : []),
     { key: 'house', label: 'House' },
     { key: 'senate', label: 'Senate' },
   ]
