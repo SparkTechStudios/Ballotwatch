@@ -12,7 +12,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 
 ## What it is and who it's for
 
-- What: a reference for the U.S. congressional voting record. Look up your House representative and both senators by ZIP code or address, see how each voted on every recorded roll call, read what a bill does in plain English (from the official CRS summary, labeled when AI-written), and write to your representative about a specific vote.
+- What: a reference for the U.S. congressional voting record. Look up your House representative and both senators by ZIP code or address, see how each voted on every recorded roll call, read what a bill does in plain English (written by AI from the bill's official text, and labeled as such), and write to your representative about a specific vote.
 - Who: voters and constituents, journalists and researchers, civic and educational groups, and AI agents answering questions about Congress.
 - Not: a campaign, party, or advocacy site. No scores, no "key vote" picks, no endorsements. Not affiliated with Congress or any party.
 
@@ -34,7 +34,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
 - State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate; until that has been read, only what the count proves.
-- Bill explanations marked as AI-written summarize the official CRS summary; quote the CRS summary for anything precise.
+- Bill explanations are written by AI from the bill's official text and say so. For anything precise, quote that text or the official CRS summary.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 
 ## Open data (bulk download, CC0 1.0)
@@ -69,7 +69,7 @@ BallotWatch is a civic reference, not a campaign site. Pages read like an editor
 - About (independence, open source, mission): https://www.ballotwatch.io/about
 - Open data and source (bulk downloads, license, API, MCP, methodology): https://www.ballotwatch.io/open
 
-The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote or an official summary, returns full HTML without JavaScript (other bills return the app shell). The info pages (how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
+The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote, an official summary or an explanation written from its text, returns full HTML without JavaScript (other bills return the app shell). The info pages (how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
 
 The app pages need a free account in the browser: your saved representatives, the Bills index, the district map, the shutdown tracker, campaign-finance comparison, AI Congress, committee pages and the members index (/all). Member pages, record cards, bill pages, roll calls, the API and the MCP server do not; the floor schedule is in the API at /api/v1/floor/schedule.
 
@@ -79,6 +79,7 @@ The app pages need a free account in the browser: your saved representatives, th
 - OpenAPI: https://www.ballotwatch.io/openapi.yaml
 - Endpoints: /members, /members/{bioguide_id}, /members/{bioguide_id}/votes, /members/{bioguide_id}/stats, /bills, /bills/{id}, /votes, /votes/{roll_call_id}, /stats, /search?q=, /datasets (the open-data manifest), /floor/schedule (House weekly floor schedule, this week and next, parsed from docs.house.gov, with the House's recorded vote on each bill; the Senate publishes no equivalent)
 - Ids: bioguide ids like P000197; bill ids like 119-hr-1; roll-call ids like house-119-2-295 (chamber-congress-session-roll)
+- A bill's `summary` is the official Congressional Research Service summary where there is one, otherwise one sentence AI wrote from the bill's official text, otherwise null. It is never guessed from the title. `summary_source` says which: `crs`, or a value that starts with `ai-` (`ai-bill-text`; `ai-bill-text-partial` for the outline and opening of a long text; `ai-crs-summary`). Say that AI wrote it when you quote such a text. /votes has the same pair as `bill_summary` and `bill_summary_source`.
 - Limits: 60 requests per minute and 5,000 per day per IP without a key. A free key (sign in at https://www.ballotwatch.io/developers/keys, no payment) raises this to 600 per minute with no monthly cap. Send it as `Authorization: Bearer bw_live_...`. Over the limit you get 429 with `Retry-After`.
 - Every response carries `meta.data_updated_at`; single records carry a `Link: <official source>; rel="canonical"` header.
 
@@ -525,7 +526,7 @@ Page: https://www.ballotwatch.io/methodology/data-sources
 ## Source-linked explanations
 
 How BallotWatch explains congressional records with structured public data and AI assistance.
-Source: Structured bill, vote, routing, and deterministic statistics passed to server-side AI functions
+Source: The bill’s official text from Congress.gov, and structured vote, routing, and statistics records passed to server-side AI functions
 Cadence: Cached by prompt version and regenerated when prompts change
 Caveat: AI text is explanatory. It does not replace official source records.
 Page: https://www.ballotwatch.io/methodology/ai-explanations

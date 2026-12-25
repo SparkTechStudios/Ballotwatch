@@ -693,8 +693,22 @@ components:
           format: date
           nullable: true
           description: Introduced date from Congress.gov; null for a bill first seen through a roll call until its bill detail has been fetched.
+        crs_summary:
+          type: string
+          nullable: true
+          description: The official summary by the Congressional Research Service. Null for most bills.
+        summary:
+          type: string
+          nullable: true
+          description: What the bill does. The official summary where there is one, otherwise one sentence AI wrote from the bill's official text, otherwise null. Never guessed from the title. summary_source says which it is.
+        summary_source:
+          $ref: "#/components/schemas/SummarySource"
         source_url:
           type: string
+    SummarySource:
+      type: [string, "null"]
+      enum: [crs, ai-bill-text, ai-bill-text-partial, ai-crs-summary, null]
+      description: Who wrote the summary. crs is the official summary by the Congressional Research Service. Every value that starts with ai- was written by AI, from the bill's official text (ai-bill-text), from the outline and opening of a long text (ai-bill-text-partial), or from the official summary (ai-crs-summary). Null when there is no summary.
     Position:
       type: [string, "null"]
       enum: [Yea, Nay, Present, Not Voting, Candidate, null]
@@ -727,6 +741,12 @@ components:
           $ref: "#/components/schemas/Member"
         bill:
           $ref: "#/components/schemas/Bill"
+        bill_summary:
+          type: string
+          nullable: true
+          description: In the list /api/v1/votes, the bill's summary. The same text as summary on the bill.
+        bill_summary_source:
+          $ref: "#/components/schemas/SummarySource"
     PaginatedMembers:
       type: object
       properties:

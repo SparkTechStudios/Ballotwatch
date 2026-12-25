@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
+import { billSummary } from '../../api/_lib/billSummary.js'
 
 const root = process.cwd()
 
@@ -9,6 +10,16 @@ describe('OpenAPI spec is served unchanged', () => {
     const src = readFileSync(resolve(root, 'docs/api/openapi.yaml'), 'utf8')
     const served = readFileSync(resolve(root, 'public/openapi.yaml'), 'utf8')
     expect(served).toBe(src)
+  })
+
+  it('names every value of summary_source, and so does llms.txt', () => {
+    const explained = (source_kind) => billSummary({ title: 'T' }, { explanation: 'It does this.', bill_title: 'T', source_kind }).summary_source
+    // The kinds shared/billExplainer.js writes.
+    const values = ['crs', ...['bill-text', 'bill-text-partial', 'crs-summary'].map(explained)]
+    expect(billSummary({ crs_summary: 'It does this.' }).summary_source).toBe('crs')
+    expect(readFileSync(resolve(root, 'docs/api/openapi.yaml'), 'utf8')).toContain(`enum: [${values.join(', ')}, null]`)
+    const llms = readFileSync(resolve(root, 'public/llms.txt'), 'utf8')
+    for (const value of values) expect(llms).toContain(`\`${value}\``)
   })
 
   it('declares the optional-auth and rate-limit contract', () => {

@@ -16,7 +16,7 @@ const COMPUTED = [
 ]
 
 const AI = [
-  'A short plain-English explanation of a bill, written from its official CRS summary and labeled as AI. When there is no summary yet, we say so instead of guessing from the title.',
+  'A short plain-English explanation of a bill, written from its official text and labeled as AI. When no text is published yet, we say so instead of guessing from the title.',
   'Short narration on some pages, such as a member’s voting pattern, written from numbers we computed first. AI never produces a vote count or a percentage.',
 ]
 

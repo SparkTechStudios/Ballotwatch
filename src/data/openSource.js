@@ -111,18 +111,18 @@ export const METHODOLOGY_PAGES = [
     slug: 'ai-explanations',
     title: 'Source-linked explanations',
     dek: 'How BallotWatch explains congressional records with structured public data and AI assistance.',
-    source: 'Structured bill, vote, routing, and deterministic statistics passed to server-side AI functions',
+    source: 'The bill’s official text from Congress.gov, and structured vote, routing, and statistics records passed to server-side AI functions',
     cadence: 'Cached by prompt version and regenerated when prompts change',
     caveat: 'AI text is explanatory. It does not replace official source records.',
     codeRefs: [
-      'supabase/functions/explain-bill/index.ts',
+      'shared/billExplainer.js',
       'supabase/functions/explain-bill-path/index.ts',
       'supabase/functions/narrate-votes/index.ts',
     ],
     sections: [
       {
         heading: 'Grounded inputs',
-        body: 'AI functions receive structured records such as bill title, official summaries, committee routing, roll call question text, and computed statistics.',
+        body: 'A bill’s explanation is written from its official text, or from the official summary while no text is published. Nothing is guessed from a title. Other AI functions receive structured records such as committee routing, roll call question text, and computed statistics.',
       },
       {
         heading: 'Guardrails',
@@ -130,7 +130,7 @@ export const METHODOLOGY_PAGES = [
       },
       {
         heading: 'Display standard',
-        body: 'Generated explanations use section-level disclosure and editorial marginalia, not per-sentence badges.',
+        body: 'Generated explanations use section-level disclosure and editorial marginalia, not per-sentence badges. In the API, summary_source says whether a bill’s summary is the official one or was written by AI.',
       },
     ],
   },
