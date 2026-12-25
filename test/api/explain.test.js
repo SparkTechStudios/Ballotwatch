@@ -83,6 +83,20 @@ describe('GET /api/explain', () => {
     expect(explainBill).not.toHaveBeenCalled()
   })
 
+  it('never writes in the read-only preview, which could not store it', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    vi.stubEnv('VITE_BALLOTWATCH_READ_ONLY_PREVIEW', 'true')
+    try {
+      db.responses.bills = { data: { id: '119-hr-12', title: 'Delivery Times Act', crs_summary: null } }
+      expect(await (await get('bill=119-hr-12', '9.9.9.10')).json()).toEqual({ status: 'unavailable', bill: '119-hr-12' })
+      expect(explainBill).not.toHaveBeenCalled()
+      db.responses.bill_explanations = { data: row }
+      expect(await (await get('bill=119-hr-12', '9.9.9.10')).json()).toMatchObject({ status: 'ok' })
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('never writes for a bill we do not carry, or from a title alone', async () => {
     db.responses.bills = { data: null }
     expect((await get('bill=119-hr-999999', '9.9.9.2')).status).toBe(404)
