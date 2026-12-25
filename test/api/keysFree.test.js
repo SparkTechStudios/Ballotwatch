@@ -67,20 +67,21 @@ describe('POST /api/keys/free', () => {
     db.responses.organizations = { data: [org({ plan: 'free', subscription_status: 'active', subscription_id: null, monthly_limit: 0 })] }
     for (let i = 0; i < 3; i += 1) expect((await claim()).statusCode).toBe(200)
     expect(db.calls).toHaveLength(3)
-    expect(db.calls[0].ops).toEqual([['select', ORG_FIELDS], ['eq', 'owner_id', 'user-1'], ['order', 'created_at', { ascending: true }], ['limit', 1]])
+    expect(db.calls[0].ops).toEqual([['select', `${ORG_FIELDS}, billing_version`], ['eq', 'owner_id', 'user-1'], ['order', 'created_at', { ascending: true }], ['limit', 1]])
 
     // Lapsed starter: becomes an active free plan and drops the old Stripe subscription id.
     db.reset()
     db.responses.organizations = [
-      { data: [org()] },
+      { data: [{ ...org(), billing_version: 4 }] },
       { data: org({ plan: 'free', subscription_status: 'active', subscription_id: null, monthly_limit: FREE_MONTHLY_LIMIT }) },
     ]
     let res = await claim()
     expect(res.statusCode).toBe(200)
     expect(res.json()).toEqual({ data: org({ plan: 'free', subscription_status: 'active', subscription_id: null, monthly_limit: FREE_MONTHLY_LIMIT }), meta: { created: false } })
     expect(db.calls[1].ops).toEqual([
-      ['update', { plan: 'free', subscription_status: 'active', monthly_limit: FREE_MONTHLY_LIMIT, subscription_id: null }],
+      ['update', { plan: 'free', subscription_status: 'active', monthly_limit: FREE_MONTHLY_LIMIT, subscription_id: null, billing_version: 5 }],
       ['eq', 'id', 'org-1'],
+      ['eq', 'billing_version', 4],
       ['select', ORG_FIELDS],
       ['single'],
     ])

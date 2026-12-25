@@ -24,7 +24,7 @@ function Pricing() {
     } catch (err) {
       // No hosted-link fallback: it would charge without activating anything.
       console.warn('[Pricing] Checkout API failed:', err)
-      setError('Subscriptions are not open yet. Everything else on BallotWatch is free.')
+      setError(err.status === 409 ? err.message : 'Subscriptions are not open yet. Everything else on BallotWatch is free.')
     } finally {
       setLoading(false)
     }

@@ -200,7 +200,7 @@ function CivicBriefing() {
       // No hosted-link fallback: a Payment Link checkout carries no user id, so
       // the webhook could never activate the subscription it charged for.
       console.warn('[CivicBriefing] Checkout API failed:', err)
-      setError('Briefing subscriptions are not open yet. The sample below shows what they will look like.')
+      setError(err.status === 409 ? err.message : 'Briefing subscriptions are not open yet. The sample below shows what they will look like.')
       setBusy('')
     }
   }

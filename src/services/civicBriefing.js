@@ -11,7 +11,8 @@ function authHeaders(session) {
 async function readJson(response) {
   const data = await response.json().catch(() => ({}))
   if (!response.ok) {
-    throw new Error(data.error?.message || 'Request failed.')
+    const message = typeof data.error === 'string' ? data.error : data.error?.message
+    throw Object.assign(new Error(message || 'Request failed.'), { status: response.status })
   }
   return data
 }

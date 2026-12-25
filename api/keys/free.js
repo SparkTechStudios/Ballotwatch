@@ -30,14 +30,14 @@ async function route(req) {
 
   const { data: orgs, error: orgError } = await supabaseAdmin
     .from('organizations')
-    .select(ORG_FIELDS)
+    .select(`${ORG_FIELDS}, billing_version`)
     .eq('owner_id', user.id)
     .order('created_at', { ascending: true })
     .limit(1)
   if (orgError) return errorResponse('Could not read organization', 500, 'ORG_READ_FAILED')
-  const org = orgs?.[0] || null
+  const { billing_version: version, ...org } = orgs?.[0] || {}
 
-  if (!org) {
+  if (!org.id) {
     const { data: created, error: createError } = await supabaseAdmin
       .from('organizations')
       .insert({ name: `${user.email || 'BallotWatch user'}'s Organization`, owner_id: user.id, plan: 'free', subscription_status: 'active', monthly_limit: FREE_MONTHLY_LIMIT })
@@ -64,8 +64,9 @@ async function route(req) {
 
   const { data: updated, error: updateError } = await supabaseAdmin
     .from('organizations')
-    .update({ plan: 'free', subscription_status: 'active', monthly_limit: FREE_MONTHLY_LIMIT, subscription_id: null })
+    .update({ plan: 'free', subscription_status: 'active', monthly_limit: FREE_MONTHLY_LIMIT, subscription_id: null, billing_version: version + 1 })
     .eq('id', org.id)
+    .eq('billing_version', version) // Stripe may have switched on a paid plan since the read above
     .select(ORG_FIELDS)
     .single()
   if (updateError) return errorResponse('Could not activate free plan', 500, 'ORG_UPDATE_FAILED')

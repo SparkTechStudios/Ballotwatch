@@ -67,6 +67,13 @@ describe('Pricing checkout', () => {
     expect(screen.getByRole('button', { name: 'Subscribe' })).not.toBeDisabled()
   })
 
+  it('says why when the account already pays', async () => {
+    mocks.startConsumerCheckout.mockRejectedValue(Object.assign(new Error('This account already has a paid plan.'), { status: 409 }))
+    wrap(<Pricing />)
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
+    expect(await screen.findByText('This account already has a paid plan.')).toBeInTheDocument()
+  })
+
   it('still sends the reader to the checkout URL the API returns', async () => {
     mocks.startConsumerCheckout.mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test_1' })
     wrap(<Pricing />)

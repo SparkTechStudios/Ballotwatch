@@ -12,7 +12,7 @@ function res() {
 }
 
 function orgTable({ existing, updated, created }) {
-  const update = vi.fn(() => ({ eq: () => ({ select: () => ({ single: async () => ({ data: updated, error: null }) }) }) }))
+  const update = vi.fn(() => ({ eq: () => ({ eq: () => ({ select: () => ({ single: async () => ({ data: updated, error: null }) }) }) }) }))
   const insert = vi.fn(() => ({ select: () => ({ single: async () => ({ data: created, error: null }) }) }))
   const table = {
     select: () => ({ eq: () => ({ order: () => ({ limit: async () => ({ data: existing ? [existing] : [], error: null }) }) }) }),
