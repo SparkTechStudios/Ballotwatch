@@ -28,8 +28,9 @@ const KEPT = [
 ]
 // HR 1520, Public Law 119-163, roll call 12, District 4
 const NAMED_BEFORE = new RegExp(`(^|[\\s(])(${BILL}|public law|p\\.?l|roll( call)?|vote|title|section|district|congress)\\.?\\s+(no\\.?\\s+)?$`, 'i')
-// 119 hr 1, 119 Congress
-const NAMED_AFTER = new RegExp(`^\\s+(${BILL}\\.?\\s*\\d+\\b|congress\\b)`, 'i')
+// 119 hr 1, 119 Congress. Not 119 S 400 East or 119 Congress St.
+const CONGRESS = /^(9[3-9]|1[0-2]\d)$/
+const NAMED_AFTER = new RegExp(`^\\s+(${BILL}\\.?\\s*\\d+\\b(?!\\s+([nsew]|north|south|east|west)\\b)|congress\\b(?!\\s*,|\\s+(st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|boulevard|ct|court|way|pl|place|pkwy|parkway)\\b))`, 'i')
 const YEAR = /^(19|20)\d\d\W*$/
 const STREET_AFTER = /^[^,]*,|^(\s+[\w.'’-]+){1,3}?\s+(street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|court|ct|way|place|pl|terrace|circle|highway|hwy|parkway|pkwy)\b/i
 
@@ -39,10 +40,11 @@ const STREET_AFTER = /^[^,]*,|^(\s+[\w.'’-]+){1,3}?\s+(street|st|avenue|ave|ro
  */
 export function hideHouseNumbers(text) {
   if (!/\s/.test(text)) return text
+  text = text.slice(0, 500) // the log keeps less than that
   return text.replace(/[^\s,;]*\d[^\s,;]*/g, (word, at) => {
     const after = text.slice(at + word.length)
     const kept = KEPT.some((pattern) => pattern.test(word))
-      || NAMED_BEFORE.test(text.slice(0, at)) || NAMED_AFTER.test(after)
+      || NAMED_BEFORE.test(text.slice(0, at)) || (CONGRESS.test(word) && NAMED_AFTER.test(after))
       || (YEAR.test(word) && !STREET_AFTER.test(after))
     return kept ? word : '#'
   })
@@ -56,7 +58,7 @@ export function pathForLog(url) {
       const hidden = hideHouseNumbers(typed)
       return hidden === typed ? part : encodeURIComponent(hidden)
     } catch {
-      return part // not valid percent-encoding
+      return '(unreadable)' // not valid percent-encoding
     }
   }).join('/')
   const typed = [...url.searchParams]

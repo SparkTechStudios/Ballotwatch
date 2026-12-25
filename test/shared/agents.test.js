@@ -113,6 +113,10 @@ describe('MCP events', () => {
       ['1500 Highway 101', '# Highway #'],
       ['123 Calle Mayor, Torrance, CA', '# Calle Mayor, Torrance, CA'],
       ['12 S 5th St', '# S 5th St'],
+      ['123 Congress St, Portland, ME', '# Congress St, Portland, ME'],
+      ['119 Congress Avenue', '# Congress Avenue'],
+      ['250 S 400 E, Salt Lake City, UT', '# S 400 E, Salt Lake City, UT'],
+      ['119 S 400 East', '# S 400 East'],
       ['119-16 Liberty Ave', '# Liberty Ave'],
       ['W123N456 Main Street', '# Main Street'],
       ['2025 Main St', '# Main St'],
@@ -121,14 +125,22 @@ describe('MCP events', () => {
     ]) expect(logged({ query })).toEqual({ query: hidden })
     expect(path('/api/v1/search?q=12%20Example%20Avenue%2C%20Ohio&limit=5')).toBe('/api/v1/search?q=%23+Example+Avenue%2C+Ohio&limit=5')
     expect(path('/api/v1/members/12%20Main%20St')).toBe('/api/v1/members/%23%20Main%20St')
+    expect(path('/api/v1/members/12%20Main%20St%?limit=5')).toBe('/api/v1/members/(unreadable)?limit=5')
     expect(path('/api/v1/members/12+Main+St?12+Main+St')).toBe('/api/v1/members/%23%20Main%20St?%23+Main+St=')
   })
 
   it('keeps what else people search for', () => {
     for (const query of [
-      '119 hr 1', 'HR 1520 stopgap', 'H.R. 1520', 'hr1520 text', 'S. 5 border', '119-hr-1', 'Public Law 119-163', 'roll call 212',
+      '119 hr 1', '118 S. 5', '119 Congress votes', 'HR 1520 stopgap', 'H.R. 1520', 'hr1520 text', 'S. 5 border', '119-hr-1', 'Public Law 119-163', 'roll call 212',
       'the 118th Congress 2nd session', '2026 DC Circuit nominees', '2025 Farm Bill funding', 'main street lending 2026', 'Texas district 12',
     ]) expect(logged({ query })).toEqual({ query })
-    for (const typed of ['/api/v1/votes?limit=5&congress=119', '/api/v1/search?q=farm%20bill%202026', '/api/v1/members/%E0%A4%A']) expect(path(typed)).toBe(typed)
+    for (const typed of ['/api/v1/votes?limit=5&congress=119', '/api/v1/search?q=farm%20bill%202026']) expect(path(typed)).toBe(typed)
+  })
+
+  it('stays quick on a very long request', () => {
+    const started = performance.now()
+    logged({ query: `a ${'x'.repeat(200_000)}` })
+    path(`/api/v1/search?q=a%20${'x'.repeat(100_000)}`)
+    expect(performance.now() - started).toBeLessThan(200)
   })
 })
