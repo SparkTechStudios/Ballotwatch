@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 import ShutdownTracker from '../../src/components/ShutdownTracker'
@@ -9,7 +9,10 @@ vi.mock('axios', () => ({ default: { create: () => ({ get: async () => ({ data: 
 vi.mock('../../src/services/apiProxy', () => ({ CONGRESS_PROXY_BASE: '', installProxyPaths: () => {} }))
 
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const stat = (label) => screen.getByText(label).closest('.progress-stat')?.querySelector('.progress-stat__number').textContent
 const wait = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -20,7 +23,7 @@ it('a page left open follows the clock, and stops claiming anything when the dea
   await wait(0)
   const summary = () => container.querySelector('.status-card__summary')?.textContent
   expect(summary()).toContain('4 days')
-  expect(stat('Passed one chamber')).toBe('2')
+  expect(stat('Passed one chamber')).toBe('0') // the Congress that passed two of them has ended
   expect(screen.getAllByText('Covered by CR')).toHaveLength(11) // ten bills and their count
 
   await wait(3 * 60_000)
@@ -33,4 +36,14 @@ it('a page left open follows the clock, and stops claiming anything when the dea
   expect(screen.getByRole('note').textContent).toContain('A funding deadline has passed')
   expect(screen.queryByText('Covered by CR')).toBeNull()
   expect(screen.getAllByText('Stopgap Ended')).toHaveLength(10)
+})
+
+it('shows which bills one chamber passed, until that Congress ends', async () => {
+  for (const [time, count] of [['2026-12-25T12:00:00-05:00', '2'], ['2027-01-04T12:00:00-05:00', '0']]) {
+    vi.setSystemTime(new Date(time))
+    const { unmount } = render(<HelmetProvider><MemoryRouter><ShutdownTracker /></MemoryRouter></HelmetProvider>)
+    await wait(0)
+    expect(stat('Passed one chamber')).toBe(count)
+    unmount()
+  }
 })

@@ -35,9 +35,9 @@ export const FUNDING = {
 
 const hourInWashington = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' })
 
-/** The last second of that day in Washington, wherever the reader is. */
+/** The moment that day is over in Washington, wherever the reader is. */
 export const deadlineEnd = (date) =>
-  ['-04:00', '-05:00'].map((zone) => new Date(`${date}T23:59:59${zone}`)).find((end) => hourInWashington.format(end) === '23')
+  ['-04:00', '-05:00'].map((zone) => new Date(`${date}T24:00:00${zone}`)).find((end) => hourInWashington.format(end) === '00')
 
 /** The deadline to count down to. Once it has passed, nobody has checked what happened next. */
 export const nextDeadline = ({ deadlines }) => deadlines.find((d) => !d.settled) || null

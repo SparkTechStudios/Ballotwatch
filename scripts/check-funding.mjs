@@ -19,7 +19,7 @@ export function whatChanged(laws, funding = FUNDING, now = new Date()) {
     .filter(({ titles }) => titles.some((title) => SPENDING.test(title)))
     .map(({ law, titles }) => `New spending law: Public Law ${law}, ${titles[0]}`)
   const next = nextDeadline(funding)
-  if (!next || deadlineEnd(next.date) < now) reasons.push(`The next deadline on the page has passed: ${next?.date ?? 'none listed'}`)
+  if (!next || deadlineEnd(next.date) <= now) reasons.push(`The next deadline on the page has passed: ${next?.date ?? 'none listed'}`)
   return reasons
 }
 

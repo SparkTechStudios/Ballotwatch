@@ -23,12 +23,12 @@ describe('calculateShutdownRisk', () => {
     const { calculateShutdownRisk, getCountdown } = await import('../../src/services/shutdown.js')
     at('2027-03-19T12:00:00-04:00')
     expect(calculateShutdownRisk().level).not.toBe('shutdown')
-    expect(getCountdown('2027-03-19')).toMatchObject({ days: 0, hours: 11, expired: false })
+    expect(getCountdown('2027-03-19')).toMatchObject({ days: 0, hours: 12, expired: false })
   })
 
   it('that day ends in Washington, in summer and in winter, wherever the reader is', () => {
-    expect(deadlineEnd('2027-03-19').toISOString()).toBe('2027-03-20T03:59:59.000Z')
-    expect(deadlineEnd('2026-12-11').toISOString()).toBe('2026-12-12T04:59:59.000Z')
+    expect(deadlineEnd('2027-03-19').toISOString()).toBe('2027-03-20T04:00:00.000Z')
+    expect(deadlineEnd('2026-12-11').toISOString()).toBe('2026-12-12T05:00:00.000Z')
   })
 
   it('does not skip ahead to a later deadline when one passes unchecked', async () => {
@@ -58,6 +58,13 @@ describe('calculateShutdownRisk', () => {
     expect(risk('signed')).toBeLessThan(risk('cr'))
   })
 
+  it('never says that all bills are signed while some are not', async () => {
+    at('2026-12-28T12:00:00-05:00')
+    const { calculateShutdownRisk, FUNDING_DEADLINES } = await import('../../src/services/shutdown.js')
+    const signed = (n) => calculateShutdownRisk({ ...FUNDING_DEADLINES, appropriationsBills: FUNDING_DEADLINES.appropriationsBills.map((b, i) => ({ ...b, status: i < n ? 'signed' : 'cr' })) }).level
+    expect([5, 11, 12].map(signed)).toEqual(['low', 'low', 'funded'])
+  })
+
   it('has a status for each of the 12 bills, and an ending for every one a stopgap covers', async () => {
     const { FUNDING_DEADLINES } = await import('../../src/services/shutdown.js')
     expect(FUNDING_DEADLINES.appropriationsBills).toHaveLength(12)
@@ -85,7 +92,7 @@ describe('the daily check of the shutdown page', () => {
   })
 
   it('speaks up when the next deadline passed, not before', () => {
-    expect(whatChanged([], FUNDING, new Date('2027-03-19T23:59:00-04:00'))).toEqual([])
-    expect(whatChanged([], FUNDING, new Date('2027-03-20T00:00:01-04:00'))).toEqual([expect.stringContaining('2027-03-19')])
+    expect(whatChanged([], FUNDING, new Date('2027-03-19T23:59:59-04:00'))).toEqual([])
+    expect(whatChanged([], FUNDING, new Date('2027-03-20T00:00:00-04:00'))).toEqual([expect.stringContaining('2027-03-19')])
   })
 })

@@ -489,7 +489,7 @@ export const calculateShutdownRisk = (deadlines = FUNDING_DEADLINES, apiBills = 
   } else if (totalScore >= 40) {
     level = 'moderate'
     summary = `Shutdown risk is moderate. ${billsSigned}/12 bills signed with ${daysUntil} days remaining.`
-  } else if (totalScore >= 15) {
+  } else if (totalScore >= 15 || billsSigned < bills.length) {
     level = 'low'
     summary = `Shutdown risk is low. ${billsSigned}/12 bills signed, ${daysUntil} days until the deadline.`
   } else {

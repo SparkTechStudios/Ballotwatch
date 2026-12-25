@@ -7,6 +7,7 @@ import {
   RISK_EXPLAINERS,
   fetchAppropriationsBills
 } from '../services/shutdown'
+import { seatedCongress } from '../../shared/censusVintage.js'
 import { deadlineEnd } from '../../shared/funding.js'
 import { InfoTip } from './Tooltip'
 import Term, { InfoDot } from './Term'
@@ -98,7 +99,13 @@ function ShutdownTracker() {
   const countdown = risk.nextDeadline && getCountdown(risk.nextDeadline.date)
   const stale = !countdown || countdown.expired
 
-  const bills = FUNDING_DEADLINES.appropriationsBills.map((b) => (stale && b.status === 'cr' ? { ...b, status: 'ended' } : b))
+  const newCongress = seatedCongress() !== FUNDING_DEADLINES.congress
+  const bills = FUNDING_DEADLINES.appropriationsBills.map((b) => ({
+    ...b,
+    status: stale && b.status === 'cr' ? 'ended' : b.status,
+    // A bill that is not law when a Congress ends has to start over in the next one.
+    passed: newCongress ? undefined : b.passed,
+  }))
   const billsSigned = bills.filter(b => b.status === 'signed').length
   const billsPassedBoth = bills.filter(b => b.status === 'passed_both').length
   const billsPassedOne = bills.filter(b => b.status === 'passed_one' || b.passed).length
@@ -293,7 +300,7 @@ function ShutdownTracker() {
           <h2>FY{FUNDING_DEADLINES.fiscalYear} Funding Deadlines</h2>
           <div className="deadlines-timeline">
             {FUNDING_DEADLINES.deadlines.map((deadline, i) => {
-              const status = deadlineEnd(deadline.date) < new Date() ? 'passed' : 'upcoming'
+              const status = deadlineEnd(deadline.date) <= new Date() ? 'passed' : 'upcoming'
               return (
               <div key={i} className={`deadline-item deadline-item--${status}`}>
                 <div className="deadline-content">
