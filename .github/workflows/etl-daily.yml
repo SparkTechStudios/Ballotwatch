@@ -10,7 +10,7 @@
 #   CONGRESS_API_KEY          - Congress.gov API key
 #   SUPABASE_URL              - Supabase project URL
 #   SUPABASE_SERVICE_ROLE_KEY - Supabase service role key
-#   OPENAI_API_KEY            - (Optional) For AI bill summaries
+#   OPENAI_API_KEY            - (Optional) For bill explanations written from the bill's text
 
 name: Daily ETL Pipeline
 
@@ -32,11 +32,6 @@ on:
         type: string
       dry_run:
         description: 'Run in dry-run mode (no DB writes)'
-        required: false
-        default: false
-        type: boolean
-      skip_enrich:
-        description: 'Skip AI enrichment step'
         required: false
         default: false
         type: boolean
@@ -92,10 +87,6 @@ jobs:
 
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             ARGS="$ARGS --dry-run"
-          fi
-
-          if [ "${{ github.event.inputs.skip_enrich }}" = "true" ]; then
-            ARGS="$ARGS --skip-enrich"
           fi
 
           if [ "${{ github.event.inputs.skip_prewarm }}" = "true" ]; then

@@ -126,7 +126,7 @@ describe('upsertBills merges onto the stored row', () => {
     const sel = state.selects.find((s) => s.table === 'bills')
     expect(sel).toBeDefined()
     const cols = sel.cols.split(',').map((c) => c.trim())
-    expect(cols).toEqual(expect.arrayContaining(['id', 'title', 'introduced_at', 'summary', 'crs_summary', 'policy_area']))
+    expect(cols).toEqual(expect.arrayContaining(['id', 'title', 'introduced_at', 'crs_summary', 'policy_area']))
     expect(state.reads).toEqual([{ col: 'id', ids: ['119-hr-1'] }])
 
     const [up] = billUpserts()
@@ -136,6 +136,15 @@ describe('upsertBills merges onto the stored row', () => {
     expect(row.introduced_at).toBe('2025-05-20')
     expect(row.crs_summary).toBe('CRS text')
     expect(row.policy_area).toBe('Economics and Public Finance')
+  })
+
+  // It read `summary` and wrote the same text back. A run that had read a bill
+  // just before the guesses made from titles were deleted would restore them.
+  it('neither reads nor writes `summary`', async () => {
+    await load([stubBill({ summary: 'a guess' })])
+    expect(state.selects.find((s) => s.table === 'bills').cols.split(',').map((c) => c.trim())).not.toContain('summary')
+    expect(upsertedRows()).toHaveLength(1)
+    expect(upsertedRows()[0]).not.toHaveProperty('summary')
   })
 
   it('lets a real incoming title replace a stored stub and never stamps the run date as introduced_at', async () => {

@@ -85,7 +85,6 @@ interface LoadOperationResult {
 
 interface ExistingBillFields {
   id: string;
-  summary: string | null;
   crs_summary: string | null;
   policy_area: string | null;
 }
@@ -239,7 +238,7 @@ async function upsertBillsForBackfill(
     try {
       const { data: existing, error: existingError } = await supabase
         .from('bills')
-        .select('id, title, introduced_at, summary, crs_summary, policy_area')
+        .select('id, title, introduced_at, crs_summary, policy_area')
         .in('id', batch.map((b) => b.id));
 
       if (existingError) {
