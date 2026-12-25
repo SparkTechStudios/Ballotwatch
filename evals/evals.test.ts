@@ -4,7 +4,7 @@
 // and what they catch, not how good the real AI is.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -202,7 +202,9 @@ describe('a question that could not be asked', () => {
 })
 
 describe('the command', () => {
-  const out = () => join(mkdtempSync(join(tmpdir(), 'evals-')), 'result.json')
+  let dir = ''
+  const out = () => join(dir = mkdtempSync(join(tmpdir(), 'evals-')), 'result.json')
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 
   it('writes the result to the file it is given', async () => {
     const file = out()
