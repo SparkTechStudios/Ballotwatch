@@ -15,7 +15,7 @@ export const getUserData = () => {
 
 // Save user data
 const saveUserData = (data) => {
-  localStorage.setItem(USER_DATA_KEY, JSON.stringify(data))
+  try { localStorage.setItem(USER_DATA_KEY, JSON.stringify(data)) } catch { /* storage unavailable */ }
 }
 
 // Save user address
@@ -24,6 +24,23 @@ export const saveUserAddress = (address) => {
   data.address = address
   saveUserData(data)
   return address
+}
+
+// A visitor asked to save an address before having an account. It waits here,
+// apart from the saved one, so nothing on a public page can show it to the next
+// person at this computer. My Representatives, which needs an account, takes it.
+// localStorage, because the confirmation email opens a new tab.
+const PENDING_ADDRESS_KEY = 'bw-pending-address'
+const PENDING_LIFETIME = 30 * 60 * 1000
+export const holdAddress = (address) => {
+  try { localStorage.setItem(PENDING_ADDRESS_KEY, JSON.stringify({ address, expires: Date.now() + PENDING_LIFETIME })) } catch { /* storage unavailable */ }
+}
+export const claimHeldAddress = () => {
+  try {
+    const held = JSON.parse(localStorage.getItem(PENDING_ADDRESS_KEY))
+    localStorage.removeItem(PENDING_ADDRESS_KEY)
+    if (held?.address && held.expires > Date.now()) saveUserAddress(held.address)
+  } catch { /* nothing usable was waiting */ }
 }
 
 // Get user address

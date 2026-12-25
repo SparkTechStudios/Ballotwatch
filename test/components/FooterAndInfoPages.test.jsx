@@ -215,7 +215,7 @@ const TRACKED_EVENTS = [
   'draft_opened', 'contact_page_opened', 'message_sent_confirmed', 'record_shared',
   'rep_pilot_start', 'rep_pilot_record_clicked', 'rep_pilot_result',
 ]
-const STORAGE_KEYS = ['userData', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'shutdownBannerDismissed', 'bw-representative-pilot-v1']
+const STORAGE_KEYS = ['userData', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'shutdownBannerDismissed', 'bw-representative-pilot-v1']
 
 function sourceFiles(dir) {
   const out = []

@@ -136,6 +136,20 @@ describe('Landing: a member record and a message, from live data', () => {
     expect(box.value).toBe(original)
   })
 
+  it('does not bring a discarded reason back from the letter that borrowed it', () => {
+    const { container } = renderLanding()
+    const box = container.querySelector('.letter textarea')
+    const original = box.value
+    const pick = (id) => fireEvent.change(container.querySelector('.letter select'), { target: { value: id } })
+    fireEvent.change(box, { target: { value: original.replace('[your reason]', 'my first reason') } })
+    pick('H001061')
+    expect(box.value).toContain('my first reason')
+    pick('C001088')
+    fireEvent.change(box, { target: { value: original } })
+    pick('H001061'); pick('C001088')
+    expect(box.value).toBe(original)
+  })
+
   it('keeps an edited message to a senator who leaves while the page is open', () => {
     vi.useFakeTimers({ now: Date.parse('2027-01-03T16:58:00Z') })
     try {

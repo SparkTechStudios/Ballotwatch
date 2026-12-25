@@ -11,7 +11,7 @@ vi.mock('../../src/services/district', async (original) => ({
   ...await original(), getCongressionalDistrict: geocode,
 }))
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: members }))
-vi.mock('../../src/services/userService', () => ({ saveUserAddress: save }))
+vi.mock('../../src/services/userService', () => ({ holdAddress: save, saveUserAddress: vi.fn() }))
 vi.mock('@vercel/analytics', () => ({ track }))
 
 import GuestRepresentativeLookup from '../../src/components/GuestRepresentativeLookup'

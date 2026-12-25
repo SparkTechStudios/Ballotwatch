@@ -25,6 +25,9 @@
    on it (Sky.css), white with a soft blur everywhere else. Links are plain
    words; the current page is shown by weight, never an underline or a box. */
 .bw.bw-masthead { position: sticky; top: 0; z-index: 100; }
+/* The open menu covers the page from the top, so the banner above the masthead
+   steps aside; otherwise it hides the button that closes the menu. */
+.app:has(.topnav.open-mobile) .shutdown-banner { display: none; }
 /* The server's copy cannot turn white on scroll, so it stays with the header. */
 .bw.bw-masthead.is-server { position: relative; }
 .bw .topbar-wrap {

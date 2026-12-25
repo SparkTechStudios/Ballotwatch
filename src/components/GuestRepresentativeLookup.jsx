@@ -5,7 +5,7 @@ import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { REPRESENTATIVES_SIGNUP_HREF } from '../config/cta'
 import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../services/district'
 import { findMembersForDistrict } from '../services/myMembers'
-import { saveUserAddress } from '../services/userService'
+import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { displayName } from '../utils/tellYourRepDraft'
@@ -118,11 +118,8 @@ export default function GuestRepresentativeLookup() {
   }
 
   function saveAddress() {
-    try {
-      saveUserAddress(result.address)
-    } catch {
-      // Account access still works in browsers that disable local storage.
-    }
+    if (user) saveUserAddress(result.address)
+    else holdAddress(result.address)
   }
 
   const entry = showZip ? (

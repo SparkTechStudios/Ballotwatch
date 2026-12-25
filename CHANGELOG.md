@@ -29,7 +29,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The record card lists the newest votes first when a chamber voted many times in one day.
 - Party counts on vote pages no longer add independents to the Democrats when each member's vote is known.
 - Pages sent to readers without JavaScript have the same header and layout as the app, and the home page's copy has the featured vote and the new Congress.
-- Every page fits a 320-pixel phone.
+- Every page fits a 320-pixel phone, and the site works in browsers that block storage.
+- On a phone, the shutdown banner no longer covers the button that closes the menu.
+- An address you ask to save before having an account waits apart from the saved one, for 30 minutes, until you sign in.
 
 ### Removed
 

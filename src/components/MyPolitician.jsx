@@ -12,6 +12,7 @@ import {
 import {
   saveUserAddress,
   getUserAddress,
+  claimHeldAddress,
   clearUserAddress,
   getFavorites
 } from '../services/userService'
@@ -19,6 +20,7 @@ import '../styles/MyPolitician.css'
 import Term from './Term'
 
 function MyPolitician() {
+  useState(claimHeldAddress) // once, before the saved address is read
   const savedAddress = getUserAddress()
 
   const [formData, setFormData] = useState({

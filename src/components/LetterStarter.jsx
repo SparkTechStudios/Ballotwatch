@@ -33,7 +33,7 @@ export default function LetterStarter() {
   const [text, setText] = useState(() => letter(parts(who, 'agree')))
   const [note, setNote] = useState(START_NOTE)
   const box = useRef(null)
-  const drafts = useRef({}) // senator id -> the message left behind, if it was edited
+  const drafts = useRef({}) // senator id -> the message as the reader left it
 
   // The other side of the same vote: only that sentence changes.
   function changeView(next) {
@@ -48,8 +48,8 @@ export default function LetterStarter() {
   function changeWho(next) {
     const start = opening(parts(who, view))
     const untouched = text.startsWith(start)
-    if (text !== letter(parts(who, view))) drafts.current[who.id] = { who, text, view }
-    else delete drafts.current[who.id]
+    // Once edited, a message is kept as it is, even when it was put back.
+    if (drafts.current[who.id] || text !== letter(parts(who, view))) drafts.current[who.id] = { who, text, view }
     const draft = drafts.current[next.id]
     if (draft) {
       setText(draft.text)
@@ -69,7 +69,8 @@ export default function LetterStarter() {
     if (text === letter(parts(who, view))) changeWho(usual())
     setNote(`${who.name} has left the Senate. Choose who to write to.`)
   }, [senators]) // eslint-disable-line react-hooks/exhaustive-deps
-  const kept = [who, ...Object.values(drafts.current).map((d) => d.who)].filter((s, i, all) => gone(s) && all.findIndex((x) => x.id === s.id) === i)
+  const edited = Object.values(drafts.current).filter((d) => d.text !== letter(parts(d.who, d.view)))
+  const kept = [who, ...edited.map((d) => d.who)].filter((s, i, all) => gone(s) && all.findIndex((x) => x.id === s.id) === i)
 
   useLayoutEffect(() => {
     const fit = () => { const el = box.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px` } }
