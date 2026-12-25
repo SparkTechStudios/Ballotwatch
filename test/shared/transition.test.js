@@ -53,6 +53,15 @@ it('names the Clerk\'s list first among the House sources, on the served page to
   expect(html).not.toContain('awaiting runoffs')
 })
 
+// senate.gov/states/OH, /OK and /SC: who held each seat, and until when.
+it('knows the Senate seats that changed hands before January', () => {
+  const status = (name) => senators.find((m) => m.name === name).status
+  expect(['Sherrod Brown', 'Kevin Hern', 'Annie Andrews'].map(status)).toEqual(['Already serving', 'Already serving', 'Elected in 2026'])
+  const leaving = groups.find((g) => g.title === 'Leaving the Senate')
+  expect(leaving.rows.filter((m) => m.seat === 'South Carolina').map((m) => m.name)).toEqual(['Darline Graham'])
+  expect(leaving.note).toContain('Alan Armstrong left office on November 30 and Jon Husted on December 15.')
+})
+
 it('pairs each incoming and outgoing senator with a distinct credited local JPEG', () => {
   const people = [...senators, ...groups.find(g => g.title === 'Leaving the Senate').rows]
   const credits = readFileSync('public/senate-120/credits.txt', 'utf8')

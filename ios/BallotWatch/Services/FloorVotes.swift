@@ -46,11 +46,15 @@ enum FloorVotes {
 
     private enum SenateKind { case cloture, veto, treaty, motion, ruling, point, nomination, amendment, measure, other }
 
+    /// The House puts a veto to the vote in the Constitution's words: "Passage,
+    /// Objections of the President To The Contrary Notwithstanding".
+    private static let veto = "overrid|veto|objections of the president"
+
     /// What a Senate vote was about, and its two words: it succeeded, it
     /// failed. The first match wins.
     private static let senateWords: [(pattern: String, kind: SenateKind, yes: String, no: String)] = [
         ("cloture", .cloture, "Cloture invoked", "Cloture rejected"),
-        ("overrid|veto", .veto, "Veto overridden", "Veto sustained"),
+        (veto, .veto, "Veto overridden", "Veto sustained"),
         ("treaty|ratification", .treaty, "Ratified", "Not ratified"),
         (#"\bmotion\b|proceed"#, .motion, "Motion agreed to", "Motion rejected"),
         ("decision of the chair", .ruling, "Ruling upheld", "Ruling overturned"),
@@ -170,7 +174,7 @@ enum FloorVotes {
             if yea <= nay { return "Cloture rejected" }
             return nil
         }
-        if q.contains("override") || q.contains("veto") { return twoThirds ? "Veto overridden" : "Veto sustained" }
+        if matches(q, veto) { return twoThirds ? "Veto overridden" : "Veto sustained" }
         if q.contains("treaty") || q.contains("ratification") { return twoThirds ? "Ratified" : "Not ratified" }
         if q.contains("suspend") { return twoThirds ? "Passed" : "Failed" }
         if q.range(of: #"\bmotion\b"#, options: .regularExpression) != nil || q.contains("proceed") {

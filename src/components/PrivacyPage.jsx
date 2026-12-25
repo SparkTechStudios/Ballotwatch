@@ -85,7 +85,7 @@ function PrivacyPage() {
           <p>
             To understand whether the feature is useful, we count three anonymous events: <code>draft_opened</code>,{' '}
             <code>contact_page_opened</code>, and <code>message_sent_confirmed</code> (when you mark a message as
-            sent). Each carries only a reference to the vote or bill and the member’s public Bioguide ID. They
+            sent). Each carries only a reference to the vote, bill or member page and the member’s public Bioguide ID. They
             contain no message text, address, or account information.
           </p>
           <p>
@@ -151,16 +151,36 @@ function PrivacyPage() {
           <h2>Analytics</h2>
           <p>
             We use Vercel Web Analytics to count page views in aggregate. It is cookieless and does not build a
-            profile of you across sites. These are the only custom events, with every field each one carries:
+            profile of you across sites. A page is counted without what follows the question mark in its address,
+            except the labels a link uses to name its source (<code>ref</code> and <code>utm_…</code>). Of the site
+            that linked here only its name is counted, never the page or a search. These are the only custom events,
+            with every field each one carries. None of them ever carries an address, a ZIP code, your name or
+            anything you typed:
           </p>
           <ul className="ip-bullets" data-testid="analytics-events">
-            <li><code>draft_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
-            <li><code>contact_page_opened</code>: the vote or bill reference and the member’s Bioguide ID.</li>
-            <li><code>message_sent_confirmed</code>: the vote or bill reference and the member’s Bioguide ID.</li>
+            <li>
+              <code>real_visit</code>: sent once when the site loads and someone moves the pointer, taps, scrolls or
+              types. It tells people apart from automated visits and carries nothing else.
+            </li>
+            <li>
+              <code>lookup_first</code>, <code>lookup_returned</code> and <code>lookup_again</code>: a finished lookup
+              of representatives, on any page. The name says whether it was this browser’s first, its first in a later week, or
+              any other. Each carries how you looked (ZIP code, street address or saved address) and what was found
+              (House member, delegate or Senate).
+            </li>
+            <li><code>lookup_no_match</code> and <code>lookup_error</code>: how you looked.</li>
+            <li>
+              <code>signed_up</code> and <code>signed_in</code>: an account was created, or somebody signed in. Each
+              carries whether it was with email or Google.
+            </li>
+            <li><code>draft_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
+            <li><code>contact_page_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
+            <li><code>message_sent_confirmed</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
             <li>
               <code>record_shared</code>: the member’s Bioguide ID and how the record card was shared (copy, native
               share, X, Bluesky, Facebook, or email). Never the share text.
             </li>
+            <li><code>bill_shared</code>: the bill and how it was shared (copy or native share).</li>
             <li>
               If you join the representative lookup study, <code>rep_pilot_start</code> and{' '}
               <code>rep_pilot_record_clicked</code> carry the study week. <code>rep_pilot_result</code> carries the
@@ -197,13 +217,14 @@ function PrivacyPage() {
             at any time by clearing this site’s data. The site’s local storage holds:
           </p>
           <ul className="ip-bullets" data-testid="storage-keys">
-            <li><code>bw-pending-zip</code>: the ZIP code you enter on the home page, kept in this tab until the lookup page reads and removes it. We ignore it after 30 minutes.</li>
             <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
             <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone signs in another way or saves another address first, and ignored after 30 minutes.</li>
             <li>
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
               about, and when you marked it. Never the message text. Up to 200 entries.
             </li>
+            <li><code>bw-lookup-week</code>: a number for the week of your last lookup, so we can count how many people come back. Nothing about who or where.</li>
+            <li><code>bw-counted-account</code>: when an account you made here with Google was created, so that it is counted once.</li>
             <li><code>bw-theme</code>: your light or dark theme choice, set under Account when you are signed in.</li>
             <li>
               <code>bw-representative-pilot-v1</code> remembers your opt-in, the study start date, and which results
@@ -211,7 +232,11 @@ function PrivacyPage() {
               week three.
             </li>
             <li><code>chamber_scrubber_taught_v1</code>: that you have seen the chamber chart hint.</li>
-            <li>Your signed-in session (Supabase’s <code>sb-…-auth-token</code>), only if you sign in.</li>
+            <li>
+              Your signed-in session (Supabase’s <code>sb-…-auth-token</code>), only if you sign in. While a sign-up,
+              a Google sign-in or a password reset is under way, also its one-time code,{' '}
+              <code>sb-…-auth-token-code-verifier</code>.
+            </li>
             <li>
               Cached copies of public data so pages load faster: campaign-finance lookups (<code>fec_…</code>),
               voting-pattern analyses (<code>vpa_…</code>, <code>vpa_index</code>), and bill editorial summaries
@@ -219,7 +244,9 @@ function PrivacyPage() {
             </li>
           </ul>
           <p>
-            Session storage (cleared when you close the tab) remembers whether you dismissed the shutdown banner
+            Session storage (cleared when you close the tab) holds the ZIP code you enter on the home page until the
+            lookup page reads and removes it (<code>bw-pending-zip</code>, ignored after 30 minutes), that you opened a
+            password reset link (<code>bw-recovery</code>), and whether you dismissed the shutdown banner
             (<code>shutdownBannerDismissed</code>). Stripe may set its own cookies on its pages when you pay. Google may do the same if Google sign-in is
             offered and you use it.
           </p>

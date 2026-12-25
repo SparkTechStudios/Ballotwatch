@@ -128,7 +128,9 @@ export const getDistrictFromAddress = async (address) => {
       }
     }
 
-    return null
+    // A place without a state is a military address; no place is no answer.
+    if (response.data?.places?.length) return null
+    throw new Error('no place in the answer')
   } catch (error) {
     // Log the message only: the error object carries the lookup URL, which
     // includes the ZIP the reader typed. Never print user input.
@@ -146,7 +148,10 @@ export const getDistrictFromAddress = async (address) => {
       }
     }
 
-    return null
+    // The service answers 404 for a ZIP code that does not exist. Anything else
+    // is a failure of the service, not of what the reader typed.
+    if (error.response?.status === 404) return null
+    throw new Error('The ZIP code service did not give an answer.')
   }
 }
 

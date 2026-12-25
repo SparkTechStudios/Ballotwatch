@@ -6,6 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
 import { claimHeldAddress } from '../services/userService'
+import { countSignIn, countSignUp } from '../utils/measure'
 import SEO from './SEO'
 import '../styles/Auth.css'
 
@@ -109,15 +110,17 @@ function Auth() {
           setMessage(RESET_SENT_MESSAGE)
         }
       } else if (mode === 'signin') {
-        const { error } = await signIn(email, password)
+        const { data, error } = await signIn(email, password)
         if (error) {
           setError(friendlyAuthError(error))
         } else {
           claimHeldAddress(nextPath)
+          countSignIn(data?.session)
           navigate(nextPath)
         }
       } else {
         const { data, error } = await signUp(email, password, nextPath)
+        if (!error) countSignUp(data?.user)
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseRollCallId, buildRollCallId, rollCallPath, deriveResult, saneTally, tallyFromStats, resultKind } from '../../api/_lib/rollCallResult.js'
+import { termForQuestion } from '../../shared/glossary.js'
 
 describe('rollCallResult', () => {
   it('round-trips roll call ids with the session in the key', () => {
@@ -29,6 +30,11 @@ describe('rollCallResult', () => {
     expect(deriveResult('On the Motion to Table', 40, 60, 'Senate', 'Nomination of Jane Doe')).toBe('Motion rejected')
     expect(deriveResult('On Overriding the Veto', 290, 140)).toBe('Veto overridden')
     expect(deriveResult('On Overriding the Veto', 250, 180)).toBe('Veto sustained')
+    // The House's own words for the same question (H.R. 185 and H.R. 504).
+    const house = 'Passage, Objections of the President To The Contrary Notwithstanding'
+    expect(deriveResult(house, 415, 5, 'House')).toBe('Veto overridden')
+    expect(deriveResult(house, 236, 188, 'House')).toBe('Veto sustained')
+    expect(termForQuestion(house)).toBe('veto')
     expect(deriveResult('On the Resolution of Ratification', 70, 30)).toBe('Ratified')
     // A Senate waiver under 60: the count alone does not settle it (test/shared/senateResults.test.js).
     expect(deriveResult('On the Motion to Waive', 58, 42, 'Senate')).toBeNull()

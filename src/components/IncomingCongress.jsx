@@ -22,7 +22,7 @@ export function IncomingProfile() {
       </header>
       <h2>2026 Election</h2>
       <p>{member.prior
-        ? (member.code === 'OK' ? 'Succeeded ' : 'Elected to succeed ') + member.prior + '.'
+        ? (member.status === 'Already serving' ? 'Succeeded ' : 'Elected to succeed ') + member.prior + '.'
         : member.office === 'Delegate' ? 'Elected as a nonvoting House delegate.' : 'Elected to represent ' + member.seat + ' in the 120th Congress.'}</p>
       {member.status !== 'Elected in 2026' && <p>{member.status}.</p>}
       {member.bio && <p>{member.bio}</p>}

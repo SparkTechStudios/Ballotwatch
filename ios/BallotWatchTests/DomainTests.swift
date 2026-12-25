@@ -79,6 +79,13 @@ final class FloorVoteRulesTests: XCTestCase {
         )
     }
 
+    func testHouseAsksAboutAVetoInTheConstitutionsWords() {
+        let question = "Passage, Objections of the President To The Contrary Notwithstanding"
+        XCTAssertEqual(FloorVotes.deriveResult(question: question, yea: 415, nay: 5, chamber: .house), "Veto overridden")
+        XCTAssertEqual(FloorVotes.deriveResult(question: question, yea: 236, nay: 188, chamber: .house), "Veto sustained")
+        XCTAssertEqual(Glossary.termForQuestion(question), "veto")
+    }
+
     // MARK: Senate results come from the official record
 
     private func senate(_ question: String?, _ yea: Int, _ nay: Int, _ description: String?, id: String = "senate-119-2-4999") -> String? {

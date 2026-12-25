@@ -7,6 +7,7 @@ import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
+import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -38,12 +39,19 @@ export default function GuestRepresentativeLookup() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const submitting = useRef(false)
+  const left = useRef(false)
   const resultsHeading = useRef(null)
   const [addressKey] = useState(() => Math.random().toString(36).slice(2))
   const prompted = new URLSearchParams(search).get('from') === 'pilot-update'
   const validAddress = form.street.trim() && form.state && (form.city.trim() || /^\d{5}$/.test(form.zip.trim()))
   const showZip = !addressMode && (!result || (result.zipOnly && result.district != null))
   const canSubmit = validAddress || isAtLargeState(form.state) || isDelegateJurisdiction(form.state)
+
+  // A lookup that ends after the reader left the page shows and counts nothing.
+  useEffect(() => {
+    left.current = false
+    return () => { left.current = true }
+  }, [])
 
   useEffect(() => {
     if (result) resultsHeading.current?.focus()
@@ -56,9 +64,9 @@ export default function GuestRepresentativeLookup() {
 
   function showMatch(match, prompted) {
     setResult(match)
-    const house = match.members.some(member => member.chamber === 'house')
-    const type = match.delegate ? 'delegate' : 'house'
-    if (match.members.length) recordPilotMatch(house ? type : 'senate', prompted)
+    const type = seatFound(match.members, match.delegate)
+    if (type) recordPilotMatch(type, prompted)
+    countLookup(match.zipOnly ? 'zip' : 'address', type)
   }
 
   useEffect(() => {
@@ -70,6 +78,7 @@ export default function GuestRepresentativeLookup() {
         if (cancelled) return
         if (!info?.state) {
           setError('Check your ZIP code or enter your street address.')
+          countLookup('zip', null)
           return
         }
         const { state, city = '' } = info
@@ -79,7 +88,9 @@ export default function GuestRepresentativeLookup() {
         const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
         if (!cancelled) showMatch({ state, district, delegate, members, zipOnly: true }, prompted)
       } catch {
-        if (!cancelled) setError('We could not load your representatives. Please try again.')
+        if (cancelled) return
+        setError('We could not load your representatives. Please try again.')
+        countLookupError('zip')
       } finally {
         if (!cancelled) {
           if (request.resumed) forgetZip()
@@ -109,9 +120,12 @@ export default function GuestRepresentativeLookup() {
       const statewide = delegate || isAtLargeState(state)
       const district = statewide ? '0' : match?.district ?? null
       const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
+      if (left.current) return
       showMatch({ state, district, delegate, members, address: address.street && match ? address : null }, prompted)
     } catch {
+      if (left.current) return
       setError('We could not load your representatives. Please try again.')
+      countLookupError('address')
     } finally {
       submitting.current = false
       setPending(false)

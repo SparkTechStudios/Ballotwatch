@@ -12,7 +12,9 @@ export const transitionMeta = {
 export const sources = [
   ['Senate election list', 'https://employment.senate.gov/2026-senators-elect-resume-collection/'],
   ['Senate roster', 'https://www.senate.gov/legislative/LIS_MEMBER/cvc_member_data.xml'],
+  ['Ohio Senate history', 'https://www.senate.gov/states/OH/senators.htm'],
   ['Oklahoma Senate history', 'https://www.senate.gov/states/OK/senators.htm'],
+  ['South Carolina Senate history', 'https://www.senate.gov/states/SC/senators.htm'],
   ['House election list', 'https://clerk.house.gov/xml/lists/unofficial-120-member-elect-data.xml'],
   ['House Clerk roster', 'https://clerk.house.gov/xml/lists/MemberData.xml'],
   ['Freshman guide', 'https://congress120.com/'],
@@ -36,7 +38,7 @@ function member([code, name, party, prior, bio]) {
     seat: seatLabel(code),
     office: senate ? 'Senator' : ['DC0', 'GU0', 'VI0'].includes(code) ? 'Delegate' : 'Representative',
     party: party === 'D' ? 'Democrat' : 'Republican',
-    status: ['OK', 'OK1', 'CA14'].includes(code) ? 'Already serving' : code === 'OH' ? 'Returning to the Senate' : 'Elected in 2026',
+    status: ['OH', 'OK', 'OK1', 'CA14'].includes(code) ? 'Already serving' : 'Elected in 2026',
   }
 }
 const bySeat = (a, b) => a.seat.localeCompare(b.seat, 'en', { numeric: true })
@@ -46,7 +48,7 @@ const moving = new Set(senators.map(m => m.name))
 export const groups = [
   { title: 'New Senators', rows: senators },
   { title: 'New House Members', note: 'Louisiana’s 5th and 6th Districts were decided in runoffs on December 12.', rows: representatives },
-  { title: 'Leaving the Senate', note: 'Alan Armstrong left office in November. The list includes senators elected governor whose successors were pending.', rows: [
+  { title: 'Leaving the Senate', note: 'Alan Armstrong left office on November 30 and Jon Husted on December 15. The list includes senators elected governor whose successors were pending.', rows: [
     ...senators.map(m => ({ name: m.prior, seat: m.seat })),
     { name: 'Amy Klobuchar', seat: 'Minnesota' }, { name: 'Marsha Blackburn', seat: 'Tennessee' },
   ].map(row => ({ ...row, portrait: portrait(row.name) })).sort(bySeat) },

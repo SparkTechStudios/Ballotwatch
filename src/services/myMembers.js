@@ -24,7 +24,8 @@ export async function findMembersForAddress(address) {
   let district = null
 
   if (/^\d{5}$/.test(zip)) {
-    const info = await getDistrictFromAddress(zip).catch(() => null)
+    // Without a state there is nothing to go on when the ZIP service is down.
+    const info = await getDistrictFromAddress(zip).catch((error) => { if (!state) throw error; return null })
     if (info?.state) state = info.state
     // A ZIP fixes the House district only in an at-large state; Montana and the
     // other multi-district states need the street address below.
