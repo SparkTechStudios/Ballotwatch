@@ -1,0 +1,377 @@
+{
+  "about": "Who serves, since when and until when. shared/memberService.js and the iPhone app's MemberService.swift must both give these answers. The rows are what etl/memberTerms.ts writes for these people from the public list of members of December 25, 2026, with the changes a case names. spans: what a member's Congress history says for the last two rows.",
+  "cases": [
+    {
+      "name": "Lindsey Graham left in the middle of a Congress",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "left", "since": "1995-01-03", "until": "2026-07-11", "earlier": [], "years": 31, "seat": [119, "senate"], "seat_since": "2003-01-03", "awaiting": null, "sentence": "Served from 1995 to July 11, 2026.", "spans": ["2023 to 2025", "2025 to July 11, 2026"]},
+      "rows": [
+        {"congress": 104, "chamber": "house", "state": "SC", "district": "3", "party": "R", "term_start": "1995-01-03", "term_end": "1997-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 105, "chamber": "house", "state": "SC", "district": "3", "party": "R", "term_start": "1997-01-03", "term_end": "1999-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 106, "chamber": "house", "state": "SC", "district": "3", "party": "R", "term_start": "1999-01-03", "term_end": "2001-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "house", "state": "SC", "district": "3", "party": "R", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2025-01-03", "term_end": "2026-07-11", "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Jon Husted joined and left inside one Congress",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "left", "since": "2025-01-21", "until": "2026-12-15", "earlier": [], "years": 1, "seat": [119, "senate"], "seat_since": "2025-01-21", "awaiting": null, "sentence": "Served from 2025 to December 15, 2026.", "spans": ["January 21, 2025 to December 15, 2026"]},
+      "rows": [
+        {"congress": 119, "chamber": "senate", "state": "OH", "district": null, "party": "R", "term_start": "2025-01-21", "term_end": "2026-12-15", "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Alan Armstrong joined and left in one year",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "left", "since": "2026-03-24", "until": "2026-11-30", "earlier": [], "years": 0, "seat": [119, "senate"], "seat_since": "2026-03-24", "awaiting": null, "sentence": "Served from March 24, 2026 to November 30, 2026.", "spans": ["March 24, 2026 to November 30, 2026"]},
+      "rows": [
+        {"congress": 119, "chamber": "senate", "state": "OK", "district": null, "party": "R", "term_start": "2026-03-24", "term_end": "2026-11-30", "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Sherrod Brown came back after two years",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2026-12-15", "until": null, "earlier": [{"start": "1993-01-03", "end": "2025-01-03"}], "years": 32, "seat": [119, "senate"], "seat_since": "2026-12-15", "awaiting": null, "sentence": "Serving since December 15, 2026. Served before from 1993 to 2025.", "spans": ["2023 to 2025", "since December 15, 2026"]},
+      "rows": [
+        {"congress": 103, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 104, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "1995-01-03", "term_end": "1997-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 105, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "1997-01-03", "term_end": "1999-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 106, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "1999-01-03", "term_end": "2001-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "house", "state": "OH", "district": "13", "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "OH", "district": null, "party": "D", "term_start": "2026-12-15", "term_end": null, "source": "congress_legislators"}
+      ]
+    },
+    {
+      "name": "Dina Titus left the House and came back",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2013-01-03", "until": null, "earlier": [{"start": "2009-01-03", "end": "2011-01-03"}], "years": 15, "seat": [119, "house"], "seat_since": "2013-01-03", "awaiting": null, "sentence": "Serving since 2013. Served before from 2009 to 2011.", "spans": ["2023 to 2025", "since 2025"]},
+      "rows": [
+        {"congress": 111, "chamber": "house", "state": "NV", "district": "3", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Maria Cantwell left the House and came back to the Senate",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2001-01-03", "until": null, "earlier": [{"start": "1993-01-03", "end": "1995-01-03"}], "years": 27, "seat": [119, "senate"], "seat_since": "2001-01-03", "awaiting": null, "sentence": "Serving since 2001. Served before from 1993 to 1995.", "spans": ["2023 to 2025", "since 2025"]},
+      "rows": [
+        {"congress": 103, "chamber": "house", "state": "WA", "district": "1", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Kweisi Mfume left in the middle of a Congress and came back in the middle of another",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2020-05-05", "until": null, "earlier": [{"start": "1987-01-03", "end": "1996-02-18"}], "years": 15, "seat": [119, "house"], "seat_since": "2020-05-05", "awaiting": null, "sentence": "Serving since May 5, 2020. Served before from 1987 to 1996.", "spans": ["2023 to 2025", "since 2025"]},
+      "rows": [
+        {"congress": 100, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "1987-01-03", "term_end": "1989-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 101, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "1989-01-03", "term_end": "1991-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 102, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "1991-01-03", "term_end": "1993-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 103, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 104, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "1995-01-03", "term_end": "1996-02-18", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "2020-05-05", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "MD", "district": "7", "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Kevin Hern moved from the House to the Senate without a break",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2018-11-13", "until": null, "earlier": [], "years": 8, "seat": [119, "senate"], "seat_since": "2026-11-30", "awaiting": null, "sentence": "Serving since 2018, 8 years in Congress.", "spans": ["2025 to November 30, 2026", "since November 30, 2026"]},
+      "rows": [
+        {"congress": 115, "chamber": "house", "state": "OK", "district": "1", "party": "R", "term_start": "2018-11-13", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "OK", "district": "1", "party": "R", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "OK", "district": "1", "party": "R", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "OK", "district": "1", "party": "R", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "OK", "district": "1", "party": "R", "term_start": "2025-01-03", "term_end": "2026-11-30", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "OK", "district": null, "party": "R", "term_start": "2026-11-30", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Andy Kim had one day between the House and the Senate",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2019-01-03", "until": null, "earlier": [], "years": 7, "seat": [119, "senate"], "seat_since": "2024-12-09", "awaiting": null, "sentence": "Serving since 2019, 7 years in Congress.", "spans": ["December 9, 2024 to 2025", "since 2025"]},
+      "rows": [
+        {"congress": 116, "chamber": "house", "state": "NJ", "district": "3", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "NJ", "district": "3", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "NJ", "district": "3", "party": "D", "term_start": "2023-01-03", "term_end": "2024-12-08", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "NJ", "district": null, "party": "D", "term_start": "2024-12-09", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "NJ", "district": null, "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Eleanor Holmes Norton, a delegate who never left",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "1991-01-03", "until": null, "earlier": [], "years": 35, "seat": [119, "house"], "seat_since": "1991-01-03", "awaiting": null, "sentence": "Serving since 1991, 35 years in Congress.", "spans": ["2023 to 2025", "since 2025"]},
+      "rows": [
+        {"congress": 102, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1991-01-03", "term_end": "1993-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 103, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 104, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1995-01-03", "term_end": "1997-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 105, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1997-01-03", "term_end": "1999-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 106, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1999-01-03", "term_end": "2001-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Darline Graham, sworn in this year",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "serving", "since": "2026-07-14", "until": null, "earlier": [], "years": 0, "seat": [119, "senate"], "seat_since": "2026-07-14", "awaiting": null, "sentence": "Serving since 2026.", "spans": ["since July 14, 2026"]},
+      "rows": [
+        {"congress": 119, "chamber": "senate", "state": "SC", "district": null, "party": "R", "term_start": "2026-07-14", "term_end": null, "source": "congress_legislators"}
+      ]
+    },
+    {
+      "name": "Barack Obama served only in the past",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "left", "since": "2005-01-03", "until": "2008-11-16", "earlier": [], "years": 3, "seat": [110, "senate"], "seat_since": "2005-01-03", "awaiting": null, "sentence": "Served from 2005 to November 16, 2008.", "spans": ["2005 to 2007", "2007 to November 16, 2008"]},
+      "rows": [
+        {"congress": 109, "chamber": "senate", "state": "IL", "district": null, "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "IL", "district": null, "party": "D", "term_start": "2007-01-03", "term_end": "2008-11-16", "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Carol Shea-Porter served three times",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "left", "since": "2017-01-03", "until": "2019-01-03", "earlier": [{"start": "2007-01-03", "end": "2011-01-03"}, {"start": "2013-01-03", "end": "2015-01-03"}], "years": 8, "seat": [115, "house"], "seat_since": "2017-01-03", "awaiting": null, "sentence": "Served from 2007 to 2011, from 2013 to 2015 and from 2017 to January 3, 2019.", "spans": ["2013 to 2015", "2017 to 2019"]},
+      "rows": [
+        {"congress": 110, "chamber": "house", "state": "NH", "district": "1", "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "house", "state": "NH", "district": "1", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "NH", "district": "1", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "NH", "district": "1", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "Matt Gaetz has a row in this Congress that no list stands behind",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "unknown", "since": null, "until": null, "earlier": [], "years": null, "seat": [119, "house"], "seat_since": null, "awaiting": null, "sentence": "", "spans": ["2023 to November 13, 2024", ""]},
+      "rows": [
+        {"congress": 115, "chamber": "house", "state": "FL", "district": "1", "party": "R", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "FL", "district": "1", "party": "R", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "FL", "district": "1", "party": "R", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "FL", "district": "1", "party": "R", "term_start": "2023-01-03", "term_end": "2024-11-13", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "FL", "district": null, "party": "Republican", "term_start": "2025-01-03", "term_end": null, "source": "p0_seed_from_politicians"}
+      ]
+    },
+    {
+      "name": "Jon Husted before the dates were filled in",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "unknown", "since": null, "until": null, "earlier": [], "years": null, "seat": [119, "senate"], "seat_since": null, "awaiting": null, "sentence": "", "spans": [""]},
+      "rows": [
+        {"congress": 119, "chamber": "senate", "state": "OH", "district": null, "party": "R", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov"}
+      ]
+    },
+    {
+      "name": "Nobody: no rows",
+      "now": "2026-12-25T15:00:00Z",
+      "expect": {"status": "unknown", "since": null, "until": null, "earlier": [], "years": null, "seat": null, "seat_since": null, "awaiting": null, "sentence": "", "spans": []},
+      "rows": []
+    },
+    {
+      "name": "January 3, 2027, a minute before noon: Maria Cantwell",
+      "now": "2027-01-03T16:59:00Z",
+      "expect": {"status": "serving", "since": "2001-01-03", "until": null, "earlier": [{"start": "1993-01-03", "end": "1995-01-03"}], "years": 28, "seat": [119, "senate"], "seat_since": "2001-01-03", "awaiting": null, "sentence": "Serving since 2001. Served before from 1993 to 1995.", "spans": ["2023 to 2025", "since 2025"]},
+      "rows": [
+        {"congress": 103, "chamber": "house", "state": "WA", "district": "1", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "January 3, 2027, noon, before the import ran: Maria Cantwell",
+      "now": "2027-01-03T17:00:00Z",
+      "expect": {"status": "unknown", "since": null, "until": null, "earlier": [], "years": null, "seat": [119, "senate"], "seat_since": null, "awaiting": 120, "sentence": "The 120th Congress began January 3, 2027. We are still updating who serves in it.", "spans": ["2023 to 2025", "2025 to 2027"]},
+      "rows": [
+        {"congress": 103, "chamber": "house", "state": "WA", "district": "1", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "January 3, 2027, noon, before the import ran: Jon Husted had already left",
+      "now": "2027-01-03T17:00:00Z",
+      "expect": {"status": "left", "since": "2025-01-21", "until": "2026-12-15", "earlier": [], "years": 1, "seat": [119, "senate"], "seat_since": "2025-01-21", "awaiting": null, "sentence": "Served from 2025 to December 15, 2026.", "spans": ["January 21, 2025 to December 15, 2026"]},
+      "rows": [
+        {"congress": 119, "chamber": "senate", "state": "OH", "district": null, "party": "R", "term_start": "2025-01-21", "term_end": "2026-12-15", "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "After noon, the import ran with a list that has no new terms yet: Maria Cantwell has four years left",
+      "now": "2027-01-03T17:30:00Z",
+      "expect": {"status": "serving", "since": "2001-01-03", "until": null, "earlier": [{"start": "1993-01-03", "end": "1995-01-03"}], "years": 28, "seat": [120, "senate"], "seat_since": "2001-01-03", "awaiting": null, "sentence": "Serving since 2001. Served before from 1993 to 1995.", "spans": ["2025 to 2027", "since 2027"]},
+      "rows": [
+        {"congress": 103, "chamber": "house", "state": "WA", "district": "1", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2025-01-03", "term_end": "2027-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 120, "chamber": "senate", "state": "WA", "district": null, "party": "D", "term_start": "2027-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "After noon, the import ran with a list that has no new terms yet: Dina Titus",
+      "now": "2027-01-03T17:30:00Z",
+      "expect": {"status": "unknown", "since": null, "until": null, "earlier": [], "years": null, "seat": [119, "house"], "seat_since": null, "awaiting": 120, "sentence": "The 120th Congress began January 3, 2027. We are still updating who serves in it.", "spans": ["2023 to 2025", "2025 to 2027"]},
+      "rows": [
+        {"congress": 111, "chamber": "house", "state": "NV", "district": "3", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "After noon, the import ran with a list that has no new terms yet: Eleanor Holmes Norton",
+      "now": "2027-01-03T17:30:00Z",
+      "expect": {"status": "unknown", "since": null, "until": null, "earlier": [], "years": null, "seat": [119, "house"], "seat_since": null, "awaiting": 120, "sentence": "The 120th Congress began January 3, 2027. We are still updating who serves in it.", "spans": ["2023 to 2025", "2025 to 2027"]},
+      "rows": [
+        {"congress": 102, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1991-01-03", "term_end": "1993-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 103, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 104, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1995-01-03", "term_end": "1997-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 105, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1997-01-03", "term_end": "1999-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 106, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1999-01-03", "term_end": "2001-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2025-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "The list shows the new term: Dina Titus",
+      "now": "2027-01-04T15:00:00Z",
+      "expect": {"status": "serving", "since": "2013-01-03", "until": null, "earlier": [{"start": "2009-01-03", "end": "2011-01-03"}], "years": 16, "seat": [120, "house"], "seat_since": "2013-01-03", "awaiting": null, "sentence": "Serving since 2013. Served before from 2009 to 2011.", "spans": ["2025 to 2027", "since 2027"]},
+      "rows": [
+        {"congress": 111, "chamber": "house", "state": "NV", "district": "3", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2025-01-03", "term_end": "2027-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 120, "chamber": "house", "state": "NV", "district": "1", "party": "D", "term_start": "2027-01-03", "term_end": null, "source": "congress_gov+congress_legislators"}
+      ]
+    },
+    {
+      "name": "The list says who left with the old Congress: Eleanor Holmes Norton",
+      "now": "2027-01-04T15:00:00Z",
+      "expect": {"status": "left", "since": "1991-01-03", "until": "2027-01-03", "earlier": [], "years": 36, "seat": [119, "house"], "seat_since": "1991-01-03", "awaiting": null, "sentence": "Served from 1991 to January 3, 2027.", "spans": ["2023 to 2025", "2025 to 2027"]},
+      "rows": [
+        {"congress": 102, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1991-01-03", "term_end": "1993-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 103, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1993-01-03", "term_end": "1995-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 104, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1995-01-03", "term_end": "1997-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 105, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1997-01-03", "term_end": "1999-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 106, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "1999-01-03", "term_end": "2001-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 107, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2001-01-03", "term_end": "2003-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 108, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2003-01-03", "term_end": "2005-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 109, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2005-01-03", "term_end": "2007-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 110, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2007-01-03", "term_end": "2009-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 111, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2009-01-03", "term_end": "2011-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 112, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2011-01-03", "term_end": "2013-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 113, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2013-01-03", "term_end": "2015-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 114, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2015-01-03", "term_end": "2017-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 115, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2017-01-03", "term_end": "2019-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 116, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2019-01-03", "term_end": "2021-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 117, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2021-01-03", "term_end": "2023-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 118, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2023-01-03", "term_end": "2025-01-03", "source": "congress_gov+congress_legislators"},
+        {"congress": 119, "chamber": "house", "state": "DC", "district": "0", "party": "D", "term_start": "2025-01-03", "term_end": "2027-01-03", "source": "congress_gov+congress_legislators"}
+      ]
+    }
+  ]
+}
