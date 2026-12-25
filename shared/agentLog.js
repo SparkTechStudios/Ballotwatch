@@ -21,6 +21,11 @@ export function clientIpFromHeaders(get) {
   return v.split(',')[0].trim() || null
 }
 
+const STREET = /\b\d+[a-z]?(-\d+)?\s+([\w.'’-]+\s+){1,4}?(street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|(?<!(supreme|district|federal|appeals) )court|ct|way|place|pl|terrace|ter|circle|cir|highway|hwy|parkway|pkwy|square|sq|trail|trl)\b.*/is
+
+/** The text up to a street address. An address is somebody's home: the log says that one was given, never which. */
+export const hideAddress = (text) => text.replace(STREET, '(address)')
+
 /**
  * @param {object} e
  * @param {string} e.surface  page | api | mcp | file

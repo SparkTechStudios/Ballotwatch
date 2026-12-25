@@ -98,9 +98,18 @@ describe('MCP events', () => {
     expect(events).toEqual([{ event: 'mcp_tool', who: { agent: 'Claude-User', operator: 'Anthropic', purpose: 'user' }, tool: 'get_bill', detail: { args: { id: '119-hr-1' }, ok: true, ms: 40 } }])
   })
 
-  it('never writes down which street address somebody asked about', () => {
-    const [e] = mcpEvents({}, [{ tool: 'find_my_representatives', args: { address: '12 Example St, Springfield, IL', zip: '62701' }, ok: true, ms: 5 }], { userAgent: 'Claude-User' })
-    expect(e.detail.args).toEqual({ address: '(given)', zip: '62701' })
-    expect(JSON.stringify(e)).not.toContain('Example')
+  it('never writes down which street address somebody asked about, whatever field it came in', () => {
+    const args = (given) => mcpEvents({}, [{ tool: 't', args: given, ok: false, ms: 5 }], { userAgent: 'Claude-User' })[0].detail.args
+    expect(args({ address: '12 Example St, Springfield, IL', zip: '62701' })).toEqual({ address: '(given)', zip: '62701' })
+    expect(args({ query: 'Who represents 12 Example St, Springfield?' })).toEqual({ query: 'Who represents (address)' })
+    expect(args({ zip: '1 Main St' })).toEqual({ zip: '(not a ZIP code)' })
+    expect(args({ id: '450-452 N. Martin Luther King Blvd Apt 3' })).toEqual({ id: '(address)' })
+    expect(agentEventFor(new Request('https://www.ballotwatch.io/api/v1/search?q=12%20Example%20Avenue%2C%20Ohio&limit=5', { headers: { 'user-agent': 'curl/8.4.0' } })).path).toBe('/api/v1/search?q=%28address%29&limit=5')
+  })
+
+  it('keeps what else people search for', () => {
+    for (const query of ['119 hr 1', '9 Supreme Court nominees', 'main street lending 2026', 'HR 1520 stopgap', 'the 118th Congress 2nd session']) {
+      expect(mcpEvents({}, [{ tool: 'search', args: { query }, ok: true, ms: 5 }], { userAgent: 'Claude-User' })[0].detail.args).toEqual({ query })
+    }
   })
 })
