@@ -1,0 +1,80 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { extractIntroducedBills } from '../../etl/extractIntroducedBills'
+
+// Until December 2026 this step asked Congress.gov for the details of up to a
+// thousand bills a night, three requests each, in no particular order: 25 of the
+// run's 45 minutes. It also read only the first 20 cosponsors of each.
+
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2 }))
+const LIST = [
+  { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
+  { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
+  { congress: 119, type: 'HR', number: '2', title: 'Changed Act', introducedDate: '2025-01-03', updateDate: '2026-12-25', latestAction: { text: 'Became Public Law No: 119-140.' } },
+  { congress: 119, type: 'HR', number: '1', title: 'Known Act', introducedDate: '2025-01-03', updateDate: '2026-12-24', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
+]
+const DETAILS: Record<string, any> = {
+  '/bill/119/hr/3': { title: 'New Act', introducedDate: '2026-12-24', sponsors: [{ bioguideId: 'A000375', fullName: 'Rep. Arrington, Jodey C. [R-TX-19]', party: 'R', state: 'TX' }], committees: { count: 1 }, cosponsors: { count: 2 } },
+  '/bill/119/hr/4': { title: 'Bare Act', introducedDate: '2026-12-24', sponsors: [{ bioguideId: 'B000944', fullName: 'Rep. Brown', party: 'D', state: 'OH' }] },
+}
+const member = (_: unknown, i: number) => ({ bioguideId: `M${String(i).padStart(6, '0')}`, sponsorshipDate: '2026-12-24' })
+
+vi.mock('../../etl/utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../etl/utils.js')>()),
+  logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  fetchCongressApi: async (endpoint: string, _key: string, params: any = {}) => {
+    api.calls.push([endpoint, params])
+    if (endpoint === '/bill/119/hr') return { bills: LIST }
+    if (/^\/bill\/\d+\/[a-z]+$/.test(endpoint)) return { bills: [] }
+    if (endpoint.endsWith('/committees')) {
+      return { committees: [{ systemCode: 'hsag00', name: 'Agriculture Committee', chamber: 'House', activities: [{ name: 'Referred To', date: '2026-12-25T02:10:00Z' }] }] }
+    }
+    // As Congress.gov does: 20 unless asked for more, and never more than 250.
+    if (endpoint.endsWith('/cosponsors')) return { cosponsors: Array.from({ length: api.cosponsors }, member).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)) }
+    return { bill: DETAILS[endpoint] ?? { title: 'Any Act' } }
+  },
+}))
+
+const config = { congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's', daysBack: 7, maxVotesPerRun: 100, dryRun: false } as never
+const IN_FILES = new Map([['119-hr-1', '2026-12-24'], ['119-hr-2', '2026-12-23']])
+const asked = () => api.calls.map(([endpoint]) => endpoint).filter((e) => !/^\/bill\/119\/[a-z]+$/.test(e))
+
+beforeEach(() => { api.calls.length = 0; api.cosponsors = 2; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
+
+it('asks for the details of the bills the files lack, and for no others', async () => {
+  const { bills, routings, cosponsors, stats } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+
+  // Number 4 has no committee and no cosponsor yet, so nobody asks for them.
+  expect(asked()).toEqual(['/bill/119/hr/4', '/bill/119/hr/3', '/bill/119/hr/3/committees', '/bill/119/hr/3/cosponsors'])
+  expect(stats).toMatchObject({ unique: 4, inFiles: 1, detailed: 2, emitted: 3, errors: [] })
+  // The file has number 1 as of the same day. The one for number 2 is a day older, and the list knows its new stage.
+  expect(bills.map((b) => [b.id, b.title, b.introduced_at, b.sponsor_bioguide_id, b.legislative_stage])).toEqual([
+    ['119-hr-4', 'Bare Act', '2026-12-24', 'B000944', 'introduced'],
+    ['119-hr-3', 'New Act', '2026-12-24', 'A000375', 'referred'],
+    ['119-hr-2', 'Changed Act', '2025-01-03', null, 'enacted'],
+  ])
+  // Sent there on the evening of December 24 in Washington.
+  expect(routings).toEqual([expect.objectContaining({ bill_id: '119-hr-3', committee_code: 'HSAG00', subcommittee_code: null, referred_at: '2026-12-24', activity_type: 'referred_to' })])
+  expect(cosponsors.map((c) => [c.bill_id, c.bioguide_id])).toEqual([['119-hr-3', 'M000000'], ['119-hr-3', 'M000001']])
+})
+
+it('lists what changed in the last three days, newest first', async () => {
+  await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  const lists = api.calls.filter(([endpoint]) => /^\/bill\/119\/[a-z]+$/.test(endpoint))
+  expect(lists.map(([endpoint]) => endpoint.split('/').at(-1))).toEqual(['hr', 's', 'hres', 'sres', 'hjres', 'sjres', 'hconres', 'sconres'])
+  // With a plus sign instead of the space, Congress.gov sorts by nothing and says nothing.
+  expect(lists[0][1]).toEqual({ sort: 'updateDate desc', limit: 250, offset: 0, fromDateTime: '2026-12-22T06:10:00Z', toDateTime: '2026-12-25T06:10:00Z' })
+})
+
+it('reads every cosponsor, not the first 20', async () => {
+  api.cosponsors = 253
+  const { cosponsors } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  expect(new Set(cosponsors.map((c) => c.bioguide_id)).size).toBe(253)
+  expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params)).toEqual([{ limit: 250, offset: 0 }, { limit: 250, offset: 250 }])
+})
+
+it.each([['a new Congress has none yet', new Map()], ['they could not be read', undefined]])('asks for every bill of these days when %s', async (_why, inFiles) => {
+  const { stats } = await extractIntroducedBills(config, { congress: 119, inFiles })
+  expect(stats).toMatchObject({ unique: 4, inFiles: 0, detailed: 4, emitted: 4 })
+})

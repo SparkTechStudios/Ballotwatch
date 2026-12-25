@@ -15,11 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   events: [] as string[],
   votesDeadline: null as null | number,
-  introOptions: null as null | { deadline?: number },
+  introOptions: null as null | { deadline?: number; inFiles?: Map<string, string> },
+  filesOptions: null as null | { congress: number; deadline?: number },
   crsDeadline: null as null | number,
   prewarmDeadline: null as null | number,
   introFails: false,
   termsFail: false,
+  filesFail: false,
   votesLoadErrors: [] as string[],
   billsLoad: 'ok' as 'ok' | 'errors' | 'throws',
   marked: 0,
@@ -123,6 +125,14 @@ vi.mock('../../etl/memberTerms.js', () => ({
     if (state.termsFail) throw new Error('nothing written: it would end the terms of 30 members')
   },
 }))
+vi.mock('../../etl/billFacts.js', () => ({
+  syncBillFacts: async (_db: unknown, options: { congress: number; deadline?: number }) => {
+    state.events.push('bill files')
+    state.filesOptions = options
+    if (state.filesFail) throw new Error('nothing written: BILLSTATUS-119-hr.zip is not there')
+    return new Map([['119-hr-1', '2026-12-14']])
+  },
+}))
 vi.mock('../../etl/fetchCRS.js', () => ({
   fetchCRSSummaries: async (_config: unknown, _max: unknown, deadline: number) => {
     state.events.push('crs')
@@ -169,10 +179,12 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.events.length = 0
     state.votesDeadline = null
     state.introOptions = null
+    state.filesOptions = null
     state.crsDeadline = null
     state.prewarmDeadline = null
     state.introFails = false
     state.termsFail = false
+    state.filesFail = false
     state.votesLoadErrors = []
     state.billsLoad = 'ok'
     state.marked = 0
@@ -197,6 +209,7 @@ describe('daily ETL with a slow Congress.gov', () => {
       'stats 119',
       'marker',
       'member terms',
+      'bill files',
       'introduced bills',
       'load bills',
       'crs',
@@ -223,9 +236,31 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill files', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
+  })
+
+  it('tells the bill listing which bills Congress\'s files hold', async () => {
+    const { runETLPipeline } = await import('../../etl/run.js')
+    await runETLPipeline(options)
+
+    expect(state.filesOptions).toMatchObject({ congress: 119 })
+    expect(state.introOptions!.inFiles).toEqual(new Map([['119-hr-1', '2026-12-14']]))
+  })
+
+  it('reports files it could not use, and carries on as if there were none', async () => {
+    state.filesFail = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    const at = state.events.indexOf('bill files')
+    expect(state.events.slice(at, at + 3)).toEqual(['bill files', 'introduced bills', 'load bills'])
+    expect(state.events.at(-1)).toBe('pre-warm')
+    expect(state.introOptions!.inFiles).toBeUndefined()
+    expect(state.marked).toBe(1)
+    expect(result.success).toBe(true)
+    expect(result.errors).toEqual(['Bill files: nothing written: BILLSTATUS-119-hr.zip is not there'])
   })
 
   it('marks the votes fresh even when writing the bills reports errors, and still exits as failed', async () => {
@@ -327,6 +362,10 @@ describe('daily ETL with a slow Congress.gov', () => {
     // The roll calls get 20 minutes to fetch.
     expect(state.votesDeadline! - start).toBe(20 * MINUTE)
 
+    // Congress's files of bills get 10 minutes.
+    expect(state.filesOptions!.deadline! - start).toBeGreaterThan(9 * MINUTE)
+    expect(state.filesOptions!.deadline! - Date.now()).toBeLessThanOrEqual(10 * MINUTE)
+
     // The bill listing gets 25 minutes of its own, never past the job's deadline.
     const introDeadline = state.introOptions!.deadline!
     expect(introDeadline).toBeLessThanOrEqual(jobDeadline)
@@ -340,6 +379,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     await runETLPipeline(options)
 
     expect(state.votesDeadline).toBe(Number.POSITIVE_INFINITY)
+    expect(state.filesOptions!.deadline).toBeUndefined()
     expect(state.introOptions!.deadline).toBe(Number.POSITIVE_INFINITY)
     expect(state.crsDeadline).toBe(Number.POSITIVE_INFINITY)
     expect(state.prewarmDeadline).toBe(Number.POSITIVE_INFINITY)

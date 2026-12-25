@@ -35,8 +35,10 @@ import {
 const PROGRESS_LOG_EVERY = 25;
 const CONCURRENCY = 4;
 // Stop after this long even if the list isn't drained; the next run picks up.
-// Tunable via ETL_PREWARM_BUDGET_MS.
-const DEFAULT_BUDGET_MS = 20 * 60 * 1000;
+// It is the time the job limit left for this step on an average night in December
+// 2026. The bills phase has become much shorter since, and that must not turn
+// into more paid explanations. Tunable via ETL_PREWARM_BUDGET_MS.
+const DEFAULT_BUDGET_MS = 17 * 60 * 1000;
 // One text lookup per bill, a summary lookup for some.
 const API_CALLS_PER_BILL = 1.3;
 
