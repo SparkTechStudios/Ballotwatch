@@ -569,7 +569,7 @@ final class FeedModel: ObservableObject {
                 var v = vote
                 v.result = FloorVotes.deriveResult(
                     question: v.question, yea: v.yea, nay: v.nay,
-                    chamber: v.chamber, description: v.description, rollCallID: v.id
+                    chamber: v.chamber, description: v.description, officialResult: v.officialResult
                 )
                 return v
             }

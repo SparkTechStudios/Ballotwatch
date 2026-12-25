@@ -162,7 +162,7 @@ struct ProfileVote: Identifiable {
         }
         guard let outcome = FloorVotes.deriveResult(question: wording, yea: stats.totalYea, nay: stats.totalNay,
                                                     chamber: call?.meta?.chamber, description: call?.description,
-                                                    rollCallID: call?.id) else { return nil }
+                                                    officialResult: call?.officialResult) else { return nil }
         let verbs = ["Motion agreed to": "passed", "Motion rejected": "failed", "Cloture invoked": "invoked",
                      "Cloture rejected": "rejected", "Veto overridden": "overridden", "Veto sustained": "sustained",
                      "Amendment agreed to": "passed", "Amendment rejected": "failed",

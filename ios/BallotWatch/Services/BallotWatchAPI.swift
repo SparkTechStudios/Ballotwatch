@@ -137,7 +137,7 @@ enum BallotWatchAPI {
         do {
             return try await PostgREST.shared.select(
                 "roll_calls",
-                columns: "id, bill_id, question, description, created_at, voted_at",
+                columns: "id, bill_id, question, description, created_at, voted_at, official_result",
                 order: [
                     // Order by when the vote happened, not when we ingested it.
                     // A history backfill writes months-old roll calls with fresh
@@ -154,7 +154,7 @@ enum BallotWatchAPI {
             // hasn't landed rather than showing an empty feed.
             return try await PostgREST.shared.select(
                 "roll_calls",
-                columns: "id, bill_id, question, description, created_at",
+                columns: "id, bill_id, question, description, created_at, official_result",
                 order: [Order("created_at", ascending: false)],
                 limit: limit,
                 as: RollCall.self
@@ -166,7 +166,7 @@ enum BallotWatchAPI {
         guard !ids.isEmpty else { return [] }
         return try await PostgREST.shared.select(
             "roll_calls",
-            columns: "id, bill_id, question, description, created_at, voted_at",
+            columns: "id, bill_id, question, description, created_at, voted_at, official_result",
             filters: [.inList("id", ids)],
             as: RollCall.self
         )
@@ -175,7 +175,7 @@ enum BallotWatchAPI {
     static func rollCallsForBill(_ billID: String) async throws -> [RollCall] {
         try await PostgREST.shared.select(
             "roll_calls",
-            columns: "id, bill_id, question, description, created_at, voted_at",
+            columns: "id, bill_id, question, description, created_at, voted_at, official_result",
             filters: [.eq("bill_id", billID)],
             order: [Order("voted_at", ascending: false, nullsFirst: false)],
             as: RollCall.self
