@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 // The masthead lists public pages only. Signed out: a "Sign in" text link that
 // returns to the current page, and "Find my reps" opens signup.
@@ -17,12 +17,14 @@ import Navigation from '../../src/components/Navigation'
 
 function Where() {
   const loc = useLocation()
-  return <output data-testid="where">{loc.pathname}</output>
+  const navigate = useNavigate()
+  return <output data-testid="where" onClick={() => navigate(-1)}>{loc.pathname}</output>
 }
 
-function renderAt(path) {
+// The last path is the page the reader is on; the ones before it are behind Back.
+function renderAt(...paths) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={paths}>
       <Navigation />
       <Routes><Route path="*" element={<Where />} /></Routes>
     </MemoryRouter>,
@@ -67,6 +69,15 @@ describe('Navigation', () => {
         expect(document.body.classList.contains('nav-sheet-open')).toBe(false)
       })
     })
+
+  it('the open phone menu closes when Back only changes the spot on the page', () => {
+    const { getByRole, getByTestId } = renderAt('/open', '/open#download')
+    fireEvent.click(getByRole('button', { name: 'Open menu' }))
+    expect(document.querySelector('.open-mobile')).not.toBe(null)
+    fireEvent.click(getByTestId('where'))
+    expect(document.querySelector('.open-mobile')).toBe(null)
+    expect(getByTestId('where').inert).toBe(false)
+  })
 
   it('signed out: Sign in returns to the current page and Find my reps opens the lookup', () => {
     const { container } = renderAt('/vote/119/house/2/295?x=1')

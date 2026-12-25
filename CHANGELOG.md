@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- The open phone menu keeps keyboard and screen reader focus: the page behind it no longer takes it. The menu also closes when the reader picks the page they are on, and when the window becomes wide enough for the full navigation.
+- The open phone menu keeps keyboard and screen reader focus: the page behind it no longer takes it. The menu also closes when the reader picks the page they are on, goes Back to another spot on it, or makes the window wide enough for the full navigation.
 - The definition of a word closes when the reader moves on to another control with the keyboard. It used to stay on top of the menu.
 - The footer no longer asks readers who are signed in to sign in.
 

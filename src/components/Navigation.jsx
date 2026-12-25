@@ -53,10 +53,12 @@ function Navigation() {
   // The landing page is marketing: it never shows signed-in state.
   const signedIn = Boolean(user) && location.pathname !== '/'
 
+  // Any move closes them: another page, the same link again, or Back to
+  // another spot on this page.
   useEffect(() => {
     setMenuOpen(false)
     setAccountOpen(false)
-  }, [location.pathname])
+  }, [location])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -125,8 +127,7 @@ function Navigation() {
   return (
     <div className={`bw bw-masthead ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="topbar-wrap">
-        {/* Every link closes the menu, also the one to the page the reader is on. */}
-        <div className="topbar" onClick={(e) => { if (e.target.closest('a')) setMenuOpen(false) }}>
+        <div className="topbar">
           <Link className="brand" to="/" aria-label={`${BRAND.name} home`}>
             <span className="brand-mark"><img src="/capitol-logo.svg" alt="" /></span>
             <span className="brand-name">{BRAND.name}</span>
