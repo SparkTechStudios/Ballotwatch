@@ -338,19 +338,28 @@ final class PoliticianDetailModel: ObservableObject {
         // The vote feed includes no eligibility flag for territorial or DC seats.
         guard !MembersSeats.isDelegate(politician) else { return nil }
         if let rate = stats?.participationPct { return Int(rate.rounded()) }
-        guard !votes.isEmpty else { return nil }
-        return percent(votes.filter { $0.vote.position != .notVoting }.count, of: votes.count)
+        return Self.attended(votes.map(\.vote.position))
+    }
+    /// Percent of votes attended, from the votes alone. A vote by name is a vote
+    /// cast. An answer that is not on record is in neither count, so it cannot
+    /// read as an absence.
+    static func attended(_ positions: [VotePosition]) -> Int? {
+        let known = positions.filter { [.yea, .nay, .present, .candidate, .notVoting].contains($0) }
+        guard !known.isEmpty else { return nil }
+        return percent(known.filter { $0 != .notVoting }.count, of: known.count)
     }
     var loyalty: Int? {
-        if let rate = stats?.partyLoyaltyPct { return Int(rate.rounded()) }
+        // The totals are of one Congress and the votes below can go back into the
+        // one before, so the votes only answer while there are no totals.
+        if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }
         let substantive = votes.filter { [.yea, .nay].contains($0.vote.position) }
         guard !substantive.isEmpty, substantive.allSatisfy({ $0.stats != nil }) else { return nil }
         let matches = substantive.filter { vote in
             vote.vote.position == VotingPatterns.partyMajorityDirection(stats: vote.stats, party: effectiveParty)
         }
-        return percent(matches.count, of: substantive.count)
+        return Self.percent(matches.count, of: substantive.count)
     }
-    private func percent(_ n: Int, of total: Int) -> Int {
+    private static func percent(_ n: Int, of total: Int) -> Int {
         Int((Double(n) / Double(total) * 100).rounded())
     }
     var filtered: [ProfileVote] {
@@ -427,9 +436,10 @@ final class PoliticianDetailModel: ObservableObject {
                 let bills = try? await BallotWatchAPI.bills(ids: Array(missing[i..<min(i + 100, missing.count)]))
                 for bill in bills ?? [] { titles[bill.id] = bill.title }
             }
+            let shown = await BallotWatchAPI.withoutFalseAbsences(records, calls: calls)
             try Task.checkCancellation()
             var seen = Set<String>()
-            votes = records.filter { seen.insert($0.id).inserted }.map { vote in
+            votes = shown.filter { seen.insert($0.id).inserted }.map { vote in
                 let call = vote.rollCallID.flatMap { calls[$0] }
                 return ProfileVote(vote: vote, call: call, stats: vote.rollCallID.flatMap { counts[$0] },
                                    fallbackTitle: (vote.billID ?? call?.billID).flatMap { titles[$0] })

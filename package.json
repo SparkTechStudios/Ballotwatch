@@ -1,7 +1,7 @@
 {
   "name": "political-voting-tracker",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.16.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -47,6 +47,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.61.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

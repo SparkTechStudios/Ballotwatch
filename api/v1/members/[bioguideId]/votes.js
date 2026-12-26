@@ -5,6 +5,7 @@ import { logUsage } from '../../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../../_lib/etlMeta.js'
 import { voteSourceUrl } from '../../../_lib/rollCallResult.js'
 import { billsForRollCalls } from '../../../_lib/rollCallBills.js'
+import { candidateOf, UNNAMED_NOTE, withCandidate, withholdUnnamed } from '../../../../shared/namedBallot.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -32,10 +33,10 @@ async function route(req) {
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')
   }
 
-  const { data: votes, count, error } = await supabaseAdmin
+  const { data: votes, count, error } = await withCandidate((extra) => supabaseAdmin
     .from('votes')
     .select(`
-      id, politician_id, bill_id, roll_call_id, position, voted_at, source_url,
+      id, politician_id, bill_id, roll_call_id, position${extra}, voted_at, source_url,
       bills:bill_id (
         id, title, crs_summary, summary, policy_area, source_url
       )
@@ -44,23 +45,28 @@ async function route(req) {
     // Many rows share a date. The id settles their order, so no row is repeated or missed between pages.
     .order('voted_at', { ascending: false })
     .order('id')
-    .range(offset, offset + limit - 1)
+    .range(offset, offset + limit - 1))
 
   if (error) {
     logUsage(auth.key, `/v1/members/${bioguideId}/votes`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch votes', 500, 'QUERY_ERROR')
   }
 
-  // A member's vote row often lacks the bill its roll call names.
+  // A member's vote row often lacks the bill its roll call names. A vote for
+  // Speaker whose name is not on record yet is not "Not Voting".
   let rollCallBills
+  let shown
   try {
-    rollCallBills = await billsForRollCalls((votes || []).filter(v => !v.bill_id).map(v => v.roll_call_id))
+    [rollCallBills, shown] = await Promise.all([
+      billsForRollCalls((votes || []).filter(v => !v.bill_id).map(v => v.roll_call_id)),
+      withholdUnnamed(supabaseAdmin, votes || []),
+    ])
   } catch {
     logUsage(auth.key, `/v1/members/${bioguideId}/votes`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch votes', 500, 'QUERY_ERROR')
   }
 
-  const formatted = (votes || []).map(v => {
+  const formatted = shown.map(v => {
     const rc = v.bill_id ? null : rollCallBills.get(v.roll_call_id)
     return {
       id: v.id,
@@ -68,6 +74,8 @@ async function route(req) {
       bill_id: v.bill_id || rc?.bill_id || null,
       roll_call_id: v.roll_call_id,
       position: v.position,
+      ...(v.position == null ? { position_note: UNNAMED_NOTE } : {}),
+      candidate: candidateOf(v),
       voted_at: v.voted_at,
       source_url: voteSourceUrl(v.roll_call_id, v.source_url),
       bill: v.bills || rc?.bill || null,

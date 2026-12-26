@@ -7,7 +7,8 @@
 // most recent recorded votes. Every number comes straight from the record:
 //
 //   - Votes cast / not voting: member_stats for the member's latest Congress
-//     (the ETL tallies Yea, Nay, Present and Not Voting rows per member; the
+//     (the ETL tallies Yea, Nay, Present and Not Voting rows per member; a vote
+//     by name, for Speaker, is in the total and is a vote cast; the
 //     not-voting share is the same not_voting / total the attendance stat in
 //     api/v1/stats.js uses).
 //   - Each vote's result: the official outcome (api/_lib/rollCallResult.js),
@@ -26,16 +27,20 @@
 import { parseRollCallId, rollCallPath, saneTally, tallyFromStats, deriveResult, resultKind, voteSourceUrl } from '../api/_lib/rollCallResult.js'
 import { isPlaceholderTitle } from '../api/_lib/indexGate.js'
 import { memberPath } from './memberSlug.js'
+import { candidateOf, namedBallotResult } from './namedBallot.js'
 import { isAtLargeState, isDelegateJurisdiction } from './atLargeStates.js'
 
 export const RECORD_VOTE_LIMIT = 10
 // The database dates votes by day and a chamber can vote dozens of times in
 // one, so read a full day's worth and let the roll call number decide.
 export const RECORD_VOTE_READ = 60
+// Newest first, for votes and for roll calls. On January 3 one Congress can vote
+// in the morning and the next one in the afternoon, from roll call 1 again.
 export function newestVotes(rows, limit = RECORD_VOTE_LIMIT) {
-  const roll = (v) => Number(String(v.roll_call_id || '').split('-').pop()) || 0
+  const order = (v) => String(v.roll_call_id || v.id || '').split('-').slice(-3).map((n) => Number(n) || 0)
+  const later = (a, b) => { const [x, y] = [order(a), order(b)]; return y[0] - x[0] || y[1] - x[1] || y[2] - x[2] }
   return [...(rows || [])]
-    .sort((a, b) => String(b.voted_at || '').localeCompare(String(a.voted_at || '')) || roll(b) - roll(a))
+    .sort((a, b) => String(b.voted_at || '').localeCompare(String(a.voted_at || '')) || later(a, b))
     .slice(0, limit)
 }
 
@@ -63,7 +68,8 @@ export function recordBill(billId) {
 }
 
 // The four positions the clerks record. A few rows carry the synonyms the
-// clerks also print ("Aye", "Yes", "No"); they mean the same thing.
+// clerks also print ("Aye", "Yes", "No"); they mean the same thing. Anything
+// else passes through, such as 'Candidate' (a vote by name, for Speaker).
 export function normalizePosition(position) {
   const p = String(position || '').trim().toLowerCase()
   if (p === 'yea' || p === 'yes' || p === 'aye') return 'Yea'
@@ -72,6 +78,16 @@ export function normalizePosition(position) {
   if (p === 'not voting') return 'Not Voting'
   return position || null
 }
+
+// How many of a member's votes were for a Speaker candidate: the part of the
+// total that no column counts. Takes a member_stats row.
+export function speakerVotes(stats) {
+  const n = (v) => Number(v) || 0
+  return Math.max(0, n(stats?.total_votes) - n(stats?.yea_count) - n(stats?.nay_count) - n(stats?.present_count) - n(stats?.not_voting_count))
+}
+
+/** ", 1 for a Speaker candidate", or '' (most members, most years). */
+export const speakerVotesPart = (n) => (n > 0 ? `, ${n} for a Speaker candidate` : '')
 
 // Votes cast / not voting for one Congress, from a member_stats row.
 // Returns null when the row is missing or empty, never zeros.
@@ -86,13 +102,18 @@ export function shapeRecordStats(stats) {
   return {
     congress: Number(stats.congress) || null,
     total,
-    cast: yea + nay + present,
+    // Everything but the missed ones. The columns count yea, nay and present;
+    // what is left is votes for a Speaker candidate.
+    cast: Math.max(0, total - notVoting),
     yea,
     nay,
     present,
+    ...(speakerVotes(stats) ? { named: speakerVotes(stats) } : {}),
     notVoting,
     // One decimal so a small share is never rounded to 0% or 100%.
     notVotingPct: Math.round((notVoting / total) * 1000) / 10,
+    // What these counts leave out, if anything (shared/latestMemberStats.js).
+    ...(stats.note ? { note: stats.note } : {}),
   }
 }
 
@@ -101,7 +122,9 @@ export function shapeRecordVote(v, rollCall, rcStats) {
   const question = rollCall?.question || null
   const t = tallyFromStats(rcStats)
   const trusted = rcStats && meta ? saneTally(t.yea, t.nay, meta.chamber) : false
-  const result = trusted ? deriveResult(question, t.yea, t.nay, meta.chamber, rollCall?.description || null, rollCall?.official_result) : null
+  // An election of the Speaker has its count in `candidates` (withCandidateCounts in namedBallot.js).
+  const result = namedBallotResult(rollCall?.candidates)
+    ?? (trusted ? deriveResult(question, t.yea, t.nay, meta.chamber, rollCall?.description || null, rollCall?.official_result) : null)
   const billId = v.bill_id || v.bills?.id || rollCall?.bill_id || null
   const bill = billId ? recordBill(billId) : null
   const rawTitle = v.bills?.title ?? null
@@ -117,6 +140,7 @@ export function shapeRecordVote(v, rollCall, rcStats) {
     question,
     bill: bill ? { ...bill, title: rawTitle && !isPlaceholderTitle(rawTitle) ? rawTitle : null } : null,
     position: normalizePosition(v.position),
+    ...(candidateOf(v) ? { candidate: candidateOf(v) } : {}),
     result,
     resultKind: resultKind(result),
     tally: trusted ? { yea: t.yea, nay: t.nay } : null,
@@ -149,7 +173,8 @@ export function chamberVotesUrl(chamber) {
  *   stats          member_stats row for the latest Congress, or null
  *   votes          the member's most recent votes rows, newest first
  *   voteCount      exact count of the member's recorded votes
- *   rollCalls      roll_calls rows for those votes (id, question, description, bill_id)
+ *   rollCalls      roll_calls rows for those votes (id, question, description, bill_id,
+ *                  official_result; `candidates` on an election of the Speaker)
  *   rollCallStats  roll_call_stats rows for those votes
  *   updatedAt      the ETL's last successful run
  */

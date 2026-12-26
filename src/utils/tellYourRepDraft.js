@@ -110,6 +110,11 @@ export function voteFor(context, member) {
   return normalizePosition(fromMap || context.memberVote || '')
 }
 
+/** Who the member named for Speaker on this roll call, from `memberCandidates[bioguideId]`; '' otherwise. */
+export function candidateFor(context, member) {
+  return (member?.bioguideId && context?.memberCandidates?.[member.bioguideId]) || ''
+}
+
 /**
  * Build the outline.
  *
@@ -147,7 +152,9 @@ export function buildScaffold({ context, member, constituent = false, origin = '
   const facts = []
   if (kind === 'vote') {
     const position = voteFor(context, member)
-    if (position) facts.push(`Your recorded vote: ${position}.`)
+    const candidate = candidateFor(context, member)
+    if (candidate) facts.push(`You voted for ${candidate}.`)
+    else if (position) facts.push(`Your recorded vote: ${position}.`)
     else if (voteChamber && memberChamber && voteChamber !== memberChamber) {
       facts.push(`This was a ${voteChamber === 'house' ? 'House' : 'Senate'} vote, so you did not vote on it.`)
     }

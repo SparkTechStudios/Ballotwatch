@@ -54,6 +54,9 @@
 .rec-table :is(.rec-bill, .rec-src):hover { color: var(--accent-hover); }
 .rec-table .rc-position { color: var(--ink); font-size: clamp(34px, 3.6vw, 48px); font-weight: 680; line-height: .9; letter-spacing: -0.05em; text-align: right; }
 .rec-table :is(.rc-position-present, .rc-position-not-voting) { color: var(--ink-3); font-size: clamp(19px, 1.7vw, 23px); font-weight: 600; line-height: 1.22; letter-spacing: -0.026em; }
+/* A person's name (the election of the Speaker) is longer than Yes. */
+.rec-table :is(.rc-position-candidate, .rc-position-unrecorded) { font-size: clamp(19px, 2vw, 28px); line-height: 1.15; letter-spacing: -0.03em; }
+.rec-table .rc-position-unrecorded { color: var(--ink-3); font-weight: 600; }
 
 /* ============ SHARE, SOURCES ============ */
 .rec-share { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin-top: clamp(64px, 7vw, 96px); font-size: 18px; }

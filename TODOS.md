@@ -77,10 +77,25 @@
 **Context:** `votes.bill_id` is null on rows whose roll call names a bill (`roll_calls.bill_id`), for example every row of `house-119-2-327` (H.R. 4464). The MCP tools now read the bill from the roll call (`rollCallContext` in `api/_lib/mcpTools.js`). The member page loader (`getMemberPage` in `api/_lib/pages.js`) still reads `votes.bill_id`, so those votes show a question such as "On Motion to Suspend the Rules and Pass" with no bill.
 **What to do:** Backfill `votes.bill_id` from `roll_calls.bill_id` and set it in the loader, or read the bill through the roll call in `getMemberPage` and `getRecordPage`.
 
-## The Speaker's election is stored as 434 members "Not Voting"
+## Put the names back on the January 3, 2025 Speaker election
+**Priority:** High, before January 3, 2027
+**Context:** From 0.16.2.0 a vote for a person is stored with the name (`votes.candidate`, position `Candidate`). `house-119-1-2` was loaded before that, so its 434 rows still say "Not Voting" and each member's total has one missed vote too many. Until the repair runs, the pages say the names are not on record.
+**What to do:** In this order: apply `supabase/migrations/20261226110000_named_ballots.sql`, deploy, then run `npx tsx --env-file=.env etl/repairSpeakerBallots.ts` (a look), the same with `--sql house-119-1-2`, apply the repair file it writes with `supabase db query --linked -f`, and take the look once more: it must find nothing to do. It also corrects those 434 members' totals. The open data follows with the next daily export. Then delete this entry. `unnamedAbsences` and `withoutUnnamed` in `shared/namedBallot.js`, which keep the totals right until then, can go too.
+
+## A Senate roll call that cannot be read passes for a complete day
+**Priority:** Low
+**Context:** From 0.16.2.0 a House roll call or list that could not be read makes the nightly run fail and keeps the freshness marker where it was (`report.failed` in `etl/extractHouseVotes.ts`). The Senate reader (`extractSenateVotesFromXML`) only logs it.
+**What to do:** Report both the same way.
+
+## A member's vote history on the website ends at 500 votes
 **Priority:** Medium
-**Context:** `house-119-1-2` ("Election of the Speaker") is a vote by name. The ETL keeps only Yea, Nay, Present and Not Voting, so all 434 rows read "Not Voting", and each member's not-voting count for the Congress includes it. The MCP tools withhold positions on that roll call (`namedBallot` in `api/_lib/mcpTools.js`); the vote page and member pages still show "Not Voting". The next one is the first week of January 2027.
-**What to do:** Load the candidate each member named, or mark the roll call so the pages and `member_stats` leave it out.
+**Context:** `src/services/supabaseVotes.js` reads the newest 500 votes, and "Show more" in `VoteDashboard.jsx` only opens rows that are already there. On December 25, 2026, 422 of 434 House members had more than 500 votes in this Congress, so their older ones, the January 3, 2025 election of the Speaker among them, can be reached on the vote's own page but not from the member's.
+**What to do:** Let "Show more" read the next page.
+
+## The Senate import still reads an unknown answer as "Not Voting"
+**Priority:** Low
+**Context:** From 0.16.2.0 a House answer we do not know keeps the roll call out (`whyNotStored` in `etl/transform.ts`). The Senate reader in `etl/extractHouseVotes.ts` still turns every word it does not know into "Not Voting" before that check, for example "Present, Giving Live Pair" or an impeachment's "Guilty".
+**What to do:** Pass the Senate's word through as it is, add the words it does use, and apply the same rule.
 
 ## roll_call_stats counts Senate independents as Democrats
 **Priority:** Low

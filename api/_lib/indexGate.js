@@ -55,7 +55,9 @@ export function memberGate({ voteCount }) {
 // `countedYeaNay` is the number of member-level Yea/Nay rows for the roll call.
 // When it is known and disagrees with the stats tally, the record is
 // inconsistent and stays out of the index until the ETL repairs it.
-export function rollCallGate({ yea, nay, countedYeaNay, sane }) {
+// A vote by name (`named`: its candidates are on record) has no yea or nay.
+export function rollCallGate({ yea, nay, countedYeaNay, sane, named = false }) {
+  if (named) return { indexable: true, reason: null }
   if (yea == null || nay == null || yea + nay === 0) return { indexable: false, reason: 'no_tally' }
   if (sane === false) return { indexable: false, reason: 'tally_out_of_range' }
   if (countedYeaNay != null && countedYeaNay !== yea + nay) return { indexable: false, reason: 'tally_mismatch' }

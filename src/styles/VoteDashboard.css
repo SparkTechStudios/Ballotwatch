@@ -74,6 +74,7 @@ a.dash-bill-number, .dash-bill-desc a, .dash-card-date a { color: var(--accent);
   text-align: right;
 }
 .dash-vote-other, .dash-vote-sponsor { color: var(--ink-3); font-size: clamp(19px, 1.7vw, 24px); font-weight: 600; line-height: 1.22; letter-spacing: -0.026em; }
+.dash-vote-named { color: var(--ink); }
 
 .dash-vote-card .dash-explain-btn { min-height: 44px; font-size: 16px; }
 .dash-explanation { max-width: 760px; margin-top: 4px; padding: 24px 28px; border-radius: var(--r-card); background: var(--surface-dim); animation: fadeIn .3s ease; }

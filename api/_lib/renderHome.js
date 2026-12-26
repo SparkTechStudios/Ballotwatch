@@ -18,6 +18,7 @@ import { CTA_LABEL, lookupHref } from '../../src/config/cta.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
 import { FEATURED_VOTE, FEATURED_VOTES } from '../../src/data/featuredVote.js'
 import { newSenatorsCopy } from '../../src/data/newCongress.js'
+import { candidateLine } from '../../shared/namedBallot.js'
 import {
   HOME_TITLE, HOME_DESCRIPTION, HOME_ABOUT, HOME_FEATURES, HOME_LINKS, DEFAULT_OG_IMAGE, homeJsonLd,
   HOME_H1, HOME_MISSION,
@@ -28,6 +29,7 @@ import {
 export function voteSummary(v) {
   const parts = []
   if (v.tally) parts.push(`${v.tally.yea} yes, ${v.tally.nay} no`)
+  if (v.candidates) parts.push(candidateLine(v.candidates))
   if (v.result) parts.push(v.result)
   return parts.join(' · ')
 }
@@ -195,13 +197,14 @@ export function homeMarkdown(data) {
     if (latest.bill) lines.push(`- Bill: ${latest.bill.path ? `[${latest.bill.label}](${SITE}${latest.bill.path})` : latest.bill.label}${latest.bill.title ? ` ${latest.bill.title}` : ''}`)
     if (latest.bill?.sponsor) lines.push(`- Sponsor: [${latest.bill.sponsor.name}](${SITE}${memberPath(latest.bill.sponsor.id, latest.bill.sponsor.name)})`)
     if (latest.tally) lines.push(`- Tally: ${latest.tally.yea} yea, ${latest.tally.nay} nay`)
+    if (latest.candidates) lines.push(`- Votes by name: ${candidateLine(latest.candidates)}`)
     if (latest.result) lines.push(`- Result (${resultBasis(latest)}): ${resultMarkdown(latest)}`)
     lines.push(`- Every member's vote: ${SITE}${rollCallPath(latest.id)}`)
   }
   if (recent.length) {
     lines.push('', '## Recent roll calls', '', '| Date | Roll call | Question | Bill | Tally | Result |', '|---|---|---|---|---|---|')
     for (const v of recent) {
-      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(voteHeading(v))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(resultMarkdown(v))} |`)
+      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(voteHeading(v))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : mdCell(candidateLine(v.candidates))} | ${mdCell(resultMarkdown(v))} |`)
     }
   }
   lines.push('', '## What you can do', '')

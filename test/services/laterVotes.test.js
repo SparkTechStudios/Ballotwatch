@@ -60,3 +60,15 @@ describe('services/laterVotes', () => {
     expect(votes).toEqual([{ position: 'Yea', votedAt: '2026-10-08', rollCallId: 'senate-119-2-12', rollNumber: 12, chamber: 'Senate', href: '/vote/119/senate/2/12', question: null }])
   })
 })
+
+// Value: protects=the later-votes list on a table without the candidate column; fails_when=the list reads as "could not check"; why_new=the column is new; seam=a stand-in database
+describe('services/laterVotes and votes by name', () => {
+  it('carries the name, and still answers without the column', async () => {
+    db.reset()
+    db.responses.votes = { data: [{ position: 'Candidate', candidate: 'Jeffries', voted_at: '2026-10-08', roll_call_id: 'house-119-2-310' }] }
+    const ask = () => getMemberVotesOnBillAfter({ bioguideId: 'P000197', billId: '119-hr-1', afterDay: '2026-10-03' })
+    expect((await ask())[0]).toMatchObject({ position: 'Candidate', candidate: 'Jeffries' })
+    db.responses.votes = (call) => (call.ops.some(([op, c]) => op === 'select' && /candidate/.test(c)) ? { data: null, error: { code: '42703', message: 'column votes.candidate does not exist' } } : { data: [{ position: 'Nay', voted_at: '2026-10-08', roll_call_id: 'house-119-2-310' }] })
+    expect((await ask()).map((v) => v.position)).toEqual(['Nay'])
+  })
+})

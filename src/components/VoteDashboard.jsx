@@ -4,8 +4,10 @@ import { useNavigate } from 'react-router-dom'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
-import { sayPosition } from '../../shared/voteWords.js'
+import { sayPosition, sayVote, votedWords } from '../../shared/voteWords.js'
+import { speakerVotes } from '../../shared/memberRecord.js'
 import { recordDate } from '../utils/recordDate.js'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
 import '../styles/VoteDashboard.css'
 
 // ┌─────────────────────────────────────────────────────────────────────┐
@@ -236,6 +238,7 @@ function VoteDashboard({ bioguideId }) {
     if (pos === 'yea' || pos === 'yes' || pos === 'aye') return 'dash-vote-yea'
     if (pos === 'nay' || pos === 'no') return 'dash-vote-nay'
     if (pos === 'sponsor') return 'dash-vote-sponsor'
+    if (pos === 'candidate') return 'dash-vote-other dash-vote-named'
     return 'dash-vote-other'
   }
 
@@ -261,6 +264,7 @@ function VoteDashboard({ bioguideId }) {
   if (dashData) {
     const { votes, stats, isStale, lastRun } = dashData
     const displayVotes = votes.slice(0, visibleCount)
+    const agreement = partyAgreement(stats)
 
     return (
       <section className="vote-dashboard" ref={containerRef}>
@@ -276,26 +280,26 @@ function VoteDashboard({ bioguideId }) {
           <div className="dash-stats-bar" ref={statsRef}>
             <div className="dash-stat-primary">
               <span className={`dash-stat-number ${statsAnimated ? 'animated' : ''}`}>
-                {stats.party_loyalty_pct}%
+                {agreement === null ? 'Not listed' : `${agreement}%`}
               </span>
               <span className="dash-stat-label">Party-majority match</span>
               <div className="dash-loyalty-bar">
                 <div
                   className="dash-loyalty-fill"
-                  style={{ width: statsAnimated ? `${stats.party_loyalty_pct}%` : '0%' }}
+                  style={{ width: statsAnimated ? `${agreement ?? 0}%` : '0%' }}
                 />
               </div>
             </div>
 
             <div className="dash-stat-secondary">
               <span className="dash-stat-number-sm">
-                {stats.yea_count + stats.nay_count + stats.present_count}
+                {stats.total_votes - stats.not_voting_count}
               </span>
               <span className="dash-stat-label">
                 of {stats.total_votes} votes cast
               </span>
               <span className="dash-stat-detail">
-                {Math.round(((stats.yea_count + stats.nay_count + stats.present_count) / stats.total_votes) * 100)}% attendance
+                {Math.round(((stats.total_votes - stats.not_voting_count) / stats.total_votes) * 100)}% attendance
               </span>
             </div>
 
@@ -303,6 +307,7 @@ function VoteDashboard({ bioguideId }) {
               <span className="dash-count dash-count-yea">{stats.yea_count} Yes</span>
               <span className="dash-count dash-count-nay">{stats.nay_count} No</span>
               <span className="dash-count dash-count-other">{stats.present_count} Present</span>
+              {speakerVotes(stats) > 0 && <span className="dash-count dash-count-other">{speakerVotes(stats)} By name</span>}
               <span className="dash-count dash-count-other">{stats.not_voting_count} Missed</span>
             </div>
           </div>
@@ -340,9 +345,9 @@ function VoteDashboard({ bioguideId }) {
                     )}
                     <span
                       className={`dash-vote-badge ${getVoteClass(vote.position)}`}
-                      aria-label={`Voted ${sayPosition(vote.position)}`}
+                      aria-label={votedWords(vote)}
                     >
-                      {sayPosition(vote.position)}
+                      {sayVote(vote)}
                     </span>
                     <span className="dash-card-date">{formatDate(vote.voted_at)}</span>
                   </div>

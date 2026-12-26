@@ -38,6 +38,8 @@ import { PLACEHOLDER_TITLE_RE } from './utils.js';
 // which tallies are trusted and what each result word is.
 // @ts-ignore -- untyped JS module
 import { parseRollCallId, saneTally, tallyFromStats, deriveResult, rollCallPath, officialRollCallUrl as sharedOfficialRollCallUrl } from '../api/_lib/rollCallResult.js';
+// @ts-ignore -- untyped JS module
+import { isMissingCandidate, unnamedAbsences } from '../shared/namedBallot.js';
 import {
   OPEN_DATA_TABLES,
   OPEN_DATA_FORMATS,
@@ -477,19 +479,30 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
   //    and date so roll calls missing from roll_calls still get a row.
   const seen = new Map<string, { voted_at: string | null; source_url: string | null }>();
   {
+    // Without votes.candidate (before its migration) there is no name to export.
+    // Any other failure stops here: a vote by name must not go out without it.
+    const { error: noNames } = await client.from('votes').select('candidate').limit(1);
+    if (noNames && !isMissingCandidate(noNames)) throw new Error(`votes: ${noNames.message}`);
+    // Elections of the Speaker whose names are not on record yet: the rows say
+    // "Not Voting", and nobody can say those members missed the vote.
+    const unnamed = new Set((await unnamedAbsences(client)).map((a: { roll_call_id: string }) => a.roll_call_id));
     const w = new ScopedWriters(outDir, 'votes', congress);
     let skipped = 0;
-    for await (const page of paginate(client, 'votes', 'id, politician_id, roll_call_id, position, voted_at, source_url', { orderBy: ['id'], keyset: 'id', pageSize })) {
+    let withheld = 0;
+    for await (const page of paginate(client, 'votes', `id, politician_id, roll_call_id, position${noNames ? '' : ', candidate'}, voted_at, source_url`, { orderBy: ['id'], keyset: 'id', pageSize })) {
       for (const v of page) {
         const rcId = String(v.roll_call_id ?? '').toLowerCase();
         const p = parseRollCallId(rcId);
         if (!p) { skipped++; continue; }
         if (!seen.has(rcId)) seen.set(rcId, { voted_at: dateOnly(v.voted_at), source_url: (v.source_url as string) || null });
-        await w.write({ roll_call_id: rcId, bioguide_id: v.politician_id, position: v.position, voted_at: dateOnly(v.voted_at) }, p.congress === congress);
+        const unknown = v.position === 'Not Voting' && unnamed.has(rcId);
+        if (unknown) withheld++;
+        await w.write({ roll_call_id: rcId, bioguide_id: v.politician_id, position: unknown ? null : v.position, voted_at: dateOnly(v.voted_at), candidate: v.candidate ?? null }, p.congress === congress);
       }
     }
     files.push(...(await w.close()));
     if (skipped) notes.push(`${skipped} vote rows without a roll-call id were left out.`);
+    if (withheld) notes.push(`${withheld} votes in ${[...unnamed].sort().join(', ')} have an empty position: members voted for a person by name, and those names are not in this snapshot yet. The roll call's source_url lists them.`);
     log(`votes: ${w.all.rows} (${skipped} without a roll-call id skipped)`);
   }
 

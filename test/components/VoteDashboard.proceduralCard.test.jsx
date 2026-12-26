@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import VoteDashboard from '../../src/components/VoteDashboard.jsx';
 
@@ -150,5 +150,31 @@ describe('VoteDashboard procedural card rendering', () => {
     // No question text → falls back to "Vote on {date}" via getProceduralTitle.
     expect(await screen.findByText(/Vote on/)).toBeInTheDocument();
     // No console errors / React crash.
+  });
+});
+
+// Value: protects=the member page's vote list and totals after an election of the Speaker; fails_when=the name is not shown, or that vote reads as missed; why_new=votes by name are new; seam=the mocked services above
+describe('VoteDashboard and a vote by name', () => {
+  const vote = { politician_id: 'J000299', bill_id: null, roll_call_id: 'house-119-1-2', voted_at: '2025-01-03', source_url: null, bill: null, roll_call_stats: null, roll_call: { id: 'house-119-1-2', bill_id: null, question: 'Election of the Speaker', description: null } };
+
+  it('shows who the member named, and totals that add up', async () => {
+    getMemberDashboardData.mockResolvedValue({
+      votes: [{ ...vote, position: 'Candidate', candidate: 'Johnson (LA)' }, { ...vote, roll_call_id: 'house-119-1-3', position: null, candidate: null }],
+      stats: { total_votes: 581, yea_count: 466, nay_count: 113, present_count: 1, not_voting_count: 0, party_loyalty_pct: 100 }, lastRun: new Date(), isStale: false,
+    });
+    const { container } = renderDashboard();
+    expect(await screen.findByLabelText('Voted for Johnson (LA)')).toHaveTextContent('Johnson (LA)');
+    expect(screen.getByLabelText('Vote not recorded')).toHaveTextContent('Not recorded');
+    expect(screen.getByText('100% attendance')).toBeInTheDocument();
+    expect([...container.querySelectorAll('.dash-count')].map((n) => n.textContent)).toEqual(['466 Yes', '113 No', '1 Present', '1 By name', '0 Missed']);
+  });
+
+  it('has no figure for agreeing with a party before the first yes or no', async () => {
+    getMemberDashboardData.mockResolvedValue({
+      votes: [{ ...vote, position: 'Candidate', candidate: 'Johnson (LA)' }],
+      stats: { total_votes: 5, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }, lastRun: new Date(), isStale: false,
+    });
+    const { container } = renderDashboard();
+    await waitFor(() => expect(container.querySelector('.dash-stat-primary')).toHaveTextContent('Not listedParty-majority match'));
   });
 });

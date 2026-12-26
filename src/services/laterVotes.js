@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { parseRollCallId, rollCallHref } from './floorVotes'
+import { candidateOf, withCandidate } from '../../shared/namedBallot.js'
 
 // "You wrote; they voted": recorded votes by one member on one bill on or
 // after the day the person wrote. The day is inclusive: a vote cast later the
@@ -19,14 +20,14 @@ const MAX_ROWS = 50
 export async function getMemberVotesOnBillAfter({ bioguideId, billId, afterDay }) {
   if (!bioguideId || !billId || !/^\d{4}-\d{2}-\d{2}$/.test(String(afterDay || ''))) return []
   try {
-    const { data: rows, error } = await supabase
+    const { data: rows, error } = await withCandidate((extra) => supabase
       .from('votes')
-      .select('position, voted_at, roll_call_id')
+      .select(`position${extra}, voted_at, roll_call_id`)
       .eq('politician_id', String(bioguideId).toUpperCase())
       .eq('bill_id', String(billId).toLowerCase())
       .gte('voted_at', afterDay)
       .order('voted_at', { ascending: true })
-      .limit(MAX_ROWS)
+      .limit(MAX_ROWS))
     if (error) return null
     const votes = (rows || []).filter((r) => r && r.position && r.voted_at)
     if (!votes.length) return []
@@ -46,6 +47,7 @@ export async function getMemberVotesOnBillAfter({ bioguideId, billId, afterDay }
         const meta = parseRollCallId(v.roll_call_id)
         return {
           position: v.position,
+          ...(candidateOf(v) ? { candidate: candidateOf(v) } : {}),
           votedAt: v.voted_at,
           rollCallId: v.roll_call_id || null,
           rollNumber: meta?.number ?? null,

@@ -25,7 +25,10 @@ import type {
   ETLConfig,
 } from './types.js';
 import { logger, chunk, preferRealTitle } from './utils.js';
+import { answerWord } from './clerkBallot.js';
 import { succeeded } from '../api/_lib/rollCallResult.js';
+// @ts-ignore -- untyped JS module
+import { isNamedBallot } from '../shared/namedBallot.js';
 
 // =============================================================================
 // SUPABASE CLIENT
@@ -113,7 +116,7 @@ export async function loadToSupabase(
   result.errors.push(...rollCallResult.errors);
 
   logger.info(`Loading ${data.votes.length} votes...`);
-  const voteResult = await upsertVotes(supabase, data.votes);
+  const voteResult = await upsertVotes(supabase, data.votes, rollCallResult.failed);
   result.votesInserted = voteResult.count;
   result.errors.push(...voteResult.errors);
 
@@ -178,6 +181,11 @@ export async function loadToSupabase(
 interface LoadOperationResult {
   count: number;
   errors: string[];
+}
+
+interface RollCallResult extends LoadOperationResult {
+  /** The roll calls that were not saved. */
+  failed: Set<string>;
 }
 
 /**
@@ -416,8 +424,8 @@ async function upsertBills(
 async function upsertRollCalls(
   supabase: SupabaseClient,
   rollCalls: RollCall[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
+): Promise<RollCallResult> {
+  const result: RollCallResult = { count: 0, errors: [], failed: new Set() };
 
   if (rollCalls.length === 0) {
     return result;
@@ -426,6 +434,7 @@ async function upsertRollCalls(
   const batches = chunk(rollCalls, 100);
 
   for (const batch of batches) {
+    const failed = () => batch.forEach((r) => result.failed.add(r.id));
     try {
       // Build each upsert payload with only the columns we have data for.
       // Omitted keys preserve the existing value on conflict.
@@ -450,6 +459,7 @@ async function upsertRollCalls(
         .select();
 
       if (error) {
+        failed();
         if (error.code === '23503') {
           result.errors.push(`Roll calls FK error: ${error.message}`);
           logger.error('Roll calls foreign key error', error);
@@ -461,6 +471,7 @@ async function upsertRollCalls(
         result.count += data?.length || batch.length;
       }
     } catch (error) {
+      failed();
       const message = error instanceof Error ? error.message : String(error);
       result.errors.push(`Roll calls batch error: ${message}`);
       logger.error('Roll calls batch error', error);
@@ -482,21 +493,25 @@ export async function saveOfficialResults(
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   const byWord = new Map<string, string[]>();
+  const elections = new Set<string>();
   for (const batch of chunk([...officialResults.keys()], 100)) {
-    const { data, error } = await supabase.from('roll_calls').select('id, official_result').in('id', batch);
+    const { data, error } = await supabase.from('roll_calls').select('id, question, official_result').in('id', batch);
     if (error) {
       result.errors.push(`Official results: reading roll calls: ${error.message}`);
       continue;
     }
-    for (const { id, official_result } of data ?? []) {
+    for (const { id, question, official_result } of data ?? []) {
+      if (isNamedBallot(question)) elections.add(id);
       const word = officialResults.get(id)!;
       if (word !== official_result) byWord.set(word, [...(byWord.get(word) ?? []), id]);
     }
   }
   for (const [word, ids] of byWord) {
-    // An election has a name here. Any other word the site does not know has
-    // to be sorted by a person: until then the count decides.
-    if (succeeded(word) === null) logger.warn(`Official result "${word}" (${ids.join(', ')}) is not in SUCCEEDED or FAILED, api/_lib/rollCallResult.js`);
+    // An election of the Speaker has "Elected Speaker Name" here, which says
+    // nothing about who won: the votes by name do. Any other word the site does
+    // not know has to be sorted by a person: until then the count decides.
+    const unsorted = succeeded(word) === null ? ids.filter((id) => !elections.has(id)) : [];
+    if (unsorted.length) logger.warn(`Official result "${word}" (${unsorted.join(', ')}) is not in SUCCEEDED or FAILED, api/_lib/rollCallResult.js`);
     for (const batch of chunk(ids, 100)) {
       const { count, error } = await supabase
         .from('roll_calls')
@@ -569,6 +584,49 @@ export async function fillVoteBillIds(
 }
 
 /**
+ * Batches of 100, except that each ballot by name goes in one statement. Who
+ * was elected is counted from its rows, so a page read between two batches
+ * would name the wrong winner (and be cached). For the same reason a ballot
+ * is only ever stored whole: see ballotOnRecord.
+ */
+export function voteBatches(votes: Vote[]): Vote[][] {
+  const ballots = new Map<string | null | undefined, Vote[]>();
+  for (const v of votes) if (v.position === 'Candidate') ballots.set(v.roll_call_id, []);
+  const rest = votes.filter((v) => {
+    const ballot = ballots.get(v.roll_call_id);
+    ballot?.push(v);
+    return !ballot;
+  });
+  return [...chunk(rest, 100), ...ballots.values()];
+}
+
+/**
+ * What is stored of a ballot by name before it is saved: nothing, the same
+ * answers, or why it must be left alone. Saving over other rows would keep
+ * them (votes are insert-only) and add the missing ones, a mix of two
+ * readings that can name the wrong winner.
+ */
+async function ballotOnRecord(supabase: SupabaseClient, ballot: Vote[]): Promise<{ stored: 'none' | 'same' } | { problem: string }> {
+  const id = ballot[0].roll_call_id;
+  const { data, error } = await supabase
+    .from('votes')
+    .select('politician_id, position, candidate')
+    .eq('roll_call_id', id)
+    .limit(1000);
+  if (error) return { problem: `Votes: ${id} was not saved, what is stored could not be read: ${error.message}` };
+  const rows = (data ?? []) as Array<{ politician_id: string; position: string; candidate: string | null }>;
+  if (rows.length === 0) return { stored: 'none' };
+  const answers = new Map(rows.map((r) => [r.politician_id, answerWord(r)]));
+  const right = ballot.filter((v) => answers.get(v.politician_id) === answerWord(v)).length;
+  if (right === ballot.length && rows.length === ballot.length) return { stored: 'same' };
+  return {
+    problem:
+      `Votes: ${id} was not saved, ${rows.length} rows are stored already and ${right} of them match this reading of ${ballot.length}. ` +
+      `Nothing was changed. To compare with the Clerk's record: npx tsx --env-file=.env etl/repairSpeakerBallots.ts ${id}`,
+  };
+}
+
+/**
  * Upserts votes to Supabase.
  *
  * Uses the canonical roll-call/member key for deduplication.
@@ -576,7 +634,8 @@ export async function fillVoteBillIds(
  */
 async function upsertVotes(
   supabase: SupabaseClient,
-  votes: Vote[]
+  votes: Vote[],
+  unsavedRollCalls: Set<string> = new Set()
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
 
@@ -584,31 +643,49 @@ async function upsertVotes(
     return result;
   }
 
-  // Process in batches
-  const batches = chunk(votes, 100);
-
-  for (const batch of batches) {
+  for (const batch of voteBatches(votes)) {
+    // Sent only with votes by name, so other votes load without the column.
+    const byName = batch.some((v) => v.position === 'Candidate');
     try {
+      if (byName) {
+        // Without its roll call a ballot is on no page, and the one before it
+        // would look like the last. The next run saves both.
+        const id = batch[0].roll_call_id;
+        if (id && unsavedRollCalls.has(id)) {
+          const problem = `Votes: ${id} was not saved, because its roll call was not`;
+          result.errors.push(problem);
+          logger.error(problem);
+          continue;
+        }
+        const before = await ballotOnRecord(supabase, batch);
+        if ('problem' in before) {
+          result.errors.push(before.problem);
+          logger.error(before.problem);
+          continue;
+        }
+        if (before.stored === 'same') continue;
+      }
+      const rows = batch.map((v) => ({
+        politician_id: v.politician_id,
+        bill_id: v.bill_id,
+        roll_call_id: v.roll_call_id,
+        position: v.position,
+        ...(byName ? { candidate: v.candidate ?? null } : {}),
+        voted_at: v.voted_at,
+        source_url: v.source_url,
+      }));
       // Use a conflict resolution strategy that doesn't overwrite
-      // We use ON CONFLICT DO NOTHING for votes since they're immutable facts
-      const { data, error } = await supabase
-        .from('votes')
-        .upsert(
-          batch.map((v) => ({
-            politician_id: v.politician_id,
-            bill_id: v.bill_id,
-            roll_call_id: v.roll_call_id,
-            position: v.position,
-            voted_at: v.voted_at,
-            source_url: v.source_url,
-          })),
-          {
+      // We use ON CONFLICT DO NOTHING for votes since they're immutable facts.
+      // A ballot by name is a plain insert: if any of its rows is there after
+      // all, the whole statement fails and nothing is mixed.
+      const { data, error } = await (byName
+        ? supabase.from('votes').insert(rows)
+        : supabase.from('votes').upsert(rows, {
             // Migration 003 promotes this to the canonical UNIQUE constraint.
             onConflict: 'roll_call_id,politician_id',
             ignoreDuplicates: true, // Don't update existing votes
-          }
-        )
-        .select();
+          })
+      ).select();
 
       if (error) {
         // Handle specific error cases

@@ -93,6 +93,7 @@ paths:
   /api/v1/members/{bioguideId}/stats:
     get:
       summary: Get voting statistics for one member
+      description: One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
       parameters:
         - $ref: "#/components/parameters/bioguideId"
       responses:
@@ -684,6 +685,18 @@ components:
           description: Introduced date from Congress.gov; null for a bill first seen through a roll call until its bill detail has been fetched.
         source_url:
           type: string
+    Position:
+      type: [string, "null"]
+      enum: [Yea, Nay, Present, Not Voting, Candidate, null]
+      description: Candidate is a vote for a person by name, in the election of the Speaker of the House; candidate says who. Every other vote uses the first four. Null means not known, never absent. It occurs only in an election of the Speaker whose names are not in this record yet.
+    PositionNote:
+      type: string
+      description: Why position is null. Left out otherwise.
+    Candidate:
+      type: string
+      nullable: true
+      description: Who the member named, spelled as the House Clerk prints it. Null unless position is Candidate.
+      example: Johnson (LA)
     Vote:
       type: object
       properties:
@@ -692,7 +705,11 @@ components:
         roll_call_id:
           type: string
         position:
-          type: string
+          $ref: "#/components/schemas/Position"
+        candidate:
+          $ref: "#/components/schemas/Candidate"
+        position_note:
+          $ref: "#/components/schemas/PositionNote"
         voted_at:
           type: string
           format: date
@@ -892,15 +909,34 @@ components:
             present:
               type: integer
             not_voting:
-              type: integer
+              type: [integer, "null"]
+              description: Null when it is not known, see note.
             total:
               type: integer
+              description: All members listed, including votes for a candidate.
+            candidates:
+              type: array
+              description: In an election of the Speaker, how many members named each person, most first. Left out on every other roll call. A Speaker needs more than half of the votes cast for a person by name.
+              items:
+                type: object
+                properties:
+                  candidate:
+                    type: string
+                    example: Johnson (LA)
+                  votes:
+                    type: integer
+                    example: 218
+        note:
+          type: string
+          description: Only in an election of the Speaker whose names are not in this record yet. Says why position and not_voting are null.
         votes:
           type: array
           items:
             type: object
             properties:
               position:
-                type: string
+                $ref: "#/components/schemas/Position"
+              candidate:
+                $ref: "#/components/schemas/Candidate"
               member:
                 $ref: "#/components/schemas/Member"

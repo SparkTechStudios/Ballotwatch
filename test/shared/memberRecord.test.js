@@ -1,7 +1,8 @@
+import { memberFaq, memberTallySentence } from '../../shared/memberFaq.js'
 import { describe, it, expect } from 'vitest'
 import {
   shapeMemberRecord, shapeRecordStats, normalizePosition, recordBill, recordPath,
-  recordSummary, recordSeatCode, newestVotes, RECORD_VOTE_LIMIT,
+  recordSummary, recordSeatCode, newestVotes, RECORD_VOTE_LIMIT, speakerVotes,
 } from '../../shared/memberRecord.js'
 
 const pelosi = { id: 'p000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: null, party: 'Democratic', photo_url: null }
@@ -23,6 +24,13 @@ describe('shared/memberRecord', () => {
     expect(rolls).toHaveLength(RECORD_VOTE_LIMIT)
     expect(rolls[0]).toBe('house-119-2-106') // 106 is after 99, which sorting as text would miss
     expect(rolls.at(-1)).toBe('house-119-2-97')
+  })
+
+  it('puts the new Congress above the old one on the day they change, also for roll calls', () => {
+    const ids = ['house-120-1-9', 'house-119-2-512', 'house-120-1-10', 'house-119-2-99']
+    const sorted = ['house-120-1-10', 'house-120-1-9', 'house-119-2-512', 'house-119-2-99']
+    expect(newestVotes(ids.map((id) => ({ id, voted_at: '2027-01-03' }))).map((r) => r.id)).toEqual(sorted)
+    expect(newestVotes(ids.map((roll_call_id) => ({ id: 7, roll_call_id, voted_at: '2027-01-03' }))).map((v) => v.roll_call_id)).toEqual(sorted)
   })
 
   it('shapes the same facts from raw rows: seat, term, counts, ten votes with derived results', () => {
@@ -92,5 +100,29 @@ describe('shared/memberRecord', () => {
     expect(shapeRecordStats({ congress: 119, total_votes: 3, yea_count: 3, nay_count: 0, present_count: 0, not_voting_count: 0 }).notVotingPct).toBe(0)
     expect(shapeRecordStats({ congress: 119, total_votes: 1000, not_voting_count: 1 }).notVotingPct).toBe(0.1)   // never rounded to zero
     expect(recordPath('p000197')).toBe('/politician/P000197/record')
+  })
+})
+
+// Value: protects=member totals that add up when one vote was for a Speaker candidate; fails_when=that vote reads as missed, or drops out of the sentence; why_new=votes by name are in the total only; seam=none
+describe('a vote for a Speaker candidate', () => {
+  // Mike Johnson's row after the repair: 581 votes, one of them by name.
+  const stats = { congress: 119, total_votes: 581, yea_count: 466, nay_count: 113, present_count: 1, not_voting_count: 0 }
+  const m = { name: 'Mike Johnson', party: 'Republican', state: 'LA', district: '4', stats }
+
+  it('is a vote cast, not a missed one', () => {
+    expect(shapeRecordStats(stats)).toMatchObject({ total: 581, cast: 581, notVoting: 0, notVotingPct: 0, named: 1 })
+    // Every other row: the columns are the total, and nothing is added.
+    const plain = { ...stats, yea_count: 467 }
+    expect(shapeRecordStats(plain)).toMatchObject({ cast: 581 })
+    expect(shapeRecordStats(plain)).not.toHaveProperty('named')
+    expect(speakerVotes({ ...stats, yea_count: 900 })).toBe(0)
+  })
+
+  it('is in the sentence, so its parts sum to the total', () => {
+    const sentence = memberTallySentence(m, { plain: true })
+    expect(sentence).toBe('Mike Johnson (R-LA-4) has 581 recorded roll-call votes in the 119th Congress: 466 yes, 113 no, 1 present, 0 not voting, 1 for a Speaker candidate.')
+    expect(sentence.split(': ')[1].match(/\d+/g).map(Number).reduce((a, b) => a + b)).toBe(581)
+    expect(memberFaq(m)[0].a).toContain('466 yea, 113 nay, 1 present, 0 not voting, 1 for a Speaker candidate.')
+    expect(memberTallySentence({ ...m, stats: { ...stats, yea_count: 467 } })).not.toContain('Speaker')
   })
 })

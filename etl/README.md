@@ -71,7 +71,8 @@ Normalizes raw API data to our database schema.
 | (auto) | `id` | Auto-increment |
 | `member.bioguideId` | `politician_id` | Foreign key to politicians |
 | (computed) | `bill_id` | Foreign key to bills (nullable) |
-| `votePosition` | `position` | Normalized to: 'Yea', 'Nay', 'Present', 'Not Voting' |
+| `votePosition` | `position` | Normalized to: 'Yea', 'Nay', 'Present', 'Not Voting', or 'Candidate' for a vote by name |
+| `votePosition` | `candidate` | Who the member named, as the Clerk spells it ("Johnson (LA)"); null unless `position` is 'Candidate' |
 | `vote.date` | `voted_at` | ISO date string |
 | (computed) | `source_url` | Official vote record URL |
 
@@ -81,7 +82,19 @@ Normalizes raw API data to our database schema.
 | "Yea", "Aye", "Yes" | "Yea" |
 | "Nay", "No" | "Nay" |
 | "Present", "P" | "Present" |
-| "Not Voting", "NV", "Absent", "" | "Not Voting" |
+| "Not Voting", "NV", "Absent" | "Not Voting" |
+| Any other answer when the question is the election of the Speaker | "Candidate", with the answer in `candidate` |
+| Any other answer on any other question, or none | Never guessed: see below |
+
+**A House roll call is stored right or not at all** (`whyNotStored` in
+`transform.ts`). An answer we do not know, or an empty one, means the roll call
+was misread, so none of it is stored. An election of the Speaker is also left
+out when a voter cannot be placed, when a member has two answers, or when the
+answers do not add up to the House Clerk's own totals (Congress.gov's, only
+while the Clerk's file cannot be fetched). The log and the run's errors say why,
+the run counts as failed, `last_successful_run` stays, and the next run reads
+the roll call again. On the 745 House roll calls of the 119th Congress up to
+December 2026 the Clerk used no other words than those above.
 
 ### 3. Load Phase (`load.ts`)
 
@@ -95,6 +108,7 @@ Normalizes raw API data to our database schema.
 - **Preserves Summaries**: Existing AI summaries are not overwritten
 - **Preserves Real Titles and Dates**: A stub title (`HR 1`, `S 12`) from the vote feeds never overwrites a real title already stored, and a stored `introduced_at` is kept when the incoming record has none (`mergeBillRow` / `preferRealTitle`)
 - **Batch Processing**: Records processed in batches of 100
+- **Elections of the Speaker**: Each ballot is one insert, all rows or none. A ballot that is stored already is never added to: if it differs from what was read, the run reports it and leaves it alone. Who won is counted from these rows. `roll_calls.official_result` has Congress.gov's text for every such vote, "Elected Speaker Name", which names nobody
 - **Error Handling**: Partial failures don't abort the entire load
 - **Fails Closed**: Existing bill rows are read per batch of 100. If that read fails, the batch is inserted with `ON CONFLICT DO NOTHING` (new ids only, so roll calls and votes can still land) and the error is reported; nothing already stored is overwritten blind
 
@@ -149,6 +163,30 @@ npm run etl -- --days 30
 # Only run AI enrichment
 npm run etl:enrich
 ```
+
+## Repairing elections of the Speaker
+
+Until 0.16.2 a vote for a person was stored as "Not Voting".
+`etl/repairSpeakerBallots.ts` compares one election of the Speaker with the House
+Clerk's record. It writes nothing to the database. With `--sql` it writes two
+files: one gives each vote the name that member called out and takes the one
+missed vote out of those members' `member_stats`, the other undoes that. Each is
+one transaction, so all of it happens or none, and it stops when a row is not as
+it was read. No file is written unless the Clerk's list, the stored votes and
+the totals line up. Apply
+`supabase/migrations/20261226110000_named_ballots.sql` and deploy first.
+
+```bash
+npx tsx etl/repairSpeakerBallots.ts --official house-119-1-2             # the Clerk's count, no database
+npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # a look at house-119-1-2
+npx tsx --env-file=.env etl/repairSpeakerBallots.ts --sql house-119-1-2  # write the two files here
+supabase db query --linked -f speaker-repair-house-119-1-2.sql           # apply; keep speaker-undo-house-119-1-2.sql
+npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # again: must find nothing to do
+```
+
+Only `house-119-1-2` is approved. For another election give its id for a look; to
+write its files the owner has to approve it, and the command needs
+`--also-approved`.
 
 ### Operator Scripts
 
@@ -268,11 +306,12 @@ same as one the deadline cut off, and so does a senator lookup that runs out
 of time (without it Senate positions cannot be attributed).
 
 `last_successful_run` in `etl_metadata` is written right after the stats,
-when every roll call in the window was fetched and the votes and their stats
-were saved without errors. Nothing after it (bills, CRS, AI, pre-warm) can
-hold it back. A failed bills write or a vote fetch cut short by its deadline
-still fails the workflow; a cut-short fetch also leaves the marker where it
-was, so the site never calls a day complete while roll calls are missing.
+when every roll call in the window was fetched and read right, and the votes
+and their stats were saved without errors. Nothing after it (bills, CRS, AI,
+pre-warm) can hold it back. A failed bills write or a vote fetch cut short by
+its deadline still fails the workflow; a cut-short fetch, or a House roll call
+left out because it was misread, also leaves the marker where it was, so the
+site never calls a day complete while roll calls are missing.
 
 On 2026-12-05 and 12-06 Congress.gov hangs stretched the bill listing from 5
 minutes to 43 and both runs were cancelled at the old 60-minute limit. The
@@ -321,7 +360,8 @@ CREATE TABLE votes (
   id BIGSERIAL PRIMARY KEY,
   politician_id TEXT NOT NULL REFERENCES politicians(id),
   bill_id TEXT REFERENCES bills(id),
-  position TEXT NOT NULL,       -- 'Yea', 'Nay', 'Present', 'Not Voting'
+  position TEXT NOT NULL,       -- 'Yea', 'Nay', 'Present', 'Not Voting', 'Candidate'
+  candidate TEXT,               -- who was named, when position is 'Candidate'
   voted_at DATE NOT NULL,
   source_url TEXT NOT NULL,
   UNIQUE(politician_id, bill_id, voted_at)

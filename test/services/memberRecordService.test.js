@@ -133,3 +133,27 @@ describe('services/memberRecord getMemberFaqFacts', () => {
     expect(await getMemberFaqFacts('nope')).toBeNull()
   })
 })
+
+// Value: protects=the record card naming who a member voted for as Speaker; fails_when=the browser and the server card differ, or a missing column breaks the card; why_new=votes by name are new; seam=a stand-in database
+describe('a vote by name on the record card', () => {
+  const vote = { roll_call_id: 'house-119-1-2', position: 'Candidate', candidate: 'Jeffries', voted_at: '2025-01-03' }
+  beforeEach(() => {
+    db.reset()
+    db.responses.politicians = { data: member }
+    db.responses.roll_calls = { data: [{ id: 'house-119-1-2', question: 'Election of the Speaker', official_result: 'Elected Speaker Name' }] }
+  })
+
+  it('carries the name, and withholds "Not Voting" while the ballot has none', async () => {
+    // Three for Jeffries, two for others: the card says who won, not only who this member named.
+    const ballot = ['Jeffries', 'Johnson (LA)', 'Jeffries', 'Emmer', 'Jeffries'].map((candidate) => ({ position: 'Candidate', candidate }))
+    db.responses.votes = (call) => (call.ops.some(([op, column]) => op === 'eq' && column === 'politician_id') ? { data: [vote], count: 1 } : { data: ballot })
+    expect((await getMemberRecord('P000197')).recentVotes[0]).toMatchObject({ position: 'Candidate', candidate: 'Jeffries', tally: null, result: 'Jeffries elected', resultKind: 'passed' })
+    db.responses.votes = { data: [{ ...vote, position: 'Not Voting', candidate: null }], count: 1 }
+    expect((await getMemberRecord('P000197')).recentVotes[0]).toMatchObject({ position: null, result: null })
+  })
+
+  it('loads from a table without the column', async () => {
+    db.responses.votes = (call) => (call.ops.some(([op, c]) => op === 'select' && /candidate/.test(c)) ? { data: null, error: { code: '42703', message: 'column votes.candidate does not exist' } } : { data: [{ roll_call_id: 'house-119-2-9', position: 'Yea', voted_at: '2026-01-09' }], count: 1 })
+    expect((await getMemberRecord('P000197')).recentVotes[0]).toMatchObject({ position: 'Yea' })
+  })
+})

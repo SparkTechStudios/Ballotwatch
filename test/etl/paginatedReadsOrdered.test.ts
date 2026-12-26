@@ -14,6 +14,7 @@ const FILES = [
   { path: '../../etl/computeCommitteeSurvival.ts', table: 'bill_committee_routings' },
   { path: '../../etl/preWarmBillExplanations.ts', table: 'bill_explanations' },
   { path: '../../etl/repairPlaceholderTitles.ts', table: 'roll_calls' },
+  { path: '../../etl/repairSpeakerBallots.ts', table: 'votes' },
 ]
 
 /**

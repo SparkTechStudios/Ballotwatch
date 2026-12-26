@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
 import { shapeMemberRecord, newestVotes, RECORD_VOTE_READ, houseDistrict } from '../../shared/memberRecord.js'
+import { withCandidate, withCandidateCounts, withholdUnnamed } from '../../shared/namedBallot.js'
 
 /**
  * The "record in 60 seconds" card for one member, shaped by the same pure
@@ -16,11 +17,11 @@ export async function getMemberRecord(bioguideId) {
     supabase.from('politicians').select('id, name, chamber, state, district, party, photo_url').eq('id', id).maybeSingle(),
     supabase.from('member_congress_terms').select('congress, chamber, state, district, party, term_start, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
     latestMemberStats(supabase, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
-    supabase.from('votes')
-      .select('roll_call_id, position, voted_at, source_url, bill_id, bills:bill_id ( id, title )', { count: 'exact' })
+    withCandidate((extra) => supabase.from('votes')
+      .select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
       .eq('politician_id', id)
       .order('voted_at', { ascending: false, nullsFirst: false })
-      .limit(RECORD_VOTE_READ),
+      .limit(RECORD_VOTE_READ)),
     supabase.from('etl_metadata').select('value').eq('key', 'last_successful_run').maybeSingle(),
   ])
   if (memberRes.error) throw new Error(memberRes.error.message)
@@ -42,15 +43,16 @@ export async function getMemberRecord(bioguideId) {
     ])
     if (rcRes.error) throw new Error(rcRes.error.message)
     if (rcsRes.error) throw new Error(rcsRes.error.message)
-    rollCalls = rcRes.data || []
+    rollCalls = await withCandidateCounts(supabase, rcRes.data)
     rollCallStats = rcsRes.data || []
   }
 
+  const questions = new Map(rollCalls.map((r) => [r.id, r.question]))
   return shapeMemberRecord({
     member: memberRes.data,
     terms: termsRes.data || [],
     stats: statsRes.data || null,
-    votes,
+    votes: await withholdUnnamed(supabase, votes, (v) => questions.get(v.roll_call_id)),
     voteCount: votesRes.count ?? votes.length,
     rollCalls,
     rollCallStats,

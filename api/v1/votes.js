@@ -3,7 +3,8 @@ import { supabaseAdmin } from '../_lib/supabase.js'
 import { handleCors, paginatedResponse, errorResponse, parsePagination, nodeHandler } from '../_lib/response.js'
 import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
-import { billsForRollCalls, rollCallIdsForVotes } from '../_lib/rollCallBills.js'
+import { billsForRollCalls, candidatesForVotes, rollCallIdsForVotes } from '../_lib/rollCallBills.js'
+import { CANDIDATE, UNNAMED_NOTE, withholdUnnamed } from '../../shared/namedBallot.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -40,7 +41,8 @@ async function route(req) {
 
   let rows
   try {
-    rows = await withRollCallBills(data || [])
+    rows = await withholdUnnamed(supabaseAdmin, await withCandidates(await withRollCallBills(data || [])))
+    rows = rows.map((r) => (r.position == null ? { ...r, position_note: UNNAMED_NOTE } : r))
   } catch {
     logUsage(auth.key, '/v1/votes', 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch votes', 500, 'QUERY_ERROR')
@@ -68,6 +70,12 @@ export async function withRollCallBills(rows) {
     for (const [key, value] of Object.entries(columns)) if (key in r) filled[key] = value ?? null
     return filled
   })
+}
+
+// Every row has `candidate`: who the member named for Speaker, else null.
+export async function withCandidates(rows) {
+  const names = await candidatesForVotes(rows.filter((r) => r.position === CANDIDATE && !r.candidate).map((r) => r.id))
+  return rows.map((r) => ({ ...r, candidate: r.candidate || names.get(r.id) || null }))
 }
 
 export default nodeHandler(route)

@@ -67,6 +67,8 @@ export interface Vote {
   bill_id: string | null;  // References bills.id (can be null for procedural votes)
   roll_call_id: string;    // Format: "{chamber}-{congress}-{session}-{rollNumber}"
   position: VotePosition;
+  /** Who the member named; set exactly when position is 'Candidate'. */
+  candidate?: string | null;
   voted_at: string;        // ISO date string
   source_url: string;
 }
@@ -101,7 +103,8 @@ export interface MemberStats {
   updated_at: string;
 }
 
-export type VotePosition = 'Yea' | 'Nay' | 'Present' | 'Not Voting';
+/** 'Candidate' is a vote by name: the election of the Speaker (shared/namedBallot.js). */
+export type VotePosition = 'Yea' | 'Nay' | 'Present' | 'Not Voting' | 'Candidate';
 
 export interface BillArticle {
   bill_id: string;
@@ -161,6 +164,8 @@ export interface CongressVoteDetail {
     number: number;
   };
   votes: CongressMemberVote[];
+  /** On a ballot by name, each member's answer in the House Clerk's own list, by Bioguide ID. */
+  officialAnswers?: Record<string, string>;
 }
 
 export interface CongressMemberVote {
@@ -244,6 +249,8 @@ export interface TransformedData {
   bills: Map<string, Bill>;
   rollCalls: Map<string, RollCall>;
   votes: Vote[];
+  // House roll calls left out whole, and why (transform.ts). The next run reads them again.
+  refused?: string[];
   // How every listed roll call ended, in the chamber's own word, by roll-call
   // id (VoteExtractReport); emitted only by the votes phase.
   officialResults?: Map<string, string>;
