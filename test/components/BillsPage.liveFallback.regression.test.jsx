@@ -365,4 +365,21 @@ describe('BillsPage when answers come late or not at all', () => {
     fireEvent.click(topic)
     expect(titles()).toEqual(['Database Bill 7'])
   })
+
+  it('puts the bill whose number was asked for on top, and sorts by cosponsors', async () => {
+    services.searchBills.mockResolvedValue({ bills: live(1, 4).map((b, i) => ({ ...b, cosponsors: { count: [3, 0, 342, 12][i] } })) })
+    services.searchBillsInDb.mockResolvedValue([{ ...dbPage(9, 1)[0], introducedDate: '2026-12-01' }, { ...dbPage(1, 1)[0], introducedDate: '2025-01-03', exact: true }])
+    renderPage()
+    await screen.findByText('Live Bill 1')
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'cosponsors' } })
+    expect(titles()).toEqual(['Live Bill 3', 'Live Bill 4', 'Live Bill 1', 'Live Bill 2'])
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'latest' } })
+    search('H.R. 1')
+    // Until the answer is here the bills from before cannot be pressed, and nothing calls them bills of this search.
+    expect(document.querySelector('.bill-list').hasAttribute('inert')).toBe(true)
+    expect(count()).not.toContain('Showing')
+    await screen.findByText('Database Bill 9')
+    expect(document.querySelector('.bill-list').hasAttribute('inert')).toBe(false)
+    expect(titles()).toEqual(['Database Bill 1', 'Database Bill 9'])
+  })
 })

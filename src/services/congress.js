@@ -2,7 +2,7 @@ import axios from 'axios'
 import { isOver, listWait, openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
-import { getLatestBillCongress } from './billsDb'
+import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
@@ -614,7 +614,8 @@ async function enrichBillsWithSponsorsFromDb(bills) {
     const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
       const { data, error } = await supabase
         .from('bills')
-        .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
+        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, ${COSPONSOR_COUNT}`)
+        .is('cosponsors.withdrawn_at', null)
         .in('id', part)
       if (error) throw error
       return data || []
@@ -634,6 +635,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
       return {
         ...bill,
         sponsors: sponsor ? [sponsor] : (bill.sponsors || []),
+        ...(row ? { cosponsors: cosponsorCount(row) } : {}),
       }
     })
   } catch (error) {

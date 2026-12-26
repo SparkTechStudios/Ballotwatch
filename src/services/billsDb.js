@@ -60,9 +60,14 @@ function mapRow(row) {
     policyArea: row.policy_area ? { name: row.policy_area } : null,
     sourceUrl: row.source_url,
     sponsors: sponsor ? [sponsor] : [],
+    ...(row.cosponsors ? { cosponsors: cosponsorCount(row) } : {}),
     legislative_stage: row.legislative_stage || null,
   }
 }
+
+// How many members signed on and have not withdrawn, as the database counts them.
+export const COSPONSOR_COUNT = 'cosponsors:bill_cosponsors(count)'
+export const cosponsorCount = (row) => ({ count: row.cosponsors?.[0]?.count ?? 0 })
 
 // Detects bill-ID style queries like "S4214", "S. 4214", "hr-1234", "H.R. 1" or
 // "H. J. Res. 5" and returns the canonical "${type}-${number}" fragment used in
@@ -112,7 +117,7 @@ export async function searchBillsInDb({
       .select(`${baseSelect}, bill_cosponsors!inner(bioguide_id)`)
       .eq('bill_cosponsors.bioguide_id', cosponsorBioguideId)
   } else {
-    q = supabase.from('bills').select(baseSelect)
+    q = supabase.from('bills').select(`${baseSelect}, ${COSPONSOR_COUNT}`).is('cosponsors.withdrawn_at', null)
   }
 
   // Apply ALL filters BEFORE .order()/.limit() — Supabase's PostgrestFilterBuilder
@@ -122,12 +127,14 @@ export async function searchBillsInDb({
     q = q.eq('sponsor_bioguide_id', sponsorBioguideId)
   }
 
+  let asked = null // the bill whose number was searched for
   if (query && query.trim()) {
     // Sanitize: Supabase's .or() takes a comma-separated PostgREST filter
     // string, so commas/parens in user input would break parsing. Strip them.
     const safe = query.trim().replace(/[,()*%]/g, ' ')
     const idMatch = billIdPattern(safe)
 
+    asked = idMatch
     if (idMatch) {
       // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
       // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
@@ -168,7 +175,8 @@ export async function searchBillsInDb({
 
   const { data, error } = await q
   if (error) throw error
-  return (data || []).map(mapRow)
+  // "S. 1" is also in the titles of other bills. The bill itself goes on top.
+  return (data || []).map((row) => ({ ...mapRow(row), ...(asked && row.id.endsWith(`-${asked}`) ? { exact: true } : {}) }))
 }
 
 // ---------------------------------------------------------------------------

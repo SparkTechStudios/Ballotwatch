@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
 - `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
 - "Load more" in the bills list neither repeats nor skips bills introduced on the same day.
+- "Most cosponsors" on the Bills page sorts by the number of cosponsors, and each bill shows it. No list had these numbers before, so the choice did nothing.
+- A search for a bill's number puts that bill on top, above bills whose titles mention it.
+- While a search runs, the bills from before cannot be opened and are not counted as bills of the Congress just chosen.
 
 ### Removed
 
