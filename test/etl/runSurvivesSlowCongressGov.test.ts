@@ -83,7 +83,7 @@ vi.mock('../../etl/extractHouseVotes.js', () => ({
 }))
 vi.mock('../../etl/extractIntroducedBills.js', () => ({
   listBills: async (_config: unknown, options: { congress: number; deadline?: number }) => {
-    state.events.push('bill list')
+    state.events.push(`bill list ${options.congress}`)
     state.listOptions = options
     return state.listFails ? { bills: new Map(), errors: ['list hr page 0: Congress API error: 502 Bad Gateway'] } : { bills: state.list, errors: [] }
   },
@@ -133,9 +133,10 @@ vi.mock('../../etl/memberTerms.js', () => ({
     if (state.termsFail) throw new Error('nothing written: it would end the terms of 30 members')
   },
 }))
-vi.mock('../../etl/billFacts.js', () => ({
+vi.mock('../../etl/billFacts.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../etl/billFacts.js')>()),
   syncBillFacts: async (_db: unknown, options: { congress: number; deadline?: number }) => {
-    state.events.push('bill files')
+    state.events.push(`bill files ${options.congress}`)
     state.filesOptions = options
     if (state.filesFail) throw new Error('nothing written: BILLSTATUS-119-hr.zip is not there')
     return new Set(['119-hr-1'])
@@ -219,8 +220,8 @@ describe('daily ETL with a slow Congress.gov', () => {
       'stats 119',
       'marker',
       'member terms',
-      'bill list',
-      'bill files',
+      'bill list 119',
+      'bill files 119',
       'introduced bills',
       'load bills',
       'crs',
@@ -247,7 +248,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list', 'bill files', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
@@ -268,19 +269,39 @@ describe('daily ETL with a slow Congress.gov', () => {
     const { runETLPipeline } = await import('../../etl/run.js')
     const result = await runETLPipeline(options)
 
-    expect(state.events).toContain('bill files')
+    expect(state.events).toContain('bill files 119')
     expect(state.events.at(-1)).toBe('pre-warm')
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['list hr page 0: Congress API error: 502 Bad Gateway'])
   })
 
-  it.each([['2027-01-03T06:00:00Z', 119], ['2027-01-03T17:30:00Z', 120]])('at %s it is about the bills of the Congress that sits, the %sth', async (now, congress) => {
+  // The last bills of the 119th Congress are signed in January 2027.
+  it.each([
+    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'load bills'], 119],
+    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills'], 120],
+  ])('at %s it reads the bills of the Congress that sits, and in its first weeks those of the one before', async (now, events, sitting) => {
     vi.setSystemTime(new Date(now))
     const { runETLPipeline } = await import('../../etl/run.js')
-    await runETLPipeline(options)
+    const result = await runETLPipeline(options)
     vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
 
-    expect([state.listOptions, state.filesOptions, state.introOptions].map((o) => o!.congress)).toEqual([congress, congress, congress])
+    expect(state.events.slice(state.events.indexOf('member terms') + 1, -2)).toEqual(events)
+    expect(state.introOptions!.congress).toBe(sitting)
+    expect(result.errors).toEqual([])
+  })
+
+  it('goes on when the files of the old Congress cannot be used', async () => {
+    vi.setSystemTime(new Date('2027-01-10T06:00:00Z'))
+    state.filesFail = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+
+    expect(state.events.slice(-4)).toEqual(['bill list 119', 'bill files 119', 'crs', 'pre-warm'])
+    expect(state.marked).toBe(1)
+    expect(result.success).toBe(true)
   })
 
   it('reports files it could not use, and carries on as if there were none', async () => {
@@ -288,8 +309,8 @@ describe('daily ETL with a slow Congress.gov', () => {
     const { runETLPipeline } = await import('../../etl/run.js')
     const result = await runETLPipeline(options)
 
-    const at = state.events.indexOf('bill files')
-    expect(state.events.slice(at, at + 3)).toEqual(['bill files', 'introduced bills', 'load bills'])
+    const at = state.events.indexOf('bill files 119')
+    expect(state.events.slice(at, at + 3)).toEqual(['bill files 119', 'introduced bills', 'load bills'])
     expect(state.events.at(-1)).toBe('pre-warm')
     expect(state.introOptions!.inFiles).toBeUndefined()
     expect(state.marked).toBe(1)

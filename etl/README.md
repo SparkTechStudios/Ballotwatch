@@ -324,32 +324,31 @@ npx tsx --env-file=.env etl/billFacts.ts --undo <file>   # take that back
 
 Looking needs `SUPABASE_URL` and any key that can read; writing needs
 `SUPABASE_SERVICE_ROLE_KEY`. Do not write while the daily run is going. It never
-deletes a row, never puts nothing in the place of a fact, and never touches a
-summary; a second run changes nothing. It stops with nothing written
-(`reasonToStop`) when a file is missing, cut off, of another Congress or lacks more
-than a tenth of the bills we have had for two weeks, when more than 25 bills would
-get another sponsor, and at night also when it would write more than two busy
-weeks do (5,000 bills, 10,000 cosponsors, 2,000 committees). The log then says
-to run the look. A bill whose XML cannot be read, or that has a date that does not
-exist, stays as it is and is named; more than ten in a file, and the file is wrong.
+puts nothing in the place of a fact, and never touches a summary; a second run
+changes nothing. It deletes one kind of row: a cosponsor or a committee whose day
+is before the day of the bill's file, and who is not in it. Congress corrects its
+record. On December 18, 2025 H.R. 4935 got a cosponsor under another member's
+name. It stops with nothing written (`reasonToStop`) when a file is missing, cut
+off, of another Congress or lacks more than a tenth of the bills we have had for
+two weeks, when more than 25 bills would get another sponsor, when more than 50
+rows would be deleted, and at night also when it would write more than two busy
+weeks do (5,000 bills, 10,000 cosponsors, 2,000 committees). The log then says to
+run the look. A bill whose XML cannot be read, or that has a date that does not
+exist, stays as it is and is named. More than ten in one file, and the file is
+wrong.
 
 A new Congress has no files in its first days, and small ones after that. For 60
-days that is no error, and the API step brings every new bill. The old Congress is
-left alone, though its last bills become law in January. Bring it up to date once
-they have, for example at the end of January 2027:
-
-```bash
-npx tsx --env-file=.env etl/billFacts.ts --congress 119          # look
-npx tsx --env-file=.env etl/billFacts.ts --congress 119 --write
-```
+days that is no error, and the API step brings every new bill. In the same 60 days
+the nightly run goes on with the Congress before it, whose last bills become law in
+January.
 
 `etl/billRows.ts` has the one rule from Congress.gov's lists of committees and
-cosponsors to our rows, for the files and the API alike. A committee keeps its own
-row when it has subcommittees, `referred_at` is the day it got the bill (in
+cosponsors to our rows, for the files and the API alike. A committee keeps its
+own row when it has subcommittees, `referred_at` is the day it got the bill (in
 Washington), and `activity_type` is the last thing it did. A committee that only
-held a hearing on a bill, or wrote a letter about it, never had it and gets no row.
-The import before 0.16.5 did not tell these apart: 24 of its rows stay, because
-nothing here deletes.
+held a hearing on a bill, or wrote a letter about it, never had it and gets no
+row. A file that does not know the last step we have is older than our row and
+does not change that step.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
@@ -397,7 +396,8 @@ providers stops starting new work by a deadline:
    old Congress.
 6. Compare every bill with Congress's bill status files and write what differs
    (`billFacts.ts`), with the title and the stage from the list. It takes about a
-   minute and may take ten. A failure is a warning.
+   minute and may take ten. A failure is a warning. In the first 60 days of a
+   Congress, steps 5 and 6 run again after step 7, for the Congress before it.
 7. Bring what the files do not have yet (`extractIntroducedBills.ts`): the details,
    committees and cosponsors of the listed bills that changed in the last three days
    and are not in the files. No new Congress.gov request starts after 25 minutes

@@ -45,18 +45,16 @@ the files can be behind: on December 25, 2026 one bill in twenty was, a few by
 months.
 
 Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
-both and writes what differs. It fills gaps and corrects, and never deletes. A
-bill that is not in the files yet comes from the Congress.gov API the same night
+both and writes what differs. It fills gaps, corrects, and takes out a cosponsor
+or a committee that the official record does not have any more. A bill that is
+not in the files yet comes from the Congress.gov API the same night
 (`etl/extractIntroducedBills.ts`).
 
 Caveat: the day a committee got a bill is the day in Washington. A committee that
-only held a hearing on a bill is not listed, but for 24 older entries that say the
-bill was sent to it. Bills of earlier
-Congresses have a title, a date and a stage here, and no sponsor. Six numbers of
-the 119th Congress are set aside for the leaders and were never used (H.R. 6, 9,
-11, 13, 16 and 19). The files leave them out, so they have no sponsor here. In
-December 2026 our table named three cosponsors whom the official record no longer
-has. They stay, because the files do not say why.
+only held a hearing on a bill is not listed. Bills of earlier Congresses have a
+title, a date and a stage here, and no sponsor. Six numbers of the 119th Congress
+are set aside for the leaders and were never used (H.R. 6, 9, 11, 13, 16 and 19).
+The files leave them out, so they have no sponsor here.
 
 ## When Members Serve
 
