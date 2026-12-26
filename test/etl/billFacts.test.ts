@@ -523,8 +523,11 @@ it('takes nothing back for what a list that is not whole does not have', async (
     upsertBillCosponsors(db, cosponsorRows('119-sres-499', items.map(([bioguideId, sponsorshipDate, sponsorshipWithdrawnDate]) => ({ bioguideId, sponsorshipDate, sponsorshipWithdrawnDate })), isWhole))
   const now = async (id = who) => (await cosponsorsOf('119-sres-499')).find(([each]) => each === id)
   await load(false, [who, signed], ['Z000998', '2026-12-01'], ['Z000999', '2026-12-01', '2026-12-20'])
-  // Whoever withdrew can have signed on again in what is missing.
-  expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], undefined])
+  expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], ['Z000999', '2026-12-01', '2026-12-20']])
+  // H.R. 9336: two withdrew on one day, and the answer had only one of them.
+  await load(false, ['Z000998', '2026-12-01', '2026-12-21'])
+  expect(await now('Z000998')).toEqual(['Z000998', '2026-12-01', '2026-12-21'])
+  await load(true, ['Z000998', '2026-12-01'])
   await load(false, [who, undefined, withdrawn], ['Z000998'])
   expect([await now(), await now('Z000998')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null]])
   // Who is in it twice signed on again, and can have withdrawn again.
