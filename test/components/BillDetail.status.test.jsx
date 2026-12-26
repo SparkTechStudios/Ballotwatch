@@ -20,14 +20,15 @@ import BillDetail from '../../src/components/BillDetail'
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-// Real last actions of December 2026. What the page says of a bill, and the explanation behind the ⓘ, has to be true of that bill.
+// What the page says of a bill, and the explanation behind the ⓘ, has to be true of that bill. The first four are real
+// last actions of December 2026, the last two are made up.
 it.each([
   ['hr/6644', 'Became Public Law No: 119-101.', 'Became law', 'enacted'],
   ['hr/5362', 'Presented to President.', 'Passed House and Senate · awaiting President', 'passedBoth'],
   ['hr/4366', 'Rule H. Res. 988 passed House.', 'In progress', null],
   ['hres/293', 'Pursuant to the provisions of H. Res. 294, H. Res. 293 is considered passed House.', 'Passed House', 'resolution'],
-  ['hconres/1', 'Passed House.', 'Passed House · awaiting Senate', 'resolution'],
-  ['s/1', 'Passed Senate without amendment by Unanimous Consent.', 'Passed Senate · awaiting House', 'passed'],
+  ['hconres/999', 'Passed House.', 'Passed House · awaiting Senate', 'resolution'],
+  ['s/9999', 'Passed Senate without amendment by Unanimous Consent.', 'Passed Senate · awaiting House', 'passed'],
 ])('%s, "%s"', async (bill, text, label, term) => {
   latest.text = text
   const { container } = render(

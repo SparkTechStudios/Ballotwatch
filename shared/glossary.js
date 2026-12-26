@@ -84,7 +84,7 @@ export const GLOSSARY = {
   delegate: {
     term: 'Delegate',
     group: 'people',
-    def: 'A House member from Washington, D.C. or a U.S. territory such as Puerto Rico or Guam. They can speak and write bills but cannot vote on final passage.',
+    def: 'A House member from Washington, D.C. or a U.S. territory such as Guam. They can speak and write bills but cannot vote on final passage. The member from Puerto Rico has the same role and is called the resident commissioner.',
   },
   party: {
     term: 'Party',

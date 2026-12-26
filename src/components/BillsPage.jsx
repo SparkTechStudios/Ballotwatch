@@ -50,7 +50,8 @@ const STATUS_BY_STAGE = {
   enacted: { key: 'law', label: 'Became law', cls: 'st-law' },
   passed_both: { key: 'both', label: 'Passed House and Senate', cls: 'st-both' },
   passed_one: { key: 'passed', label: 'Passed one chamber', cls: 'st-passed' },
-  floor: { key: 'progress', label: 'Reached the floor', cls: 'st-progress' },
+  // Somebody asked to take it up, and most of the time the Senate said no. That is no vote on the bill.
+  floor: { key: 'progress', label: 'In progress', cls: 'st-progress' },
   committee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   subcommittee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   referred: { key: 'committee', label: 'In committee', cls: 'st-committee' },
@@ -518,7 +519,7 @@ function BillsPage() {
         {/* SIDEBAR */}
         <aside className="refine">
           <div className="facet">
-            <h3>Status<InfoDot def="How far a bill has gotten on its way to becoming law: introduced, then studied in a committee, then passed by the House or Senate, then passed by both, then signed by the President. Most bills never leave committee." label="Status" glossaryLink={false} /></h3>
+            <h3>Status<InfoDot def="How far a bill has gotten on its way to becoming law: introduced, then studied in a committee, then passed by the House or Senate, then passed by both, then law. Most bills never leave committee." label="Status" glossaryLink={false} /></h3>
             <div className="facet-list">
               <button className="facet-item btn-toggle" aria-pressed={statusFacet === 'all'} onClick={() => setStatusFacet('all')}>
                 <span>All bills</span><span className="c">{bills.length.toLocaleString()}</span>

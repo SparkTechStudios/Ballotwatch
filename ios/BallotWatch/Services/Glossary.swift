@@ -75,7 +75,7 @@ enum Glossary {
          "It has two halves. The House has 435 members, each elected by one district. The Senate has 100, two from every state.",
          "congress"),
         ("You have three people there.",
-         "One representative for your district, and two senators for your whole state. Your address is enough to find all three. The District of Columbia and each territory have one delegate, and no senators.",
+         "One representative for your district, and two senators for your whole state. Your address is enough to find all three. Washington, D.C. and five U.S. territories have one nonvoting House member each, and no senators.",
          "district"),
         ("A bill is a proposed law.",
          "A member writes it, a small committee studies it, and then the whole House or Senate may vote. Most bills never get that far.",
