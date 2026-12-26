@@ -354,7 +354,7 @@ final class FollowedMembersTests: XCTestCase {
         XCTAssertEqual(followed.members.map { $0.partyAndSeat() }, ["Republican, Texas 7"])
         isOnline = false
         seat = "9"
-        await followed.load(["A"], again: true)
+        await followed.reload()
         XCTAssertEqual(followed.state, .failed)
         await followed.load(["A"])
         XCTAssertEqual(followed.state, .failed)
@@ -372,15 +372,15 @@ final class FollowedMembersTests: XCTestCase {
                                                       services: { _ in asked += 1; return answer }))
         func lines() -> [String] { followed.members.map { $0.line(followed.services[$0.id]) } }
         await followed.load(["LEFT", "REP"])
-        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "House representative, Republican, Texas 7"])
+        XCTAssertEqual(lines(), ["Former Senator, Republican, South Carolina", "House representative, Republican, Texas 7"])
         answer = MemberServices(unread: true)
-        await followed.load(["LEFT", "REP"], again: true)
-        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "House representative, Republican, Texas 7"])
+        await followed.reload()
+        XCTAssertEqual(lines(), ["Former Senator, Republican, South Carolina", "House representative, Republican, Texas 7"])
         XCTAssertEqual(followed.state, .failed)
         answer = services([term("REP", district: "9"), term("LEFT", 119, "senate", end: "2026-07-11", state: "SC")])
         await followed.load(["LEFT", "REP"])
         XCTAssertEqual(asked, 3)
-        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "House representative, Republican, Texas 9"])
+        XCTAssertEqual(lines(), ["Former Senator, Republican, South Carolina", "House representative, Republican, Texas 9"])
         XCTAssertEqual(followed.state, .loaded)
     }
 
@@ -442,15 +442,44 @@ final class FollowedMembersTests: XCTestCase {
         XCTAssertEqual(followed.state, .loaded)
     }
 
-    func testUnfollowingReadsNothingAgain() async {
-        var reads = 0
-        let followed = FollowedMembers(sources: .init(people: { ids in reads += 1; return ids.map { person($0) } }, services: { _ in MemberServices() }))
+    /// The timer for a new Congress began to wait before somebody was unfollowed.
+    func testWhatWaitedBringsNobodyBack() async {
+        let followed = FollowedMembers(sources: .init(people: { ids in ids.map { person($0) } }, services: { _ in MemberServices() }))
         await followed.load(["A", "B"])
-        await followed.load(["B"])
-        XCTAssertEqual(followed.members.map(\.id), ["B"])
-        XCTAssertEqual(reads, 1)
-        await followed.load(["B"], again: true)
-        XCTAssertEqual(reads, 2)
+        let atNoon = { await followed.reload() }
+        await followed.load(["A"])
+        await atNoon()
+        XCTAssertEqual(followed.members.map(\.id), ["A"])
+        await followed.load([])
+        await atNoon()
+        XCTAssertTrue(followed.members.isEmpty)
+        XCTAssertEqual(followed.state, .loaded)
+    }
+
+    /// Somebody else is unfollowed after the import has brought a new term, also while the list is being read again.
+    func testUnfollowingSomebodyElseShowsTheNewSeat() async {
+        var rows = [term("BACK", 118, "house", district: "5", end: "2025-01-03", state: "OK")]
+        let gate = Gate()
+        var isSlow = false
+        let followed = FollowedMembers(sources: .init(people: { ids in
+            if isSlow, ids.count == 2 { await gate.wait() }
+            return ids.map { person($0, state: "OK") }
+        }, services: { _ in services(rows) }))
+        func line() -> String? { followed.members.first { $0.id == "BACK" }.map { $0.line(followed.services[$0.id]) } }
+        await followed.load(["BACK", "OTHER"])
+        XCTAssertEqual(line(), "Former House representative, Republican, Oklahoma")
+        rows.append(term("BACK", 119, "senate", state: "OK"))
+        isSlow = true
+        let older = Task { await followed.reload() }
+        while gate.asked == 0 { await Task.yield() }
+        XCTAssertEqual(followed.members.count, 2, "the list stays while it is read again")
+        await followed.load(["BACK"])
+        XCTAssertEqual(line(), "Senator, Republican, Oklahoma")
+        XCTAssertEqual(followed.state, .loaded)
+        gate.open()
+        await older.value
+        XCTAssertEqual(followed.members.map(\.id), ["BACK"])
+        XCTAssertEqual(line(), "Senator, Republican, Oklahoma")
     }
 
     /// Somebody comes back to Congress on January 3. The nightly import brings
@@ -460,7 +489,7 @@ final class FollowedMembersTests: XCTestCase {
         let followed = FollowedMembers(sources: .init(people: { ids in ids.map { person($0, state: "OK") } }, services: { _ in services(rows) }))
         func line() -> String? { followed.members.first.map { $0.line(followed.services[$0.id]) } }
         await followed.load(["BACK"])
-        XCTAssertEqual(line(), "Former House representative, Oklahoma")
+        XCTAssertEqual(line(), "Former House representative, Republican, Oklahoma")
         rows.append(term("BACK", 119, "senate", state: "OK"))
         await followed.load(["BACK"])
         XCTAssertEqual(line(), "Senator, Republican, Oklahoma")
@@ -471,7 +500,7 @@ final class FollowedMembersTests: XCTestCase {
         let rows = [term("LEFT", 119, "senate", end: "2026-07-11", state: "SC"), term("REP", district: "7")]
         let followed = FollowedMembers(sources: .init(people: { ids in ids.map { person($0, state: $0 == "LEFT" ? "SC" : "TX") } }, services: { _ in services(rows) }))
         await followed.load(["LEFT", "REP"])
-        XCTAssertEqual(followed.members.map { $0.line(followed.services[$0.id]) }, ["Former Senator, South Carolina", "House representative, Republican, Texas 7"])
+        XCTAssertEqual(followed.members.map { $0.line(followed.services[$0.id]) }, ["Former Senator, Republican, South Carolina", "House representative, Republican, Texas 7"])
     }
 }
 

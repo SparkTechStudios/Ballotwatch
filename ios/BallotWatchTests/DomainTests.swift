@@ -1158,8 +1158,9 @@ final class PartyTests: XCTestCase {
         }
         let now = Date(timeIntervalSince1970: 1_797_000_000) // December 11, 2026
         XCTAssertEqual(senator.line(MemberService([row("2025-01-03", nil)], now: now)), "Senator, Republican, South Carolina")
-        XCTAssertEqual(senator.line(MemberService([row("2025-01-03", "2026-07-11")], now: now)), "Former Senator, South Carolina")
+        XCTAssertEqual(senator.line(MemberService([row("2025-01-03", "2026-07-11")], now: now)), "Former Senator, Republican, South Carolina")
         XCTAssertEqual(senator.line(nil), "U.S. Senate, Republican, South Carolina")
+        XCTAssertEqual(member("house", "TX", "7", "D").line(MemberService([row("2025-01-03", "2026-07-11")], now: now)), "Former House representative, Democrat, Texas")
     }
 }
 

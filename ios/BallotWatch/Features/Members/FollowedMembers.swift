@@ -18,22 +18,25 @@ final class FollowedMembers: ObservableObject {
     @Published private(set) var state: State = .loading
 
     private let sources: Sources
-    /// Whose seats were read last.
-    private var read: Set<String> = []
+    /// Whom the reader follows now.
+    private var ids: Set<String> = []
     /// Counts the reads. An answer to an older one changes nothing.
     private var reads = 0
-    /// A new Congress has begun since these seats were read, or their dates could not be.
-    private var isStale = false
 
     init(sources: Sources = Sources()) { self.sources = sources }
 
-    func load(_ ids: Set<String>, again: Bool = false) async {
+    func load(_ ids: Set<String>) async {
+        self.ids = ids
+        members.removeAll { !ids.contains($0.id) }
+        await reload()
+    }
+
+    /// Reads everybody again while the list stays, because a term can come in overnight. It asks for those who are
+    /// followed at this moment, whatever the list was when the page began to wait for a new Congress.
+    func reload() async {
         reads += 1
         let mine = reads
-        if again { isStale = true }
-        members.removeAll { !ids.contains($0.id) }
-        // Somebody was unfollowed: there is nothing to read. A visit asks again, because a term can come in overnight.
-        if members.count == ids.count, !isStale, ids.isEmpty || ids.isStrictSubset(of: read) { read = ids; state = .loaded; return }
+        guard !ids.isEmpty else { state = .loaded; return }
         state = .loading
         let asked = ids.sorted()
         async let servicesTask = sources.services(asked)
@@ -47,9 +50,7 @@ final class FollowedMembers: ObservableObject {
             // Without the dates everybody stays in the seat that was shown.
             self.services = services.unread ? MemberServices(byID: self.services.byID.merging(services.byID) { $1 }, unread: true) : services
             members = found.map { $0.inSeat(of: self.services[$0.id]) }.sorted { $0.name < $1.name }
-            isStale = services.unread
-            read = ids
-            state = members.count == asked.count && !isStale ? .loaded : .failed
+            state = members.count == asked.count && !services.unread ? .loaded : .failed
         } catch {
             guard mine == reads, !Task.isCancelled else { return }
             state = .failed
@@ -80,16 +81,16 @@ struct FollowedList<Link: View>: View {
             case .loading where followed.members.isEmpty: SkeletonRows(count: min(ids.count, 3), faces: true)
             case .failed:
                 Text("\(problem) Check your connection.").plainType(.body).foregroundStyle(theme.ink2)
-                Button("Try again") { Task { await followed.load(ids) } }.buttonStyle(SecondaryButtonStyle())
+                Button("Try again") { Task { await followed.reload() } }.buttonStyle(SecondaryButtonStyle())
             default: EmptyView()
             }
         }
         .task(id: ids) { await followed.load(ids) }
         .onChange(of: phase) { before, _ in
             // Back to the app, maybe after a night.
-            if before == .background { Task { await followed.load(ids) } }
+            if before == .background { Task { await followed.reload() } }
         }
-        .onNewCongress { await followed.load(ids, again: true) }
+        .onNewCongress { await followed.reload() }
     }
 
     private var problem: String {

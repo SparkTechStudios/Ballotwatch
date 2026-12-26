@@ -246,7 +246,7 @@ struct MethodologyScreen: View {
 
     private static let entries: [(title: String, body: String)] = [
         ("Vote Counts",
-         "A count is shown only when the total is greater than zero and no larger than the chamber it came from: 435 for the House, 100 for the Senate. Where a count is missing or implausible we show nothing rather than a number we can\u{2019}t stand behind. Where the stored counts lag, they are counted again from the members\u{2019} own votes."),
+         "A count is shown only when the total is greater than zero and no larger than the chamber it came from: 100 for the Senate, and 441 for the House, because six delegates vote on amendments with its 435 members. Where a count is missing or implausible we show nothing rather than a number we can\u{2019}t stand behind. Where the stored counts lag, they are counted again from the members\u{2019} own votes."),
         ("Results",
          "Results are the ones in the official records of the House and the Senate. Until we have read one, we say only what the count proves. The election of the Speaker is counted from the votes by name."),
         ("Votes With Their Party",
