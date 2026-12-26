@@ -626,9 +626,8 @@ components:
           type: string
           example: v1
         data_updated_at:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
           description: When the ETL last completed successfully; on every response
         source_url:
           type: string
@@ -655,21 +654,18 @@ components:
         state:
           type: string
         district:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: Null for a senator, a seat for a whole state or territory, and a member whose district is not in the record.
         party:
           type: string
         photo_url:
-          type: string
-          nullable: true
+          type: [string, "null"]
         serving:
           type: [boolean, "null"]
           description: Whether the member sits in Congress now. Null when the record cannot say, for example in the first hours of a new Congress. Lists hold former members too.
         served_until:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: The last day in office, for a member who left. Null otherwise.
         source_url:
           type: string
@@ -686,15 +682,25 @@ components:
         congress:
           type: integer
         policy_area:
-          type: string
-          nullable: true
+          type: [string, "null"]
         introduced_at:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: Introduced date from Congress.gov; null for a bill first seen through a roll call until its bill detail has been fetched.
+        crs_summary:
+          type: [string, "null"]
+          description: The official summary by the Congressional Research Service. Null for most bills.
+        summary:
+          type: [string, "null"]
+          description: What the bill does. The official summary where there is one, otherwise one sentence AI wrote from the bill's official text, otherwise null. Never guessed from the title. summary_source says which it is.
+        summary_source:
+          $ref: "#/components/schemas/SummarySource"
         source_url:
           type: string
+    SummarySource:
+      type: [string, "null"]
+      enum: [crs, ai-bill-text, ai-bill-text-partial, null]
+      description: Who wrote the summary. crs is the official summary by the Congressional Research Service. Every value that starts with ai- was written by AI, from the bill's official text (ai-bill-text) or from the outline and opening of a long one (ai-bill-text-partial). Null when there is no summary.
     Position:
       type: [string, "null"]
       enum: [Yea, Nay, Present, Not Voting, Candidate, null]
@@ -703,8 +709,7 @@ components:
       type: string
       description: Why position is null. Left out otherwise.
     Candidate:
-      type: string
-      nullable: true
+      type: [string, "null"]
       description: Who the member named, spelled as the House Clerk prints it. Null unless position is Candidate.
       example: Johnson (LA)
     Vote:
@@ -727,6 +732,11 @@ components:
           $ref: "#/components/schemas/Member"
         bill:
           $ref: "#/components/schemas/Bill"
+        bill_summary:
+          type: [string, "null"]
+          description: In the list /api/v1/votes, the bill's summary. The same text as summary on the bill.
+        bill_summary_source:
+          $ref: "#/components/schemas/SummarySource"
     PaginatedMembers:
       type: object
       properties:
@@ -806,11 +816,9 @@ components:
           enum: [published, not_published, unavailable]
           description: not_published when docs.house.gov has no schedule for the week (often a recess); unavailable when the upstream request failed
         congress:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
         source_updated_at:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: The schedule's own update-date
         source_url:
           type: string
@@ -823,39 +831,30 @@ components:
             type: object
             properties:
               item_id:
-                type: string
-                nullable: true
+                type: [string, "null"]
               label:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 example: H.R. 4931
               title:
-                type: string
-                nullable: true
+                type: [string, "null"]
               category:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 description: Short procedure name (Suspension, Under a rule, May be considered)
                 example: Suspension
               category_type:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 description: The category heading exactly as published
                 example: Items that may be considered under suspension of the rules
               bill_id:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 example: 119-hr-4931
               bill_path:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 example: /bill/119/hr/4931
               added_at:
-                type: string
-                nullable: true
+                type: [string, "null"]
               recorded_vote:
-                type: object
-                nullable: true
+                type: [object, "null"]
                 description: >
                   The House's latest vote on passage of this bill since the week
                   began, otherwise its latest vote on the bill. Null when there
@@ -870,23 +869,20 @@ components:
                     type: string
                     format: date
                   question:
-                    type: string
-                    nullable: true
+                    type: [string, "null"]
                     example: On Motion to Suspend the Rules and Pass
                   on_passage:
                     type: boolean
                     description: True for a vote on the whole bill or resolution. False for a step such as an amendment or a motion to recommit; the result is then the step's, not the bill's.
                   tally:
-                    type: object
-                    nullable: true
+                    type: [object, "null"]
                     properties:
                       yea:
                         type: integer
                       nay:
                         type: integer
                   result:
-                    type: string
-                    nullable: true
+                    type: [string, "null"]
                     description: The House's official outcome in plain words. Until it has been read, what the tally proves.
                     example: Passed
                   path:
@@ -905,8 +901,7 @@ components:
           type: string
           format: date
         source_url:
-          type: string
-          nullable: true
+          type: [string, "null"]
         bill:
           $ref: "#/components/schemas/Bill"
         summary:

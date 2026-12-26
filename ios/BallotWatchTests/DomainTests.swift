@@ -395,7 +395,7 @@ final class BillKeyTests: XCTestCase {
     /// information, and the UI shows the number alone instead.
     func testDetectsPlaceholderTitle() {
         let placeholder = Bill(
-            id: "119-hr-915", title: "HR 915", introducedAt: nil, summary: nil,
+            id: "119-hr-915", title: "HR 915", introducedAt: nil,
             crsSummary: nil, policyArea: nil, sourceURL: nil, sponsorBioguideID: nil,
             sponsorName: nil, sponsorParty: nil, sponsorState: nil, legislativeStage: nil
         )
@@ -403,7 +403,7 @@ final class BillKeyTests: XCTestCase {
 
         let real = Bill(
             id: "119-hr-915", title: "Clean Water Restoration Act", introducedAt: nil,
-            summary: nil, crsSummary: nil, policyArea: nil, sourceURL: nil,
+            crsSummary: nil, policyArea: nil, sourceURL: nil,
             sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil,
             sponsorState: nil, legislativeStage: nil
         )
@@ -428,14 +428,11 @@ final class BillKeyTests: XCTestCase {
         XCTAssertTrue(BillKey.isRealTitle("SJRES 83", for: key))
     }
 
-    func testPrefersCRSSummaryOverAISummary() {
-        let bill = Bill(
-            id: "119-hr-1", title: "T", introducedAt: nil, summary: "ai text",
-            crsSummary: "official text", policyArea: nil, sourceURL: nil,
-            sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil,
-            sponsorState: nil, legislativeStage: nil
-        )
-        XCTAssertEqual(bill.bestSummary, "official text")
+    /// `bills.summary` held summaries that AI guessed from a title.
+    func testNeverLoadsTheGuessedSummaries() {
+        let columns = BallotWatchAPI.billColumnsFull.components(separatedBy: ", ")
+        XCTAssertTrue(columns.contains("crs_summary"))
+        XCTAssertFalse(columns.contains("summary"))
     }
 }
 

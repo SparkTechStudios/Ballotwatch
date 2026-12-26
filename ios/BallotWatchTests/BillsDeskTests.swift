@@ -15,7 +15,7 @@ final class BillsDeskModelTests: XCTestCase {
     private func dbBill(_ id: String) -> Bill {
         Bill(
             id: id, title: "Clean Water Restoration Act", introducedAt: "2026-12-03",
-            summary: nil, crsSummary: nil, policyArea: nil, sourceURL: nil,
+            crsSummary: nil, policyArea: nil, sourceURL: nil,
             sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil,
             sponsorState: nil, legislativeStage: nil
         )
@@ -411,7 +411,7 @@ final class BillsDeskModelTests: XCTestCase {
     }
 
     private func dated(_ number: Int, _ introduced: String?) -> Bill {
-        Bill(id: "119-hr-\(number)", title: "Bill \(number) Act", introducedAt: introduced, summary: nil, crsSummary: nil, policyArea: nil, sourceURL: nil,
+        Bill(id: "119-hr-\(number)", title: "Bill \(number) Act", introducedAt: introduced, crsSummary: nil, policyArea: nil, sourceURL: nil,
              sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil, sponsorState: nil, legislativeStage: nil)
     }
 
@@ -528,7 +528,7 @@ final class BillsDeskModelTests: XCTestCase {
     func testTheBillThatWasAskedForIsReadOnItsOwn() async {
         let now = BillsFormat.congressMax
         func bill(_ number: Int) -> Bill {
-            Bill(id: "\(now)-hr-\(number)", title: "Bill \(number) Act", introducedAt: "2027-01-0\(number == 1 ? 3 : 4)", summary: nil, crsSummary: nil, policyArea: nil,
+            Bill(id: "\(now)-hr-\(number)", title: "Bill \(number) Act", introducedAt: "2027-01-0\(number == 1 ? 3 : 4)", crsSummary: nil, policyArea: nil,
                  sourceURL: nil, sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil, sponsorState: nil, legislativeStage: nil)
         }
         let matches = (1...130).reversed().map(bill)

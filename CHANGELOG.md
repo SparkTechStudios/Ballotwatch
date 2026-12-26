@@ -3,6 +3,54 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.4.1] - 2026-12-26
+
+### Fixed
+
+- A ZIP code in Puerto Rico, Guam, the Virgin Islands, American Samoa or the Northern Mariana Islands names the delegate. The service that knows ZIP codes has none of these places, so the lookup said to check the ZIP code. The MCP server already had the rule.
+- The letter tool names the delegate of the District of Columbia from a ZIP code alone.
+- The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none. When the Census misses a street in a territory, its ZIP code names the delegate.
+- An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
+- A whole address pasted into a ZIP code field is not taken for a ZIP code. The field kept the first five characters, which can be a house number. A pasted ZIP code with four more digits goes in as before.
+- An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
+- On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
+
+### Removed
+
+- The part of the ZIP code lookup that read a ZIP code or a state out of a whole address. Nothing used it, and it could take a house number for a ZIP code.
+
+## [0.16.4.0] - 2026-12-26
+
+### Added
+
+- In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
+- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts`, which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It writes neither when there are more or fewer than were agreed to, and checks the copy once more right before the deletion. It can put them back.
+
+### Changed
+
+- A bill's `summary` in the API is the official one, otherwise the first sentence of the explanation the website shows, otherwise null. It used to be a summary that AI had guessed from the bill's title. `bill_summary` in the list of votes follows the same rule.
+- A bill page with an explanation written from the bill's text can appear in search results, and it returns its full text without JavaScript. A page that had nothing but a guess no longer can.
+- Structured data on a bill page says when AI wrote the description, and from what.
+- Link previews, share images and the text for search results show the official summary where there is one, like the API. Where AI wrote the sentence, they say so.
+- The nightly import writes an explanation again when the bill has another title since. The old one is not shown, so those bills had none until somebody opened them.
+- `etl/run.ts` stops at an option it does not know. It used to ignore it and start the whole import.
+
+### Fixed
+
+- Bill pages, their Markdown and share images no longer give a summary guessed from the title. Some contradicted the explanation right above them.
+- When the database fails for a moment, a bill page no longer asks search engines to drop it. Share pages, one bill and the search in the API, and the answers of `/api/explain` say that they could not load it. They used to say there was nothing, and caches kept that for up to an hour.
+- An explanation is only used when it names what it was written from: the bill's text or the official summary. One from the official summary is never given out as a summary of the bill's text. The nightly import writes the others again.
+- The API description says which fields can be `null` in the way OpenAPI 3.1 has for it. A strict client took the old way for "never null".
+- On a bill's share image a long title no longer runs into the lines at the bottom.
+- The nightly import starts no more explanations once its time for them is up, also when reading a bill's text took long.
+- The data sources page, `llms.txt` and the methodology say that explanations are written from a bill's official text. They still named the official summary.
+
+### Removed
+
+- The nightly step that wrote a summary from the title of 50 bills, with `npm run etl:enrich`, `--enrich-only`, `--skip-enrich` and the workflow input `skip_enrich`. The explanations written from a bill's text go on as before.
+- The section "Summary" on the bill page the server sends, and in its Markdown, for bills without an official summary. It held the guess.
+- The stored guess in what the website and the iPhone app load. No screen showed it.
+
 ## [0.16.3.0] - 2026-12-26
 
 ### Added

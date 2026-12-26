@@ -46,3 +46,7 @@ speaker-undo-*.sql
 # Files written by etl/memberTerms.ts --sql
 member-terms-*.sql
 member-terms-*.json
+
+# Copies of what AI guessed from titles, and the SQL that deletes it (etl/deleteTitleGuesses.ts --save)
+title-summaries-*
+title-explanations-*

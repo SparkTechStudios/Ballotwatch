@@ -3,7 +3,7 @@ import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
-import { isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
   getSenatorsForState,
@@ -37,6 +37,7 @@ function MyPolitician() {
   const [loadingSenators, setLoadingSenators] = useState(false)
   const [error, setError] = useState(null)
   const [hasSearched, setHasSearched] = useState(!!savedAddress?.state)
+  const [place, setPlace] = useState(null) // the address looked up, in the state it lies in
   const [favorites, setFavorites] = useState([])
   const [services, setServices] = useState(new Map()) // which favorites still serve
   // The newest lookup. Clearing the address or leaving the page ends the one
@@ -96,6 +97,7 @@ function MyPolitician() {
     setLoadingSenators(true)
     setError(null)
     setHasSearched(true)
+    setPlace(null)
     setHouseRep(null)
     setSenators([])
 
@@ -118,7 +120,9 @@ function MyPolitician() {
         resolvedDistrict = districtInfo.district
       } else {
         // Montana has two districts since 2023; see shared/atLargeStates.js.
-        if (isAtLargeState(stateAbbr)) {
+        // The Census misses many streets in the territories: there the ZIP code
+        // settles it, when it says the same as the address.
+        if (isAtLargeState(stateAbbr) || territoryForZip(data.zip) === stateAbbr) {
           resolvedDistrict = '0'
         } else {
           // Can't determine district: just load senators
@@ -128,6 +132,7 @@ function MyPolitician() {
         }
       }
 
+      setPlace({ ...data, state: resolvedState })
       let found = null
       let failed = false
 
@@ -164,14 +169,19 @@ function MyPolitician() {
 
       await Promise.all([housePromise, senatePromise])
       if (ended()) return
-      if (!found && failed) countLookupError(by)
-      else countLookup(by, found)
+      if (!found && failed) {
+        setError('We could not load your representatives. Please try again.')
+        countLookupError(by)
+        return
+      }
+      if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
+      countLookup(by, found)
 
     } catch (err) {
       if (ended()) return
       countLookupError(by)
       console.error('[MyPolitician] Error:', err)
-      setError('We could not find your representatives. Check your address and try again.')
+      setError('We could not load your representatives. Please try again.')
       setLoadingHouse(false)
       setLoadingSenators(false)
     }
@@ -188,6 +198,7 @@ function MyPolitician() {
     setLoadingSenators(false)
     clearUserAddress()
     setFormData({ street: '', city: '', state: '', zip: '' })
+    setPlace(null)
     setHouseRep(null)
     setSenators([])
     setHasSearched(false)
@@ -196,7 +207,9 @@ function MyPolitician() {
 
   const isLoading = loadingHouse || loadingSenators
   const note = hasSearched && !isLoading ? memberListNote() : ''
-  const hasResults = houseRep || senators.length > 0 || note
+  const hasResults = place && (houseRep || senators.length > 0 || note)
+  // The District of Columbia and the territories send a delegate and no senators.
+  const hasSenators = !isDelegateJurisdiction(place?.state)
 
   return (
     <div className="my-politician">
@@ -207,7 +220,7 @@ function MyPolitician() {
       />
       <div className="page-header">
         <h1>Find Your Representatives</h1>
-        <p>Enter your address to find the three people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state.</p>
+        <p>Enter your address to find the people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state, or one delegate in the District of Columbia and the territories.</p>
       </div>
 
       <RepresentativeAddressForm
@@ -246,7 +259,7 @@ function MyPolitician() {
         <div className="representatives-results">
           <h2>Your Representatives</h2>
           <p className="results-subtitle">
-            Representing {formData.street}{formData.city ? `, ${formData.city}` : ''}, {formData.state} {formData.zip}
+            Representing {place.street}{place.city ? `, ${place.city}` : ''}, {place.state} {place.zip}
           </p>
           {note && <p className="results-subtitle">{note}</p>}
 
@@ -259,7 +272,7 @@ function MyPolitician() {
             </div>
           )}
 
-          {(senators.length > 0 || !note) && <div className="rep-section">
+          {hasSenators && (senators.length > 0 || !note) && <div className="rep-section">
             <h3><Term id="senate">U.S. Senate</Term></h3>
             {loadingSenators ? (
               <div className="senators-loading">
@@ -279,7 +292,7 @@ function MyPolitician() {
         </div>
       )}
 
-      {loadingSenators && houseRep && (
+      {hasSenators && loadingSenators && houseRep && (
         <div className="senators-loading-standalone">
           <div className="loading-spinner small"></div>
           <p>Loading senators. This can take a minute.</p>

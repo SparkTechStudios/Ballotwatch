@@ -3,12 +3,12 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { representativesSignupHref } from '../config/cta'
-import { getCongressionalDistrict, getDistrictFromAddress, memberListNote, US_STATES } from '../services/district'
+import { getCongressionalDistrict, getDistrictFromAddress, memberListNote } from '../services/district'
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
-import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -21,7 +21,6 @@ import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import '../styles/MyPolitician.css'
 
-const jurisdictions = [...US_STATES, ...DELEGATE_JURISDICTIONS]
 const HOUSE_DIRECTORY = 'https://www.house.gov/representatives/find-your-representative'
 
 export default function GuestRepresentativeLookup() {
@@ -88,7 +87,8 @@ export default function GuestRepresentativeLookup() {
           return
         }
         const { state, city = '' } = info
-        setForm({ street: '', city, state, zip })
+        // A territory's ZIP code is the whole answer. The address form stays as the reader left it.
+        if (!territoryForZip(zip)) setForm({ street: '', city, state, zip })
         const delegate = isDelegateJurisdiction(state)
         const district = delegate || isAtLargeState(state) ? '0' : null
         const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
@@ -127,7 +127,7 @@ export default function GuestRepresentativeLookup() {
       const district = statewide ? '0' : match?.district ?? null
       const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
       if (left.current) return
-      showMatch({ state, district, delegate, members, address: address.street && match ? address : null }, prompted)
+      showMatch({ state, district, delegate, members, address: address.street && match ? { ...address, state } : null }, prompted)
     } catch {
       if (left.current) return
       setError('We could not load your representatives. Please try again.')
@@ -152,6 +152,9 @@ export default function GuestRepresentativeLookup() {
         setRequest({ zip: value })
       }}
       onAddress={value => {
+        // The delegate of a territory goes when the reader goes on with a ZIP code of another place.
+        const place = territoryForZip(zip)
+        if (place && value && territoryForZip(value) !== place) setResult(null)
         setForm(current => ({ ...current, zip: value }))
         setError('')
         setAddressMode(true)
@@ -165,7 +168,6 @@ export default function GuestRepresentativeLookup() {
       </div>}
       <RepresentativeAddressForm
         formData={form}
-        jurisdictions={jurisdictions}
         isLoading={pending}
         lockFields={pending}
         canSubmit={canSubmit}

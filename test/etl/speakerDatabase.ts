@@ -76,12 +76,14 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
     const test = (column: string, rule: string) => {
       const [, op, value] = /^(\w+)\.(.*)$/s.exec(rule)!
       if (op === 'is' || rule.startsWith('not.is.')) return `"${column}" ${rule.replace(/^not\.is\./, 'IS NOT ').replace(/^is\./, 'IS ')}`
+      const compare = ({ gt: '>', lte: '<=' } as Record<string, string>)[op]
+      if (compare) return `"${column}" ${compare} $${args.push(value)}`
       args.push(op === 'in' ? value.slice(1, -1).split(',') : value)
       const sign = ({ eq: '= $', in: '= ANY ($', like: 'LIKE $', ilike: 'ILIKE $' } as Record<string, string>)[op]
       if (!sign) throw new Error(`operator ${op} is not in this stand-in`)
       return `"${column}"::text ${sign}${args.length}${op === 'in' ? ')' : ''}`
     }
-    const list = (names: string | null) => (names ?? '').split(',').map((n) => `"${n.replace(/"/g, '')}"`).join(', ')
+    const list = (names: string | null) => names === '*' ? '*' : (names ?? '').split(',').map((n) => `"${n.replace(/"/g, '')}"`).join(', ')
     let sql: string
     if (method === 'POST') {
       const rows = JSON.parse(String(init.body))
@@ -103,7 +105,8 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
       }
       const part = (key: string, word: string) => (url.searchParams.has(key) ? `${word} ${url.searchParams.get(key)!.replace('.', ' ')}` : '')
       const which = where.length ? `WHERE ${where.join(' AND ')}` : ''
-      sql = change ? `UPDATE "${table}" SET ${set} ${which} RETURNING *`
+      sql = method === 'DELETE' ? `DELETE FROM "${table}" ${which} RETURNING *`
+        : change ? `UPDATE "${table}" SET ${set} ${which} RETURNING *`
         : `SELECT ${list(url.searchParams.get('select'))} FROM "${table}" ${which} ${part('order', 'ORDER BY')} ${part('limit', 'LIMIT')} ${part('offset', 'OFFSET')}`
     }
     try {

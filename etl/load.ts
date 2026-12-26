@@ -278,7 +278,6 @@ export function mergeBillRow(
     // Incoming wins when it is real; a stub never replaces a real title.
     title: preferRealTitle(b.title, existing?.title) || b.title,
     introduced_at: b.introduced_at || existing?.introduced_at || null,
-    summary: b.summary || existing?.summary || null,
     crs_summary: b.crs_summary || existing?.crs_summary || null,
     policy_area: b.policy_area || existing?.policy_area || null,
     source_url: b.source_url,
@@ -323,7 +322,7 @@ export function groupByColumns(rows: Record<string, unknown>[]): Record<string, 
  * Upserts bills to Supabase.
  *
  * Uses the bill ID as the primary key for conflict resolution. Preserves an
- * existing real title, introduced date, and summaries when the incoming
+ * existing real title, introduced date, and official summary when the incoming
  * record lacks them (see mergeBillRow).
  */
 async function upsertBills(
@@ -351,7 +350,7 @@ async function upsertBills(
     const existingBills = new Map<string, Partial<Bill>>();
     const { data: existing, error: readError } = await supabase
       .from('bills')
-      .select('id, title, introduced_at, summary, crs_summary, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage')
+      .select('id, title, introduced_at, crs_summary, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage')
       .in('id', batch.map((b) => b.id));
     if (readError) {
       result.errors.push(`Bills read error (existing rows left untouched, new ids inserted only): ${readError.message}`);
@@ -943,60 +942,4 @@ export async function getExistingCounts(
   }
 
   return counts;
-}
-
-/**
- * Fetches bills that need AI summaries.
- */
-export async function getBillsNeedingSummaries(
-  config: ETLConfig,
-  limit: number = 50
-): Promise<Bill[]> {
-  const supabase = getSupabaseClient(config);
-
-  try {
-    const { data, error } = await supabase
-      .from('bills')
-      .select('*')
-      .is('summary', null)
-      .limit(limit);
-
-    if (error) {
-      logger.error('Failed to fetch bills needing summaries', error);
-      return [];
-    }
-
-    return data as Bill[];
-  } catch (error) {
-    logger.error('Error fetching bills needing summaries', error);
-    return [];
-  }
-}
-
-/**
- * Updates a bill's summary after AI enrichment.
- */
-export async function updateBillSummary(
-  config: ETLConfig,
-  billId: string,
-  summary: string
-): Promise<boolean> {
-  const supabase = getSupabaseClient(config);
-
-  try {
-    const { error } = await supabase
-      .from('bills')
-      .update({ summary })
-      .eq('id', billId);
-
-    if (error) {
-      logger.error(`Failed to update summary for bill ${billId}`, error);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    logger.error(`Error updating bill summary for ${billId}`, error);
-    return false;
-  }
 }

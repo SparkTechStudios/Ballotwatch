@@ -59,9 +59,11 @@ const openDesk = async (id) => {
       </Routes>
     </MemoryRouter>,
   )
-  const drawer = await screen.findByRole('dialog', { name: `Desk ${id}` })
-  await within(drawer).findByText('Through this desk')
-  await vi.waitFor(() => expect(drawer).not.toHaveTextContent('Loading history'))
+  // A busy machine needs more than the usual second for a chamber of desks.
+  const patient = { timeout: 4000 }
+  const drawer = await screen.findByRole('dialog', { name: `Desk ${id}` }, patient)
+  await within(drawer).findByText('Through this desk', undefined, patient)
+  await vi.waitFor(() => expect(drawer).not.toHaveTextContent('Loading history'), patient)
   return drawer
 }
 

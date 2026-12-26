@@ -243,7 +243,6 @@ struct Bill: Codable, Identifiable, Hashable, Sendable {
     let id: String          // "119-hr-1234"
     let title: String
     let introducedAt: String?
-    let summary: String?
     let crsSummary: String?
     let policyArea: String?
     let sourceURL: String?
@@ -260,7 +259,7 @@ struct Bill: Codable, Identifiable, Hashable, Sendable {
     var cosponsorCount: Int? { cosponsors?.first?.count }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, summary, cosponsors
+        case id, title, cosponsors
         case introducedAt = "introduced_at"
         case crsSummary = "crs_summary"
         case policyArea = "policy_area"
@@ -281,13 +280,6 @@ struct Bill: Codable, Identifiable, Hashable, Sendable {
     var hasRealTitle: Bool { BillKey.isRealTitle(title, for: key) }
 
     var sponsor: Party { Party(raw: sponsorParty) }
-
-    /// Prefer the official CRS summary; the AI summary is the fallback.
-    var bestSummary: String? {
-        if let c = crsSummary, !c.trimmed.isEmpty { return c }
-        if let s = summary, !s.trimmed.isEmpty { return s }
-        return nil
-    }
 
     var introducedDate: Date? { DateParsing.date(from: introducedAt) }
 }
