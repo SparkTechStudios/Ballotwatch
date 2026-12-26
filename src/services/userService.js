@@ -21,15 +21,19 @@ const saveUserData = (data) => {
 }
 
 // Save user address. The newest one wins, so nothing older may still be waiting.
-// A lookup says when it was `asked`: it can end after the reader has left a newer
-// address for a sign-up, and then saves nothing.
-export const saveUserAddress = (address, asked = Date.now()) => {
-  if (heldSince() > asked) return address
+export const saveUserAddress = (address) => {
   dropHeldAddress()
   const data = getUserData()
   data.address = address
   saveUserData(data)
   return address
+}
+
+// The address that is saved and the one that waits for a sign-up, as one text. A
+// lookup takes a while. When this has changed by the time it ends, the reader has
+// saved or cleared a newer one, perhaps in another tab, and the lookup saves nothing.
+export const addressesNow = () => {
+  try { return JSON.stringify([getUserAddress(), localStorage.getItem(PENDING_ADDRESS_KEY)]) } catch { return '' }
 }
 
 // A visitor asked to save an address before having an account. It waits here,
@@ -41,9 +45,6 @@ const PENDING_ADDRESS_KEY = 'bw-pending-address'
 const PENDING_LIFETIME = 30 * 60 * 1000
 export const holdAddress = (address, key) => {
   try { localStorage.setItem(PENDING_ADDRESS_KEY, JSON.stringify({ key, address, expires: Date.now() + PENDING_LIFETIME })) } catch { /* storage unavailable */ }
-}
-function heldSince() {
-  try { return JSON.parse(localStorage.getItem(PENDING_ADDRESS_KEY)).expires - PENDING_LIFETIME } catch { return 0 }
 }
 function dropHeldAddress() {
   try { localStorage.removeItem(PENDING_ADDRESS_KEY) } catch { /* storage unavailable */ }
