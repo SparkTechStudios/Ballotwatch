@@ -102,6 +102,9 @@ describe('database reads', () => {
     expect(await readCandidateCount(db, 'house-119-1-2')).toEqual([])
     db.responses.votes = { data: null, error: { message: 'TypeError: fetch failed' } }
     await expect(readCandidateCount(db, 'house-119-1-2')).rejects.toThrow('fetch failed')
+    // An error page can repeat the address that was asked for, and the column stands in it.
+    db.responses.votes = { data: null, error: { message: '502 Bad Gateway: /rest/v1/votes?select=position,candidate&position=eq.Candidate' } }
+    await expect(readCandidateCount(db, 'house-119-1-2')).rejects.toThrow('502')
     // In a list of a member's votes that ballot has no result then, and the list stays.
     expect(await withCandidateCounts(db, [{ id: 'house-119-1-2', question: QUESTION }])).toEqual([{ id: 'house-119-1-2', question: QUESTION, candidates: [] }])
   })

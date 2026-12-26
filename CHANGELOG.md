@@ -68,7 +68,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A member with no yes or no vote yet has no figure for voting with their party. On the first days of a Congress, when there may only be votes for Speaker, it would have said 0% for everybody. The API gives null.
 - The home page's latest recorded vote can be the election of the Speaker, with its count and result, instead of an older yes and no vote.
 - Votes of one day stand in the order of their roll call numbers on the home page, This Week and the record card, and the new Congress above the old one on January 3. Without that the first of several ballots for Speaker could stand as the latest vote.
-- When the count of a ballot cannot be read, the home page leaves its votes out for that moment. It would have shown the ballot before it as the latest vote.
+- When the count of a ballot cannot be read, the home page leaves its votes out for that moment. While the names of the newest election are not in yet, or the newest ballot elected nobody, it names no latest vote: the ballot that decides it may still be missing. The list of recent votes has them all.
+- When a roll call for Speaker cannot be saved, the daily update does not save its votes either. The next run saves both.
 - In the MCP tools, `get_member` gives null for voting with their party before the first yes or no vote, as the API does, and its latest votes stand in the order of their numbers.
 - "The Record, Up Front" on a member's page is about one Congress. The figure for breaking with their party could come from the Congress before, and the heading named the Congress of the ideology estimate. The estimate now says which Congress it is from when that is another one. The iPhone app no longer fills in the party figure from the Congress before either.
 - A list of votes the daily update could not read counts as a failed update, not as a day without votes.

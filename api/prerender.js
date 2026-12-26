@@ -277,7 +277,7 @@ export default async function handler(req, res) {
 
     const cache = data.kind === 'home'
       ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
-      : data.kind === 'this-week' ? (data.schedule || data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
+      : data.kind === 'this-week' ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
         : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : withinCongress(PAGE_CACHE)
 
     // The app-shell pages (/all, /bills, /my-representative, /auth) have no text view.

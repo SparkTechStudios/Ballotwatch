@@ -86,7 +86,7 @@ export function TermsText({ H = 'h2' }) {
         <div className="ip-inner">
           <H>Accounts And Acceptable Use</H>
           <p>
-            An account is free. You need one for the site’s tools (saved representatives, the members list, the bills browser, the
+            An account is free. You need one for the site’s tools (saved representatives, the searchable members list, the bills browser, the
             district map, the shutdown tracker, campaign-finance comparison and AI Congress). Member profiles, record cards, bills,
             votes, the representative lookup, the iPhone app and the public API don’t need one. Keep your account credentials
             secure and give accurate information. Don’t try to break, overload, or get

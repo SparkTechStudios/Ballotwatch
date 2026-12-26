@@ -18,16 +18,18 @@ let db: PGlite
 let sent: Sent[] = []
 let officialResults: Map<string, string> | undefined
 let beforeWrite: (() => Promise<unknown>) | null = null
+let rollCallsFail = false
 beforeAll(async () => {
   db = await openDatabase()
   vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
     if (beforeWrite && args[1]?.method === 'POST' && /\/votes\b/.test(String(args[0]))) await beforeWrite()
+    if (rollCallsFail && args[1]?.method === 'POST' && /\/roll_calls\b/.test(String(args[0]))) return Response.json({ code: '57014', message: 'statement timeout' }, { status: 500 })
     return postgrest(db, sent)(...args)
   })
   for (const level of ['error', 'warn', 'info'] as const) vi.spyOn(logger, level).mockImplementation(() => {})
 }, DATABASE_START)
 afterAll(async () => { vi.unstubAllGlobals(); vi.restoreAllMocks(); await db.close() })
-beforeEach(async () => { await resetTables(db); await db.exec(MIGRATION); sent = []; beforeWrite = null; officialResults = undefined; vi.mocked(logger.warn).mockClear() })
+beforeEach(async () => { await resetTables(db); await db.exec(MIGRATION); sent = []; beforeWrite = null; rollCallsFail = false; officialResults = undefined; vi.mocked(logger.warn).mockClear() })
 
 const load = async (...calls: any[]) => {
   sent = []
@@ -80,6 +82,19 @@ it('leaves nothing behind when one row fails', async () => {
   const { result } = await load(rollCall(2, ANSWERS))
   expect(result.errors).toEqual(['Votes upsert error: connection lost'])
   expect(await stored()).toEqual([])
+})
+
+it('saves no ballot whose roll call could not be saved, and both on the next run', async () => {
+  const calls = [rollCall(2, ANSWERS), rollCall(3, Array(434).fill('Yea'), { question: 'On Passage' })]
+  rollCallsFail = true
+  const { result } = await load(...calls)
+  expect(result.errors).toEqual(['Roll calls upsert error: statement timeout', `Votes: ${ID} was not saved, because its roll call was not`])
+  expect(await stored()).toEqual([])
+  expect(await query(db, 'SELECT DISTINCT roll_call_id FROM votes')).toEqual([{ roll_call_id: 'house-118-1-3' }]) // other votes load as before
+  rollCallsFail = false
+  expect((await load(...calls)).result.errors).toEqual([])
+  expect((await stored()).map((r) => r.candidate ?? r.position)).toEqual(ANSWERS)
+  expect(await query(db, 'SELECT id FROM roll_calls ORDER BY id')).toEqual([{ id: ID }, { id: 'house-118-1-3' }])
 })
 
 it('adds nothing when another run saves a row between the look and the write', async () => {

@@ -23,7 +23,7 @@ function ContactLine() {
 export const privacyLede = (
   <>
     Member profiles, record cards, bills, roll call votes, this week’s votes, the representative lookup and the
-    iPhone app need no account. The site’s tools (saved representatives, the members list, the bills browser, the district
+    iPhone app need no account. The site’s tools (saved representatives, the searchable members list, the bills browser, the district
     map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page
     explains, in plain language, the small amount of information we do handle and why.
   </>
@@ -95,7 +95,7 @@ export function PrivacyText({ H = 'h2' }) {
         <div className="ip-inner">
           <H>Accounts</H>
           <p>
-            An account is free. You need one for the site’s tools (saved representatives, the members list, the bills browser, the
+            An account is free. You need one for the site’s tools (saved representatives, the searchable members list, the bills browser, the
             district map, the shutdown tracker, campaign-finance comparison and AI Congress) and for an API
             key. Member profiles, record cards, bills, votes, the representative lookup and the iPhone app don’t need one. Accounts are handled by Supabase
             Auth. It stores your email address and a hash of your password, never the password itself, and we keep a
@@ -214,9 +214,9 @@ export function PrivacyText({ H = 'h2' }) {
           <p>
             When a program uses one of the MCP server’s tools, we also log the tool and its short inputs, such as a bill
             number, a search or a ZIP code, with the name of the program, its country and that hashed IP. The street
-            address given to look up representatives is not logged. If an address is typed into a search instead, we
-            take out the numbers that look like a house number, but the rest is logged. When we recognize an AI
-            assistant or AI crawler reading this site, we log the web address it asked for in the same way.
+            address given to look up representatives is not logged. If you type an address into a search instead, we
+            try to remove house numbers, but the log may contain your full address. When we recognize an AI assistant
+            or AI crawler reading this site, we log the web address it asked for in the same way.
           </p>
           <p>
             Like any website, our hosting provider (Vercel) and database provider (Supabase) process standard request
