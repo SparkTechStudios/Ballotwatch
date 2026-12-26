@@ -33,6 +33,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "The Record, Up Front" on a member's page is about one Congress. The figure for breaking with their party could come from the Congress before, and the heading named the Congress of the ideology estimate. The estimate now says which Congress it is from when that is another one. The iPhone app no longer fills in the party figure from the Congress before either.
 - A list of votes the daily update could not read counts as a failed update, not as a day without votes.
 
+## [0.16.1.6] - 2026-12-26
+
+### Fixed
+
+- The Bills page opens with the bills where something happened last. It used to sort only the 20 bills whose pages Congress.gov had touched last, so "Latest action" could open with a year-old bill. It now reads 500 before it sorts, and shows 20 at a time.
+- Every list from Congress.gov comes in the order that was asked for. The site sent the order in a form that Congress.gov ignores, without an error: the Bills page, the notable bills and the shutdown tracker's funding bills all read a random part of the list.
+- An answer that comes after the reader has asked for another list is dropped. It used to be added to the new one, so House bills could stand under "Senate bills" or among search results.
+- When Congress.gov does not answer "Load more bills", the list stays as it is and says so. It went on in the database copy, which is in another order, so some bills came twice and others never.
+- Clearing the search box ends "searching...", and a new search no longer shows every loaded bill while it waits.
+- The first 250 bills are asked for once, not twice.
+- A bill that Congress.gov gives twice stands in the list and in the counts once.
+- "Try again" after a search that failed searches again. It used to show the ordinary list under the search term.
+- Searching for a bill by its number finds it as people write it ("H.R. 4821"), and no other bill whose number begins the same way. The bill type counts under "All Congresses" too.
+- The page names the order the bills are in. Bills from the database copy and from a search have no latest action, so they stand by the day they were introduced, and the menu says "Recently introduced".
+- "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
+- A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
+
 ## [0.16.1.4] - 2026-12-26
 
 ### Fixed
