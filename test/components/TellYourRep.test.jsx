@@ -231,6 +231,30 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     expectNoSubmissionAnywhere(container)
   })
 
+  it('saves the state a lookup found, and offers nobody after a change of place that failed', async () => {
+    localStorage.setItem('userData', JSON.stringify({ address: { street: '1 Capitol Ave', city: 'Cheyenne', state: 'VT', zip: '82001' } }))
+    lookups.findMembersForAddress.mockResolvedValueOnce({ state: 'WY', district: '0', members: [{ bioguideId: 'H001096', name: 'Hageman, Harriet', chamber: 'house', state: 'WY', district: '0' }] })
+    render(<TellYourRep context={{ kind: 'bill', ref: 'bill:119-hr-1', label: 'H.R. 1', title: 'A bill', href: '/bill/119/hr/1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Write to your representative/ }))
+    await screen.findByRole('radio', { name: /Harriet Hageman/ })
+    expect(JSON.parse(localStorage.getItem('userData')).address.state).toBe('WY')
+    fireEvent.change(await waitFor(textarea), { target: { value: 'My own words' } })
+
+    lookups.findMembersForAddress.mockResolvedValueOnce(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Change location' }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'ZIP code' }), { target: { value: '00000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
+    await screen.findByText(/couldn't match that location/)
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copy message' })).toBeNull()
+
+    lookups.findMembersForAddress.mockResolvedValueOnce({ state: 'AK', district: '0', members: [{ bioguideId: 'B001323', name: 'Begich, Nick', chamber: 'house', state: 'AK', district: '0' }] })
+    fireEvent.change(screen.getByRole('textbox', { name: 'ZIP code' }), { target: { value: '99501' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
+    await screen.findByRole('radio', { name: /Nick Begich/ })
+    expect(textarea().value).toBe('My own words')
+  })
+
   // Value: protects=the count of lookups, BallotWatch's main number; fails_when=this form's lookups are missing from it, or a failure reads as nobody found;
   //   why_new=only the two lookup pages were counted; seam=the analytics call
   it.each([

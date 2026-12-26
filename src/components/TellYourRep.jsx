@@ -12,7 +12,7 @@ import {
   voteFor,
   candidateFor,
 } from '../utils/tellYourRepDraft'
-import { getUserAddress, saveUserAddress } from '../services/userService'
+import { correctSavedState, getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
 import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
@@ -143,6 +143,8 @@ export default function TellYourRep({ context, members, offered = true }) {
   const resolve = async (address, { save }) => {
     const by = !save ? 'saved' : address.street ? 'address' : 'zip'
     setLookup({ status: 'loading' })
+    // Nobody from the place before stays selected, also when this lookup fails.
+    setFound([])
     setStatus('Finding your members of Congress…')
     try {
       const result = await findMembersForAddress(address)
@@ -162,7 +164,7 @@ export default function TellYourRep({ context, members, offered = true }) {
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
       if (save) {
         saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' })
-      }
+      } else correctSavedState(address, result.state)
       whenSeen(() => countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state))))
     } catch {
       if (!mounted.current) return

@@ -59,6 +59,13 @@ export const getUserAddress = () => {
   return data.address || null
 }
 
+// A lookup found out which state an address really lies in. The saved address
+// gets it too, unless another one was saved since.
+export const correctSavedState = (address, state) => {
+  const saved = getUserAddress()
+  if (state && saved && saved.state !== state && JSON.stringify(saved) === JSON.stringify(address)) saveUserAddress({ ...saved, state })
+}
+
 // Clear user address
 export const clearUserAddress = () => {
   dropHeldAddress()

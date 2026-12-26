@@ -64,6 +64,17 @@ describe('guest representative lookup', () => {
     expect(save).toHaveBeenCalledWith({ street: '123 Main St', city: 'New York', state: 'NY', zip: '10001' }, key)
   })
 
+  it('keeps the state the Census found with the address, not the one that was chosen', async () => {
+    geocode.mockResolvedValue({ state: 'NJ', district: '8' })
+    members.mockResolvedValue([rep, senator])
+    renderGuest()
+    input('Street address', '1 Observer Hwy')
+    submit()
+    fireEvent.click(await screen.findByRole('link', { name: 'Create an account to save' }))
+    expect(geocode).toHaveBeenCalledWith('1 Observer Hwy', 'New York', 'NY', '10001')
+    expect(save).toHaveBeenCalledWith({ street: '1 Observer Hwy', city: 'New York', state: 'NJ', zip: '10001' }, expect.any(String))
+  })
+
   it('shows state senators after an unmatched address and explains how to check the district', async () => {
     geocode.mockResolvedValue(null)
     members.mockResolvedValue([senator])

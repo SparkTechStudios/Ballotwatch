@@ -15,6 +15,7 @@ import {
   saveUserAddress,
   getUserAddress,
   clearUserAddress,
+  correctSavedState,
   getFavorites
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
@@ -118,6 +119,7 @@ function MyPolitician() {
       if (districtInfo?.district) {
         resolvedState = districtInfo.state
         resolvedDistrict = districtInfo.district
+        correctSavedState(data, resolvedState)
       } else {
         // Montana has two districts since 2023; see shared/atLargeStates.js.
         if (hasOneSeat(stateAbbr)) {
@@ -218,7 +220,7 @@ function MyPolitician() {
       />
       <div className="page-header">
         <h1>Find Your Representatives</h1>
-        <p>Enter your address to find the three people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state.</p>
+        <p>Enter your address to find the people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state, or one delegate in the District of Columbia and the territories.</p>
       </div>
 
       <RepresentativeAddressForm

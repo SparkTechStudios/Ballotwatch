@@ -19,7 +19,7 @@ vi.mock('../../src/services/memberTerms', () => ({ getServices: mocks.services }
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: mocks.byDistrict, findMembersForAddress: mocks.byAddress, getMemberContact: async () => ({}) }))
 vi.mock('../../src/services/congress', () => ({ getAllCurrentMembers: mocks.everybody }))
 vi.mock('../../src/services/userService', () => ({
-  getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
+  getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), correctSavedState: vi.fn(), holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
 }))
 vi.mock('@vercel/analytics', () => ({ track: mocks.track }))
 vi.mock('react-simple-maps', () => ({ ComposableMap: ({ children }) => <svg>{children}</svg>, ZoomableGroup: ({ children }) => <g>{children}</g>, Geographies: () => null, Geography: () => null }))

@@ -126,7 +126,7 @@ export default function GuestRepresentativeLookup() {
       const district = statewide ? '0' : match?.district ?? null
       const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
       if (left.current) return
-      showMatch({ state, district, delegate, members, address: address.street && match ? address : null }, prompted)
+      showMatch({ state, district, delegate, members, address: address.street && match ? { ...address, state } : null }, prompted)
     } catch {
       if (left.current) return
       setError('We could not load your representatives. Please try again.')
