@@ -42,3 +42,7 @@ dist-data/
 # Files written by etl/repairSpeakerBallots.ts
 speaker-repair-*.sql
 speaker-undo-*.sql
+
+# Files written by etl/memberTerms.ts --sql
+member-terms-*.sql
+member-terms-*.json

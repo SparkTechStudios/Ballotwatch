@@ -4,6 +4,7 @@ const get = vi.hoisted(() => vi.fn())
 vi.mock('axios', () => ({
   default: { create: () => ({ get, interceptors: { request: { use: vi.fn() } } }) },
 }))
+vi.mock('../../src/services/memberTerms', () => ({ getServices: async () => new Map() }))
 
 import { getHouseRepForDistrict, getSenatorsForState } from '../../src/services/district'
 

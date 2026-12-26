@@ -4,6 +4,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: vi.fn() } 
 
 import { renderPage, injectIntoShell, memberMeta, rollCallMeta, billMeta } from '../../api/_lib/renderPage.js'
 import { renderMarkdown } from '../../api/_lib/markdown.js'
+import { memberService } from '../../shared/memberService.js'
 import { member, rollCall, bill, shell } from '../fixtures/pages.js'
 
 describe('renderPage', () => {
@@ -46,17 +47,17 @@ describe('renderPage', () => {
     expect(person.givenName).toBe('Nancy')
     expect(person.familyName).toBe('Pelosi')
     expect(person.workLocation).toMatchObject({ '@type': 'Place', name: 'California district 11', address: { addressRegion: 'CA' } })
-    expect(person.memberOf).toEqual({ '@type': 'OrganizationRole', memberOf: { '@type': 'Organization', name: 'United States House of Representatives' }, startDate: '2025-01-03' })
+    expect(person.memberOf).toEqual({ '@type': 'OrganizationRole', memberOf: { '@type': 'Organization', name: 'United States House of Representatives' }, startDate: '1987-06-02' })
     expect(person.sameAs).toEqual([member.source_url, member.congress_gov_url])
     const crumbs = blocks.find((b) => b['@type'] === 'BreadcrumbList').itemListElement
     expect(crumbs[1].item).toBe('https://www.ballotwatch.io/members')
     expect(crumbs[2].item).toBe(person.url)
 
-    // A three-word name is ambiguous: no guessed given/family names. No term: plain memberOf.
-    const odd = renderPage(shell, { ...member, name: 'Mary Gay Scanlon', terms: [] })
+    // A three-word name is ambiguous: no guessed given/family names. No term: no claim to a seat.
+    const odd = renderPage(shell, { ...member, name: 'Mary Gay Scanlon', terms: [], service: memberService([]) })
     const p2 = JSON.parse(odd.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1])
     expect(p2.givenName).toBeUndefined()
-    expect(p2.memberOf).toEqual({ '@type': 'Organization', name: 'United States House of Representatives' })
+    expect(p2.memberOf).toBeUndefined()
     // < is escaped so a name cannot close the script tag.
     expect(renderPage(shell, { ...member, name: 'A </script><b> B' })).not.toContain('</script><b>')
   })

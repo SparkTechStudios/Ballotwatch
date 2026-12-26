@@ -8,7 +8,8 @@ export const member = {
   district: '11',
   party: 'Democratic',
   photo_url: 'https://bioguide.congress.gov/bioguide/photo/P/P000197.jpg',
-  terms: [{ congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null }],
+  service: { status: 'serving', since: '1987-06-02', until: null, earlier: [], years: 39, seat: null, seatSince: '1987-06-02', seated: 119, awaiting: null },
+  terms: [{ congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null, span: 'since 2025' }],
   stats: { congress: 119, total_votes: 890, yea_count: 400, nay_count: 380, present_count: 0, not_voting_count: 110, party_loyalty_pct: 94 },
   voteCount: 890,
   votes: [

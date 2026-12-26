@@ -47,6 +47,7 @@ vi.mock('../../etl/load.js', async (importOriginal) => ({
     return { politiciansUpserted: 0, billsUpserted: data.bills.size, rollCallsUpserted: 0, votesInserted: 0, errors: [] }
   },
 }))
+vi.mock('../../etl/memberTerms.js', () => ({ syncMemberTerms: async () => null }))
 vi.mock('../../etl/fetchCRS.js', () => ({ fetchCRSSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/enrichBillsWithAI.js', () => ({ enrichBillsWithSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/computeStats.js', () => ({ computeMemberStats: async () => ({ membersProcessed: 0, errors: [] }) }))

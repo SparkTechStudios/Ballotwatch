@@ -11,6 +11,7 @@ import '../styles/InfoPage.css'
 const COMPUTED = [
   'How we say a vote’s result, such as “Motion agreed to”. The outcome itself is the one in the official record.',
   'Vote counts on a member’s record: votes cast and not voting this Congress.',
+  'How many years a member has served. Time away from Congress does not count.',
   'A bill’s stage (introduced, in committee, passed), read from its latest official action.',
 ]
 
@@ -32,8 +33,8 @@ function DataSourcesPage() {
         <div className="ip-inner">
           <h1 className="ip-title">How We Get Our Data</h1>
           <p className="ip-lede">
-            Everything on {BRAND.name} comes from official public sources, shown as published and linked back to
-            where it came from.
+            Everything on {BRAND.name} comes from public sources, shown as published and linked back to where it
+            came from.
           </p>
         </div>
       </section>

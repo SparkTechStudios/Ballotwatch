@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('axios', () => ({ default: { create: () => ({ get, interceptors: { request: { use: vi.fn() }, response: { use: vi.fn() } } }) } }))
+vi.mock('../../src/services/memberTerms', () => ({ getServices: async () => new Map() }))
 
-// The site matches an address with a member list from Congress.gov, so the
-// district has to be on the lines those members were elected on. Congress.gov
-// can list the new members later than noon on January 3, 2027.
+// The site matches an address with a list of members, so the district has to be
+// on the lines those members were elected on. The list changes at noon on
+// January 3, 2027: from then on nobody of the old Congress is offered
+// (memberList.test.js), even if Congress.gov lists the new members later.
 
 const member = (bioguideId, district) => ({ bioguideId, name: bioguideId, state: 'Texas', district, terms: { item: [{ chamber: 'House of Representatives', startYear: 2025 }] } })
 const LISTS = {
@@ -47,33 +49,38 @@ describe('the lines an address is looked up on', () => {
   })
   afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
   const lookUp = async (city, state) => (await import('../../src/services/district')).getCongressionalDistrict('1 Main St', city, state, '')
-  const represents = async ({ state, district }) => (await (await import('../../src/services/district')).getHouseRepForDistrict(state, district)).bioguideId
+  const represents = async ({ state, district }) => (await (await import('../../src/services/district')).getHouseRepForDistrict(state, district))?.bioguideId
 
-  it.each([
-    ['is empty', 0],
-    ['is still being filled', 200],
-  ])('are the old ones, with the old members, while the new list %s', async (_, count) => {
-    get.mockImplementation(congressGov(count))
+  it('are the old ones, with the old members, until noon on January 3', async () => {
+    vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+    get.mockImplementation(congressGov(535))
     const found = await lookUp('Austin', 'TX')
     expect(found).toEqual({ state: 'TX', district: '37' })
     expect(asked).toEqual(['ACS2025_Current'])
     expect(await represents(found)).toBe('OLD37')
   })
 
-  it('are the new ones once the new members are listed', async () => {
-    get.mockImplementation(congressGov(535))
+  it.each([
+    ['cannot be read', null, undefined],
+    ['is empty', 0, undefined],
+    ['is still being filled', 200, 'NEW10'],
+    ['is whole', 535, 'NEW10'],
+  ])('are the new ones from then on, while the new list %s', async (_, count, member) => {
+    if (count === null) get.mockRejectedValue(new Error('down'))
+    else get.mockImplementation(congressGov(count))
     const found = await lookUp('Austin', 'TX')
     expect(found).toEqual({ state: 'TX', district: '10' })
-    expect(await represents(found)).toBe('NEW10')
+    expect(asked).toEqual(['Current_Current'])
+    expect(await represents(found)).toBe(member)
   })
 
-  it('stay with their members when the list grows old during the lookup', async () => {
-    get.mockImplementation(congressGov(0))
-    meanwhile = () => {
-      get.mockImplementation(congressGov(535))
-      vi.setSystemTime(new Date('2027-01-04T12:10:00Z'))
-    }
-    expect(await represents(await lookUp('Austin', 'TX'))).toBe('OLD37')
+  it('go with their members when the new Congress begins during the lookup', async () => {
+    vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+    get.mockImplementation(congressGov(535))
+    meanwhile = () => vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+    const found = await lookUp('Austin', 'TX')
+    expect(asked).toEqual(['ACS2025_Current', 'Current_Current'])
+    expect(await represents(found)).toBe('NEW10')
   })
 
   it('are the ones Missouri kept, also with the new members', async () => {
@@ -82,7 +89,8 @@ describe('the lines an address is looked up on', () => {
     expect(asked).toEqual(['Current_Current', 'ACS2025_Current'])
   })
 
-  it('are not guessed when the member list cannot be read', async () => {
+  it.each(['2026-12-25T15:00:00Z', '2027-06-01T15:00:00Z'])('are not guessed when the member list cannot be read (%s)', async (day) => {
+    vi.setSystemTime(new Date(day))
     get.mockRejectedValue(new Error('down'))
     await expect(lookUp('Austin', 'TX')).rejects.toThrow('down')
     expect(asked).toEqual([])
@@ -96,9 +104,10 @@ describe('the lines an address is looked up on', () => {
 
   it('are named on every member for the map', async () => {
     const { getAllCurrentMembers } = await import('../../src/services/congress')
-    get.mockImplementation(congressGov(200))
-    expect((await getAllCurrentMembers()).map(m => [m.bioguideId, m.congress])).toEqual([['OLD10', 119], ['OLD37', 119]])
     get.mockImplementation(congressGov(535))
+    vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+    expect((await getAllCurrentMembers()).map(m => [m.bioguideId, m.congress])).toEqual([['OLD10', 119], ['OLD37', 119]])
+    vi.setSystemTime(new Date('2027-01-03T17:00:00Z'))
     expect((await getAllCurrentMembers()).map(m => [m.bioguideId, m.congress])).toEqual([['NEW10', 120], ['NEW37', 120]])
   })
 })

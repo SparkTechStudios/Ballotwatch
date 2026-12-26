@@ -35,6 +35,7 @@ import { buildRollCallId, rollCallPath } from './_lib/rollCallResult.js'
 import { originFrom } from './_lib/request.js'
 import { SITE_ORIGIN as SITE } from './_lib/site.js'
 import { memberPath, parseMemberSegment } from '../shared/memberSlug.js'
+import { withinCongress } from '../shared/congressCalendar.js'
 
 export { originFrom }
 
@@ -239,6 +240,7 @@ function sendHtml(res, html, status, cache, extra = {}) {
 }
 
 export default async function handler(req, res) {
+  const began = new Date()
   const origin = originFrom(req)
   const target = resolveTarget(req.query)
   const markdown = wantsMarkdown(req)
@@ -277,7 +279,7 @@ export default async function handler(req, res) {
     const cache = data.kind === 'home'
       ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
       : data.kind === 'this-week' ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
-        : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : PAGE_CACHE
+        : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : withinCongress(PAGE_CACHE, new Date(), began)
 
     // The app-shell pages (/all, /bills, /my-representative, /auth) have no text view.
     if (markdown && data.kind === 'shell') { res.statusCode = 404; res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.end('No Markdown view of this page\n') }
@@ -300,7 +302,7 @@ export default async function handler(req, res) {
     if (!shell) throw new Error('no shell')
 
     if (data.kind === 'members') {
-      return sendHtml(res, renderMembersPage(shell, data), 200, PAGE_CACHE, { 'X-BallotWatch-Prerender': 'index' })
+      return sendHtml(res, renderMembersPage(shell, data), 200, cache, { 'X-BallotWatch-Prerender': 'index' })
     }
 
     if (data.kind === 'this-week') {
@@ -329,7 +331,7 @@ export default async function handler(req, res) {
     }
 
     const html = renderPage(shell, data)
-    return sendHtml(res, html, 200, PAGE_CACHE, {
+    return sendHtml(res, html, 200, cache, {
       'X-BallotWatch-Prerender': data.indexable ? 'index' : `noindex:${data.noindexReason}`,
       ...(data.indexable ? {} : { 'X-Robots-Tag': 'noindex' }),
     })

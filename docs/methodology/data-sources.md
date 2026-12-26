@@ -30,6 +30,33 @@ and its daily CRS pass fetches placeholder-titled bills first. Until then the
 bill is left out of the sitemap, and it sorts last in the API's bill list and
 search.
 
+## When Members Serve
+
+Source: [congress-legislators](https://github.com/unitedstates/congress-legislators),
+a public-domain list that volunteers keep up to date.
+
+Used for:
+
+- The first and last day of every member's service since 1973
+  (`member_congress_terms`).
+- Who serves now, on the website, in the MCP tools, the open data and the
+  iPhone app.
+
+Every night `etl/memberTerms.ts` compares our table with the list, for the
+Congress that sits and the one before it. `shared/memberService.js` turns a
+member's rows into one of three answers: serving, left, or unknown. Unknown
+makes no claim either way. It covers a row the list does not know, and the
+first hours or days of a Congress, until the list says who was sworn in. Until
+then the site offers only members already confirmed in the new Congress, and
+says that it is still updating.
+
+Caveat: The list is not an official record. In December 2026 we compared it
+with Congress.gov for every member of the 119th Congress, and with the House
+Clerk and the Senate for everybody who joined or left during it. Three first
+days were wrong and are corrected in `etl/memberTerms.ts` (Edward Markey, Lisa
+Murkowski, Ed Case). A few other days differ by one from the official record.
+BallotWatch never says why somebody left.
+
 ## Derived Fields
 
 BallotWatch stores the record as ingested. One field is added when a page is

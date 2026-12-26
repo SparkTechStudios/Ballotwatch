@@ -67,8 +67,16 @@ export function tableOf(rows) {
     like: (v, p) => like(v, p, ''), ilike: (v, p) => like(v, p, 'i'),
     not: (v, op, x) => (op === 'in' ? !x.slice(1, -1).split(',').includes(v) : (v ?? null) !== x),
   }
+  // PostgREST's own text: "and(id.eq.1,day.gt.2025-01-03),id.in.(2,3)"
+  const rules = (text) => [...text.matchAll(/(?:[^,()]|\((?:[^()]|\([^()]*\))*\))+/g)].map((m) => m[0])
+  const holds = (row, rule) => {
+    if (rule.startsWith('and(')) return rules(rule.slice(4, -1)).every((r) => holds(row, r))
+    const [, column, not, op, value] = /^(\w+)\.(not\.)?(\w+)\.(.*)$/.exec(rule)
+    return tests[op](row[column], op === 'in' ? value.slice(1, -1).split(',') : value) !== Boolean(not)
+  }
+  tests.or = (_, row, text) => rules(text).some((rule) => holds(row, rule))
   return ({ ops }) => {
-    let data = rows.filter((row) => ops.every(([op, column, ...rest]) => !tests[op] || tests[op](row[column], ...rest)))
+    let data = rows.filter((row) => ops.every(([op, column, ...rest]) => (op === 'or' ? tests.or(null, row, column) : !tests[op] || tests[op](row[column], ...rest))))
     const count = data.length
     for (const [, column, { ascending = true } = {}] of ops.filter(([op]) => op === 'order').reverse()) {
       data = [...data].sort((a, b) => (a[column] < b[column] ? -1 : a[column] > b[column] ? 1 : 0) * (ascending ? 1 : -1))
