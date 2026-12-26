@@ -11,6 +11,7 @@ import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { recordHeadline, recordPath, recordSeatTitle, speakerVotes, speakerVotesPart } from '../../shared/memberRecord.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { candidateLine, candidateOf } from '../../shared/namedBallot.js'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
 import { absentLine, resultBasis, resultMarkdown, RESULT_SOURCES, tieLine, UNNAMED_BALLOT } from '../../shared/voteWords.js'
 
 function cell(s) {
@@ -32,7 +33,7 @@ export function memberMarkdown(m) {
     `- Sources: ${m.congress_gov_url} · ${m.source_url}`,
     `- Recorded votes: ${m.voteCount}`,
   ]
-  if (m.stats) lines.push(`- ${ord(m.stats.congress)} Congress: ${m.stats.total_votes} votes, ${m.stats.yea_count} yea, ${m.stats.nay_count} nay, ${m.stats.not_voting_count} not voting${speakerVotesPart(speakerVotes(m.stats))}, votes with party ${m.stats.party_loyalty_pct}%`)
+  if (m.stats) lines.push(`- ${ord(m.stats.congress)} Congress: ${m.stats.total_votes} votes, ${m.stats.yea_count} yea, ${m.stats.nay_count} nay, ${m.stats.not_voting_count} not voting${speakerVotesPart(speakerVotes(m.stats))}${partyAgreement(m.stats) === null ? '' : `, votes with party ${partyAgreement(m.stats)}%`}`)
   if (m.updatedAt) lines.push(`- Data updated: ${m.updatedAt}`)
   const tally = memberTallySentence(m)
   if (tally) lines.push('', tally)

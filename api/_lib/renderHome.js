@@ -197,6 +197,7 @@ export function homeMarkdown(data) {
     if (latest.bill) lines.push(`- Bill: ${latest.bill.path ? `[${latest.bill.label}](${SITE}${latest.bill.path})` : latest.bill.label}${latest.bill.title ? ` ${latest.bill.title}` : ''}`)
     if (latest.bill?.sponsor) lines.push(`- Sponsor: [${latest.bill.sponsor.name}](${SITE}${memberPath(latest.bill.sponsor.id, latest.bill.sponsor.name)})`)
     if (latest.tally) lines.push(`- Tally: ${latest.tally.yea} yea, ${latest.tally.nay} nay`)
+    if (latest.candidates) lines.push(`- Votes by name: ${candidateLine(latest.candidates)}`)
     if (latest.result) lines.push(`- Result (${resultBasis(latest)}): ${resultMarkdown(latest)}`)
     lines.push(`- Every member's vote: ${SITE}${rollCallPath(latest.id)}`)
   }

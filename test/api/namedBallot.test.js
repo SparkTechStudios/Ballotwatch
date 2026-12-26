@@ -168,6 +168,26 @@ describe('one member', () => {
     expect(renderMarkdown(record)).toContain('581 votes cast (466 yea, 113 nay, 1 present, 1 for a Speaker candidate), 0 not voting')
   })
 
+  // On January 3 every member has a vote by name and nothing else, and the stored figure is 0.
+  it('says nothing about agreeing with a party before the first yes or no', async () => {
+    seedMember(named)
+    const pages = async () => { const page = await getMemberPage(MEMBER.id); return [text(renderPage(shell, page)), renderMarkdown(page)] }
+    const api = async () => { db.responses.member_stats = { data: [STATS_NOW] }; return (await call(memberStatsHandler, `/api/v1/members/${MEMBER.id}/stats`)).data.stats[0].party_loyalty_pct }
+    let STATS_NOW = { ...STATS, total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, party_loyalty_pct: 0 }
+    db.responses.member_stats = { data: STATS_NOW }
+    for (const out of await pages()) {
+      expect(out).toContain('1 for a Speaker candidate')
+      expect(out).not.toMatch(/votes with party/i)
+    }
+    expect(await api()).toBeNull()
+
+    // A real 0 is a figure: one vote, against the party.
+    STATS_NOW = { ...STATS_NOW, total_votes: 2, nay_count: 1 }
+    db.responses.member_stats = { data: STATS_NOW }
+    for (const out of await pages()) expect(out).toMatch(/votes with party:? 0%/i)
+    expect(await api()).toBe(0)
+  })
+
   it('says "Not recorded" while the ballot has no names, and "Not voting" once it has', async () => {
     seedMember(stale)
     expect((await getMemberPage(MEMBER.id)).votes[0].position).toBeNull()
@@ -196,8 +216,8 @@ describe('the home page and This Week', () => {
   ])('list the ballot with its count and who was elected, never as yes and no', async (rows, count, outcome) => {
     seedLatest(rows)
     const votes = await getHomeVotes()
-    expect(votes.latest).toBeNull()
     expect(votes.recent).toEqual([expect.objectContaining({ tally: null, ...outcome })])
+    expect(votes.latest).toBe(votes.recent[0])
     expect(text(recentVotesHtml(votes.recent))).toContain(`House roll call 2: Election of the Speaker · January 3, 2025 · ${count} · ${outcome.result}`)
 
     const thisWeek = { schedule: { weeks: [] }, votes, updatedAt: null }
@@ -209,6 +229,40 @@ describe('the home page and This Week', () => {
     for (const page of [html, ...markdown]) {
       expect(winners(page)).toEqual([outcome.result])
       expect(page).not.toMatch(/\d+ (yes|yea), \d+ (no|nay)|\| \d+-\d+ \|/)
+    }
+  })
+
+  // On January 3 the newest yes and no is weeks old: an older vote is not "the latest".
+  it('open with the newest vote, by name or by yes and no', async () => {
+    const seedTwo = (rows, passageAt) => {
+      seedLatest(rows)
+      db.responses.roll_calls.data.push({ id: 'house-119-1-9', bill_id: null, question: 'On Passage', description: null, voted_at: passageAt, official_result: 'Passed' })
+      db.responses.roll_calls.data.sort((a, b) => b.voted_at.localeCompare(a.voted_at))
+      db.responses.roll_call_stats = { data: [{ roll_call_id: 'house-119-1-9', rep_yea: 215, dem_nay: 210 }] }
+    }
+    const pages = async () => {
+      const votes = await getHomeVotes()
+      const data = { votes, schedule: { weeks: [] }, updatedAt: null }
+      return { latest: votes.latest, html: text(renderHomePage(shell, data)).match(/The Latest Recorded Vote .*?How each member voted/)[0], md: homeMarkdown(data).match(/## Latest recorded vote[\s\S]*?\n\n## /)[0] }
+    }
+    seedTwo(NO_MAJORITY, '2024-12-20')
+    let home = await pages()
+    expect(home.latest).toMatchObject({ id: ID, tally: null, result: 'No one elected' })
+    for (const out of [home.html, home.md]) {
+      expect(out).toContain('Jeffries 3, McCarthy 2, Biggs 1')
+      expect(out).toContain('No one elected')
+      expect(out).not.toMatch(/On Passage|\d+ (yes|yea)/)
+    }
+    // Nobody is said to have broken with their party on a vote by name.
+    expect(home.latest).not.toHaveProperty('partyBreaks')
+
+    // A newer yes and no leads again, and so does one while the names are not in.
+    for (const [rows, passageAt] of [[ELECTED, '2025-01-07'], [UNREPAIRED, '2024-12-20']]) {
+      seedTwo(rows, passageAt)
+      home = await pages()
+      expect(home.latest).toMatchObject({ id: 'house-119-1-9', tally: { yea: 215, nay: 210 } })
+      expect(home.md).toContain('- Tally: 215 yea, 210 nay')
+      expect(home.md).not.toContain('Votes by name')
     }
   })
 
@@ -429,6 +483,16 @@ describe('until the names are in', () => {
     // The pages say it too.
     expect((await getRecordPage(MEMBER.id)).stats).toMatchObject({ total: 2, cast: 1, notVoting: 1 })
     expect((await getMemberPage(MEMBER.id)).stats).toMatchObject({ total_votes: 2, not_voting_count: 1 })
+  })
+
+  it('nobody is ranked by agreement with a party before their first yes or no', async () => {
+    seed(true)
+    const row = (id, yea, nay, pct) => ({ politician_id: id, congress: 119, total_votes: 12, yea_count: yea, nay_count: nay, present_count: 0, not_voting_count: 0, party_loyalty_pct: pct, politicians: people[id] })
+    db.responses.member_stats = { data: [] }
+    await call(statsHandler, '/api/v1/stats?type=party_loyalty')
+    expect(db.ops('member_stats', 'or')).toEqual([['or', 'yea_count.gt.0,nay_count.gt.0']])
+    db.responses.member_stats = { data: [row('T100001', 9, 3, 100)] }
+    expect((await call(statsHandler, '/api/v1/stats?type=party_loyalty')).data.rankings).toEqual([expect.objectContaining({ politician_id: 'T100001', party_loyalty_pct: 100 })])
   })
 
   it('the MCP filter for missed votes leaves the ballot out and says which', async () => {

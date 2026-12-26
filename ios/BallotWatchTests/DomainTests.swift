@@ -843,6 +843,17 @@ final class MemberStatsTests: XCTestCase {
         )
         XCTAssertNil(stats.participationPct)
     }
+
+    func testNoPartyFigureBeforeTheFirstYesOrNo() {
+        func pct(yea: Int?, nay: Int?) -> Double? {
+            MemberStats(politicianID: "X", congress: 120, totalVotes: 1, yeaCount: yea, nayCount: nay,
+                        presentCount: 0, notVotingCount: 0, partyLoyaltyPct: 0).partyAgreementPct
+        }
+        XCTAssertNil(pct(yea: 0, nay: 0))
+        XCTAssertNil(pct(yea: nil, nay: nil))
+        // One vote, against the party, is a real 0.
+        XCTAssertEqual(pct(yea: 0, nay: 1), 0)
+    }
 }
 
 // MARK: - The election of the Speaker

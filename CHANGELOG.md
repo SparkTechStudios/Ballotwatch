@@ -25,6 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The daily update keeps the name when a member votes for a person, so the January 3, 2027 election loads correctly.
 - An answer that is not known is never read as "Not Voting", on a House roll call or in the iPhone app.
 - Participation on the member page counts a vote for Speaker as a vote cast.
+- A member with no yes or no vote yet has no figure for voting with their party. On the first days of a Congress, when there may only be votes for Speaker, it would have said 0% for everybody. The API gives null.
+- The home page's latest recorded vote can be the election of the Speaker, with its count and result, instead of an older yes and no vote.
+- A list of votes the daily update could not read counts as a failed update, not as a day without votes.
 
 ## [0.16.1.1] - 2026-12-25
 

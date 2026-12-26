@@ -4,6 +4,7 @@ import { computePartyCrossover } from '../services/votingPatterns'
 import { getVotingIdeology } from '../services/voteviewIdeology'
 import '../styles/VotingRecordSummary.css'
 import Term from './Term'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
 
 const CORRECTION_URL = 'https://github.com/Shoberman2/politalapp/issues/new?template=data_correction.yml'
 
@@ -88,7 +89,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
         <dl className="pol-record-stats">
           <div><dt><Term id="rollCall">Recorded votes</Term></dt><dd>{totalVotes || 'Not listed'}</dd></div>
           <div><dt><Term def="The share of recorded votes where this member actually voted yes, no, present or for a Speaker candidate, instead of missing the vote." label="Participation">Participation</Term></dt><dd>{participation == null ? 'Not listed' : `${participation}%`}</dd></div>
-          <div><dt><Term id="voteWithParty">Votes with own party</Term></dt><dd>{stats?.party_loyalty_pct == null ? 'Not listed' : `${Math.round(stats.party_loyalty_pct)}%`}</dd></div>
+          <div><dt><Term id="voteWithParty">Votes with own party</Term></dt><dd>{partyAgreement(stats) === null ? 'Not listed' : `${partyAgreement(stats)}%`}</dd></div>
           <div><dt><Term def="How often this member voted the opposite way from most of their own party." label="Different from party">Breaks from party</Term></dt><dd>{crossover.substantiveCount ? `${crossover.crossoverRate}%` : 'Not listed'}</dd></div>
         </dl>
       </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import VoteDashboard from '../../src/components/VoteDashboard.jsx';
 
@@ -167,5 +167,14 @@ describe('VoteDashboard and a vote by name', () => {
     expect(screen.getByLabelText('Vote not recorded')).toHaveTextContent('Not recorded');
     expect(screen.getByText('100% attendance')).toBeInTheDocument();
     expect([...container.querySelectorAll('.dash-count')].map((n) => n.textContent)).toEqual(['466 Yes', '113 No', '1 Present', '1 By name', '0 Missed']);
+  });
+
+  it('has no figure for agreeing with a party before the first yes or no', async () => {
+    getMemberDashboardData.mockResolvedValue({
+      votes: [{ ...vote, position: 'Candidate', candidate: 'Johnson (LA)' }],
+      stats: { total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }, lastRun: new Date(), isStale: false,
+    });
+    const { container } = renderDashboard();
+    await waitFor(() => expect(container.querySelector('.dash-stat-primary')).toHaveTextContent('Not listedParty-majority match'));
   });
 });

@@ -72,6 +72,20 @@ describe('VotingRecordSummary and a vote by name', () => {
     expect(await screen.findByText('100%')).toBeInTheDocument()
   })
 
+  it('has no figure for agreeing with a party before the first yes or no', async () => {
+    const stats = { total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }
+    services.getMemberDashboardData.mockResolvedValue({ stats, votes: [] })
+    const figure = () => screen.getByText('Votes with own party').closest('div').querySelector('dd').textContent
+    const { unmount } = render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
+    expect(await screen.findByText('100%')).toBeInTheDocument()
+    expect(figure()).toBe('Not listed')
+    unmount()
+    services.getMemberDashboardData.mockResolvedValue({ stats: { ...stats, total_votes: 2, nay_count: 1 }, votes: [] })
+    render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
+    expect(await screen.findByText('100%')).toBeInTheDocument()
+    expect(figure()).toBe('0%')
+  })
+
   it('counts it the same from the votes alone, and leaves out a vote whose name is not on record', async () => {
     const votes = [{ position: 'Candidate', candidate: 'Emmer' }, { position: 'Yea' }, { position: 'Nay' }, { position: 'Not Voting' }, { position: null }]
       .map((v, i) => ({ ...v, roll_call_id: `house-119-1-${i + 2}`, voted_at: '2025-01-03' }))

@@ -14,7 +14,7 @@ const result = (rows) => namedBallotResult(countCandidates(rows))
 describe('what a named ballot is', () => {
   it('is the election of the Speaker and nothing else', () => {
     expect(['Election of the Speaker', 'ELECTION OF SPEAKER'].every(isNamedBallot)).toBe(true)
-    expect(['On Passage', 'On Motion to Adjourn', 'Call of the House', 'Declaring the office of Speaker vacant', '', null, undefined].some(isNamedBallot)).toBe(false)
+    expect(['On Passage', 'On Motion to Adjourn', 'Call of the House', 'Declaring the office of Speaker vacant', 'On Motion to Table the Election of the Speaker', 'Election of the Speaker: Motion to Adjourn', '', null, undefined].some(isNamedBallot)).toBe(false)
   })
 
   it('reads a name only from a vote for a candidate', () => {

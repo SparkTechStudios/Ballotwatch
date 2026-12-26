@@ -29,6 +29,8 @@ async function route(req) {
           )
         `)
         .gt('total_votes', 10)
+        // Nobody agrees or disagrees with a party before the first yes or no vote.
+        .or('yea_count.gt.0,nay_count.gt.0')
         .order('party_loyalty_pct', { ascending: false })
         .limit(limitParam)
 

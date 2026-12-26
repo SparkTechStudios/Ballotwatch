@@ -7,7 +7,8 @@
 // importer, the site, the server pages, the API, the MCP tools and the repair
 // script all read it from here. Pure JavaScript, no imports.
 
-export const NAMED_BALLOT = /election of (the )?speaker/i
+// Not "On Motion to Table the Election of the Speaker": a motion is a yes or no.
+export const NAMED_BALLOT = /^(?!.*\bmotion\b).*election of (the )?speaker/i
 export const CANDIDATE = 'Candidate'
 
 export const isNamedBallot = (question) => NAMED_BALLOT.test(String(question || ''))
