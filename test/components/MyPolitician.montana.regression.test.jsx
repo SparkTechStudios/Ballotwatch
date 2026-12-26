@@ -104,6 +104,17 @@ describe('MyPolitician — a lookup that is still running', () => {
     expect(container.textContent).not.toMatch(/No senators found|U\.S\. Senate/)
   })
 
+  it.each([
+    ['DC', '82001'], ['PR', '82001'], ['PR', ''], ['DC', '20001'],
+  ])('names no delegate of %s for a street the Census misses when the ZIP code is "%s"', async (state, zip) => {
+    district.getCongressionalDistrict.mockResolvedValue(null)
+    district.getSenatorsForState.mockResolvedValue([])
+    renderWithSaved({ street: '2001 Capitol Ave', city: 'Cheyenne', state, zip })
+    await screen.findByText(/We couldn't determine your House district from your address/)
+    await waitFor(() => expect(track.mock.calls.map(([name]) => name)).toEqual(['lookup_no_match']))
+    expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
+  })
+
   it('goes by the state the Census gives, and says so', async () => {
     district.getCongressionalDistrict.mockResolvedValue({ state: 'DC', district: '0' })
     district.getSenatorsForState.mockResolvedValue([])

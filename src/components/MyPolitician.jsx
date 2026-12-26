@@ -3,7 +3,7 @@ import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
-import { hasOneSeat, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
   getSenatorsForState,
@@ -120,7 +120,9 @@ function MyPolitician() {
         resolvedDistrict = districtInfo.district
       } else {
         // Montana has two districts since 2023; see shared/atLargeStates.js.
-        if (hasOneSeat(stateAbbr)) {
+        // The Census misses many streets in the territories: there the ZIP code
+        // settles it, when it says the same as the address.
+        if (isAtLargeState(stateAbbr) || territoryForZip(data.zip) === stateAbbr) {
           resolvedDistrict = '0'
         } else {
           // Can't determine district: just load senators
@@ -172,7 +174,7 @@ function MyPolitician() {
         countLookupError(by)
         return
       }
-      if (!found && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
+      if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
       countLookup(by, found)
 
     } catch (err) {

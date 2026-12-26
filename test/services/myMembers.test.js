@@ -62,37 +62,32 @@ describe('findMembersForAddress', () => {
     expect(district.getHouseRepForDistrict).toHaveBeenCalledWith('AK', '0')
   })
 
-  it('needs no Census match where one seat covers the whole place', async () => {
+  it.each(['PR', 'DC'])('names the delegate of %s by the ZIP code, without the Census, when the address says the same or nothing', async (place) => {
+    district.getDistrictFromAddress.mockResolvedValue({ state: place, district: '0' })
+    for (const state of [place, '']) {
+      expect(await findMembersForAddress({ street: '1 Main St', state, zip: place === 'PR' ? '00901' : '20001' })).toMatchObject({ state: place, district: '0' })
+    }
+    expect(district.getCongressionalDistrict).not.toHaveBeenCalled()
+  })
+
+  // One of the two is left over from an earlier address: the street decides.
+  it.each([['00901', 'PR', 'OR'], ['20001', 'DC', 'DC'], ['00901', 'PR', 'WY']])('names no delegate by the ZIP code %s when the address lies elsewhere', async (zip, place, asked) => {
+    const address = { street: '1 Main St', city: 'Portland', state: asked === 'DC' ? 'OR' : asked, zip }
+    district.getDistrictFromAddress.mockResolvedValue({ state: place, district: '0' })
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'OR', district: '1' })
+    expect(await findMembersForAddress(address)).toMatchObject({ state: 'OR', district: '1' })
+    expect(district.getCongressionalDistrict).toHaveBeenCalledWith('1 Main St', 'Portland', asked, zip)
+    district.getHouseRepForDistrict.mockClear()
+    district.getCongressionalDistrict.mockResolvedValue(null)
+    expect(await findMembersForAddress(address)).toMatchObject({ state: asked, district: null })
+    expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
+  })
+
+  it('names no delegate for an address the Census misses when its ZIP code could not be checked', async () => {
+    district.getDistrictFromAddress.mockRejectedValue(new Error('503'))
     district.getCongressionalDistrict.mockResolvedValue(null)
     district.getSenatorsForState.mockResolvedValue([])
-    for (const state of ['PR', 'DC', 'WY']) {
-      expect(await findMembersForAddress({ street: '1 Main St', state })).toEqual({ state, district: '0', members: [house] })
-    }
-    expect(await findMembersForAddress({ street: '1 Main St', state: 'CA' })).toMatchObject({ district: null, members: [] })
-  })
-
-  it.each([['OR', '00901', 'PR'], ['OR', '82001', 'WY'], ['VT', '82001', 'WY']])('names nobody by guess when the address says %s and its ZIP code %s lies in %s', async (state, zip, zipState) => {
-    const address = { street: '1 Main St', city: 'Portland', state, zip }
-    district.getDistrictFromAddress.mockResolvedValue({ state: zipState, district: '0' })
-    // The Census settles it, whichever of the two was right.
-    for (const right of [state, zipState]) {
-      district.getCongressionalDistrict.mockResolvedValue({ state: right, district: '1' })
-      expect(await findMembersForAddress(address)).toMatchObject({ state: right, district: '1' })
-      expect(district.getHouseRepForDistrict).toHaveBeenLastCalledWith(right, '1')
-    }
-    expect(district.getDistrictFromAddress).not.toHaveBeenCalled()
-    district.getHouseRepForDistrict.mockClear()
-    district.getSenatorsForState.mockClear()
-    district.getCongressionalDistrict.mockResolvedValue(null)
-    expect(await findMembersForAddress(address)).toBeNull()
-    expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
-    expect(district.getSenatorsForState).not.toHaveBeenCalled()
-  })
-
-  it('goes by the state when the Census misses the street and the ZIP code agrees', async () => {
-    district.getCongressionalDistrict.mockResolvedValue(null)
-    district.getDistrictFromAddress.mockResolvedValue({ state: 'OR', district: null, needsDistrict: true })
-    expect(await findMembersForAddress({ street: '1 Main St', city: 'Portland', state: 'OR', zip: '97204' })).toEqual({ state: 'OR', district: null, members: sens })
+    expect(await findMembersForAddress({ street: '2001 Capitol Ave', city: 'Cheyenne', state: 'DC', zip: '82001' })).toEqual({ state: 'DC', district: null, members: [] })
   })
 
   // REGRESSION: Montana (two districts since 2023) was treated as at-large.

@@ -9,7 +9,7 @@ import {
   getSenatorsForState,
 } from './district'
 import { getMemberDetails } from './congress'
-import { hasOneSeat } from '../../shared/atLargeStates.js'
+import { hasOneSeat, isAtLargeState, territoryForZip } from '../../shared/atLargeStates.js'
 
 /**
  * @param {{ street?: string, city?: string, state?: string, zip?: string }} address
@@ -23,30 +23,28 @@ export async function findMembersForAddress(address) {
   let state = address.state ? String(address.state).trim().toUpperCase() : null
   let district = null
 
-  // The Census finds a street also with the ZIP code of an earlier address next to it.
-  const lookUpStreet = async () => {
-    const cd = await getCongressionalDistrict(street, city, state, zip)
-    if (cd?.district == null) return
-    district = String(cd.district)
-    if (cd.state) state = cd.state
-  }
-  if (street && state) await lookUpStreet()
-
-  if (district == null && /^\d{5}$/.test(zip)) {
+  if (/^\d{5}$/.test(zip)) {
     // Without a state there is nothing to go on when the ZIP service is down.
     const info = await getDistrictFromAddress(zip).catch((error) => { if (!state) throw error; return null })
-    if (info?.state && info.state !== state) {
-      // The address says one state and its ZIP code another. One of them is old
-      // or wrong, and a letter to the wrong person is worse than asking again.
-      if (street && state) return null
+    // The address can name another state than its ZIP code, when one of them is
+    // left over from an earlier address. Then no delegate is named by the ZIP
+    // code alone: one of a territory is passed over, and the street decides.
+    const agrees = !state || info?.state === state
+    if (info?.state && (agrees || !territoryForZip(zip))) {
       state = info.state
-      if (street) await lookUpStreet()
+      // One House seat for the whole place needs no street. Montana and the
+      // other states with several districts need the one below.
+      if (info.district != null && (isAtLargeState(state) || (agrees && hasOneSeat(state)))) district = String(info.district)
     }
   }
 
-  // One seat for the whole place needs no street, and the Census can miss one.
-  // Montana and the other states with several districts need it.
-  if (district == null && hasOneSeat(state)) district = '0'
+  if (street && state && district == null) {
+    const cd = await getCongressionalDistrict(street, city, state, zip)
+    if (cd?.district != null) {
+      district = String(cd.district)
+      if (cd.state) state = cd.state
+    }
+  }
 
   if (!state) return null
   const members = await findMembersForDistrict(state, district)

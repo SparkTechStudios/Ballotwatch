@@ -9,9 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A ZIP code in Puerto Rico, Guam, the Virgin Islands, American Samoa or the Northern Mariana Islands names the delegate. The service that knows ZIP codes has none of these places, so the lookup said to check the ZIP code. The MCP server already had the rule.
 - The letter tool names the delegate of the District of Columbia from a ZIP code alone.
-- The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none.
-- Where one House seat covers the whole place, the letter tool names its member also when the Census does not find the street.
-- The letter tool goes by the street of a saved address first. When the Census does not know the street, and the ZIP code lies in another state than the address, it asks for the place again. It went by the ZIP code, also by one left over from an earlier address, and could name somebody from there.
+- The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none. When the Census misses a street in a territory, its ZIP code names the delegate.
 - An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
 - An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
 - In the letter tool, nobody from the place before stays selected after a change of location that found nobody.
