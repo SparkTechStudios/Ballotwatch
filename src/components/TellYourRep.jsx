@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { track } from '@vercel/analytics'
 import { copyTextToClipboard } from '../utils/clipboard'
-import { pasteZip } from '../utils/pasteZip'
+import { zipOnly } from '../utils/zipOnly'
 import { resolveContact } from '../utils/contactUrl'
 import {
   buildScaffold,
@@ -13,7 +13,7 @@ import {
   voteFor,
   candidateFor,
 } from '../utils/tellYourRepDraft'
-import { addressesNow, getUserAddress, saveUserAddress } from '../services/userService'
+import { addressChanges, getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
 import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
@@ -143,7 +143,7 @@ export default function TellYourRep({ context, members, offered = true }) {
 
   const resolve = async (address, { save }) => {
     const by = !save ? 'saved' : address.street ? 'address' : 'zip'
-    const before = addressesNow()
+    const changes = addressChanges()
     setLookup({ status: 'loading' })
     // Nobody from the place before stays selected, also when this lookup fails.
     setFound([])
@@ -164,7 +164,7 @@ export default function TellYourRep({ context, members, offered = true }) {
       setLookup({ status: 'ready', state: result.state, district: result.district, note: memberListNote() })
       setShowLocationForm(false)
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
-      if (save && addressesNow() === before) {
+      if (save && addressChanges() === changes) {
         saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' })
       }
       whenSeen(() => countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state))))
@@ -341,7 +341,7 @@ export default function TellYourRep({ context, members, offered = true }) {
                 maxLength={5}
                 value={zip}
                 onChange={(e) => setZip(e.target.value.replace(/\D/g, '').slice(0, 5))}
-                onPaste={(e) => pasteZip(e, setZip)}
+                {...zipOnly(setZip)}
                 required
               />
             </div>

@@ -1,6 +1,6 @@
 import { US_STATES } from '../services/district'
 import { DELEGATE_JURISDICTIONS } from '../../shared/atLargeStates.js'
-import { pasteZip } from '../utils/pasteZip'
+import { zipOnly } from '../utils/zipOnly'
 
 const jurisdictions = [...US_STATES, ...DELEGATE_JURISDICTIONS]
 
@@ -69,7 +69,7 @@ export default function RepresentativeAddressForm({
               type="text"
               value={formData.zip}
               onChange={onChange}
-              onPaste={(event) => pasteZip(event, (zip) => onChange({ target: { name: 'zip', value: zip } }))}
+              {...zipOnly((zip) => onChange({ target: { name: 'zip', value: zip } }))}
               placeholder="12345"
               className="form-input field"
               maxLength={5}

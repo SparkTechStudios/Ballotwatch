@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CTA_LABEL } from '../config/cta'
 import { recordPilotStart } from '../services/lookupPilot'
-import { pasteZip } from '../utils/pasteZip'
+import { zipOnly } from '../utils/zipOnly'
 
 export default function ZipLookup({ onZip, onAddress, pending, error, initialZip }) {
   const [invalid, setInvalid] = useState(false)
@@ -27,7 +27,7 @@ export default function ZipLookup({ onZip, onAddress, pending, error, initialZip
         <input className="form-input field" id="zip" name="zip" inputMode="numeric" maxLength={5}
           placeholder="12345" autoComplete="postal-code" defaultValue={initialZip} disabled={pending} aria-invalid={invalid}
           onChange={() => setInvalid(false)}
-          onPaste={(event) => pasteZip(event, (zip) => { event.currentTarget.value = zip; setInvalid(!zip) })} />
+          {...zipOnly((zip, field) => { field.value = zip; setInvalid(!zip) })} />
       </div>
       {(invalid || error) && <div className="error-message" role="alert">
         {invalid ? 'Enter a five-digit ZIP code.' : error}

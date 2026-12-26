@@ -23,23 +23,26 @@ const FIELDS = {
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 const field = () => screen.findByLabelText('ZIP code')
-// False when the field takes the text itself, not the browser.
 const paste = async (text) => fireEvent.paste(await field(), { clipboardData: { getData: () => text } })
+const drop = async (text) => fireEvent.drop(await field(), { dataTransfer: { getData: () => text } })
 
-describe.each(Object.entries(FIELDS))('what is pasted into the ZIP field of %s', (_, show) => {
+describe.each(Object.entries(FIELDS))('what is pasted or dropped into the ZIP field of %s', (_, show) => {
   beforeEach(show)
 
   it.each([
+    ['97201', '97201'],
     [' 00901-1234\n', '00901'],
     ['96910 Main St, Portland, OR 97201', ''], // Guam has the ZIP code 96910
     ['PO Box 96910', ''],
-  ])('%j gives "%s", never a house number or a box', async (text, zip) => {
-    expect(await paste(text)).toBe(false)
-    expect((await field()).value).toBe(zip)
-  })
-
-  it('digits go in as always', async () => {
-    expect(await paste('97201')).toBe(true)
+    ['969101', ''],
+    ['969', ''],
+  ])('%j gives "%s", never the beginning of something else', async (text, zip) => {
+    for (const put of [paste, drop]) {
+      await paste('05401')
+      // False: the field took the text itself, so the browser puts nothing in.
+      expect(await put(text)).toBe(false)
+      expect((await field()).value).toBe(zip)
+    }
   })
 })
 

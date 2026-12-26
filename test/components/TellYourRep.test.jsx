@@ -232,23 +232,24 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     expectNoSubmissionAnywhere(container)
   })
 
+  const BURLINGTON = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
+  const hold = () => holdAddress(BURLINGTON, 'mine')
   it.each([
-    ['waits for a sign-up', () => {}, null, true],
-    ['was saved by a sign-up', () => claimHeldAddress('/my-representative?kept=mine'), 'Burlington', false],
-    ['was cleared', () => clearUserAddress(), null, false],
-  ])('saves nothing over a newer address that %s while it looked', async (_, then, city, waits) => {
-    saveUserAddress({ street: '9 Old St', city: 'Reno', state: '', zip: '' })
+    ['waits for a sign-up', hold, null, true],
+    ['was saved by a sign-up', () => { hold(); claimHeldAddress('/my-representative?kept=mine') }, 'Burlington', false],
+    ['was thrown away by the sign-in of somebody else', () => { hold(); claimHeldAddress('/my-representative') }, null, false],
+    ['was saved and cleared again', () => { saveUserAddress(BURLINGTON); clearUserAddress() }, null, false],
+  ])('saves nothing over a newer address that %s while it looked', async (_, meanwhile, city, waits) => {
     let answer
     lookups.findMembersForAddress.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
     render(<TellYourRep context={{ kind: 'bill', ref: 'bill:119-hr-1', label: 'H.R. 1', title: 'A bill', href: '/bill/119/hr/1' }} />)
     fireEvent.click(screen.getByRole('button', { name: /Write to your representative/ }))
     fireEvent.change(await screen.findByRole('textbox', { name: 'ZIP code' }), { target: { value: '00901' } })
     fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
-    if (waits || city) holdAddress({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }, 'mine')
-    then()
+    meanwhile()
     answer({ state: 'PR', district: '0', members: [{ bioguideId: 'H001103', name: 'Hernández, Pablo Jose', chamber: 'house', state: 'PR', district: '0' }] })
     await screen.findByRole('radio', { name: /Hernández/ })
-    expect(getUserAddress()?.city ?? null).toBe(waits ? 'Reno' : city)
+    expect(getUserAddress()?.city ?? null).toBe(city)
     expect(localStorage.getItem('bw-pending-address') !== null).toBe(waits)
   })
 
