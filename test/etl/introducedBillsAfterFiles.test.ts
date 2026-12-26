@@ -211,6 +211,8 @@ it('uses nothing of an answer that is older than what is here, and asks again', 
 it.each([
   ['the list itself', { lost: 1, detail: { cosponsors: { count: 1 } } }, 1],
   ['the details', { detail: { cosponsors: { count: 5 } } }, 2],
+  // Congress.gov says 18 and 19 of H.R. 3321, and lists 19: one withdrew.
+  ['the count with those who withdrew', { detail: { cosponsors: { count: 2, countIncludingWithdrawnCosponsors: 3 } } }, 2],
 ])('asks again when fewer cosponsors came than %s says', async (_who, answer, came) => {
   const list = listOf(['HR', 3, '2026-12-25'])
   Object.assign(api, answer)

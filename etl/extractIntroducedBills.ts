@@ -107,16 +107,23 @@ interface BillDetailResponse {
     latestAction?: { actionDate?: string; text?: string };
     sponsors?: SponsorItem[];
     // Left out when there are none.
-    committees?: { count?: number; url?: string };
-    cosponsors?: { count?: number; url?: string };
+    committees?: Counted;
+    cosponsors?: Counted;
   };
 }
+
+/** Those who withdrew are in the list of cosponsors too: H.R. 3321 has 19 rows, a `count` of 18, and this one says 19. */
+interface Counted {
+  count?: number;
+  countIncludingWithdrawnCosponsors?: number;
+}
+const rowsIn = (list?: Counted): number => Math.max(list?.count ?? 0, list?.countIncludingWithdrawnCosponsors ?? 0);
 
 /** One page of one of the two lists. */
 interface BillPartResponse {
   committees?: CommitteeItem[];
   cosponsors?: CosponsorItem[];
-  pagination?: { count?: number };
+  pagination?: Counted;
 }
 
 export interface IntroducedBillsResult {
@@ -256,6 +263,7 @@ export async function extractIntroducedBills(
   /** One of the lists of a bill, and how many rows Congress.gov says it has. It gives 20 rows unless asked for more, and never more than 250. */
   const fetchAll = async <T>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<{ all: T[]; count: number }> => {
     const all: T[] = [];
+    let count = 0;
     for (;;) {
       if (outOfTime()) throw new Error('stopped at the time limit');
       const page = await retry(() =>
@@ -264,7 +272,8 @@ export async function extractIntroducedBills(
       );
       const rows = rowsOf(page) ?? [];
       all.push(...rows);
-      if (rows.length < LIST_PAGE_SIZE) return { all, count: page.pagination?.count ?? 0 };
+      count = Math.max(count, rowsIn(page.pagination));
+      if (rows.length < LIST_PAGE_SIZE) return { all, count };
     }
   };
   const changedSince = daysBack == null ? '' : getDateTimeRange(daysBack).fromDateTime.slice(0, 10);
@@ -353,7 +362,7 @@ export async function extractIntroducedBills(
           if (d && !d[name]) return null;
           try {
             const { all, count } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
-            if (all.length < Math.max(count, d?.[name]?.count ?? 0)) whole = false;
+            if (all.length < Math.max(count, rowsIn(d?.[name]))) whole = false;
             return all;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);

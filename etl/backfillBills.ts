@@ -21,7 +21,7 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { rememberDates } from './billFacts.js';
+import { readDates, rememberDates } from './billFacts.js';
 import { extractIntroducedBills } from './extractIntroducedBills.js';
 import type {
   Bill,
@@ -453,6 +453,7 @@ async function backfillOneType(
     maxDetailCalls: opts.maxDetailCalls,
     includeCommittees: opts.includeCommittees,
     includeCosponsors: opts.includeCosponsors,
+    known: await readDates(supabase, congress),
   });
 
   await rememberDates(supabase, congress, intro.dates, { part: true });
