@@ -2,8 +2,9 @@ import axios from 'axios'
 import { isOver, listWait, openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
-import { getLatestBillCongress } from './billsDb'
+import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
+import { senateVotes } from '../../shared/senateVoteList.js'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -156,32 +157,11 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
   if (!listResponse.ok) throw new Error(`Senate vote list failed: ${listResponse.status}`)
   const listXml = await listResponse.text()
 
-  // Parse vote numbers from XML (most recent first)
-  const voteNumbers = []
-  const voteRegex = /<vote_number>(\d+)<\/vote_number>/g
-  let match
-  while ((match = voteRegex.exec(listXml)) !== null) {
-    voteNumbers.push(match[1])
-  }
+  // Most recent first
+  const entryMap = new Map(senateVotes(listXml).map(e => [e.number, e]))
+  const recentVotes = [...entryMap.keys()].slice(0, Math.min(limit * 2, 30))
 
-  // Parse corresponding questions and results
-  const voteEntries = []
-  const entryRegex = /<vote>\s*<vote_number>(\d+)<\/vote_number>\s*<vote_date>([^<]*)<\/vote_date>\s*<issue>([^<]*)<\/issue>\s*<question>([^<]*)<\/question>\s*<result>([^<]*)<\/result>[^]*?<title>([^<]*)<\/title>\s*<\/vote>/g
-  while ((match = entryRegex.exec(listXml)) !== null) {
-    voteEntries.push({
-      number: match[1],
-      date: match[2].trim(),
-      issue: match[3].trim(),
-      question: match[4].trim(),
-      result: match[5].trim(),
-      title: match[6].trim()
-    })
-  }
-
-  const entryMap = new Map(voteEntries.map(e => [e.number, e]))
-  const recentVotes = voteNumbers.slice(0, Math.min(limit * 2, 30))
-
-  console.log(`[Senate XML] Found ${voteNumbers.length} total votes, checking ${recentVotes.length}`)
+  console.log(`[Senate XML] Found ${entryMap.size} total votes, checking ${recentVotes.length}`)
 
   // Fetch individual vote XMLs in parallel batches to find this member's position
   const memberVotes = []
@@ -614,7 +594,8 @@ async function enrichBillsWithSponsorsFromDb(bills) {
     const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
       const { data, error } = await supabase
         .from('bills')
-        .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
+        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, ${COSPONSOR_COUNT}`)
+        .is('cosponsors.withdrawn_at', null)
         .in('id', part)
       if (error) throw error
       return data || []
@@ -634,6 +615,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
       return {
         ...bill,
         sponsors: sponsor ? [sponsor] : (bill.sponsors || []),
+        ...(row ? { cosponsors: cosponsorCount(row) } : {}),
       }
     })
   } catch (error) {
@@ -732,14 +714,25 @@ export const searchBills = (options = {}) => {
   return request
 }
 
+/**
+ * Everyone who cosponsors a bill now. Who withdrew does not, unless they signed on again, which is a line of its own.
+ * Not `complete` when Congress.gov stopped answering before the end of the list.
+ */
 export const getBillCosponsors = async (congress, billType, billNumber) => {
+  const all = []
+  let complete = false
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`)
-    return response.data.cosponsors || []
+    while (!complete) {
+      // Congress.gov gives 20 unless asked for more.
+      const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`, { params: { limit: PER_REQUEST, offset: all.length } })
+      const page = data.cosponsors || []
+      all.push(...page)
+      complete = page.length < PER_REQUEST
+    }
   } catch (error) {
     console.error('Error fetching bill cosponsors:', error)
-    return []
   }
+  return { cosponsors: all.filter((c) => !c.sponsorshipWithdrawnDate), complete }
 }
 
 export const getBillCommittees = async (congress, billType, billNumber) => {

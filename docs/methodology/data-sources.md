@@ -12,10 +12,8 @@ Used for:
 
 - Bills.
 - Bill actions.
-- Member sponsorship.
 - Roll call votes.
 - Vote positions.
-- Committee routing where available.
 
 Caveat: Official sources can change or correct records after initial publication.
 The ETL is designed to update records idempotently. Every API response reports
@@ -29,6 +27,34 @@ fetched; the ETL never writes a stub over a real title, never guesses a date,
 and its daily CRS pass fetches placeholder-titled bills first. Until then the
 bill is left out of the sitemap, and it sorts last in the API's bill list and
 search.
+
+## Sponsors, Cosponsors and Committees
+
+Source: the bill status files Congress publishes in bulk on
+[govinfo.gov](https://www.govinfo.gov/bulkdata/BILLSTATUS), free, several times a
+day, made from the data behind Congress.gov.
+
+Used for, on every bill since the 119th Congress (January 2025):
+
+- The sponsor and the cosponsors, with the day each signed on or withdrew.
+- The committees and subcommittees it went to, when, and what they did last.
+- The day of introduction and the policy area.
+
+The title and the stage come from Congress.gov's own list of bills. They change, and
+the files can be behind: on December 26, 2026 the record of 180 bills was, half of
+them by two months or more.
+
+Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
+both and writes what differs. It fills gaps and corrects, and it never deletes. It
+remembers how new the record of each bill was and never goes back to an older one.
+What changed since the files saw it comes from the Congress.gov API the same night
+(`etl/extractIntroducedBills.ts`).
+
+Caveat: the day a committee got a bill is the day in Washington. A committee that
+only held a hearing on a bill is not listed. Bills of earlier Congresses have a
+title, a date and a stage here, and no sponsor. Six numbers of the 119th Congress
+are set aside for the leaders and were never used (H.R. 6, 9, 11, 13, 16 and 19).
+The files leave them out, so they have no sponsor here.
 
 ## When Members Serve
 

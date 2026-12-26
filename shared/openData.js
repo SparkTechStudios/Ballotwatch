@@ -37,7 +37,8 @@ export const DATA_LICENSE = {
 }
 
 export const DATA_SOURCES = [
-  { title: 'Congress.gov (Library of Congress)', path: 'https://www.congress.gov/', notes: 'Members, terms, bills, sponsors, cosponsors, policy areas, House roll calls via the /house-vote API.' },
+  { title: 'Congress.gov (Library of Congress)', path: 'https://www.congress.gov/', notes: 'Members, terms, bills with their titles and stages, sponsors, cosponsors, policy areas, House roll calls via the /house-vote API.' },
+  { title: 'Bill status files (U.S. Government Publishing Office)', path: 'https://www.govinfo.gov/bulkdata/BILLSTATUS', notes: 'Dates, policy areas, sponsors and cosponsors of the bills since the 119th Congress.' },
   { title: 'Office of the Clerk, U.S. House of Representatives', path: 'https://clerk.house.gov/Votes', notes: 'House roll-call votes and member positions.' },
   { title: 'U.S. Senate (Legislative Information System)', path: 'https://www.senate.gov/legislative/votes_new.htm', notes: 'Senate roll-call votes and member positions.' },
   { title: 'congress-legislators (public domain, kept by volunteers)', path: 'https://github.com/unitedstates/congress-legislators', notes: 'The first and last day of each term.' },
@@ -111,7 +112,7 @@ export const OPEN_DATA_TABLES = [
       f('introduced_at', 'date', 'Date introduced, when known.'),
       f('policy_area', 'string', 'Congressional Research Service policy area.'),
       f('legislative_stage', 'string', 'Latest stage BallotWatch derives from the bill\'s actions (introduced, committee, passed_house, ...). The latest action text itself is not stored.'),
-      f('sponsor_bioguide_id', 'string', 'Primary sponsor\'s Bioguide ID.'),
+      f('sponsor_bioguide_id', 'string', 'Primary sponsor\'s Bioguide ID. Empty before the 119th Congress.'),
       f('sponsor_name', 'string', 'Primary sponsor\'s name.'),
       f('sponsor_party', 'string', 'Primary sponsor\'s party.'),
       f('sponsor_state', 'string', 'Primary sponsor\'s state.'),
@@ -122,7 +123,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'bill_cosponsors',
     title: 'Bill cosponsors',
-    description: 'Cosponsors of each bill, with the date they signed on and, if they withdrew, when.',
+    description: 'Cosponsors of each bill since the 119th Congress (January 2025), with the date they signed on and, if they withdrew, when.',
     scopes: ['all', 'congress'],
     primaryKey: ['bill_id', 'bioguide_id'],
     foreignKeys: [{ fields: 'bill_id', reference: { resource: 'bills', fields: 'id' } }],

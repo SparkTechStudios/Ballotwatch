@@ -22,8 +22,8 @@ const congressApi = vi.hoisted(() => ({
           { congress: 119, type: 'HR', number: 10, title: 'Dated Act', updateDate: '2025-06-02T10:00:00Z' },
           // Detail answers without introducedDate; the list's action date must not stand in.
           { congress: 119, type: 'HR', number: 11, title: 'Action Act', latestAction: { actionDate: '2025-07-01', text: 'Referred' }, updateDate: '2025-07-02T00:00:00Z' },
-          // Beyond the detail budget: list-only, with action and update dates.
-          { congress: 119, type: 'HR', number: 12, title: 'List Only Act', latestAction: { actionDate: '2025-07-03', text: 'Referred' }, updateDate: '2025-07-04T00:00:00Z' },
+          // The oldest change, beyond the detail budget: list-only, with action and update dates.
+          { congress: 119, type: 'HR', number: 12, title: 'List Only Act', latestAction: { actionDate: '2025-05-03', text: 'Referred' }, updateDate: '2025-05-04T00:00:00Z' },
         ],
       }
     }
@@ -62,7 +62,7 @@ describe('extractIntroducedBills without a date from Congress.gov', () => {
     })
 
     expect(result.stats.errors).toEqual([])
-    expect(congressApi.calls).toEqual(['/bill/119/hr', '/bill/119/hr/9', '/bill/119/hr/10', '/bill/119/hr/11'])
+    expect(congressApi.calls).toEqual(['/bill/119/hr', '/bill/119/hr/9', '/bill/119/hr/11', '/bill/119/hr/10'])
 
     const undated = result.bills.find((b) => b.id === '119-hr-9')
     expect(undated).toBeDefined()

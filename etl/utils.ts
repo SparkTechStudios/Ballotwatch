@@ -242,6 +242,10 @@ export function parseBillId(id: string | null | undefined): { congress: number; 
 // BILL ID GENERATION
 // =============================================================================
 
+/** The eight kinds of bills and resolutions, as Congress.gov and the bulk files write them. */
+export const BILL_TYPES = ['hr', 's', 'hres', 'sres', 'hjres', 'sjres', 'hconres', 'sconres'] as const;
+export type BillType = (typeof BILL_TYPES)[number];
+
 /**
  * Generates a stable, deterministic bill ID from Congress.gov bill data.
  *

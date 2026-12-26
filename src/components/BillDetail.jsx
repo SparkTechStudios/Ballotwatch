@@ -86,7 +86,7 @@ function BillDetail() {
   const [bill, setBill] = useState(null)
   const [textVersions, setTextVersions] = useState([])
   const [actions, setActions] = useState([])
-  const [cosponsors, setCosponsors] = useState([])
+  const [{ cosponsors, complete: haveAllCosponsors }, setCosponsors] = useState({ cosponsors: [], complete: true })
   const [committees, setCommittees] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -272,6 +272,8 @@ function BillDetail() {
     acc[k] = (acc[k] || 0) + 1
     return acc
   }, { dem: 0, rep: 0, ind: 0 })
+  // The bill itself says how many there are, also when the list stopped half way.
+  const cosponsorCount = haveAllCosponsors ? cosponsors.length : bill.cosponsors?.count || cosponsors.length
 
   return (
     <div className="bill-detail">
@@ -333,7 +335,7 @@ function BillDetail() {
           {' '}
           {bill.introducedDate && <span><Term id="introduced">introduced</Term> {formatDate(bill.introducedDate)}</span>}
           {' '}
-          {cosponsors.length > 0 && <span>with <strong>{cosponsors.length}</strong> <Term id="cosponsor">{`cosponsor${cosponsors.length !== 1 ? 's' : ''}`}</Term></span>}
+          {cosponsorCount > 0 && <span>with <strong>{cosponsorCount}</strong> <Term id="cosponsor">{`cosponsor${cosponsorCount !== 1 ? 's' : ''}`}</Term></span>}
           {' '}
           {bill.policyArea?.name && <span><Term id="policyArea">topic</Term> {bill.policyArea.name}</span>}
         </p>
@@ -523,19 +525,19 @@ function BillDetail() {
 
               {cosponsors.length > 0 && (
                 <div id="sponsors-section">
-                  <h2 className="bill-pair-title"><Term id="cosponsor">{`Cosponsors (${cosponsors.length})`}</Term></h2>
-                  <ul className="bill-cosp-breakdown">
+                  <h2 className="bill-pair-title"><Term id="cosponsor">{`Cosponsors (${cosponsorCount})`}</Term></h2>
+                  {haveAllCosponsors && <ul className="bill-cosp-breakdown">
                     {cosponsorByParty.dem > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.dem}</b> Democrat{cosponsorByParty.dem !== 1 ? 's' : ''}</li>}
                     {cosponsorByParty.rep > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.rep}</b> Republican{cosponsorByParty.rep !== 1 ? 's' : ''}</li>}
                     {cosponsorByParty.ind > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.ind}</b> Independent{cosponsorByParty.ind !== 1 ? 's' : ''}</li>}
-                  </ul>
+                  </ul>}
                   <button
                     type="button"
                     className="bill-cosp-toggle btn-outline btn-sm"
                     aria-expanded={showAllCosponsors}
                     onClick={() => setShowAllCosponsors(!showAllCosponsors)}
                   >
-                    {showAllCosponsors ? 'Hide list' : `View all ${cosponsors.length}`}
+                    {showAllCosponsors ? 'Hide list' : haveAllCosponsors ? `View all ${cosponsors.length}` : `View ${cosponsors.length} of ${cosponsorCount}`}
                   </button>
                 </div>
               )}

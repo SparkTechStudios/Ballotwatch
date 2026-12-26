@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase'
-import { autocompletePoliticians } from '../utils/politicianMatch'
+import { autocompletePoliticians, politicianMatches } from '../utils/politicianMatch'
 import { BILL_CONGRESS_MIN, getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
+import { allRows } from '../../shared/allRows.js'
+import { nameWords, readName } from '../../shared/memberNames.js'
 
 // Bill IDs in the browse archive start with a three-digit Congress. Read
 // just the newest prefix, and require sponsor data for sponsor comparisons.
@@ -59,9 +61,14 @@ function mapRow(row) {
     policyArea: row.policy_area ? { name: row.policy_area } : null,
     sourceUrl: row.source_url,
     sponsors: sponsor ? [sponsor] : [],
+    ...(row.cosponsors ? { cosponsors: cosponsorCount(row) } : {}),
     legislative_stage: row.legislative_stage || null,
   }
 }
+
+// How many members signed on and have not withdrawn, as the database counts them.
+export const COSPONSOR_COUNT = 'cosponsors:bill_cosponsors(count)'
+export const cosponsorCount = (row) => ({ count: row.cosponsors?.[0]?.count ?? 0 })
 
 // Detects bill-ID style queries like "S4214", "S. 4214", "hr-1234", "H.R. 1" or
 // "H. J. Res. 5" and returns the canonical "${type}-${number}" fragment used in
@@ -101,74 +108,111 @@ export async function searchBillsInDb({
   const baseSelect =
     'id, title, introduced_at, policy_area, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage'
 
-  let q
-  if (cosponsorBioguideId) {
-    // !inner join filters bills down to rows that have a matching cosponsor.
-    // Composite index idx_bill_cosponsors_bioguide(bioguide_id, bill_id)
-    // supports an index-only scan on the join (eng-review D11).
-    q = supabase
-      .from('bills')
-      .select(`${baseSelect}, bill_cosponsors!inner(bioguide_id)`)
-      .eq('bill_cosponsors.bioguide_id', cosponsorBioguideId)
-  } else {
-    q = supabase.from('bills').select(baseSelect)
-  }
-
-  // Apply ALL filters BEFORE .order()/.limit() — Supabase's PostgrestFilterBuilder
-  // returns a "transform" builder after order/limit that doesn't carry .eq()/.or()
-  // forward. Filters first; order + limit last.
-  if (sponsorBioguideId) {
-    q = q.eq('sponsor_bioguide_id', sponsorBioguideId)
-  }
-
-  if (query && query.trim()) {
-    // Sanitize: Supabase's .or() takes a comma-separated PostgREST filter
-    // string, so commas/parens in user input would break parsing. Strip them.
-    const safe = query.trim().replace(/[,()*%]/g, ' ')
-    const idMatch = billIdPattern(safe)
-
-    if (idMatch) {
-      // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
-      // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
-      // still surfaces bills whose title happens to contain that string.
-      q = q.or(`title.ilike.%${safe}%,id.ilike.%-${idMatch}`)
-    } else if (/^\d+$/.test(safe)) {
-      // Pure number — match either a number-anywhere-in-title or
-      // "-{number}" suffix in id (the bill number portion).
-      q = q.or(`title.ilike.%${safe}%,id.ilike.%-${safe}%`)
+  const read = async (matching = (q) => q) => {
+    let q
+    if (cosponsorBioguideId) {
+      // !inner join filters bills down to rows that have a matching cosponsor.
+      // Composite index idx_bill_cosponsors_bioguide(bioguide_id, bill_id)
+      // supports an index-only scan on the join (eng-review D11).
+      q = supabase
+        .from('bills')
+        .select(`${baseSelect}, bill_cosponsors!inner(bioguide_id)`)
+        .eq('bill_cosponsors.bioguide_id', cosponsorBioguideId)
+        .is('bill_cosponsors.withdrawn_at', null)
     } else {
-      // Free-text — title only.
-      q = q.ilike('title', `%${safe}%`)
+      q = supabase.from('bills').select(`${baseSelect}, ${COSPONSOR_COUNT}`).is('cosponsors.withdrawn_at', null)
     }
-  }
 
-  if (congress) {
-    if (billType) {
-      q = q.like('id', `${congress}-${billType.toLowerCase()}-%`)
+    // Apply ALL filters BEFORE .order()/.limit() — Supabase's PostgrestFilterBuilder
+    // returns a "transform" builder after order/limit that doesn't carry .eq()/.or()
+    // forward. Filters first; order + limit last.
+    if (sponsorBioguideId) {
+      q = q.eq('sponsor_bioguide_id', sponsorBioguideId)
+    }
+
+    q = matching(q)
+
+    if (congress) {
+      if (billType) {
+        q = q.like('id', `${congress}-${billType.toLowerCase()}-%`)
+      } else {
+        q = q.like('id', `${congress}-%`)
+      }
+    } else if (billType) {
+      q = q.like('id', `%-${billType.toLowerCase()}-%`)
+    }
+
+    if (introducedFrom) {
+      q = q.gte('introduced_at', introducedFrom)
+    }
+
+    // Order + pagination last (these return a non-filterable transform builder).
+    // Hundreds of bills can share a day. The id settles their order, so "Load more" repeats and misses none.
+    q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id')
+    if (offset > 0) {
+      q = q.range(offset, offset + limit - 1)
     } else {
-      q = q.like('id', `${congress}-%`)
+      q = q.limit(limit)
     }
-  } else if (billType) {
-    q = q.like('id', `%-${billType.toLowerCase()}-%`)
+
+    const { data, error } = await q
+    if (error) throw error
+    return data || []
   }
 
-  if (introducedFrom) {
-    q = q.gte('introduced_at', introducedFrom)
-  }
-
-  // Order + pagination last (these return a non-filterable transform builder).
-  // The id settles the order of bills introduced on the same day, or a bill
-  // could be on two pages and another on none.
-  q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id', { ascending: true })
-  if (offset > 0) {
-    q = q.range(offset, offset + limit - 1)
+  // Sanitize: Supabase's .or() takes a comma-separated PostgREST filter
+  // string, so commas/parens in user input would break parsing. Strip them.
+  const safe = (query || '').trim().replace(/[,()*%]/g, ' ')
+  const asked = billIdPattern(safe) // the bill whose number was searched for
+  let rows
+  if (!safe) {
+    rows = await read()
+  } else if (asked) {
+    // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
+    // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
+    // still surfaces bills whose title happens to contain that string.
+    rows = await read((q) => q.or(`title.ilike.%${safe}%,id.ilike.%-${asked}`))
+  } else if (/^\d+$/.test(safe)) {
+    // Pure number — match either a number-anywhere-in-title or
+    // "-{number}" suffix in id (the bill number portion).
+    rows = await read((q) => q.or(`title.ilike.%${safe}%,id.ilike.%-${safe}%`))
   } else {
-    q = q.limit(limit)
+    // Words of the title, or a sponsor. The sponsor's bills are read beside the
+    // titles, with a limit of their own, so they never push a title out.
+    const [titles, theirs] = await Promise.allSettled([
+      read((q) => q.ilike('title', `%${safe}%`)),
+      sponsoredBy(safe).then((matching) => (matching ? read(matching) : [])),
+    ])
+    // Titles that were found are shown also when only the sponsors failed.
+    if (titles.reason || (theirs.reason && !titles.value.length)) throw titles.reason ?? theirs.reason
+    const ids = new Set(titles.value.map((row) => row.id))
+    rows = [...titles.value, ...(theirs.value ?? []).filter((row) => !ids.has(row.id))]
   }
+  // "S. 1" is also in the titles of other bills. The bill itself goes on top.
+  return rows.map((row) => ({ ...mapRow(row), ...(asked && row.id.endsWith(`-${asked}`) ? { exact: true } : {}) }))
+}
 
-  const { data, error } = await q
-  if (error) throw error
-  return (data || []).map(mapRow)
+/**
+ * The filter for the bills of a sponsor these words name, or null when they name
+ * nobody. The last name has to be there whole, or the last part of a double one
+ * ("Cortez"): "water" is not Maxine Waters, and "Warren" is not Warren Davidson.
+ * Every other word fits the name as we show it ("Chuck Schumer") or as the bill has
+ * it ("Rep. Hill, J. French [R-AR-2]").
+ */
+async function sponsoredBy(search) {
+  const { tokens, chamber } = readName(search)
+  const people = (await loadPoliticians()).filter((p) => tokens.includes(nameWords(p.name).at(-1)))
+  if (!people.length) return null
+  return (q) => {
+    q = q.in('sponsor_bioguide_id', people.map((p) => p.id))
+    // A senator's bills are the Senate's: s, sres, sjres and sconres.
+    if (chamber) q = q.like('id', chamber === 'senate' ? '%-s%' : '%-h%')
+    for (const word of tokens) {
+      const shown = people.filter((p) => politicianMatches(p, word)).map((p) => p.id)
+      q = q.or(`sponsor_name.ilike.%${word}%,sponsor_bioguide_id.in.(${shown})`)
+    }
+    return q
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -301,7 +345,8 @@ export async function getCommitteeSurvival(committeeCode, congress) {
 
 /**
  * Bills currently referred to a committee, scoped to a recent window.
- * Used by CommitteePage Section 1.
+ * Used by CommitteePage Section 1. The committee's own row for a bill, not
+ * those of its subcommittees, so each bill is listed once.
  */
 export async function getBillsForCommittee(committeeCode, { sinceDays = 90, limit = 50 } = {}) {
   const since = new Date(Date.now() - sinceDays * 86_400_000).toISOString().slice(0, 10)
@@ -314,6 +359,7 @@ export async function getBillsForCommittee(committeeCode, { sinceDays = 90, limi
       bills!inner(id, title, introduced_at, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, source_url)
     `)
     .eq('committee_code', committeeCode)
+    .is('subcommittee_code', null)
     .gte('referred_at', since)
     .order('referred_at', { ascending: false })
     .limit(limit)
@@ -333,6 +379,7 @@ export async function getAllBillsForCommittee(committeeCode, { limit = 100 } = {
       bills!inner(id, title, introduced_at, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, source_url)
     `)
     .eq('committee_code', committeeCode)
+    .is('subcommittee_code', null)
     .order('referred_at', { ascending: false, nullsFirst: false })
     .limit(limit)
   if (error) throw error
@@ -366,22 +413,17 @@ export async function getSponsorActivity(bioguideId, congress, now = new Date())
     .maybeSingle()
   const chamber = pol?.chamber || null
 
-  // 3) Per-chamber distribution of bill counts.
-  // Pull all bills in this Congress with sponsor_bioguide_id + join chamber
-  // through politicians. Then bucket by sponsor + compute median.
-  const { data: allBills } = await supabase
-    .from('bills')
-    .select('sponsor_bioguide_id, politicians:sponsor_bioguide_id(chamber)')
-    .like('id', `${congress}-%`)
-    .not('sponsor_bioguide_id', 'is', null)
-
-  const byChamber = { house: new Map(), senate: new Map() }
-  for (const row of allBills || []) {
-    const bg = row.sponsor_bioguide_id
-    const ch = row.politicians?.chamber
-    if (!bg || !ch || !byChamber[ch]) continue
-    byChamber[ch].set(bg, (byChamber[ch].get(bg) || 0) + 1)
-  }
+  // 3) How many bills each member of that chamber introduced. The type in a
+  // bill's id says the chamber: hr, hres, hjres, hconres, or s, sres, sjres, sconres.
+  const chamberBills = chamber
+    ? await allRows(() => supabase
+      .from('bills')
+      .select('sponsor_bioguide_id')
+      .like('id', `${congress}-${chamber === 'senate' ? 's' : 'h'}%`)
+      .not('sponsor_bioguide_id', 'is', null), 'id')
+    : []
+  const byMember = new Map()
+  for (const { sponsor_bioguide_id: id } of chamberBills) byMember.set(id, (byMember.get(id) || 0) + 1)
 
   function median(arr) {
     if (!arr.length) return null
@@ -390,7 +432,7 @@ export async function getSponsorActivity(bioguideId, congress, now = new Date())
     return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
   }
 
-  const chamberMedian = chamber ? median(Array.from(byChamber[chamber].values())) : null
+  const chamberMedian = median(Array.from(byMember.values()))
 
   return {
     count: candidateCount,

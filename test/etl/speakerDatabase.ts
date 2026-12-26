@@ -66,6 +66,9 @@ export const query = async <T = any>(db: PGlite, sql: string): Promise<T[]> => (
 
 export interface Sent { method: string; table: string; rows: any[] }
 
+/** Supabase answers with no more rows than this, whatever is asked. It counts them all, if asked. */
+const MOST_ROWS = 1000
+
 /** `fetch` for supabase-js. Every request is noted in `sent`. */
 export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
   return (async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -79,14 +82,17 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
       const compare = ({ gt: '>', lte: '<=' } as Record<string, string>)[op]
       if (compare) return `"${column}" ${compare} $${args.push(value)}`
       args.push(op === 'in' ? value.slice(1, -1).split(',') : value)
+      const range = ({ gt: '>', gte: '>=', lt: '<' } as Record<string, string>)[op]
+      if (range) return `"${column}" ${range} $${args.length}`
       const sign = ({ eq: '= $', in: '= ANY ($', like: 'LIKE $', ilike: 'ILIKE $' } as Record<string, string>)[op]
       if (!sign) throw new Error(`operator ${op} is not in this stand-in`)
       return `"${column}"::text ${sign}${args.length}${op === 'in' ? ')' : ''}`
     }
     const list = (names: string | null) => names === '*' ? '*' : (names ?? '').split(',').map((n) => `"${n.replace(/"/g, '')}"`).join(', ')
     let sql: string
+    let count = 'count(*)'
     if (method === 'POST') {
-      const rows = JSON.parse(String(init.body))
+      const rows = [JSON.parse(String(init.body))].flat()
       sent.push({ method, table, rows })
       args.push(JSON.stringify(rows))
       const columns = Object.keys(Object.assign({}, ...rows)).map((c) => `"${c}"`)
@@ -101,16 +107,18 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
       const where: string[] = []
       for (const [key, value] of url.searchParams) {
         if (['select', 'order', 'limit', 'offset'].includes(key)) continue
-        where.push(key === 'or' ? `(${value.slice(1, -1).split(',').map((rule) => test(rule.split('.')[0], rule.slice(rule.indexOf('.') + 1))).join(' OR ')})` : test(key, value))
+        where.push(key === 'or' ? `(${value.slice(1, -1).split(/,(?![^(]*\))/).map((rule) => test(rule.split('.')[0], rule.slice(rule.indexOf('.') + 1))).join(' OR ')})` : test(key, value))
       }
-      const part = (key: string, word: string) => (url.searchParams.has(key) ? `${word} ${url.searchParams.get(key)!.replace('.', ' ')}` : '')
+      const order = (url.searchParams.get('order') ?? '').replace(/\.nullslast/g, ' NULLS LAST').replace(/\./g, ' ')
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? MOST_ROWS), MOST_ROWS)
       const which = where.length ? `WHERE ${where.join(' AND ')}` : ''
-      sql = method === 'DELETE' ? `DELETE FROM "${table}" ${which} RETURNING *`
-        : change ? `UPDATE "${table}" SET ${set} ${which} RETURNING *`
-        : `SELECT ${list(url.searchParams.get('select'))} FROM "${table}" ${which} ${part('order', 'ORDER BY')} ${part('limit', 'LIMIT')} ${part('offset', 'OFFSET')}`
+      if (!change && method !== 'DELETE') count = `(SELECT count(*) FROM "${table}" ${which})`
+      sql = change ? `UPDATE "${table}" SET ${set} ${which} RETURNING *`
+        : method === 'DELETE' ? `DELETE FROM "${table}" ${which} RETURNING *`
+        : `SELECT ${list(url.searchParams.get('select'))} FROM "${table}" ${which} ${order && `ORDER BY ${order}`} LIMIT ${limit} OFFSET ${Number(url.searchParams.get('offset') ?? 0)}`
     }
     try {
-      const { rows: [{ body, n }] } = await db.query<{ body: string; n: number }>(`WITH answer AS (${sql}) SELECT coalesce(json_agg(answer), '[]')::text AS body, count(*)::int AS n FROM answer`, args)
+      const { rows: [{ body, n }] } = await db.query<{ body: string; n: number }>(`WITH answer AS (${sql}) SELECT coalesce(json_agg(answer), '[]')::text AS body, ${count}::int AS n FROM answer`, args)
       return new Response(body, { status: method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json', 'content-range': `*/${n}` } })
     } catch (error: any) {
       return Response.json({ code: error.code, message: error.message, details: null, hint: null }, { status: 400 })

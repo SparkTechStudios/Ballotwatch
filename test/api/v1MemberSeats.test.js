@@ -9,6 +9,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: (t) => db.
 import one from '../../api/v1/members/[bioguideId].js'
 import list from '../../api/v1/members.js'
 import stats from '../../api/v1/members/[bioguideId]/stats.js'
+import votes from '../../api/v1/members/[bioguideId]/votes.js'
 import search from '../../api/v1/search.js'
 import { _resetMemory } from '../../api/_lib/rateLimit.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
@@ -54,6 +55,16 @@ beforeEach(() => {
   db.responses.member_stats = tableOf([])
 })
 afterEach(() => vi.useRealTimers())
+
+describe('a member the API cannot answer for', () => {
+  it.each([['one', one, ''], ['stats', stats, '/stats'], ['votes', votes, '/votes']])('is not found when nobody has the id, and an error when the read fails (%s)', async (_, handler, path) => {
+    expect((await get(handler, `/api/v1/members/X000000${path}`)).status).toBe(404)
+    db.responses.politicians = { data: null, error: { message: 'timeout' } }
+    const { status, cache } = await get(handler, `/api/v1/members/B001319${path}`)
+    expect(status).toBe(500)
+    expect(cache || '').not.toContain('s-maxage')
+  })
+})
 
 describe('the seat in the API', () => {
   it('is the one a member holds now, in every answer', async () => {

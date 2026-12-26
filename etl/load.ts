@@ -23,6 +23,7 @@ import type {
   TransformedData,
   LoadResult,
   ETLConfig,
+  SenateWords,
 } from './types.js';
 import { logger, chunk, preferRealTitle } from './utils.js';
 import { answerWord } from './clerkBallot.js';
@@ -106,6 +107,13 @@ export async function loadToSupabase(
   const billResult = await upsertBills(supabase, Array.from(data.bills.values()));
   result.billsUpserted = billResult.count;
   result.errors.push(...billResult.errors);
+
+  // First, because it also settles the words of the Senate votes loaded next.
+  if (data.senateWords) {
+    const saved = await saveSenateWords(supabase, data.senateWords, data.rollCalls);
+    if (saved.count > 0) logger.info(`Corrected what ${saved.count} Senate votes were about`);
+    for (const message of saved.errors) logger.warn(message);
+  }
 
   logger.info(`Loading ${data.rollCalls.size} roll calls...`);
   const rollCallResult = await upsertRollCalls(
@@ -416,7 +424,9 @@ async function upsertBills(
  *     Postgres' UPDATE ... SET col = EXCLUDED.col only fires for keys present
  *     in the INSERT row, so omitting null keys leaves the existing column
  *     untouched. This prevents a transient empty Congress.gov response from
- *     wiping a previously-populated question or bill_id.
+ *     wiping a previously-populated question or bill_id. One request names its
+ *     columns once, for all its rows, and would write null where a row lacks one:
+ *     so only rows with the same columns go together.
  *   - Rows where every enrichable column is null become a no-op (the
  *     pre-existing row keeps its data; the new id-only row is harmless).
  */
@@ -430,28 +440,21 @@ async function upsertRollCalls(
     return result;
   }
 
-  const batches = chunk(rollCalls, 100);
+  // Build each upsert payload with only the columns we have data for.
+  // Omitted keys preserve the existing value on conflict.
+  const byColumns = new Map<string, Array<Partial<RollCall> & { id: string; updated_at: string }>>();
+  for (const { id, bill_id, question, description, voted_at } of rollCalls) {
+    const known = Object.entries({ bill_id, question, description, voted_at }).filter(([, value]) => value != null);
+    const names = known.map(([name]) => name).join();
+    byColumns.set(names, [...(byColumns.get(names) ?? []), { id, updated_at: new Date().toISOString(), ...Object.fromEntries(known) }]);
+  }
 
-  for (const batch of batches) {
+  for (const batch of [...byColumns.values()].flatMap((rows) => chunk(rows, 100))) {
     const failed = () => batch.forEach((r) => result.failed.add(r.id));
     try {
-      // Build each upsert payload with only the columns we have data for.
-      // Omitted keys preserve the existing value on conflict.
-      const payloads = batch.map((r) => {
-        const row: Record<string, unknown> = {
-          id: r.id,
-          updated_at: new Date().toISOString(),
-        };
-        if (r.bill_id != null) row.bill_id = r.bill_id;
-        if (r.question != null) row.question = r.question;
-        if (r.description != null) row.description = r.description;
-        if (r.voted_at != null) row.voted_at = r.voted_at;
-        return row;
-      });
-
       const { data, error } = await supabase
         .from('roll_calls')
-        .upsert(payloads, {
+        .upsert(batch, {
           onConflict: 'id',
           ignoreDuplicates: false, // Update question/description if they arrive
         })
@@ -518,6 +521,46 @@ export async function saveOfficialResults(
         .in('id', batch);
       if (error) result.errors.push(`Official results: saving "${word}": ${error.message}`);
       else result.count += count ?? 0;
+    }
+  }
+  return result;
+}
+
+/**
+ * The list's words, unless they are only the beginning of what is stored: then the
+ * list lacks something, such as the number of an amendment.
+ */
+const fuller = (listed: string, stored: string | null) => (stored?.startsWith(listed) ? stored : listed || null);
+
+/**
+ * Keeps the question and the description of every Senate vote of this Congress
+ * as the Senate's list has them. The list covers votes loaded earlier too:
+ * until December 2026 the question of 173 votes on amendments was lost,
+ * because it holds a tag of its own (shared/senateVoteList.js). The roll calls
+ * this run is about to write (`loading`) get the same words.
+ */
+export async function saveSenateWords(
+  supabase: SupabaseClient,
+  words: Map<string, SenateWords>,
+  loading: ReadonlyMap<string, RollCall> = new Map()
+): Promise<LoadOperationResult> {
+  const result: LoadOperationResult = { count: 0, errors: [] };
+  for (const batch of chunk([...words.keys()], 100)) {
+    const { data, error } = await supabase.from('roll_calls').select('id, question, description').in('id', batch);
+    if (error) {
+      result.errors.push(`Senate votes: reading roll calls: ${error.message}`);
+      // Nobody can compare now, so what is stored stays. The next run looks again.
+      for (const id of batch) Object.assign(loading.get(id) ?? {}, { question: null, description: null });
+      continue;
+    }
+    for (const row of data ?? []) {
+      const listed = words.get(row.id)!;
+      const right = { question: fuller(listed.question, row.question), description: fuller(listed.description, row.description) };
+      Object.assign(loading.get(row.id) ?? {}, right);
+      if (right.question === row.question && right.description === row.description) continue;
+      const { error } = await supabase.from('roll_calls').update(right).eq('id', row.id);
+      if (error) result.errors.push(`Senate votes: saving ${row.id}: ${error.message}`);
+      else result.count += 1;
     }
   }
   return result;

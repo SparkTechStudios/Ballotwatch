@@ -201,7 +201,7 @@ export async function saveGuesses({ db, name, folder, expect, now = new Date(), 
   writeFileSync(copy, JSON.stringify({ saved_at: now.toISOString(), rows }), { flag: 'wx', mode: 0o444 });
   if (fingerprint(kind, readCopy(kind, copy)) !== fingerprint(kind, rows)) throw new Error(`${copy} does not hold what was read`);
   writeFileSync(`${base}.sql`, deletion(kind, rows, copy), { flag: 'wx' });
-  log(`Saved ${copy}\nCopy it to a second place, then delete them with:\n  npx tsx etl/deleteTitleGuesses.ts ${name} --check ${copy} && supabase db query --linked -f ${base}.sql\nThe copy is the only way back.`);
+  log(`Saved ${copy}\nCopy it to a second place, then delete them with:\n  npx tsx etl/deleteTitleGuesses.ts ${name} --check "${copy}" && supabase db query --linked -f "${base}.sql"\nThe copy is the only way back.`);
   return 0;
 }
 
