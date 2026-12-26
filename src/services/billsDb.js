@@ -1,7 +1,8 @@
 import { supabase } from '../lib/supabase'
-import { autocompletePoliticians } from '../utils/politicianMatch'
+import { autocompletePoliticians, politicianMatches } from '../utils/politicianMatch'
 import { BILL_CONGRESS_MIN, getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { allRows } from '../../shared/allRows.js'
+import { nameWords, readName } from '../../shared/memberNames.js'
 
 // Bill IDs in the browse archive start with a three-digit Congress. Read
 // just the newest prefix, and require sponsor data for sponsor comparisons.
@@ -107,77 +108,118 @@ export async function searchBillsInDb({
   const baseSelect =
     'id, title, introduced_at, policy_area, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage'
 
-  let q
-  if (cosponsorBioguideId) {
-    // !inner join filters bills down to rows that have a matching cosponsor.
-    // Composite index idx_bill_cosponsors_bioguide(bioguide_id, bill_id)
-    // supports an index-only scan on the join (eng-review D11).
-    q = supabase
-      .from('bills')
-      .select(`${baseSelect}, bill_cosponsors!inner(bioguide_id)`)
-      .eq('bill_cosponsors.bioguide_id', cosponsorBioguideId)
-      .is('bill_cosponsors.withdrawn_at', null)
-  } else {
-    q = supabase.from('bills').select(`${baseSelect}, ${COSPONSOR_COUNT}`).is('cosponsors.withdrawn_at', null)
-  }
-
-  // Apply ALL filters BEFORE .order()/.limit() — Supabase's PostgrestFilterBuilder
-  // returns a "transform" builder after order/limit that doesn't carry .eq()/.or()
-  // forward. Filters first; order + limit last.
-  if (sponsorBioguideId) {
-    q = q.eq('sponsor_bioguide_id', sponsorBioguideId)
-  }
-
-  let asked = null // the bill whose number was searched for
-  if (query && query.trim()) {
-    // Sanitize: Supabase's .or() takes a comma-separated PostgREST filter
-    // string, so commas/parens in user input would break parsing. Strip them.
-    const safe = query.trim().replace(/[,()*%]/g, ' ')
-    const idMatch = billIdPattern(safe)
-
-    asked = idMatch
-    if (idMatch) {
-      // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
-      // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
-      // still surfaces bills whose title happens to contain that string.
-      q = q.or(`title.ilike.%${safe}%,id.ilike.%-${idMatch}`)
-    } else if (/^\d+$/.test(safe)) {
-      // Pure number — match either a number-anywhere-in-title or
-      // "-{number}" suffix in id (the bill number portion).
-      q = q.or(`title.ilike.%${safe}%,id.ilike.%-${safe}%`)
+  const read = async (matching = (q) => q) => {
+    let q
+    if (cosponsorBioguideId) {
+      // !inner join filters bills down to rows that have a matching cosponsor.
+      // Composite index idx_bill_cosponsors_bioguide(bioguide_id, bill_id)
+      // supports an index-only scan on the join (eng-review D11).
+      q = supabase
+        .from('bills')
+        .select(`${baseSelect}, bill_cosponsors!inner(bioguide_id)`)
+        .eq('bill_cosponsors.bioguide_id', cosponsorBioguideId)
+        .is('bill_cosponsors.withdrawn_at', null)
     } else {
-      // Free-text — title only.
-      q = q.ilike('title', `%${safe}%`)
+      q = supabase.from('bills').select(`${baseSelect}, ${COSPONSOR_COUNT}`).is('cosponsors.withdrawn_at', null)
     }
-  }
 
-  if (congress) {
-    if (billType) {
-      q = q.like('id', `${congress}-${billType.toLowerCase()}-%`)
+    // Apply ALL filters BEFORE .order()/.limit() — Supabase's PostgrestFilterBuilder
+    // returns a "transform" builder after order/limit that doesn't carry .eq()/.or()
+    // forward. Filters first; order + limit last.
+    if (sponsorBioguideId) {
+      q = q.eq('sponsor_bioguide_id', sponsorBioguideId)
+    }
+
+    q = matching(q)
+
+    if (congress) {
+      if (billType) {
+        q = q.like('id', `${congress}-${billType.toLowerCase()}-%`)
+      } else {
+        q = q.like('id', `${congress}-%`)
+      }
+    } else if (billType) {
+      q = q.like('id', `%-${billType.toLowerCase()}-%`)
+    }
+
+    if (introducedFrom) {
+      q = q.gte('introduced_at', introducedFrom)
+    }
+
+    // Order + pagination last (these return a non-filterable transform builder).
+    // Hundreds of bills can share a day. The id settles their order, so "Load more" repeats and misses none.
+    q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id')
+    if (offset > 0) {
+      q = q.range(offset, offset + limit - 1)
     } else {
-      q = q.like('id', `${congress}-%`)
+      q = q.limit(limit)
     }
-  } else if (billType) {
-    q = q.like('id', `%-${billType.toLowerCase()}-%`)
+
+    const { data, error } = await q
+    if (error) throw error
+    return data || []
   }
 
-  if (introducedFrom) {
-    q = q.gte('introduced_at', introducedFrom)
-  }
-
-  // Order + pagination last (these return a non-filterable transform builder).
-  // Hundreds of bills can share a day. The id settles their order, so "Load more" repeats and misses none.
-  q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id')
-  if (offset > 0) {
-    q = q.range(offset, offset + limit - 1)
+  // Sanitize: Supabase's .or() takes a comma-separated PostgREST filter
+  // string, so commas/parens in user input would break parsing. Strip them.
+  const safe = (query || '').trim().replace(/[,()*%]/g, ' ')
+  const asked = billIdPattern(safe) // the bill whose number was searched for
+  let rows
+  if (!safe) {
+    rows = await read()
+  } else if (asked) {
+    // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
+    // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
+    // still surfaces bills whose title happens to contain that string.
+    rows = await read((q) => q.or(`title.ilike.%${safe}%,id.ilike.%-${asked}`))
+  } else if (/^\d+$/.test(safe)) {
+    // Pure number — match either a number-anywhere-in-title or
+    // "-{number}" suffix in id (the bill number portion).
+    rows = await read((q) => q.or(`title.ilike.%${safe}%,id.ilike.%-${safe}%`))
   } else {
-    q = q.limit(limit)
+    // Words of the title, or a sponsor. The sponsor's bills are read beside the
+    // titles, with a limit of their own, so they never push a title out.
+    const [titles, theirs] = await Promise.allSettled([
+      read((q) => q.ilike('title', `%${safe}%`)),
+      sponsoredBy(safe).then((matching) => (matching ? read(matching) : [])),
+    ])
+    // Titles that were found are shown also when only the sponsors failed.
+    if (titles.reason || (theirs.reason && !titles.value.length)) throw titles.reason ?? theirs.reason
+    const ids = new Set(titles.value.map((row) => row.id))
+    rows = [...titles.value, ...(theirs.value ?? []).filter((row) => !ids.has(row.id))]
   }
-
-  const { data, error } = await q
-  if (error) throw error
   // "S. 1" is also in the titles of other bills. The bill itself goes on top.
-  return (data || []).map((row) => ({ ...mapRow(row), ...(asked && row.id.endsWith(`-${asked}`) ? { exact: true } : {}) }))
+  return rows.map((row) => ({ ...mapRow(row), ...(asked && row.id.endsWith(`-${asked}`) ? { exact: true } : {}) }))
+}
+
+// The seat as a bill has it after the name: "(D-MA)", "[R-TX-19]", "[R-WY-At Large]".
+const SEAT = /(?:^|[^a-z])([dri]-[a-z]{2})(?![a-z])(?:-?(\d{1,2})(?!\d)|-at large|-\w+)?/i
+
+/**
+ * The filter for the bills of a sponsor these words name, or null when they name
+ * nobody. The last name has to be there whole, or the last part of a double one
+ * ("Cortez"): "water" is not Maxine Waters, and "Warren" is not Warren Davidson.
+ * Every other word fits the name as we show it ("Chuck Schumer") or begins a word of
+ * it on the bill ("Rep. Hill, J. French [R-AR-2]", 'Rep. Crawford, Eric A. "Rick"
+ * [R-AR-1]'): "Ed" is not John Kennedy, and "Al" is not Katie Britt [R-AL].
+ */
+async function sponsoredBy(search) {
+  const [, seat, district] = SEAT.exec(search) ?? []
+  const { tokens, chamber } = readName(search.replace(SEAT, ' '))
+  const people = (await loadPoliticians()).filter((p) => tokens.includes(nameWords(p.name).at(-1)))
+  if (!people.length) return null
+  return (q) => {
+    q = q.in('sponsor_bioguide_id', people.map((p) => p.id))
+    // A senator's bills are the Senate's: s, sres, sjres and sconres.
+    if (chamber) q = q.like('id', chamber === 'senate' ? '%-s%' : '%-h%')
+    // "At Large" is on some bills of a member and not on others, so only a number is compared.
+    if (seat) q = q.ilike('sponsor_name', district ? `%[${seat}-${Number(district)}]%` : `%[${seat}%`)
+    for (const word of tokens) {
+      const shown = people.filter((p) => politicianMatches(p, word)).map((p) => p.id)
+      q = q.or(`sponsor_name.ilike.% ${word}%[%,sponsor_name.ilike.%"${word}%[%,sponsor_bioguide_id.in.(${shown})`)
+    }
+    return q
+  }
 }
 
 // ---------------------------------------------------------------------------

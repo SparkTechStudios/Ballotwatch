@@ -7,6 +7,7 @@ import { InfoDot } from './Term'
 import { useBeforePrint } from '../utils/useBeforePrint'
 import VoteCrowd from './VoteCrowd'
 import { toStateName } from '../utils/states'
+import { plainName } from '../../shared/memberNames.js'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { absentLine, ballotView, partyLine, partySplit, resultSource, sayPosition, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
 import { candidateLine, candidateOf, MAJORITY_RULE } from '../../shared/namedBallot.js'
@@ -62,10 +63,10 @@ function RollCallPage() {
 
   const visible = useMemo(() => {
     if (!rc) return []
-    const q = filter.trim().toLowerCase()
+    const q = plainName(filter)
     return rc.votes.filter((v) =>
       (position === 'all' || answerOf(v) === position) &&
-      (!q || String(v.member.name || '').toLowerCase().includes(q) || String(v.member.state || '').toLowerCase() === q || String(toStateName(v.member.state) || '').toLowerCase().startsWith(q)))
+      (!q || plainName(v.member.name).includes(q) || String(v.member.state || '').toLowerCase() === q || plainName(toStateName(v.member.state)).startsWith(q)))
   }, [rc, filter, position])
 
   // One stable list, so the crowd plays once and not on every keystroke.

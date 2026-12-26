@@ -245,7 +245,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     const votesDeadline = timeLimitsOn()
       ? Math.min(startTime.getTime() + minutesFromEnv('ETL_VOTES_BUDGET_MINUTES', 20) * 60_000, jobDeadline)
       : Number.POSITIVE_INFINITY;
-    const votesReport: VoteExtractReport = { skippedForTime: 0, cutShort: [], officialResults: new Map() };
+    const votesReport: VoteExtractReport = { skippedForTime: 0, cutShort: [], officialResults: new Map(), senateWords: new Map() };
     const extractedData = await extractRecentVotes(config, startTime, votesDeadline, votesReport);
     result.extractedVotes = extractedData.length;
     // What was fetched still loads. A cut-short fetch fails the run and keeps
@@ -276,6 +276,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     logger.info('=== TRANSFORM PHASE ===');
     const transformedData = transformVoteData(extractedData, config);
     transformedData.officialResults = votesReport.officialResults;
+    transformedData.senateWords = votesReport.senateWords;
     // A House roll call that could not be read right is left out whole, so the
     // day is not complete either.
     if (transformedData.refused?.length) {

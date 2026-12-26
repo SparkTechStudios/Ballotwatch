@@ -55,6 +55,13 @@ it('saves the official word beside a ballot without a warning, and the ballot as
   expect(vi.mocked(logger.warn).mock.calls).toEqual([])
 })
 
+// PostgREST writes null for a column that another row of the same request has.
+it('keeps what a vote was about when a later run does not know it, whatever is loaded beside it', async () => {
+  await load(rollCall(2, ANSWERS), rollCall(3, ['Yea'], { question: 'On Passage' }))
+  await load(rollCall(2, ANSWERS), rollCall(3, ['Yea'], { question: '' }), rollCall(4, ['Yea'], { question: 'On the Motion to Adjourn' }))
+  expect((await query(db, 'SELECT question FROM roll_calls ORDER BY id')).slice(1).map((r) => r.question)).toEqual(['On Passage', 'On the Motion to Adjourn'])
+})
+
 it('writes nothing when the next run reads the same ballot', async () => {
   await load(rollCall(2, ANSWERS))
   const { result, writes } = await load(rollCall(2, ANSWERS))
