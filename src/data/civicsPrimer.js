@@ -13,7 +13,7 @@ export const CIVICS_PRIMER = [
   },
   {
     title: 'You have three people there.',
-    body: 'One representative for your district, and two senators for your whole state. Your address is enough to find all three. The District of Columbia and each territory have one delegate, and no senators.',
+    body: 'One representative for your district, and two senators for your whole state. Your address is enough to find all three. Washington, D.C. and five U.S. territories have one nonvoting House member each, and no senators.',
     term: 'district',
     image: '/gov/primer-reps.jpg',
     alt: 'The empty House chamber, with its rows of seats',

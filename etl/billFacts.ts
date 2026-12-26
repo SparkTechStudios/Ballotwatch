@@ -11,7 +11,7 @@
  * compares them with the database and writes only what differs. It fills gaps and
  * corrects, and it never puts nothing in the place of a fact: what the files do not
  * have stays as it is. A cosponsor or a committee is taken out when Congress.gov,
- * asked in the same night, does not have it either (takeOut).
+ * asked in the same night, has the same record of the bill, without it too (takeOut).
  *
  * The nightly run (etl/run.ts) does this by itself, for the Congress that sits.
  * What changed since the files saw it comes from the Congress.gov API right after
@@ -154,8 +154,8 @@ export interface Plan {
   unlisted: Record<Table, string[]>;
   /** Bills left out because their XML cannot be read, and why. */
   unreadable: string[];
-  /** The id of every bill in the files. */
-  read: Set<string>;
+  /** Every bill in the files, and when Congress last changed the record there (partOf, when that leaves something open). */
+  read: Map<string, number>;
   /** Those of them that are left as they are, because our rows come from a newer record, or from this one read whole. */
   older: Set<string>;
   /** The dates of the others, where they are new to us (rememberDates). */
@@ -202,7 +202,7 @@ export async function makePlan(
     same: { bills: 0, bill_cosponsors: 0, bill_committee_routings: 0 },
     unlisted: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
     unreadable: [],
-    read: new Set(),
+    read: new Map(),
     older: new Set(),
     dates: new Map(),
   };
@@ -218,7 +218,8 @@ export async function makePlan(
       for (const bill of billsIn(zip, congress, type, plan.unreadable)) {
         count += 1;
         newest = Math.max(newest, bill.updated);
-        plan.read.add(bill.id);
+        const date = bill.whole ? bill.updated : partOf(bill.updated);
+        plan.read.set(bill.id, date);
         // Every change moves a record's date: it did for all 327 bills that changed between the files of December 25
         // and 26, 2026. So an earlier date is an older record, and would put back what has been corrected since.
         // One that lacks something says nothing new either, when we have read the record of that date whole.
@@ -227,7 +228,6 @@ export async function makePlan(
           plan.older.add(bill.id);
           continue;
         }
-        const date = bill.whole ? bill.updated : partOf(bill.updated);
         if (date > known) dates.set(bill.id, date);
         const rows = rowsOf(bill, stored, list);
         for (const table of TABLES) {
@@ -383,20 +383,23 @@ const counts = (plan: Plan, table: Table) => {
 export interface Missing {
   table: (typeof GROWING)[number];
   row: Row;
+  /** When Congress last changed that record. */
+  updated: number;
 }
 
 /**
  * Takes out a cosponsor or a committee that Congress's record does not have any more. On December 18, 2025 a member
  * signed H.R. 4935 and was entered under another member's name; Congress has corrected that.
  *
- * Either source alone can be late or lack something. So it takes both: the files do not have the row, and neither has
- * what Congress.gov answered in the same night (`rows`), when that was the whole record of the bill and the day of its
- * last change was over, which is what a whole number in `dates` says (partOf).
+ * Either source alone can lack something, and our row can come from a newer record than the one that lacks it: a
+ * referral can come out between two requests of one night. So it takes the same record from both, whole each time: the
+ * files do not have the row, and neither has what Congress.gov answered in the same night (`rows`, and when it last
+ * changed in `dates`). If Congress changed the bill since the files were made, this waits until they have caught up.
  */
 export async function takeOut(db: SupabaseClient, missing: Missing[], rows: Record<Missing['table'], object[]>, dates: ReadonlyMap<string, number>): Promise<void> {
   const listed = new Set(GROWING.flatMap((table) => rows[table].map((row) => keyOf(table, row as Row))));
-  for (const { table, row } of missing) {
-    if (!Number.isInteger(dates.get(row.bill_id!)) || listed.has(keyOf(table, row))) continue;
+  for (const { table, row, updated } of missing) {
+    if (dates.get(row.bill_id!) !== updated || listed.has(keyOf(table, row))) continue;
     // The whole row, so that it can be put back. And before it goes, because the answer to a delete can get lost.
     logger.info(`Taking out of ${table}, because Congress's record does not have it any more: ${JSON.stringify(row)}`);
     await retry(async () => {
@@ -431,15 +434,17 @@ export async function syncBillFacts(
   );
   if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${plan.unreadable.join('; ')}`);
   if (plan.older.size) logger.info(`Bill files: ${plan.older.size} bills stay as they are, because the files have an older record of them than we do: ${some([...plan.older])}`);
-  // A bill the files do not have yet, or whose record cannot be read, says nothing about its rows.
-  let missing: Missing[] = GROWING.flatMap((table) => plan.unlisted[table].map((key) => ({ table, row: stored[table].get(key)! })))
-    .filter(({ row }) => plan.read.has(row.bill_id!));
+  // A bill the files do not have yet, or whose record is not whole or cannot be read, says nothing about its rows.
+  let missing: Missing[] = GROWING.flatMap((table) => plan.unlisted[table].map((key) => {
+    const row = stored[table].get(key)!;
+    return { table, row, updated: plan.read.get(row.bill_id!)! };
+  })).filter(({ updated }) => Number.isInteger(updated));
   const names = some(missing.map(({ table, row }) => keyOf(table, row)), 100);
   if (missing.length > MOST_TAKEN_OUT) {
     logger.warn(`Bill files: ${missing.length} cosponsors and committees we have are not in the files. That is too many to be right, so all of them stay: ${names}`);
     missing = [];
   } else if (missing.length) logger.info(`Bill files: ${missing.length} cosponsors and committees we have are not in the files: ${names}`);
-  return { inFiles: new Set([...plan.read].filter((id) => !plan.older.has(id))), missing };
+  return { inFiles: new Set([...plan.read.keys()].filter((id) => !plan.older.has(id))), missing };
 }
 
 // =============================================================================

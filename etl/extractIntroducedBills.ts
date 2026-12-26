@@ -379,8 +379,9 @@ export async function extractIntroducedBills(
         // backfill can disable them so bill visibility is not blocked by much larger
         // routing/cosponsor call volume.
         //
-        // The bill is whole with its own fields and with both lists.
-        let whole = includeCommittees && includeCosponsors && changed > 0 && isWholeBill(d);
+        // The bill is whole with its own fields and with both lists. An answer that is older than the list says comes
+        // from a server that is behind, and what it lacks can be new.
+        let whole = includeCommittees && includeCosponsors && changed > 0 && !(changed < listedDay) && isWholeBill(d);
         const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined, isWhole: (row: T) => boolean): Promise<BillList<T> | null> => {
           try {
             const list = await fetchList(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf, isWhole, d?.[name]);

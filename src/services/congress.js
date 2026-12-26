@@ -936,7 +936,7 @@ function buildHeadline(title) {
 // Template-based "why it matters" from the latest action text
 function buildTemplateBlurb(latestAction, title) {
   const action = (latestAction || '').toLowerCase()
-  if (isAboutItsRule(action)) return 'The House has agreed on how to debate it. The vote on the bill comes next.'
+  if (isAboutItsRule(action)) return 'The House has agreed on how to debate this bill, and has not voted on it since.'
   if (action.includes('became public law') || action.includes('signed by president')) {
     return 'Now a law. Federal agencies put it into effect.'
   }

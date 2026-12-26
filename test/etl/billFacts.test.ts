@@ -411,15 +411,13 @@ describe('a night', () => {
 // Congress corrects its record: on December 18, 2025 a member signed H.R. 4935 and was entered under another member's
 // name. In December 2026 we still had 3 such cosponsors, and 24 committees that only held a hearing on a bill.
 describe('what Congress has taken off a bill', () => {
-  /** What Congress.gov answers about these two bills the same night, each read whole on December 24 unless said otherwise. */
-  const answer = async (missing: Awaited<ReturnType<typeof night>>['missing'], { cosponsors = [], routings = [], day = {} }: { cosponsors?: object[]; routings?: object[]; day?: Record<string, number> } = {}) => {
-    const read = Date.parse('2026-12-24T09:00:00Z')
-    await takeOut(db, missing, { bill_cosponsors: cosponsors, bill_committee_routings: routings }, new Map(Object.entries({ '119-sres-499': read, '119-hr-3924': read, ...day })))
-  }
+  /** What Congress.gov answers about these bills the same night: the record the files have, read whole, unless said otherwise. */
+  const answer = (missing: Awaited<ReturnType<typeof night>>['missing'], { cosponsors = [], routings = [], date = (inFiles) => inFiles }: { cosponsors?: object[]; routings?: object[]; date?: (inFiles: number) => number } = {}) =>
+    takeOut(db, missing, { bill_cosponsors: cosponsors, bill_committee_routings: routings }, new Map(missing.map(({ row, updated }) => [row.bill_id!, date(updated)])))
   const GONE = [
-    { table: 'bill_cosponsors', row: { bill_id: '119-sres-499', bioguide_id: 'Z000001', cosponsored_at: '2026-07-20', withdrawn_at: null } },
-    { table: 'bill_committee_routings', row: { bill_id: '119-hr-3924', committee_code: 'SSEG00', committee_name: 'Energy and Natural Resources Committee', subcommittee_code: 'SSEG03', subcommittee_name: 'National Parks Subcommittee', chamber: 'Senate', referred_at: '2025-07-01', activity_type: 'referred_to' } },
-    { table: 'bill_committee_routings', row: { bill_id: '119-hr-3924', committee_code: 'SSEG00', committee_name: 'Energy and Natural Resources Committee', subcommittee_code: null, subcommittee_name: null, chamber: 'Senate', referred_at: '2025-07-01', activity_type: 'referred_to' } },
+    { table: 'bill_cosponsors', updated: Date.parse('2026-08-17T21:25:40Z'), row: { bill_id: '119-sres-499', bioguide_id: 'Z000001', cosponsored_at: '2026-07-20', withdrawn_at: null } },
+    { table: 'bill_committee_routings', updated: Date.parse('2026-09-19T23:36:56Z'), row: { bill_id: '119-hr-3924', committee_code: 'SSEG00', committee_name: 'Energy and Natural Resources Committee', subcommittee_code: 'SSEG03', subcommittee_name: 'National Parks Subcommittee', chamber: 'Senate', referred_at: '2025-07-01', activity_type: 'referred_to' } },
+    { table: 'bill_committee_routings', updated: Date.parse('2026-09-19T23:36:56Z'), row: { bill_id: '119-hr-3924', committee_code: 'SSEG00', committee_name: 'Energy and Natural Resources Committee', subcommittee_code: null, subcommittee_name: null, chamber: 'Senate', referred_at: '2025-07-01', activity_type: 'referred_to' } },
   ]
   const stored = async () => [...await cosponsorsOf('119-sres-499'), ...await committeesOf('119-hr-3924')].map(([code, sub]) => (/^SS/.test(code as string) ? `${code} ${sub ?? ''}`.trim() : code))
   let before: Awaited<ReturnType<typeof stored>>
@@ -440,21 +438,21 @@ describe('what Congress has taken off a bill', () => {
     expect(await stored()).toEqual(before.filter((row) => !['Z000001', 'SSEG00', 'SSEG00 SSEG03'].includes(row as string)))
     expect(before).toHaveLength((await stored()).length + 3)
     const taken = vi.mocked(logger.info).mock.calls.flat().map((line) => /^Taking out of (\w+), because Congress's record does not have it any more: (.*)$/.exec(line)).filter(Boolean)
-    expect(taken.map((match) => ({ table: match![1], row: JSON.parse(match![2]) }))).toEqual(GONE)
+    expect(taken.map((match) => ({ table: match![1], row: JSON.parse(match![2]) }))).toEqual(GONE.map(({ table, row }) => ({ table, row })))
     expect((await night()).missing).toEqual([])
   })
 
-  it('stays when Congress.gov has it: a file can be a day behind, or lack something', async () => {
+  it('stays when Congress.gov has it: a file can lack something', async () => {
     const { missing } = await night()
     await answer(missing, { cosponsors: [GONE[0].row], routings: [GONE[2].row] })
     expect(await stored()).toEqual(before.filter((row) => row !== 'SSEG00 SSEG03'))
   })
 
-  it('stays when Congress.gov did not answer, or not with the whole record, or can change it again today', async () => {
+  // A referral that comes out between two requests of one night is stored with the date of the record before it.
+  it('stays when Congress.gov did not answer, or not with the whole record, or with another one than the files have', async () => {
     const { missing } = await night()
-    const inPart = Date.parse('2026-12-24T09:00:00Z') - 0.5
-    await answer(missing, { day: { '119-sres-499': inPart, '119-hr-3924': inPart } })
     await takeOut(db, missing, { bill_cosponsors: [], bill_committee_routings: [] }, new Map())
+    for (const other of [-0.5, 1000, -1000]) await answer(missing, { date: (inFiles) => inFiles + other })
     expect(writes()).toEqual([])
     expect(await stored()).toEqual(before)
   })
@@ -465,10 +463,12 @@ describe('what Congress has taken off a bill', () => {
   })
 
   // Congress.gov has a bill before the files do, most of all in the first days of a Congress.
-  it('is not asked about when the files do not have the bill, or not in a form we can read', async () => {
+  it('is not asked about when the files do not have the bill, or not whole, or not in a form we can read', async () => {
     expect((await night({ ...PUBLISHED, '119-hr': zipOf(bill('ordinary')), '119-sres': zipOf() })).missing).toEqual([])
-    const broken = bill('committees').replace('</committees>', '')
-    expect((await night({ ...PUBLISHED, '119-hr': zipOf(bill('ordinary'), broken) })).missing).toEqual([GONE[0]])
+    const newer = changedOn(bill('committees'), '2026-12-24')
+    for (const [record, others] of [[newer, 2], [newer.replace(/<systemCode>[^<]*<\/systemCode>/, ''), 0], [newer.replace('</committees>', ''), 0]] as const) {
+      expect((await night({ ...PUBLISHED, '119-hr': zipOf(bill('ordinary'), record) }, { dryRun: true })).missing).toHaveLength(1 + others)
+    }
     expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain('cannot be read')
   })
 
