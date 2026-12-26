@@ -12,6 +12,8 @@ struct BillDetailScreen: View {
     @State private var sheet: DetailSheet?
     @State private var allPoints = false
     @State private var sponsorOpen = false
+    /// The page can stand open while one Congress ends and the next one begins.
+    @State private var congress = FloorWeb.currentCongress()
 
     private enum DetailSheet: String, Identifiable {
         case timeline = "What’s Happened So Far"
@@ -75,6 +77,7 @@ struct BillDetailScreen: View {
             await model.loadIfNeeded()
             userData.noteViewed(billID: billID)
         }
+        .onNewCongress { congress = FloorWeb.currentCongress() }
     }
 
     // MARK: Header
@@ -83,7 +86,7 @@ struct BillDetailScreen: View {
         VStack(spacing: 12) {
             Text(page.title).plainType(.title(for: page.title)).accessibilityAddTraits(.isHeader)
             InfoPhrase("\(page.key.display) · \(FloorWeb.ordinal(page.key.congress)) Congress", term: "billNumber").font(Typo.label(17))
-            InfoPhrase(page.standing, term: page.standingTerm).plainType(.body)
+            InfoPhrase(page.standing(in: congress), term: page.standingTerm).plainType(.body)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions(page) }
                 VStack(spacing: 12) { actions(page) }

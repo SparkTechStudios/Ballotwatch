@@ -98,7 +98,7 @@ extension BillPage {
         if let chamber = actions.lazy.compactMap(\.passedBy).first { return chamber == .house ? .passedHouse : .passedSenate }
         if stored == .passedOne { return stored }
         // The last step can be a hearing on a bill that has left the committee.
-        if latest == .committee, actions.lazy.compactMap(\.sendsToCommittee).first == false { return .progress }
+        if latest == .committee, actions.lazy.compactMap(\.isInCommittee).first == false { return .progress }
         // The stored stage is from last night, and "committee" also covers a bill that a committee has reported.
         return latestAction != nil ? latest : stage == "committee" ? .progress : stored
     }
@@ -124,12 +124,15 @@ extension BillPage {
             && !title.localizedCaseInsensitiveContains("amendment to the Constitution")
     }
 
-    /// "Passed the House. Senate is next."
-    var standing: String { next.map { "\(statusWord). \($0) is next." } ?? statusWord }
+    /// "Passed the House. Senate is next." Nobody is once that Congress is over.
+    func standing(in congress: Int = FloorWeb.currentCongress()) -> String {
+        guard key.congress >= congress, let next else { return statusWord }
+        return "\(statusWord). \(next) is next."
+    }
 
     /// Who has to act now. Only with every step in hand, because one that is missing can be the very step that comes next.
     private var next: String? {
-        guard hasAllActions, key.congress >= FloorWeb.currentCongress() else { return nil }
+        guard hasAllActions else { return nil }
         if status == .both { return needsPresident ? "The President" : nil }
         guard status == .passedHouse || status == .passedSenate, !singleChamber,
               let last = actions.first(where: { $0.votedBy != nil }), let chamber = last.passedBy else { return nil }

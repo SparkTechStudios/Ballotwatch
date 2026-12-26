@@ -289,7 +289,7 @@ final class BillDetailModelTests: XCTestCase {
             }
             let model = BillDetailModel(billID: "\(FloorWeb.currentCongress())-\(number)", sources: stubs)
             await model.loadIfNeeded()
-            return model.page?.standing
+            return model.page?.standing()
         }
 
         let both = [message, senate, house]
@@ -363,6 +363,13 @@ final class BillsStageStatusTests: XCTestCase {
          "latestAction": {"actionDate": "2026-12-04", "text": "Became Public Law No: 119-60."}}
         """.utf8))
         XCTAssertEqual(try XCTUnwrap(BillsListItem(live: live, sponsor: nil)).status, .law)
+        // H.R. 1043 is a law. A committee filed its report after that.
+        let filed = try JSONDecoder().decode(BillsCongressGov.ListBill.self, from: Data("""
+        {"congress": 119, "type": "HR", "number": "1043", "title": "La Paz County Solar Energy and Job Creation Act",
+         "latestAction": {"actionDate": "2026-02-11", "text": "By Senator Lee from Committee on Energy and Natural Resources filed written report."}}
+        """.utf8))
+        XCTAssertEqual(BillsListItem(live: filed, sponsor: bill("119-hr-1043", stage: "enacted"))?.status, .law)
+        XCTAssertEqual(BillsListItem(live: filed, sponsor: bill("119-hr-1043", stage: "unknown"))?.status, .progress)
         // As on the website: 196 bills of December 2026.
         XCTAssertEqual(BillsStatus(latestAction: "Presented to President."), .both)
     }
@@ -408,15 +415,16 @@ final class BillDetailPresentationTests: XCTestCase {
         let inSenate = step("Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.", "17000")
         let house = page(.passedHouse, id: "\(FloorWeb.currentCongress())-hr-9612", actions: [inHouse])
         XCTAssertEqual(house.statusWord, "Passed the House")
-        XCTAssertEqual(house.standing, "Passed the House. Senate is next.")
+        XCTAssertEqual(house.standing(), "Passed the House. Senate is next.")
         XCTAssertEqual(house.stops.map(\.label), ["Introduced", "House", "Senate", "President"])
         XCTAssertEqual(house.stops.map(\.reached), [true, true, false, false])
         XCTAssertTrue(page(.law).stops.allSatisfy(\.reached))
         XCTAssertEqual(page(.committee).stops.map(\.reached), [true, false, false, false])
-        XCTAssertEqual(page(.passedSenate, id: "\(FloorWeb.currentCongress())-s-5", actions: [inSenate]).standing, "Passed the Senate. House is next.")
+        XCTAssertEqual(page(.passedSenate, id: "\(FloorWeb.currentCongress())-s-5", actions: [inSenate]).standing(), "Passed the Senate. House is next.")
         // Nothing is next for a bill of a Congress that is over, or for one stop only.
-        XCTAssertEqual(page(.passedHouse, id: "118-hr-9612", actions: [inHouse]).standing, "Passed the House")
-        XCTAssertEqual(page(.passedOne).standing, page(.passedOne).statusWord)
+        XCTAssertEqual(page(.passedHouse, id: "118-hr-9612", actions: [inHouse]).standing(), "Passed the House")
+        XCTAssertEqual(house.standing(in: FloorWeb.currentCongress() + 1), "Passed the House")
+        XCTAssertEqual(page(.passedOne).standing(), page(.passedOne).statusWord)
         XCTAssertEqual(page(.passedSenate, id: "119-s-5").stops.map(\.label), ["Introduced", "Senate", "House", "President"])
         XCTAssertEqual(page(.introduced, id: "119-sres-984").stops.map(\.label), ["Introduced", "Senate"])
     }
@@ -453,7 +461,7 @@ final class BillDetailPresentationTests: XCTestCase {
                       step("Passed House: On motion to suspend the rules and pass the bill Agreed to by voice vote.", "8000")]
         let id = "\(FloorWeb.currentCongress())-hr-131"
         let now = page(BillPage.status(latestAction: vetoed[0].text, stage: "unknown", actions: vetoed, enrolled: true), id: id, actions: vetoed)
-        XCTAssertEqual(now.standing, "Vetoed by the President")
+        XCTAssertEqual(now.standing(), "Vetoed by the President")
         XCTAssertEqual(now.standingTerm, "veto")
         XCTAssertTrue(now.stops.allSatisfy(\.reached))
 
@@ -474,7 +482,8 @@ final class BillDetailPresentationTests: XCTestCase {
             ("119-hr-744", "Reported by the Committee on Transportation and Infrastructure. H. Rept. 119-320.", .progress),
             ("119-hr-5498", "Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.", .progress),
             ("119-hr-3426", "Senate Committee on Environment and Public Works discharged by Unanimous Consent.", .progress),
-            ("119-s-1602", "Referred sequentially to the Committee on Commerce, Science, and Transportation, and if not reported by that day, the committee is discharged.", .committee),
+            // The thirty days were over in June, and no step says so.
+            ("119-s-1602", "Referred sequentially to the Committee on Commerce, Science, and Transportation, for 30 calendar days, and if not reported by that day, the Committee be discharged from further consideration thereof, and the bill be placed on the calendar.", .progress),
             ("119-hr-3168", "Ordered to be Reported in the Nature of a Substitute (Amended) by Voice Vote.", .committee),
             ("119-s-1", "Committee on the Judiciary. Ordered to be reported without amendment favorably.", .committee),
             ("119-hr-1110", "Subcommittee on Energy and Mineral Resources Discharged", .committee),
@@ -489,6 +498,9 @@ final class BillDetailPresentationTests: XCTestCase {
         let reported = step("Committee on the Judiciary. Original measure reported to Senate by Senator Grassley.", "14000")
         XCTAssertEqual(BillPage.status(latestAction: hearing, stage: "unknown", actions: [step(hearing), reported, referred]), .progress)
         XCTAssertEqual(BillPage.status(latestAction: referred.text, stage: "referred", actions: [referred, reported]), .committee)
+        // One committee has reported H.R. 3168, and in July another one ordered it to be reported.
+        let ordered = step("Ordered to be Reported in the Nature of a Substitute (Amended) by Voice Vote.")
+        XCTAssertEqual(BillPage.status(latestAction: ordered.text, stage: "committee", actions: [ordered, reported, ordered, referred]), .committee)
         // The House debates it today, and the stored stage is from last night.
         XCTAssertEqual(BillPage.status(latestAction: "DEBATE - The House proceeded with forty minutes of debate.", stage: "referred", actions: []), .progress)
         // H.R. 744 has this stage and was reported, H.R. 3168 has it and was not.
@@ -515,7 +527,7 @@ final class BillDetailPresentationTests: XCTestCase {
         ] {
             let id = "\(FloorWeb.currentCongress())-\(number)"
             let status = BillPage.status(latestAction: actions[0].text, stage: "unknown", actions: actions)
-            XCTAssertEqual(page(status, id: id, actions: actions).standing, expected, number)
+            XCTAssertEqual(page(status, id: id, actions: actions).standing(), expected, number)
         }
     }
 

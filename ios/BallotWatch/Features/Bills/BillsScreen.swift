@@ -93,16 +93,15 @@ struct BillsListItem: Identifiable, Hashable {
     let sponsorName: String?
     let sponsorParty: String?
     let sponsorState: String?
-    /// The database copy's stage; nil for Congress.gov rows.
+    /// The stage in our database, which is from last night.
     let legislativeStage: String?
     /// How many members signed on; nil for a bill the database does not have yet.
     let cosponsors: Int?
 
     var status: BillsStatus {
-        if latestActionText == nil, let legislativeStage {
-            return BillsStatus(stage: legislativeStage)
-        }
-        return BillsStatus(latestAction: latestActionText)
+        let stored = BillsStatus(stage: legislativeStage)
+        // A law stays one, whatever is filed about it later (H.R. 1043).
+        return latestActionText == nil || stored == .law ? stored : BillsStatus(latestAction: latestActionText)
     }
     var chamber: Chamber? { key?.chamber }
     /// "Last action Dec 4, 2026 · Introduced Dec 3, 2026". The database copy
@@ -140,7 +139,7 @@ struct BillsListItem: Identifiable, Hashable {
         sponsorName = sponsor?.sponsorBioguideID == nil ? nil : sponsor?.sponsorName
         sponsorParty = sponsor?.sponsorBioguideID == nil ? nil : sponsor?.sponsorParty
         sponsorState = sponsor?.sponsorBioguideID == nil ? nil : sponsor?.sponsorState
-        legislativeStage = nil
+        legislativeStage = sponsor?.legislativeStage
         cosponsors = sponsor?.cosponsorCount
     }
 }

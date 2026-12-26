@@ -181,7 +181,7 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 ## Tests
 
-242 unit tests over the domain logic and how the Bills tab and bill pages load,
+246 unit tests over the domain logic and how the Bills tab and bill pages load,
 and 13 UI smoke tests that run against the live backend — the most likely
 failure in this app is a query shape drifting from the schema, and a mocked
 test would never catch that. UI tests assert on structure, not on specific
