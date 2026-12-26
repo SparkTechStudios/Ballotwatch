@@ -68,7 +68,8 @@ private struct RollCallPage: View {
     let rc: RollCallData
 
     @State private var filter = ""
-    @State private var position: VotePosition?
+    /// A position, or on an election of the Speaker the person named.
+    @State private var answer: String?
     @State private var showBill = false
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
@@ -76,7 +77,7 @@ private struct RollCallPage: View {
     private var visible: [RollCallData.MemberVote] {
         let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
         return rc.votes.filter { v in
-            (position == nil || v.position == position)
+            (answer == nil || v.answer == answer)
                 && (q.isEmpty || v.member.name.lowercased().contains(q) || v.member.state.lowercased() == q)
         }
     }
@@ -167,7 +168,11 @@ private struct RollCallPage: View {
                     .padding(.bottom, 24)
             }
 
-            if let tally = rc.tally {
+            if let ballot = rc.ballot {
+                ballotBlock(ballot)
+                    .padding(.top, rc.bill?.title ?? rc.description == nil ? 24 : 0)
+                    .padding(.bottom, 24)
+            } else if let tally = rc.tally {
                 tallyBlock(tally)
                     .padding(.top, rc.bill?.title ?? rc.description == nil ? 24 : 0)
                     .padding(.bottom, 24)
@@ -202,6 +207,38 @@ private struct RollCallPage: View {
         if let url = rc.sourceURL { out.append(("Official record", url)) }
         if let url = rc.bill?.sourceURL { out.append(("Bill on Congress.gov", url)) }
         return out
+    }
+
+    /// The election of the Speaker: how many named each person, and who was elected.
+    private func ballotBlock(_ ballot: NamedBallot.Ballot) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if ballot.recorded {
+                Text(ballotLine(ballot))
+                    .font(Typo.mono(18))
+                    .foregroundStyle(theme.text)
+                    .cssLineHeight(1.6, size: 18, mono: true)
+                    .fixedSize(horizontal: false, vertical: true)
+                resultLabel
+            }
+            Text(ballot.recorded ? NamedBallot.majorityRule : "Members voted for a person by name. Those names are not in our record yet.")
+                .font(Typo.inter(ballot.recorded ? 13 : 18))
+                .foregroundStyle(theme.textSecondary)
+                .cssLineHeight(1.5, size: ballot.recorded ? 13 : 18)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 16)
+        .overlay(alignment: .top) {
+            Rectangle().fill(theme.ruleStrong).frame(height: 2)
+        }
+    }
+
+    private func ballotLine(_ ballot: NamedBallot.Ballot) -> String {
+        var parts = ballot.counts.map { "\($0.votes) \($0.candidate)" }
+        if ballot.present > 0 { parts.append("\(ballot.present) Present") }
+        if ballot.notVoting > 0 { parts.append("\(ballot.notVoting) Not voting") }
+        // Lines break between two people, never between a count and its name.
+        return parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · ")
     }
 
     private func tallyBlock(_ tally: RollCallData.Tally) -> some View {
@@ -288,7 +325,8 @@ private struct RollCallPage: View {
                     .tracking(12 * 0.08)
                     .foregroundStyle(FloorWeb.resultColor(result, theme))
                     .cssLineHeight(1.6, size: 12, mono: true)
-                InfoTerm("voteResult")
+                // Its text is about passed and failed. A ballot prints its own rule below.
+                if rc.ballot == nil { InfoTerm("voteResult") }
             }
         }
     }
@@ -362,19 +400,16 @@ private struct RollCallPage: View {
 
             // `.rc-filter-positions`: gap 4px, wraps.
             FlowLayout(spacing: 4, lineSpacing: 4) {
-                positionToggle("All", nil)
-                positionToggle("Yea", .yea)
-                positionToggle("Nay", .nay)
-                positionToggle("Present", .present)
-                positionToggle("Not Voting", .notVoting)
+                answerToggle("All", nil)
+                ForEach(rc.choices, id: \.self) { answerToggle($0, $0) }
             }
         }
     }
 
-    private func positionToggle(_ label: String, _ value: VotePosition?) -> some View {
-        Button(label) { position = value }
-            .buttonStyle(ToggleButtonStyle(isSelected: position == value))
-            .accessibilityAddTraits(position == value ? .isSelected : [])
+    private func answerToggle(_ label: String, _ value: String?) -> some View {
+        Button(label) { answer = value }
+            .buttonStyle(ToggleButtonStyle(isSelected: answer == value))
+            .accessibilityAddTraits(answer == value ? .isSelected : [])
     }
 
     // MARK: Colophon
@@ -382,7 +417,8 @@ private struct RollCallPage: View {
     private var colophon: some View {
         var methodology = AttributedString("Methodology")
         methodology.link = Config.siteURL.appendingPathComponent("methodology")
-        return (Text("Data from Congress.gov, the House Clerk, and the Senate. \(FloorVotes.resultSource(chamber: rc.meta.chamber, official: rc.resultOfficial)) ")
+        let source = FloorVotes.resultSource(chamber: rc.meta.chamber, official: rc.resultOfficial, ballot: rc.ballot)
+        return (Text(["Data from Congress.gov, the House Clerk, and the Senate.", source].compactMap { $0 }.joined(separator: " ") + " ")
             + Text(methodology))
             .font(Typo.inter(13))
             .foregroundStyle(theme.textMuted)
@@ -417,7 +453,7 @@ private struct RollCallMemberTable: View {
     }
 
     private var voteWidth: CGFloat {
-        let widest = votes.map { Self.textWidth($0.position.label, size: 12, tracking: 12 * 0.04) }.max() ?? 0
+        let widest = votes.map { Self.textWidth($0.answer, size: 12, tracking: 12 * 0.04) }.max() ?? 0
         return max(widest, Self.textWidth("VOTE", size: 11, weight: 500, tracking: 11 * 0.08)) + 12
     }
 
@@ -481,7 +517,7 @@ private struct RollCallMemberRow: View {
                 .cssLineHeight(1.6, size: 12, mono: true)
                 .frame(width: seatWidth, alignment: .leading)
 
-            Text(vote.position.label)
+            Text(vote.answer)
                 .font(Typo.mono(12))
                 .tracking(12 * 0.04)
                 .foregroundStyle(color)
@@ -498,7 +534,8 @@ private struct RollCallMemberRow: View {
         switch vote.position {
         case .yea: return theme.success
         case .nay: return theme.error
-        case .present, .notVoting: return theme.textMuted
+        case .candidate: return theme.text
+        case .present, .notVoting, .unknown: return theme.textMuted
         }
     }
 }
@@ -540,6 +577,11 @@ struct RollCallData: Sendable {
         var id: String { member.id }
         let member: Politician
         let position: VotePosition
+        /// Who this member named, in an election of the Speaker.
+        let candidate: String?
+
+        /// The word in the Vote column, and what the filter matches.
+        var answer: String { candidate ?? position.label }
 
         /// `D-CA`, `R-TX-12`, as the web's Seat column.
         var seat: String {
@@ -562,8 +604,17 @@ struct RollCallData: Sendable {
     let result: String?
     /// The result is the chamber's own, not only what the count proves.
     let resultOfficial: Bool
+    /// Set on an election of the Speaker, which has no yes and no no.
+    let ballot: NamedBallot.Ballot?
     let sourceURL: URL?
     let votes: [MemberVote]
+
+    /// The filters under the table's heading.
+    var choices: [String] {
+        let sides = ballot.map { $0.counts.map(\.candidate) } ?? [VotePosition.yea.label, VotePosition.nay.label]
+        let rest: [VotePosition] = ballot?.recorded == false ? [] : [.present, .notVoting]
+        return sides + rest.map(\.label)
+    }
 }
 
 @MainActor
@@ -607,8 +658,11 @@ final class RollCallModel: ObservableObject {
             }
 
             let byID = Dictionary(roster.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let ballot = NamedBallot.ballot(question: call.question, votes: votes)
             let members = votes.compactMap { v -> RollCallData.MemberVote? in
-                byID[v.politicianID].map { RollCallData.MemberVote(member: $0, position: v.position) }
+                // Without the names on record, nobody can say who was absent.
+                let position = ballot?.recorded == false && v.position == .notVoting ? .unknown : v.position
+                return byID[v.politicianID].map { RollCallData.MemberVote(member: $0, position: position, candidate: v.named) }
             }
             .sorted { $0.member.name.localizedCompare($1.member.name) == .orderedAscending }
 
@@ -617,7 +671,9 @@ final class RollCallModel: ObservableObject {
             let present = members.filter { $0.position == .present }.count
             let notVoting = members.filter { $0.position == .notVoting }.count
             var tally: RollCallData.Tally?
-            if let stats, stats.totalYea + stats.totalNay > 0 {
+            if ballot != nil {
+                // The election of the Speaker has a count per person instead.
+            } else if let stats, stats.totalYea + stats.totalNay > 0 {
                 tally = .init(yea: stats.totalYea, nay: stats.totalNay, present: present, notVoting: notVoting)
             } else if !members.isEmpty {
                 tally = .init(
@@ -628,7 +684,7 @@ final class RollCallModel: ObservableObject {
             }
             if let t = tally, !FloorVotes.isSane(yea: t.yea, nay: t.nay, chamber: meta.chamber) { tally = nil }
 
-            let result = tally.flatMap {
+            let result = ballot?.result ?? tally.flatMap {
                 FloorVotes.deriveResult(question: call.question, yea: $0.yea, nay: $0.nay, chamber: meta.chamber, description: call.description,
                                         officialResult: call.officialResult)
             }
@@ -648,7 +704,8 @@ final class RollCallModel: ObservableObject {
                 id: id, meta: meta,
                 question: call.question?.floorNonEmpty, description: call.description?.floorNonEmpty,
                 votedAt: votedAt, bill: bill, tally: tally, party: party, result: result,
-                resultOfficial: FloorVotes.officialOutcome(call.officialResult) != nil,
+                resultOfficial: ballot == nil && FloorVotes.officialOutcome(call.officialResult) != nil,
+                ballot: ballot,
                 sourceURL: source, votes: members
             ))
         } catch {

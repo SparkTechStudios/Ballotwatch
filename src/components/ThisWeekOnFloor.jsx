@@ -6,6 +6,7 @@ import { officialRollCallUrl, parseRollCallId, resultKind, TIED } from '../../ap
 import { NO_VOTE_YET, SCHEDULE_LINE, tellRepLine, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
 import { congressGovBillUrl } from '../utils/tellYourRepDraft'
 import { InfoDot } from './Term'
+import { candidateLine } from '../../shared/namedBallot.js'
 import '../styles/ThisWeekOnFloor.css'
 
 // "This week on the floor": what the House has scheduled (from the Majority
@@ -83,7 +84,7 @@ function ScheduledRow({ item }) {
 function RecordedRow({ vote }) {
   const href = rollCallHref(vote.id)
   const text = vote.description || vote.question || ''
-  const tally = vote.yea != null && vote.nay != null ? `${vote.yea} yes, ${vote.nay} no` : null
+  const tally = vote.yea != null && vote.nay != null ? `${vote.yea} yes, ${vote.nay} no` : candidateLine(vote.candidates)
   return (
     <li className="twof-row twof-row--recorded">
       {text && <p className="twof-title">{text}</p>}

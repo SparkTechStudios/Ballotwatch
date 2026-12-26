@@ -53,3 +53,28 @@ export function makeSupabaseMock() {
 
   return { from, rpc, responses, calls, ops, tables, reset }
 }
+
+/**
+ * A response for one table that answers every read from the same rows, so one
+ * small set of facts serves a page, an endpoint and a count alike:
+ * `db.responses.votes = tableOf(rows)`.
+ */
+export function tableOf(rows) {
+  const like = (v, pattern, flags) => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`, flags).test(v ?? '')
+  const tests = {
+    eq: (v, x) => v === x, in: (v, list) => list.includes(v), is: (v, x) => (v ?? null) === x,
+    gt: (v, x) => v > x, gte: (v, x) => v >= x, lt: (v, x) => v < x, lte: (v, x) => v <= x,
+    like: (v, p) => like(v, p, ''), ilike: (v, p) => like(v, p, 'i'),
+    not: (v, op, x) => (op === 'in' ? !x.slice(1, -1).split(',').includes(v) : (v ?? null) !== x),
+  }
+  return ({ ops }) => {
+    let data = rows.filter((row) => ops.every(([op, column, ...rest]) => !tests[op] || tests[op](row[column], ...rest)))
+    const count = data.length
+    for (const [, column, { ascending = true } = {}] of ops.filter(([op]) => op === 'order').reverse()) {
+      data = [...data].sort((a, b) => (a[column] < b[column] ? -1 : a[column] > b[column] ? 1 : 0) * (ascending ? 1 : -1))
+    }
+    for (const [op, a, b] of ops) data = op === 'range' ? data.slice(a, b + 1) : op === 'limit' ? data.slice(0, a) : data
+    const one = ops.some(([op]) => op === 'maybeSingle' || op === 'single')
+    return { data: one ? data[0] ?? null : data, count, error: null }
+  }
+}

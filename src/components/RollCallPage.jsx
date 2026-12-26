@@ -8,7 +8,8 @@ import { useBeforePrint } from '../utils/useBeforePrint'
 import VoteCrowd from './VoteCrowd'
 import { toStateName } from '../utils/states'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
-import { absentLine, partyLine, partySplit, resultSource, sayPosition, tieLine, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, ballotView, partyLine, partySplit, resultSource, sayPosition, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
+import { candidateLine, candidateOf, MAJORITY_RULE } from '../../shared/namedBallot.js'
 import { resultKind, TIED } from '../../api/_lib/rollCallResult.js'
 import { termForQuestion } from '../../shared/glossary.js'
 import { voteRef } from '../utils/tellYourRepDraft'
@@ -20,6 +21,8 @@ const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'lon
 const FIRST = 24
 const SIDE = { Yea: 'yes', Nay: 'no' }
 const seatText = (m) => [m.party, `${toStateName(m.state) || m.state || ''}${m.district && m.district !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
+// What the filter compares: the person named, or the official position.
+const answerOf = (v) => (candidateOf(v) ? `for ${candidateOf(v)}` : v.position)
 
 const expectedIdFor = ({ congress, chamber, session, roll }) => `${String(chamber || '').toLowerCase()}-${Number(congress)}-${Number(session)}-${Number(roll)}`
 
@@ -61,7 +64,7 @@ function RollCallPage() {
     if (!rc) return []
     const q = filter.trim().toLowerCase()
     return rc.votes.filter((v) =>
-      (position === 'all' || v.position === position) &&
+      (position === 'all' || answerOf(v) === position) &&
       (!q || String(v.member.name || '').toLowerCase().includes(q) || String(v.member.state || '').toLowerCase() === q || String(toStateName(v.member.state) || '').toLowerCase().startsWith(q)))
   }, [rc, filter, position])
 
@@ -84,11 +87,14 @@ function RollCallPage() {
   const path = `/vote/${rc.congress}/${rc.chamberKey}/${rc.session}/${rc.number}`
   const subject = rc.bill ? `${rc.bill.label}${rc.bill.title ? `: ${rc.bill.title}` : ''}` : (rc.description || '')
   const title = `${rc.chamber} Roll Call ${rc.number} (${ORD(rc.congress)} Congress)${rc.question ? `: ${rc.question}` : ''}`
-  const description = `${rc.chamber} vote ${rc.number}, session ${rc.session} of the ${ORD(rc.congress)} Congress${rc.votedAt ? `, ${fmtDate(rc.votedAt)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${rc.tally ? `${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : ''}`
+  const description = `${rc.chamber} vote ${rc.number}, session ${rc.session} of the ${ORD(rc.congress)} Congress${rc.votedAt ? `, ${fmtDate(rc.votedAt)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${rc.tally ? `${rc.tally.yea} yea, ${rc.tally.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : rc.ballot?.recorded ? `${rc.result}: ${candidateLine(rc.ballot.candidates)}.` : ''}`
   // A first look, then everybody. A search or a filter always shows every match.
   const shown = whole || filter.trim() || position !== 'all' ? visible : visible.slice(0, FIRST)
   const headline = voteHeadline(rc)
   const party = partySplit(rc.votes, rc.party, rc.tally)
+  // The election of the Speaker: a count per person instead of yes and no.
+  const named = rc.ballot?.recorded ? ballotView(rc.ballot, rc.votes) : null
+  const answers = named ? named.names.map((n) => [`for ${n}`, n]) : ['Yea', 'Nay'].map((p) => [p, sayPosition(p)])
   // The crowd counts itself, so it is drawn only when the members on file add
   // up to the official count. Otherwise the page shows the official numbers.
   const onSide = (side) => crowd.filter((v) => v.vote === side).length
@@ -107,9 +113,11 @@ function RollCallPage() {
     date: rc.votedAt || undefined,
     result: rc.result || undefined,
     memberVotes: Object.fromEntries(rc.votes.map((v) => [v.member.id, v.position])),
+    memberCandidates: Object.fromEntries(rc.votes.filter(candidateOf).map((v) => [v.member.id, candidateOf(v)])),
   }
 
-  const absentTerms = <>{rc.tally?.present ? <InfoDot id="present" /> : null}{rc.tally?.notVoting ? <InfoDot id="notVoting" /> : null}</>
+  const absent = rc.tally || rc.ballot
+  const absentTerms = <>{absent?.present ? <InfoDot id="present" /> : null}{absent?.notVoting ? <InfoDot id="notVoting" /> : null}</>
   const asked = questionTerm ? <InfoDot id={questionTerm} /> : <InfoDot id="question" label="What this vote decided" />
 
   return (
@@ -129,7 +137,21 @@ function RollCallPage() {
       </header>
 
       <section className="rc-tally" aria-label="The count">
-        {rc.tally ? (
+        {named ? (
+          <>
+            <div className="rc-count rc-count-named">
+              {named.lead.map((c, i) => (
+                <div key={c.candidate}><p className="crowd-count rc-candidate"><span>{c.votes}</span> <span className="crowd-word">{c.candidate}</span></p><p className="crowd-who">{c.who}{c.who && i === 0 && <InfoDot id="partySplit" />}</p></div>
+              ))}
+              {named.rest && <p className="rc-absent rc-others">{named.rest}</p>}
+              {absentLine(rc.ballot) && <p className="rc-absent">{absentLine(rc.ballot)}{absentTerms}</p>}
+            </div>
+            <p className={`rc-result rc-result-${resultKind(rc.result)}`}>{rc.result}<InfoDot def={MAJORITY_RULE} label={rc.result} /></p>
+            {named.note && <p className="rc-note">{named.note}</p>}
+          </>
+        ) : rc.ballot ? (
+          <p className="rc-note">{UNNAMED_BALLOT}</p>
+        ) : rc.tally ? (
           <>
             {senate ? (
               <VoteCrowd
@@ -171,9 +193,11 @@ function RollCallPage() {
       <section className="rc-section">
         <h2 className="rc-section-title">How Each Member Voted</h2>
 
-        {rc.votes.length ? (
+        {rc.ballot && !named ? (
+          <p className="rc-note">{rc.sourceUrl ? <a href={rc.sourceUrl} target="_blank" rel="noopener noreferrer">{UNNAMED_MEMBERS}</a> : UNNAMED_MEMBERS}</p>
+        ) : rc.votes.length ? (
           <>
-            <div className="rc-filter">
+            <div className={named ? 'rc-filter rc-filter-named' : 'rc-filter'}>
               <input
                 type="search"
                 value={filter}
@@ -182,12 +206,12 @@ function RollCallPage() {
                 aria-label="Filter members by name or state"
               />
               <div className="rc-filter-positions" role="group" aria-label="Filter by vote">
-                {['all', 'Yea', 'Nay', 'Present', 'Not Voting'].map((p) => (
-                  <button key={p} type="button" aria-pressed={position === p} className={position === p ? 'btn-toggle is-active' : 'btn-toggle'} onClick={() => setPosition(p)}>{p === 'all' ? 'All' : sayPosition(p)}</button>
+                {[['all', 'All'], ...answers, ['Present', sayPosition('Present')], ['Not Voting', sayPosition('Not Voting')]].map(([p, label]) => (
+                  <button key={p} type="button" aria-pressed={position === p} className={position === p ? 'btn-toggle is-active' : 'btn-toggle'} onClick={() => setPosition(p)}>{label}</button>
                 ))}
               </div>
             </div>
-            <ul className="rc-list">
+            <ul className={named ? 'rc-list rc-list-named' : 'rc-list'}>
               {shown.map((v, i) => (
                 <li key={v.member.id}>
                   <img
@@ -198,7 +222,7 @@ function RollCallPage() {
                     }}
                   />
                   <span><Link to={memberPath(v.member.id, v.member.name)}>{v.member.name}</Link><small>{seatText(v.member)}{i === 0 && <InfoDot id="party" />}</small></span>
-                  <strong className={`rc-position rc-position-${v.position.toLowerCase().replace(/\s+/g, '-')}`}>{sayPosition(v.position)}</strong>
+                  <strong className={`rc-position rc-position-${String(v.position).toLowerCase().replace(/\s+/g, '-')}`}>{sayVote(v)}</strong>
                 </li>
               ))}
             </ul>

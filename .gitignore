@@ -38,3 +38,7 @@ supabase/.temp/
 
 # Open-data snapshot output (etl/exportOpenData.ts)
 dist-data/
+
+# Files written by etl/repairSpeakerBallots.ts
+speaker-repair-*.sql
+speaker-undo-*.sql

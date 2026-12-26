@@ -4,6 +4,7 @@ import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../../../_
 import { logUsage } from '../../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../../_lib/etlMeta.js'
 import { congressGovMemberUrl } from '../../../_lib/site.js'
+import { totalsAndAbsences, withoutUnnamed } from '../../../../shared/namedBallot.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -29,13 +30,16 @@ async function route(req) {
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')
   }
 
-  const { data: stats, error } = await supabaseAdmin
+  const read = () => supabaseAdmin
     .from('member_stats')
     .select('*')
     .eq('politician_id', bioguideId)
     .order('congress', { ascending: false })
 
-  if (error) {
+  // A vote for Speaker whose name is not on record yet is not a missed vote.
+  const { res, absences } = await totalsAndAbsences(supabaseAdmin, read, bioguideId).catch((error) => ({ res: { error }, absences: [] }))
+
+  if (res.error) {
     logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch stats', 500, 'QUERY_ERROR')
   }
@@ -46,7 +50,7 @@ async function route(req) {
   return jsonResponse({
     data: {
       member,
-      stats: stats || [],
+      stats: (res.data || []).map(s => withoutUnnamed(s, absences)),
       source_url: sourceUrl,
     },
     meta: { api_version: 'v1', source_url: sourceUrl, data_updated_at: await getDataUpdatedAt() },

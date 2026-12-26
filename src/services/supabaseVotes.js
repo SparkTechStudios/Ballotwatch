@@ -1,6 +1,7 @@
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
 import { supabase } from '../lib/supabase'
 import { voteSourceUrl } from '../../api/_lib/rollCallResult.js'
+import { candidateOf, withholdUnnamed } from '../../shared/namedBallot.js'
 
 /**
  * Fetch voting dashboard data for a member from Supabase.
@@ -70,6 +71,7 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
     const rollCallIds = [...new Set(votes.map(v => v.roll_call_id).filter(Boolean))]
     const rollCallStatsMap = new Map()
     const rollCallsMap = new Map()
+    let questionsRead = false
     if (rollCallIds.length > 0) {
       const [statsSettled, callsSettled] = await Promise.allSettled([
         supabase
@@ -102,6 +104,7 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
             console.warn('[SupabaseVotes] roll_calls query failed:', callsRes.error.message)
           }
         } else if (Array.isArray(callsRes.data)) {
+          questionsRead = true
           for (const r of callsRes.data) rollCallsMap.set(r.id, r)
         }
       } else {
@@ -109,12 +112,19 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
       }
     }
 
+    // Without the questions any House "Not Voting" may be a vote for Speaker
+    // whose name is not on record, so then none of them is shown as missed.
+    const shown = questionsRead
+      ? await withholdUnnamed(supabase, votes, v => rollCallsMap.get(v.roll_call_id)?.question)
+      : votes.map(v => (v.position === 'Not Voting' && /^house-/i.test(v.roll_call_id || '') ? { ...v, position: null } : v))
+
     return {
-      votes: votes.map(v => ({
+      votes: shown.map(v => ({
         politician_id: v.politician_id,
         bill_id: v.bill_id,
         roll_call_id: v.roll_call_id,
         position: v.position,
+        candidate: candidateOf(v), // the select above is `*`, so the name comes along
         voted_at: v.voted_at,
         source_url: voteSourceUrl(v.roll_call_id, v.source_url),
         bill: v.bills || null,

@@ -86,8 +86,8 @@ export function tallyFromStats(stats) {
 
 // ---------- the result word ----------
 
-// The words the House and the Senate use for how a vote ended. An election has
-// a name there instead, which is neither.
+// The words the House and the Senate use for how a vote ended. An election of
+// the Speaker has the text "Elected Speaker Name" instead, which is neither.
 const SUCCEEDED = ['agreed to', 'confirmed', 'passed', 'ratified', 'sustained', 'well taken', 'held germane', 'veto overridden', 'guilty']
 const FAILED = ['failed', 'not agreed to', 'rejected', 'not sustained', 'not well taken', 'held not germane', 'veto sustained', 'not guilty']
 
@@ -193,6 +193,8 @@ export function deriveResult(question, yea, nay, chamber = null, description = n
 export function resultKind(result) {
   if (!result || result === TIED) return null
   const r = result.toLowerCase()
+  // A vote by name (shared/namedBallot.js): "Johnson (LA) elected", "No one elected".
+  if (r.endsWith(' elected')) return r.startsWith('no one ') ? 'failed' : 'passed'
   if (r.startsWith('passed') || r.includes('invoked') || r.includes('confirmed') || r.includes('agreed') || r.includes('overridden') || r === 'ratified') return 'passed'
   return r.endsWith(' upheld') ? 'passed' : 'failed'
 }

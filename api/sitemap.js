@@ -7,7 +7,8 @@
 //   /sitemap-records.xml   -> the "record in 60 seconds" card for the same members, same <lastmod>
 //                             Above 50,000 URLs (or 45 MB) these split into members-1..N / records-1..N.
 //                             If the RPC fails, both parts are still served, without <lastmod>.
-//   /sitemap-votes.xml     -> every roll call with a sane, non-empty tally
+//   /sitemap-votes.xml     -> every roll call with a sane, non-empty tally, and every election of
+//                             the Speaker whose names are on record
 //   /sitemap-bills.xml     -> every bill with a recorded vote and a real title
 // Reads with the service role in pages of 1,000 (the PostgREST cap). Each
 // part is memoized per instance for 15 minutes and the handler is rate
@@ -26,6 +27,7 @@ import { recordPath } from '../shared/memberRecord.js'
 import { memberPath } from '../shared/memberSlug.js'
 import { clientIp, hashIp } from './_lib/auth.js'
 import { STATIC_PAGES } from './_lib/staticPages.js'
+import { hasNames, isNamedBallot } from '../shared/namedBallot.js'
 
 const PAGE = 1000
 const CACHE = 'public, s-maxage=3600, stale-while-revalidate=86400'
@@ -163,16 +165,20 @@ function maxLastmod(entries) {
 
 export async function voteEntries() {
   const [calls, stats] = await Promise.all([
-    fetchAll('roll_calls', 'id, voted_at'),
+    fetchAll('roll_calls', 'id, question, voted_at'),
     fetchAll('roll_call_stats', 'roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay', null, 'roll_call_id'),
   ])
   const statsById = new Map(stats.map((s) => [s.roll_call_id, s]))
+  // An election of the Speaker has no yes and no nay. Its page is indexed
+  // once the names are on record (rollCallGate), so it is listed then too.
+  const ballots = calls.filter((c) => isNamedBallot(c.question))
+  const named = new Set((await Promise.all(ballots.map(async (c) => (await hasNames(supabaseAdmin, c.id) ? c.id : null)))).filter(Boolean))
   const entries = []
   for (const c of calls) {
     const meta = parseRollCallId(c.id)
     if (!meta) continue
     const t = tallyFromStats(statsById.get(c.id))
-    if (!saneTally(t.yea, t.nay, meta.chamber)) continue
+    if (!named.has(c.id) && !saneTally(t.yea, t.nay, meta.chamber)) continue
     entries.push({ path: rollCallPath(c.id), lastmod: toDateOnly(c.voted_at), changefreq: 'monthly' })
   }
   return entries

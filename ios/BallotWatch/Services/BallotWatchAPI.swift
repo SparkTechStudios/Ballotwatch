@@ -54,18 +54,31 @@ enum BallotWatchAPI {
 
     // MARK: - Votes
 
+    /// `candidate`, who a member named for Speaker, ships with its own
+    /// migration. Where it hasn't landed the votes are read without it. `read`
+    /// gets the text to add to its column list.
+    static func withCandidate<T>(_ read: (String) async throws -> T) async throws -> T {
+        do {
+            return try await read(", candidate")
+        } catch let error as PostgRESTError where error.isMissingSchema {
+            return try await read("")
+        }
+    }
+
     /// A member's vote joined to the bill it was on. PostgREST embeds the
     /// related row under `bills`, so this decodes into a wrapper.
     struct VoteWithBill: Decodable, Identifiable, Hashable {
         let politicianID: String
         let billID: String?
         let rollCallID: String?
-        let positionRaw: String
+        var positionRaw: String
         let votedAt: String
         let sourceURL: String?
         let bill: EmbeddedBill?
+        var candidate: String?
 
         enum CodingKeys: String, CodingKey {
+            case candidate
             case politicianID = "politician_id"
             case billID = "bill_id"
             case rollCallID = "roll_call_id"
@@ -92,6 +105,8 @@ enum BallotWatchAPI {
         }
 
         var position: VotePosition { VotePosition(raw: positionRaw) }
+        /// The person this member named, on a vote by name.
+        var named: String? { position == .candidate ? candidate : nil }
         var date: Date? { DateParsing.date(from: votedAt) }
 
         /// A member votes at most once per roll call, so that pair is unique.
@@ -102,26 +117,52 @@ enum BallotWatchAPI {
     }
 
     static func memberVotes(politicianID: String, limit: Int = 300) async throws -> [VoteWithBill] {
-        try await PostgREST.shared.select(
-            "votes",
-            columns: "politician_id, bill_id, roll_call_id, position, voted_at, source_url, bills:bill_id(id, title, crs_summary, summary, policy_area, source_url)",
-            filters: [.eq("politician_id", politicianID)],
-            order: [Order("voted_at", ascending: false)],
-            limit: limit,
-            as: VoteWithBill.self
-        )
+        try await withCandidate { candidate in
+            try await PostgREST.shared.select(
+                "votes",
+                columns: "politician_id, bill_id, roll_call_id, position\(candidate), voted_at, source_url, bills:bill_id(id, title, crs_summary, summary, policy_area, source_url)",
+                filters: [.eq("politician_id", politicianID)],
+                order: [Order("voted_at", ascending: false)],
+                limit: limit,
+                as: VoteWithBill.self
+            )
+        }
+    }
+
+    /// The same votes, without an absence the record cannot support. "Not
+    /// Voting" becomes unknown on an election of the Speaker whose names are not
+    /// on record, and on a House roll call whose question could not be read,
+    /// which may be such an election.
+    static func withoutFalseAbsences(
+        _ votes: [VoteWithBill], calls: [String: RollCall],
+        hasNames: (String) async -> Bool = { id in ((try? await votePositionCount(rollCallID: id, position: .candidate)) ?? 0) > 0 }
+    ) async -> [VoteWithBill] {
+        var named: [String: Bool] = [:]
+        var shown = votes
+        for index in shown.indices where shown[index].position == .notVoting {
+            guard let id = shown[index].rollCallID, id.hasPrefix("house-") else { continue }
+            if let call = calls[id] {
+                guard NamedBallot.isNamed(call.question) else { continue }
+                if named[id] == nil { named[id] = await hasNames(id) }
+                if named[id] == true { continue }
+            }
+            shown[index].positionRaw = VotePosition.unknown.rawValue
+        }
+        return shown
     }
 
     /// Every recorded vote on one roll call, used for the member-by-member
     /// breakdown on a bill.
     static func votesForRollCall(_ rollCallID: String) async throws -> [Vote] {
-        try await PostgREST.shared.select(
-            "votes",
-            columns: "politician_id, bill_id, roll_call_id, position, voted_at, source_url",
-            filters: [.eq("roll_call_id", rollCallID)],
-            limit: 600,
-            as: Vote.self
-        )
+        try await withCandidate { candidate in
+            try await PostgREST.shared.select(
+                "votes",
+                columns: "politician_id, bill_id, roll_call_id, position\(candidate), voted_at, source_url",
+                filters: [.eq("roll_call_id", rollCallID)],
+                limit: 600,
+                as: Vote.self
+            )
+        }
     }
 
     static func votePositionCount(rollCallID: String, position: VotePosition) async throws -> Int {

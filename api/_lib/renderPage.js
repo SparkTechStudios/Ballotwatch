@@ -12,12 +12,13 @@ import { congressOrdinal } from './billCard.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import {
   RECORD_VOTE_LIMIT, recordPath, recordHeadline, recordSeatCode, recordSeatTitle, houseSeatTitle,
-  recordSummary, recordDate, recordOgImagePath,
+  recordSummary, recordDate, recordOgImagePath, speakerVotes, speakerVotesPart,
 } from '../../shared/memberRecord.js'
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
-import { absentLine, partyLine, partySplit, resultSource, RESULT_SOURCES, sayPosition, tieLine, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, ballotView, partyLine, partySplit, resultSource, RESULT_SOURCES, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
+import { candidateLine } from '../../shared/namedBallot.js'
 import { memberTally, memberTallySentence, memberFaq, memberFaqJsonLd as faqJsonLd } from '../../shared/memberFaq.js'
 
 
@@ -119,7 +120,7 @@ export function memberMeta(m) {
     : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? ` district ${m.district}` : ''}`
   const stats = m.stats
   const desc = clampText(
-    `${m.name}, ${seat}. ${stats ? `${stats.total_votes} recorded votes in the ${ordinal(stats.congress)} Congress: ${stats.yea_count} yea, ${stats.nay_count} nay, ${Number(stats.present_count) || 0} present, ${stats.not_voting_count} not voting.` : `${m.voteCount} recorded votes.`} Every vote linked to the official roll call.`,
+    `${m.name}, ${seat}. ${stats ? `${stats.total_votes} recorded votes in the ${ordinal(stats.congress)} Congress: ${stats.yea_count} yea, ${stats.nay_count} nay, ${Number(stats.present_count) || 0} present, ${stats.not_voting_count} not voting${speakerVotesPart(speakerVotes(stats))}.` : `${m.voteCount} recorded votes.`} Every vote linked to the official roll call.`,
     200,
   )
   return { title, description: desc, canonical: `${SITE}${memberPath(m.id, m.name)}`, ogImage: `${SITE}${recordOgImagePath(m.id)}` }
@@ -226,9 +227,9 @@ export function renderMemberBody(m) {
     const asked = escapeHtml(v.question || v.roll_call_id || '')
     const question = vp ? `<a href="${vp}">${asked}</a>` : asked
     const src = safeUrl(v.source_url)
-    const cls = { yea: 'dash-vote-yea', nay: 'dash-vote-nay' }[String(v.position || '').toLowerCase()] || 'dash-vote-other'
+    const cls = { yea: 'dash-vote-yea', nay: 'dash-vote-nay', candidate: 'dash-vote-other dash-vote-named' }[String(v.position || '').toLowerCase()] || 'dash-vote-other'
     const title = v.bill?.title ? escapeHtml(clampText(v.bill.title, 90)) : ''
-    return `<div class="dash-vote-card"><div class="dash-card-content"><div class="dash-card-meta">${bp ? `<a class="dash-bill-number" href="${bp}">${label}</a>` : ''}<span class="dash-vote-badge ${cls}">${escapeHtml(sayPosition(v.position))}</span><span class="dash-card-date">${escapeHtml(v.voted_at || '')}${src ? ` · <a href="${src}" rel="noopener">Source</a>` : ''}</span></div><h3 class="dash-bill-title">${title || question}</h3>${title ? `<p class="dash-bill-desc">${question}</p>` : ''}</div></div>`
+    return `<div class="dash-vote-card"><div class="dash-card-content"><div class="dash-card-meta">${bp ? `<a class="dash-bill-number" href="${bp}">${label}</a>` : ''}<span class="dash-vote-badge ${cls}">${escapeHtml(sayVote(v))}</span><span class="dash-card-date">${escapeHtml(v.voted_at || '')}${src ? ` · <a href="${src}" rel="noopener">Source</a>` : ''}</span></div><h3 class="dash-bill-title">${title || question}</h3>${title ? `<p class="dash-bill-desc">${question}</p>` : ''}</div></div>`
   }).join('')
 
   const terms = m.terms.slice(0, 12).map((t) =>
@@ -308,7 +309,7 @@ export function recordJsonLd(r) {
 }
 
 function positionClass(p) {
-  return `rc-position rc-position-${String(p || '').toLowerCase().replace(/\s+/g, '-')}`
+  return `rc-position rc-position-${String(p || 'unrecorded').toLowerCase().replace(/\s+/g, '-')}`
 }
 
 export function renderRecordBody(r) {
@@ -327,7 +328,7 @@ export function renderRecordBody(r) {
     const title = v.bill?.title ? `<p class="rec-vote-title">${escapeHtml(clampText(v.bill.title, 110))}</p>` : ''
     const question = v.path ? `<a class="rec-vote-link" href="${escapeHtml(v.path)}">${q}</a>` : q
     const src = safeUrl(v.source_url)
-    return `<li><div>${title}<p class="rec-vote-q">${question}${bill}</p><p class="rec-vote-meta"><span>${escapeHtml(recordDate(v.voted_at))}</span>${v.tally ? `<span>${Number(v.tally.yea)} yes, ${Number(v.tally.nay)} no</span>` : ''}<span class="rec-result">${v.result ? `<span class="rc-result rc-result-${escapeHtml(v.resultKind || '')}">${escapeHtml(v.result)}</span>` : '<span class="rec-muted">Not derived</span>'}</span>${src ? `<a class="rec-src" href="${src}" rel="noopener">${v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>` : ''}</p></div><strong class="${escapeHtml(positionClass(v.position))}">${escapeHtml(sayPosition(v.position))}</strong></li>`
+    return `<li><div>${title}<p class="rec-vote-q">${question}${bill}</p><p class="rec-vote-meta"><span>${escapeHtml(recordDate(v.voted_at))}</span>${v.tally ? `<span>${Number(v.tally.yea)} yes, ${Number(v.tally.nay)} no</span>` : ''}<span class="rec-result">${v.result ? `<span class="rc-result rc-result-${escapeHtml(v.resultKind || '')}">${escapeHtml(v.result)}</span>` : '<span class="rec-muted">Not derived</span>'}</span>${src ? `<a class="rec-src" href="${src}" rel="noopener">${v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>` : ''}</p></div><strong class="${escapeHtml(positionClass(v.position))}">${escapeHtml(sayVote(v))}</strong></li>`
   }).join('')
 
   const votesBlock = r.voteCount === 0
@@ -363,7 +364,7 @@ export function rollCallMeta(rc) {
   const title = `${rc.chamber} Roll Call ${rc.roll} (${ordinal(rc.congress)} Congress)${rc.question ? `: ${rc.question}` : ''}${subject ? ` on ${subject}` : ''}`
   const t = rc.tally
   const desc = clampText(
-    `${rc.chamber} vote ${rc.roll}, session ${rc.session} of the ${ordinal(rc.congress)} Congress${rc.voted_at ? `, ${fmtDate(rc.voted_at)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${t ? `${t.yea} yea, ${t.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : ''} How every member voted, linked to the official record.`,
+    `${rc.chamber} vote ${rc.roll}, session ${rc.session} of the ${ordinal(rc.congress)} Congress${rc.voted_at ? `, ${fmtDate(rc.voted_at)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${t ? `${t.yea} yea, ${t.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : rc.ballot?.recorded ? `${rc.result}: ${candidateLine(rc.ballot.candidates)}.` : ''} How every member voted, linked to the official record.`,
     200,
   )
   return { title: clampText(title, 110), description: desc, canonical: `${SITE}${rollCallPath(rc.id)}` }
@@ -404,7 +405,9 @@ export function renderRollCallBody(rc) {
   const label = rc.bill ? billLabel(rc.bill.id) : ''
   const billLink = rc.bill && bp ? `<a href="${bp}">${escapeHtml(label)}</a>` : ''
   const seat = (m) => [m.party, `${stateName(m.state)}${m.district && String(m.district) !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
-  const rows = rc.votes.map((v) => `<li><i class="rc-face"></i><span><a href="${escapeHtml(memberPath(v.member.id, v.member.name))}">${escapeHtml(v.member.name)}</a><small>${escapeHtml(seat(v.member))}</small></span><strong class="rc-position rc-position-${escapeHtml(String(v.position).toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(sayPosition(v.position))}</strong></li>`).join('')
+  const rows = rc.votes.map((v) => `<li><i class="rc-face"></i><span><a href="${escapeHtml(memberPath(v.member.id, v.member.name))}">${escapeHtml(v.member.name)}</a><small>${escapeHtml(seat(v.member))}</small></span><strong class="rc-position rc-position-${escapeHtml(String(v.position).toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(sayVote(v))}</strong></li>`).join('')
+  const ballot = rc.ballot || null
+  const named = ballot?.recorded ? ballotView(ballot, rc.votes) : null
   const src = safeUrl(rc.source_url)
   const billSrc = safeUrl(rc.bill?.source_url)
   const standfirst = headline.billLeads
@@ -416,7 +419,12 @@ export function renderRollCallBody(rc) {
 
   // Same control row RollCallPage.jsx renders, so mounting replaces it in
   // place instead of pushing the list down.
-  const filter = `<div class="rc-filter"><input type="search" placeholder="Filter by name or state" aria-label="Filter members by name or state" disabled /><div class="rc-filter-positions" role="group" aria-label="Filter by vote"><button type="button" class="btn-toggle is-active" disabled>All</button><button type="button" class="btn-toggle" disabled>Yes</button><button type="button" class="btn-toggle" disabled>No</button><button type="button" class="btn-toggle" disabled>Present</button><button type="button" class="btn-toggle" disabled>Not voting</button></div></div>`
+  const filter = `<div class="rc-filter${named ? ' rc-filter-named' : ''}"><input type="search" placeholder="Filter by name or state" aria-label="Filter members by name or state" disabled /><div class="rc-filter-positions" role="group" aria-label="Filter by vote"><button type="button" class="btn-toggle is-active" disabled>All</button>${(named ? named.names : ['Yes', 'No']).map((n) => `<button type="button" class="btn-toggle" disabled>${escapeHtml(n)}</button>`).join('')}<button type="button" class="btn-toggle" disabled>Present</button><button type="button" class="btn-toggle" disabled>Not voting</button></div></div>`
+
+  // A ballot by name: the same markup RollCallPage.jsx draws.
+  const namedCount = named
+    ? `<div class="rc-count rc-count-named">${named.lead.map((c) => side(c.votes, escapeHtml(c.candidate), 'rc-candidate', c.who)).join('')}${named.rest ? `<p class="rc-absent rc-others">${escapeHtml(named.rest)}</p>` : ''}${absentLine(ballot) ? `<p class="rc-absent">${absentLine(ballot)}</p>` : ''}</div><p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${named.note ? `<p class="rc-note">${named.note}</p>` : ''}`
+    : `<p class="rc-note">${UNNAMED_BALLOT}</p>`
 
   return chrome(`<article class="rc">
   <header class="rc-masthead sky sky-long">
@@ -425,12 +433,12 @@ export function renderRollCallBody(rc) {
     <p class="rc-kicker">${escapeHtml(rc.chamber)}${rc.voted_at ? ` · ${escapeHtml(fmtDate(rc.voted_at))}` : ''} · Roll call ${rc.roll} · Session ${rc.session} · ${escapeHtml(ordinal(rc.congress))} Congress</p>
   </header>
   <section class="rc-tally" aria-label="The count">
-    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${tie}` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
+    ${ballot ? namedCount : t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${tie}` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
     <div class="rc-actions">${src ? `<a class="rc-action-btn btn-outline btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}${billSrc ? `<a class="rc-action-btn btn-outline btn-sm" href="${billSrc}" target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>` : ''}</div>
   </section>
   <section class="rc-section">
     <h2 class="rc-section-title">How Each Member Voted</h2>
-    ${rows ? `${filter}<ul class="rc-list">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
+    ${ballot && !named ? `<p class="rc-note">${src ? `<a href="${src}" target="_blank" rel="noopener noreferrer">${UNNAMED_MEMBERS}</a>` : UNNAMED_MEMBERS}</p>` : rows ? `${filter}<ul class="rc-list${named ? ' rc-list-named' : ''}">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
   </section>
   <footer class="rc-colophon">${COLOPHON_RC} ${resultSource(rc)} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)

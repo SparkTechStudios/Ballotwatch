@@ -35,6 +35,9 @@ import {
   sleep,
 } from './utils.js';
 import { normalizeStateCode } from './stateCodes.js';
+import { answerWord, fetchClerkXml, parseClerkBallot } from './clerkBallot.js';
+// @ts-ignore -- untyped JS module
+import { isNamedBallot } from '../shared/namedBallot.js';
 
 /** What the vote fetch left for the next run because of its time limit. */
 export interface VoteExtractReport {
@@ -42,6 +45,8 @@ export interface VoteExtractReport {
   skippedForTime: number;
   /** Each chamber and Congress the deadline cut short, e.g. "House 119". */
   cutShort: string[];
+  /** Roll calls that could not be read, with the reason. */
+  failed?: string[];
   /**
    * How every listed roll call ended, in the chamber's own word, by roll-call
    * id. The lists cover the whole Congress, also outside the window.
@@ -382,6 +387,7 @@ async function extractChamberVotes(
           logger.warn(`${chamber} vote #${vote.number} timed out; it waits for the next run`);
           continue;
         }
+        (report.failed ??= []).push(`${formatRollCallId(chamber, congress, vote.session, vote.number)} could not be read: ${error instanceof Error ? error.message : String(error)}. The next run tries again.`);
         logger.error(`Failed to extract ${chamber} vote #${vote.number}`, error);
       }
     }
@@ -865,6 +871,12 @@ async function extractSingleVote(
     return null;
   }
 
+  // Members and official record are asked for by these numbers, and the row is
+  // stored under the numbers in the answer: they have to be the same.
+  const id = formatRollCallId(chamber, congress, session, rollNumber);
+  const got = formatRollCallId(chamber, detail.congress, detail.sessionNumber, detail.rollCallNumber);
+  if (got !== id) throw new Error(`Asked for ${id}, but the answer is about ${got}`);
+
   // Fetch member positions from /members sub-endpoint
   const memberVotes = await fetchVotePositions(
     apiKey,
@@ -875,7 +887,12 @@ async function extractSingleVote(
     deadline
   );
 
-  if (memberVotes.length === 0) {
+  const question = detail.voteQuestion || detail.question || '';
+  const byName = chamber === 'house' && isNamedBallot(question);
+
+  // An election of the Speaker without its members goes on, so that it is
+  // refused by name (whyNotStored) and the day does not count as complete.
+  if (memberVotes.length === 0 && !byName) {
     logger.warn(`No member votes found for ${chamber} #${rollNumber}`);
     return null;
   }
@@ -891,6 +908,8 @@ async function extractSingleVote(
     };
   }
 
+  const officialAnswers = byName ? await clerkAnswers(id, deadline) : undefined;
+
   const voteDetail: CongressVoteDetail = {
     congress: detail.congress,
     chamber: chamber === 'house' ? 'House' : 'Senate',
@@ -898,7 +917,8 @@ async function extractSingleVote(
     rollNumber: detail.rollCallNumber,
     date: detail.startDate || detail.voteDate || '',
     updateDate: detail.updateDate || '',
-    question: detail.voteQuestion || detail.question || '',
+    question,
+    ...(officialAnswers ? { officialAnswers } : {}),
     description: detail.issue || '',
     voteType: detail.voteType || '',
     result: detail.result || '',
@@ -911,6 +931,27 @@ async function extractSingleVote(
     memberVotes,
     rawResponse: detailResponse,
   };
+}
+
+/**
+ * What a ballot by name is checked against before it is stored (whyNotStored
+ * in transform.ts): each member's answer in the House Clerk's own record.
+ * Totals are not enough, because two answers that are swapped add up too, and
+ * Congress.gov's were off on 5 of the 20 ballots from 2023 to 2025. Undefined
+ * when the record cannot be fetched or read: then the ballot waits, because
+ * rows that are stored are not corrected by a later run (load.ts).
+ */
+async function clerkAnswers(rollCallId: string, deadline: number): Promise<Record<string, string> | undefined> {
+  try {
+    stopAt(deadline, `${rollCallId} official record`);
+    const xml = await retry(() => fetchClerkXml(rollCallId), 3, 1000, retryBefore(deadline));
+    const { answers } = parseClerkBallot(xml, rollCallId);
+    return Object.fromEntries([...answers].map(([member, answer]) => [member, answerWord(answer)]));
+  } catch (error) {
+    if (error instanceof TimeLimitReached) throw error;
+    logger.error(`${rollCallId}: the Clerk's record cannot be used`, error);
+    return undefined;
+  }
 }
 
 /**

@@ -3,6 +3,29 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.2.0] - 2026-12-26
+
+### Added
+
+- Who each member named in the election of the Speaker. The vote page shows the count for each person, who was elected, and a filter by person. January 3, 2025: Johnson (LA) 218, Jeffries 215, Emmer 1.
+- The result of such an election is counted from the votes by name, and the page says so. The list our official results come from does not say who won: it has the text "Elected Speaker Name" for all 20 elections since 2023, also for the 17 that elected nobody. That text is not shown anywhere.
+- The API, the MCP tools, the Markdown pages and the open data have a new `candidate` field, and `position` has a fifth value, `Candidate`, used only for these votes. `/api/v1/votes/{rollCallId}` also gives `summary.candidates`, and in the MCP tools `result_derived` says who was elected. Every other vote is unchanged.
+- The iPhone app says who a member voted for as Speaker ("Voted for Jeffries"). Its vote page shows the count for each person, who was elected, and a filter by person, and its list of recent votes says who was elected.
+- `etl/repairSpeakerBallots.ts`, which compares the January 3, 2025 ballot with the House Clerk's record and writes the SQL that puts the names back and takes that missed vote out of the 434 members' totals, both or neither, with a file to undo it. Run it once after the deploy.
+
+### Changed
+
+- A Speaker is shown as elected only with more than half of the votes cast for a person by name. Otherwise the page says "No one elected".
+- Vote pages of these elections can appear in search results, and are in the sitemap, once the names are on record.
+- The daily update stores a House roll call right or not at all. If a member's answer is unknown or empty, or an election of the Speaker does not add up to the House Clerk's totals, nothing of that roll call is stored, the run reports why, and the next run tries again.
+
+### Fixed
+
+- The election of the Speaker no longer says that all 434 members did not vote, and no longer counts as a missed vote for each of them. Until the names are on record, pages, the API, the MCP tools and the open data say so, give the position as empty (null), and leave the vote out of members' totals.
+- The daily update keeps the name when a member votes for a person, so the January 3, 2027 election loads correctly.
+- An answer that is not known is never read as "Not Voting", on a House roll call or in the iPhone app.
+- Participation on the member page counts a vote for Speaker as a vote cast.
+
 ## [0.16.1.4] - 2026-12-26
 
 ### Fixed

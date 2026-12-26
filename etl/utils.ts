@@ -9,6 +9,8 @@ import type { VotePosition, ETLConfig } from './types.js';
 // open-data exporter.
 // @ts-ignore -- untyped JS module
 import { officialRollCallUrl } from '../api/_lib/rollCallResult.js';
+// @ts-ignore -- untyped JS module
+import { isNamedBallot } from '../shared/namedBallot.js';
 
 // =============================================================================
 // LOGGING
@@ -170,43 +172,32 @@ export function isValidDate(dateString: string): boolean {
 // VOTE POSITION NORMALIZATION
 // =============================================================================
 
+/** The spellings the clerks and the API print for the four plain answers. */
+const KNOWN_ANSWERS: Record<string, VotePosition> = {
+  yea: 'Yea', aye: 'Yea', yes: 'Yea',
+  nay: 'Nay', no: 'Nay',
+  present: 'Present', p: 'Present',
+  'not voting': 'Not Voting', nv: 'Not Voting', absent: 'Not Voting',
+};
+
 /**
- * Normalizes raw vote position strings from Congress.gov API to our schema.
+ * One member's answer on one roll call ("Yea", "Aye", "No", "NV"), as one of
+ * our positions, or null when it is not an answer we know. When the question
+ * is the election of the Speaker, any other word is the person the member
+ * named, kept as the Clerk spells it.
  *
- * The API returns various strings like "Yea", "Aye", "Nay", "No", "Present",
- * "Not Voting", "NV", etc. We normalize to exactly four values.
+ * An unknown word, or none, is never read as "Not Voting". That is how 434
+ * members got a missed vote for the election of January 3, 2025. It means the
+ * vote was misread: see whyNotStored in transform.ts.
  */
-export function normalizeVotePosition(rawPosition: string): VotePosition {
-  const normalized = rawPosition.toLowerCase().trim();
-
-  // Affirmative votes
-  if (normalized === 'yea' || normalized === 'aye' || normalized === 'yes') {
-    return 'Yea';
-  }
-
-  // Negative votes
-  if (normalized === 'nay' || normalized === 'no') {
-    return 'Nay';
-  }
-
-  // Present but not voting for/against
-  if (normalized === 'present' || normalized === 'p') {
-    return 'Present';
-  }
-
-  // Did not vote
-  if (
-    normalized === 'not voting' ||
-    normalized === 'nv' ||
-    normalized === 'absent' ||
-    normalized === ''
-  ) {
-    return 'Not Voting';
-  }
-
-  // Log unexpected values for debugging
-  logger.warn(`Unknown vote position: "${rawPosition}", defaulting to "Not Voting"`);
-  return 'Not Voting';
+export function normalizeMemberVote(
+  rawPosition: string | null | undefined,
+  question: string | null | undefined
+): { position: VotePosition; candidate: string | null } | null {
+  const word = (rawPosition ?? '').trim();
+  const known = KNOWN_ANSWERS[word.toLowerCase()];
+  if (known) return { position: known, candidate: null };
+  return word && isNamedBallot(question) ? { position: 'Candidate', candidate: word } : null;
 }
 
 // =============================================================================

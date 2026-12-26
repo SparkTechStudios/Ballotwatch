@@ -108,3 +108,14 @@ describe('helpers', () => {
     expect(congressGovBillUrl(119, 'xx', 1)).toBeNull()
   })
 })
+
+// Value: protects=the outline stating who the member named for Speaker; fails_when=it prints "Candidate", or a vote whose name is not on record; why_new=votes by name are new; seam=none
+describe('a vote by name', () => {
+  const context = { ...voteContext, ref: 'vote:119-house-1-2', title: 'Election of the Speaker', result: 'Johnson (LA) elected', memberVotes: { P000197: 'Candidate', A000055: null }, memberCandidates: { P000197: 'Jeffries' } }
+  const outline = (bioguideId) => buildScaffold({ context, member: { name: 'Nancy Pelosi', bioguideId, chamber: 'house', state: 'CA', district: '11' } })
+  it('says who the member voted for, or nothing', () => {
+    expect(outline('P000197')).toContain('You voted for Jeffries.\nResult: Johnson (LA) elected.')
+    expect(outline('P000197')).not.toContain('Candidate')
+    expect(outline('A000055')).not.toMatch(/recorded vote|voted for/)
+  })
+})

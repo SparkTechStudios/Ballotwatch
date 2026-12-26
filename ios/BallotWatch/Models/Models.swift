@@ -65,17 +65,71 @@ enum VotePosition: String, Codable, Sendable {
     case nay = "Nay"
     case present = "Present"
     case notVoting = "Not Voting"
+    /// A vote for a person by name: how the House elects its Speaker.
+    case candidate = "Candidate"
+    /// An answer this version cannot read, or one that is not on record. Never
+    /// shown or counted as an absence.
+    case unknown = "Not recorded"
 
     init(raw: String?) {
         switch (raw ?? "").lowercased() {
         case "yea", "aye", "yes": self = .yea
         case "nay", "no": self = .nay
         case "present": self = .present
-        default: self = .notVoting
+        case "not voting": self = .notVoting
+        case "candidate": self = .candidate
+        default: self = .unknown
         }
     }
 
     var label: String { rawValue }
+}
+
+// MARK: - Vote by name
+
+/// The House elects its Speaker by calling the roll: each member answers with a
+/// person, not yes or no. Port of shared/namedBallot.js; keep the two in step.
+enum NamedBallot {
+    struct Count: Hashable, Sendable {
+        let candidate: String
+        let votes: Int
+    }
+
+    /// One election: how many named each person, most first.
+    struct Ballot: Hashable, Sendable {
+        let counts: [Count]
+        let present: Int
+        let notVoting: Int
+        /// False while the rows still say "Not Voting" for members who named
+        /// somebody. Then nobody's absence is known either.
+        var recorded: Bool { !counts.isEmpty }
+
+        /// More than half of the votes for a person by name: Present and Not
+        /// Voting do not count, and most votes is not enough. Never read from the
+        /// official word, which is "Elected Speaker Name" whoever won.
+        var result: String? {
+            guard recorded else { return nil }
+            let cast = counts.reduce(0) { $0 + $1.votes }
+            return counts.first { $0.votes * 2 > cast }.map { "\($0.candidate) elected" } ?? "No one elected"
+        }
+    }
+
+    static let majorityRule = "A Speaker needs more than half of the votes cast for a person by name."
+
+    static func isNamed(_ question: String?) -> Bool {
+        question?.range(of: "election of (the )?speaker", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// One roll call as an election of the Speaker, or nil when it is not one.
+    static func ballot(question: String?, votes: [Vote]) -> Ballot? {
+        guard isNamed(question), !votes.contains(where: { $0.position == .yea || $0.position == .nay }) else { return nil }
+        var tally: [String: Int] = [:]
+        for name in votes.compactMap(\.named) { tally[name, default: 0] += 1 }
+        let counts = tally.map { Count(candidate: $0.key, votes: $0.value) }
+            .sorted { $0.votes == $1.votes ? $0.candidate < $1.candidate : $0.votes > $1.votes }
+        return Ballot(counts: counts, present: votes.filter { $0.position == .present }.count,
+                      notVoting: votes.filter { $0.position == .notVoting }.count)
+    }
 }
 
 // MARK: - Politician
@@ -273,8 +327,10 @@ struct Vote: Codable, Identifiable, Hashable, Sendable {
     let positionRaw: String
     let votedAt: String
     let sourceURL: String?
+    var candidate: String?
 
     enum CodingKeys: String, CodingKey {
+        case candidate
         case politicianID = "politician_id"
         case billID = "bill_id"
         case rollCallID = "roll_call_id"
@@ -285,6 +341,8 @@ struct Vote: Codable, Identifiable, Hashable, Sendable {
 
     var id: String { "\(rollCallID ?? billID ?? UUID().uuidString)-\(politicianID)" }
     var position: VotePosition { VotePosition(raw: positionRaw) }
+    /// The person this member named, on a vote by name.
+    var named: String? { position == .candidate ? candidate : nil }
     var date: Date? { DateParsing.date(from: votedAt) }
 }
 

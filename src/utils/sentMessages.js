@@ -6,6 +6,8 @@
 // Every storage access is wrapped: private windows, blocked site data and
 // hand-edited values must never break a page.
 
+import { candidateOf } from '../../shared/namedBallot.js'
+
 // Same labels as services/floorVotes BILL_TYPE_LABELS; kept local so this
 // module (imported by TellYourRep) doesn't pull in the database client.
 const BILL_TYPE_LABELS = {
@@ -162,12 +164,12 @@ export function wroteLine(send, { now } = {}) {
   return `You wrote to ${send.memberName}${about}${when ? ` on ${when}` : ''}.`
 }
 
-/** "Nancy Pelosi voted Yea on On Passage (Roll Call 295, Oct 5)." */
+/** "Nancy Pelosi voted Yea on On Passage (Roll Call 295, Oct 5)." On a vote by name: "voted for Jeffries on ...". */
 export function voteLine(memberName, vote, { now } = {}) {
   const question = vote.question ? vote.question : 'a recorded vote'
   const action = vote.position === 'Not Voting'
     ? `did not vote on ${question}`
-    : `voted ${vote.position} on ${question}`
+    : `voted ${candidateOf(vote) ? `for ${candidateOf(vote)}` : vote.position} on ${question}`
   const when = shortDate(vote.votedAt, { utc: true, now })
   const where = [vote.rollNumber ? `Roll Call ${vote.rollNumber}` : '', when].filter(Boolean).join(', ')
   return `${memberName} ${action}${where ? ` (${where})` : ''}.`

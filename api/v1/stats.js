@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../_lib/supabase.js'
 import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../_lib/response.js'
 import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
+import { totalsAndAbsences, withoutUnnamed } from '../../shared/namedBallot.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -55,7 +56,9 @@ async function route(req) {
     }
 
     if (type === 'attendance') {
-      const { data, error } = await supabaseAdmin
+      // Votes for Speaker whose names are not on record yet are not missed
+      // votes. Everyone is read, because without them the order can be another.
+      const read = () => supabaseAdmin
         .from('member_stats')
         .select(`
           politician_id, congress, total_votes, not_voting_count,
@@ -65,11 +68,16 @@ async function route(req) {
         `)
         .gt('total_votes', 0)
         .order('not_voting_count', { ascending: true })
-        .limit(limitParam)
+        .limit(1000)
 
-      if (error) throw error
+      const { res, absences } = await totalsAndAbsences(supabaseAdmin, read)
+      if (res.error) throw res.error
 
-      const ranked = (data || []).map(row => ({
+      const counted = (res.data || [])
+        .map(row => withoutUnnamed(row, absences.filter(a => a.politician_id === row.politician_id)))
+        .sort((a, b) => a.not_voting_count - b.not_voting_count)
+        .slice(0, limitParam)
+      const ranked = counted.map(row => ({
         ...row,
         attendance_pct: row.total_votes > 0
           ? Math.round(((row.total_votes - row.not_voting_count) / row.total_votes) * 100)

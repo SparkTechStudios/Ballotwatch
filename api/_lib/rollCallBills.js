@@ -21,6 +21,17 @@ export async function billsForRollCalls(ids) {
   return out
 }
 
+// vote id -> the person named, for vote rows from the view when it does not
+// carry the name. Nothing is read unless a row is a vote by name.
+export async function candidatesForVotes(voteIds) {
+  const out = new Map()
+  if (!voteIds?.length) return out
+  const { data, error } = await supabaseAdmin.from('votes').select('id, candidate').in('id', voteIds)
+  if (error) throw new Error(`votes: ${error.message || 'query failed'}`)
+  for (const v of data || []) out.set(v.id, v.candidate || null)
+  return out
+}
+
 // vote id -> roll_call_id, for rows (such as the recent_votes_with_details
 // view) that do not carry the roll call.
 export async function rollCallIdsForVotes(voteIds) {
