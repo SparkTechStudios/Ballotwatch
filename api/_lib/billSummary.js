@@ -15,12 +15,16 @@ const FROM_TEXT = new Set(['bill-text', 'bill-text-partial'])
 const SOURCES = new Set([...FROM_TEXT, 'crs-summary'])
 
 /**
- * The sentence a stored explanation opens with. Null when it was written for
- * another title than the bill has now, or from anything else: then it is a guess.
+ * Whether a stored explanation speaks of this bill: it was written for the
+ * title the bill has now, and from one of these. Anything else is a guess.
  */
+export function explanationHolds(bill, row) {
+  return SOURCES.has(row?.source_kind) && explanationMatchesBill({ explanationTitle: row.bill_title, oneLiner: row.explanation }, bill)
+}
+
+/** The sentence a stored explanation opens with, or null. */
 export function explanationSentence(bill, row) {
-  if (!row?.explanation || !SOURCES.has(row.source_kind)) return null
-  return explanationMatchesBill({ explanationTitle: row.bill_title, oneLiner: row.explanation }, bill) ? row.explanation : null
+  return row?.explanation && explanationHolds(bill, row) ? row.explanation : null
 }
 
 /**
