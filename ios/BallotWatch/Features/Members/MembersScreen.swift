@@ -7,15 +7,18 @@ struct MembersScreen: View {
     @StateObject private var model = MembersModel()
     @Environment(\.theme) private var theme
 
-    private var narrowed: Bool { model.partyFilter != nil || model.stateFilter != nil }
+    private var narrowed: Bool { model.chamberFilter != nil || model.partyFilter != nil || model.stateFilter != nil }
     private var searching: Bool { !model.query.trimmed.isEmpty || narrowed || model.chip != .all }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 Group {
-                    if !model.all.isEmpty { register } else if case .failed(let message) = model.state {
+                    if !model.people.isEmpty { register } else if case .failed(let message) = model.state {
                         ErrorStateView(message: message) { Task { await model.load() } }
+                    } else if model.state == .loaded {
+                        EmptyStateView(title: "Nobody Listed Yet", message: model.note ?? "Congress.gov lists no members right now.",
+                                       action: ("Try again", { Task { await model.load() } }))
                     } else {
                         SkeletonRows(count: 8, faces: true)
                     }
@@ -31,12 +34,18 @@ struct MembersScreen: View {
             .tabRoot("Members")
             .accountButton { filters }
             .task { await model.loadIfNeeded() }
+            .onNewCongress { await model.load() }
         }
         .inkBar()
     }
 
     private var filters: some View {
         FilterMenu(narrowed: narrowed) {
+            Picker("Chamber", selection: $model.chamberFilter) {
+                Text("Both chambers").tag(Chamber?.none)
+                ForEach(Chamber.allCases, id: \.self) { Text($0.label).tag(Optional($0)) }
+            }
+            .pickerStyle(.menu)
             Picker("Party", selection: $model.partyFilter) {
                 Text("All parties").tag(Party?.none)
                 ForEach([Party.democrat, .republican, .independent], id: \.self) { Text($0.label).tag(Optional($0)) }
@@ -48,32 +57,33 @@ struct MembersScreen: View {
             }
             .pickerStyle(.menu)
         }
-        .accessibilityLabel("Filter by party and state")
-        .accessibilityValue([model.partyFilter?.label, model.stateFilter.map(USStates.name(for:))].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel("Filter by chamber, party and state")
+        .accessibilityValue(model.narrowedTo.joined(separator: ", "))
     }
 
     private var register: some View {
-        LazyVStack(alignment: .leading, spacing: 18) {
+        let found = model.filtered
+        return LazyVStack(alignment: .leading, spacing: 18) {
             if !searching {
-                // While a new Congress is still being filled in, a missing member
-                // is no empty seat.
+                // While a member can still be missing from the list, nobody
+                // knows which seats are empty.
                 if let note = model.note {
                     Text(note).plainType(.body).foregroundStyle(theme.ink2)
-                } else {
+                } else if model.seatsKnown {
                     seats.padding(.bottom, 22)
+                } else {
+                    Skeleton { seats }.padding(.bottom, 22)
                 }
             }
             ChoiceBar(choices: MembersModel.Chip.offered().map { ($0, $0.label) }, selection: $model.chip)
             if searching {
-                Text([model.partyFilter.map { "\($0.label)s" }, model.stateFilter.map(USStates.name(for:)),
-                      "\(model.filtered.count) \(model.filtered.count == 1 ? "member" : "members")"].compactMap { $0 }.joined(separator: ", "))
+                Text((model.narrowedTo + ["\(found.count) \(found.count == 1 ? "member" : "members")"]).joined(separator: ", "))
                     .plainType(.secondary).foregroundStyle(theme.ink2)
             }
-            if model.filtered.isEmpty {
-                EmptyStateView(title: "Nobody Matches That", message: "Check the spelling, or clear the filters.",
-                               action: ("Clear all", { model.query = ""; model.partyFilter = nil; model.stateFilter = nil; model.chip = .all }))
+            if found.isEmpty {
+                EmptyStateView(title: "Nobody Matches That", message: "Check the spelling, or clear the filters.", action: ("Clear all", { model.clear() }))
             }
-            ForEach(model.visible) { member in
+            ForEach(found.prefix(model.visibleCount)) { member in
                 NavigationLink { PoliticianDetailScreen(politician: member) } label: {
                     PersonRow(member, line: line(member)) { EmptyView() }
                 }
@@ -81,12 +91,12 @@ struct MembersScreen: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Opens the member’s record")
             }
-            if model.hasMore { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12).onAppear { model.showMore() } }
+            if model.visibleCount < found.count { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12).onAppear { model.showMore() } }
         }
     }
 
     private func line(_ member: Politician) -> String {
-        [member.partyAndSeat(district: model.district(for: member)), MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
+        [member.partyAndSeat(), MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
     }
 
     private var seats: some View {
@@ -144,6 +154,14 @@ private struct SeatsBar: View {
 
 // MARK: - Model
 
+/// Where the list of members comes from. Tests swap in stubs.
+struct MembersSources {
+    var listed: (_ congress: Int) async -> (members: [CongressAPI.MemberSummary], isComplete: Bool) = { await MembersList.fetch(congress: $0) }
+    var roster: () async throws -> [Politician] = { try await BallotWatchAPI.allPoliticians() }
+    var services: () async -> MemberServices = { await MembersCongressTerm.services() }
+    var now: () -> Date = { Date() }
+}
+
 @MainActor
 final class MembersModel: ObservableObject {
     enum State: Equatable { case idle, loading, loaded, failed(String) }
@@ -175,36 +193,67 @@ final class MembersModel: ObservableObject {
     static let pageSize = 24
 
     @Published private(set) var state: State = .idle
-    @Published private(set) var roster: [Politician] = []
-    @Published private(set) var enrichment: [String: MembersRosterEnrichment.Entry] = [:]
+    /// Those who serve, by surname, each in the seat they hold now. The
+    /// Supabase roster also holds people who have left.
+    @Published private(set) var people: [Politician] = []
     @Published var query = "" { didSet { visibleCount = Self.pageSize } }
-    @Published var chamberFilter: Chamber? { didSet { visibleCount = Self.pageSize } }
     @Published var partyFilter: Party? { didSet { visibleCount = Self.pageSize } }
     @Published var stateFilter: String? { didSet { visibleCount = Self.pageSize } }
-    @Published var chip: Chip = .all { didSet { visibleCount = Self.pageSize } }
+    // The menu's chamber also narrows the leaders. House and Senate stand beside
+    // them in the bar too, so choosing in one place clears the other.
+    @Published var chamberFilter: Chamber? {
+        didSet {
+            visibleCount = Self.pageSize
+            if chamberFilter != nil, chip != .leadership { chip = .all }
+        }
+    }
+    @Published var chip: Chip = .all {
+        didSet {
+            visibleCount = Self.pageSize
+            if chip == .house || chip == .senate { chamberFilter = nil }
+        }
+    }
     @Published private(set) var visibleCount = MembersModel.pageSize
 
-    /// Those who serve. The Supabase roster also holds people who have left.
-    var all: [Politician] { roster.filter { enrichment[$0.id] != nil } }
+    private let sources: MembersSources
+    /// Whose members `people` are.
+    private var congress: Int?
+    /// Counts the loads. An answer to an older one changes nothing.
+    private var loads = 0
+    @Published private var isComplete = true
+    @Published private var datesUnread = false
+    /// Everybody who sits is on the list, so an empty seat is empty.
+    @Published private(set) var seatsKnown = false
 
-    /// What to say while a new Congress is still being filled in.
+    init(sources: MembersSources = MembersSources()) { self.sources = sources }
+
+    /// Why somebody can be missing from the list, or still on it.
     var note: String? {
-        if CongressAPI.isNew() && all.count < CongressAPI.fullList { return MemberService.newCongressNote(CongressAPI.currentCongress) }
+        let now = sources.now()
+        if CongressAPI.isNew(at: now) && people.count < CongressAPI.fullList { return MemberService.newCongressNote(CongressAPI.sitting(at: now)) }
+        if !isComplete { return "The list of members did not load in full, so somebody can be missing. Pull down to try again." }
         return datesUnread ? MemberService.datesUnreadNote : nil
     }
-    @Published private var datesUnread = false
 
-    var states: [String] { Array(Set(all.map(\.state))).sorted() }
+    var states: [String] { Array(Set(people.map(\.state))).sorted() }
 
-    func district(for member: Politician) -> Int? {
-        if let d = enrichment[member.id]?.district { return d }
-        return member.district.flatMap(Int.init)
+    /// The filters of the menu, in words.
+    var narrowedTo: [String] {
+        [chamberFilter?.label, partyFilter.map { "\($0.label)s" }, stateFilter.map(USStates.name(for:))].compactMap { $0 }
+    }
+
+    func clear() {
+        query = ""
+        chamberFilter = nil
+        partyFilter = nil
+        stateFilter = nil
+        chip = .all
     }
 
     /// Web `getRosterComposition`: voting seats only; delegates counted apart.
     var composition: Composition {
         var c = Composition()
-        for m in all {
+        for m in people {
             switch (m.chamber, MembersSeats.isDelegate(m), m.party) {
             case (_, _, .unknown): continue
             case (.senate, _, let p): Self.add(p, to: &c.senate)
@@ -226,42 +275,34 @@ final class MembersModel: ObservableObject {
         }
     }
 
-    /// Surname order, as the web sorts Congress.gov's "Last, First" names.
-    private func sortKey(_ m: Politician) -> String {
-        if let name = enrichment[m.id]?.sortName, !name.isEmpty { return name.lowercased() }
+    /// Surname first, as Congress.gov writes "Last, First".
+    private static func surnameFirst(_ name: String) -> String {
         let suffixes: Set<String> = ["jr.", "jr", "sr.", "sr", "ii", "iii", "iv"]
-        let parts = m.name.split(separator: " ").map(String.init)
+        let parts = name.split(separator: " ").map(String.init)
         let core = parts.last.map { suffixes.contains($0.lowercased()) } == true ? parts.dropLast() : parts[...]
-        let last = core.last ?? m.name
-        return "\(last), \(core.dropLast().joined(separator: " "))".lowercased()
+        let last = core.last ?? name
+        return "\(last), \(core.dropLast().joined(separator: " "))"
     }
 
     var filtered: [Politician] {
-        var result = all
         let q = query.trimmed.lowercased()
-        if !q.isEmpty {
-            let terms = q.split(separator: " ").map(String.init)
-            result = result.filter { member in
-                let name = member.name.lowercased()
-                return name.contains(q) || terms.allSatisfy { name.contains($0) }
+        let terms = q.split(separator: " ")
+        let leaders = chip == .leadership ? MembersLeadership.titles(at: sources.now()) : [:]
+        return people.filter { member in
+            if let chamberFilter, member.chamber != chamberFilter { return false }
+            if let partyFilter, member.party != partyFilter { return false }
+            if let stateFilter, member.state != stateFilter { return false }
+            switch chip {
+            case .all: break
+            case .house: if member.chamber != .house { return false }
+            case .senate: if member.chamber != .senate { return false }
+            case .leadership: if leaders[member.id] == nil { return false }
             }
+            guard !q.isEmpty else { return true }
+            let name = member.name.lowercased()
+            return name.contains(q) || terms.allSatisfy { name.contains($0) }
         }
-        if let chamberFilter { result = result.filter { $0.chamber == chamberFilter } }
-        if let partyFilter { result = result.filter { $0.party == partyFilter } }
-        if let stateFilter { result = result.filter { $0.state == stateFilter } }
-        switch chip {
-        case .all: break
-        case .house: result = result.filter { $0.chamber != .senate }
-        case .senate: result = result.filter { $0.chamber == .senate }
-        case .leadership:
-            let leaders = MembersLeadership.titles()
-            result = result.filter { leaders[$0.id] != nil }
-        }
-        return result.sorted { sortKey($0) < sortKey($1) }
     }
-
-    var visible: [Politician] { Array(filtered.prefix(visibleCount)) }
-    var hasMore: Bool { visibleCount < filtered.count }
 
     func showMore() { visibleCount += Self.pageSize }
 
@@ -271,38 +312,52 @@ final class MembersModel: ObservableObject {
     }
 
     func load() async {
+        loads += 1
+        let mine = loads
+        let congress = CongressAPI.sitting(at: sources.now())
         state = .loading
-        let congress = CongressAPI.currentCongress
-        async let listTask = MembersRosterEnrichment.fetch(congress: congress)
-        async let servicesTask = MembersCongressTerm.services()
+        // The members of the Congress before are not in office any more.
+        if self.congress != congress { people = []; seatsKnown = false }
+        async let listTask = sources.listed(congress)
+        async let servicesTask = sources.services()
         do {
-            let people = try await BallotWatchAPI.allPoliticians()
-            let dates = await servicesTask
-            let services = dates ?? [:]
+            let roster = try await sources.roster()
+            let services = await servicesTask
+            guard mine == loads else { return }
             // Who serves by our own dates shows at once, Congress.gov's list
             // when it is in.
-            if enrichment.isEmpty { list([], congress: congress, services: services) }
-            roster = people
-            let listed = await listTask
+            if people.isEmpty { show(roster, listed: [], isFull: false, congress: congress, services: services) }
+            let (listed, isWhole) = await listTask
+            guard mine == loads else { return }
+            // Leaving the tab cuts the reads short, which says nothing. It loads on return.
+            if Task.isCancelled { state = .idle; return }
             // Noon on January 3 went by meanwhile: these members are not in office any more.
-            guard congress == CongressAPI.currentCongress else {
-                enrichment = [:]
-                return await load()
-            }
-            datesUnread = dates == nil
-            guard listed.count >= CongressAPI.fullList || !services.isEmpty else {
-                state = .failed("The list of current members did not load.")
-                return
-            }
-            list(listed, congress: congress, services: services)
-            state = .loaded
+            guard congress == CongressAPI.sitting(at: sources.now()) else { return await load() }
+            let isFull = isWhole && listed.count >= CongressAPI.fullList
+            isComplete = isWhole
+            datesUnread = services.unread
+            seatsKnown = isFull && !services.unread
+            show(roster, listed: listed, isFull: isFull, congress: congress, services: services)
+            // Neither a whole list nor our own dates: what is there would pass for all of Congress.
+            let isKnown = isFull || CongressAPI.isNew(at: sources.now()) || services.byID.values.contains { $0.status == .serving }
+            if !isKnown { people = [] }
+            state = isKnown ? .loaded : .failed("The list of current members did not load.")
         } catch {
+            guard mine == loads else { return }
+            if Task.isCancelled { state = .idle; return }
             state = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
     }
 
-    private func list(_ listed: [CongressAPI.MemberSummary], congress: Int, services: [String: MemberService]) {
-        let serving = CongressAPI.putRight(listed, congress: congress, isFull: listed.count >= CongressAPI.fullList, services: services)
-        enrichment = Dictionary(serving.map { ($0.bioguideID, .init(district: $0.district, sortName: $0.name)) }, uniquingKeysWith: { a, _ in a })
+    private func show(_ roster: [Politician], listed: [CongressAPI.MemberSummary], isFull: Bool, congress: Int, services: MemberServices) {
+        let known = Dictionary(roster.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var rows: [String: (name: String, person: Politician)] = [:]
+        for member in CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: services.byID) {
+            // The roster has no new member before their first recorded vote.
+            guard rows[member.bioguideID] == nil, let person = known[member.bioguideID]?.inSeat(of: member) ?? Politician(listed: member) else { continue }
+            rows[member.bioguideID] = ((member.name.isEmpty ? Self.surnameFirst(person.name) : member.name).lowercased(), person)
+        }
+        people = rows.values.sorted { $0.name < $1.name }.map(\.person)
+        self.congress = congress
     }
 }

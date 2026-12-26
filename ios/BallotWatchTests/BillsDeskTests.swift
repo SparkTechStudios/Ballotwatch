@@ -317,6 +317,181 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertFalse(model.hasMore)
     }
 
+    private func dated(_ number: Int, _ introduced: String?) -> Bill {
+        Bill(id: "119-hr-\(number)", title: "Bill \(number) Act", introducedAt: introduced, summary: nil, crsSummary: nil, policyArea: nil, sourceURL: nil,
+             sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil, sponsorState: nil, legislativeStage: nil)
+    }
+
+    /// Congress.gov answers for the first 500 bills and then not. The database
+    /// copy has another order, so it is read from its start, and no bill is lost.
+    func testTheDatabaseCopyLeavesNoGapAfterTheLiveList() async throws {
+        let live = try (1...BillsDeskModel.liveLimit).map(liveBill)
+        let copy = (1...730).reversed().map { dated($0, "2026-01-01") }
+        var offsets: [Int] = []
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, offset in
+                if offset > 0 { throw URLError(.timedOut) }
+                return live
+            },
+            sponsors: { _ in [] },
+            archive: { _, _, limit, offset in
+                offsets.append(offset)
+                return Array(copy.dropFirst(offset).prefix(limit))
+            }
+        ))
+        await model.loadIfNeeded()
+        XCTAssertEqual(model.items.count, 500)
+        for _ in 0..<10 where model.hasMore { await model.loadMore() }
+        XCTAssertNil(model.error)
+        XCTAssertFalse(model.hasMore)
+        XCTAssertEqual(Set(model.items.map(\.id)).count, 730)
+        XCTAssertEqual(model.items.count, 730)
+        XCTAssertEqual(offsets.first, 0)
+        XCTAssertTrue(model.summary.hasSuffix("latest action first, then the newest"), model.summary)
+    }
+
+    /// The copy alone goes on page by page.
+    func testTheDatabaseCopyIsReadPageByPage() async {
+        let copy = (1...45).reversed().map { dated($0, "2026-01-01") }
+        var asked: [[Int]] = []
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in throw URLError(.timedOut) }, sponsors: { _ in [] },
+            archive: { _, _, limit, offset in asked.append([limit, offset]); return Array(copy.dropFirst(offset).prefix(limit)) }
+        ))
+        await model.loadIfNeeded()
+        while model.hasMore { await model.loadMore() }
+        XCTAssertEqual(asked, [[20, 0], [20, 20], [20, 40]])
+        XCTAssertEqual(model.items.count, 45)
+        // It has no date of the latest action, so the list does not claim that order.
+        XCTAssertTrue(model.summary.hasSuffix("newest first"), model.summary)
+    }
+
+    func testTheOrderIsTheOneTheListNames() async throws {
+        func bill(_ number: Int, _ introduced: String, _ acted: String) throws -> BillsCongressGov.ListBill {
+            let json = #"{"congress": 119, "type": "HR", "number": "\#(number)", "title": "Bill \#(number) Act", "introducedDate": "\#(introduced)", "latestAction": {"actionDate": "\#(acted)", "text": "x"}}"#
+            return try JSONDecoder().decode(BillsCongressGov.ListBill.self, from: Data(json.utf8))
+        }
+        let bills = try [bill(7, "2026-03-01", "2026-04-01"), bill(3, "2026-01-05", "2026-12-20"), bill(9, "2026-02-01", "2026-02-02")]
+        let model = BillsDeskModel(sources: .init(liveList: { _, _, _, _ in bills }, sponsors: { _ in [] }, archive: { _, _, _, _ in [] }))
+        await model.loadIfNeeded()
+        func order() -> [Int?] { model.displayedItems.map(\.key?.number) }
+        XCTAssertEqual(order(), [3, 7, 9])
+        XCTAssertTrue(model.summary.hasSuffix("latest action first"), model.summary)
+        model.sort = .introduced
+        XCTAssertEqual(order(), [7, 9, 3])
+        XCTAssertTrue(model.summary.hasSuffix("newest first"), model.summary)
+        model.sort = .number
+        XCTAssertEqual(order(), [3, 7, 9])
+        XCTAssertTrue(model.summary.hasSuffix("by number"), model.summary)
+    }
+
+    /// Congress.gov's list has no count of cosponsors. The database has.
+    func testTheOrderByCosponsorsUsesTheirNumber() async throws {
+        let live = try (1...4).map(liveBill)
+        func model(_ sponsors: @escaping ([String]) async throws -> [Bill]) -> BillsDeskModel {
+            BillsDeskModel(sources: .init(liveList: { _, _, _, _ in live }, sponsors: sponsors, archive: { _, _, _, _ in [] }))
+        }
+        let counted = model { ids in
+            zip(ids, [3, 40, 0]).map { id, count in
+                var bill = self.dbBill(id)
+                bill.cosponsors = [.init(count: count)]
+                return bill
+            }
+        }
+        await counted.loadIfNeeded()
+        counted.sort = .cosponsors
+        XCTAssertEqual(counted.displayedItems.map(\.id), [2, 1, 3, 4].map { live[$0 - 1].id })
+        XCTAssertTrue(counted.summary.hasSuffix("most cosponsors first"), counted.summary)
+
+        let unread = model { _ in throw URLError(.timedOut) }
+        await unread.loadIfNeeded()
+        unread.sort = .cosponsors
+        XCTAssertEqual(unread.items.count, 4)
+        XCTAssertFalse(unread.summary.contains("most cosponsors"), unread.summary)
+    }
+
+    func testTheCountOfCosponsorsIsRead() throws {
+        let json = #"[{"id": "119-hr-22", "title": "SAVE Act", "cosponsors": [{"count": 20}]}, {"id": "119-hr-1", "title": "Another Act"}]"#
+        XCTAssertEqual(try JSONDecoder().decode([Bill].self, from: Data(json.utf8)).map(\.cosponsorCount), [20, nil])
+    }
+
+    /// "S. 1" is also in the titles of other, newer bills.
+    func testTheBillThatWasAskedForStandsOnTop() async {
+        XCTAssertEqual(["H.R. 1", "S4214", "s 4214", "H. J. Res. 5", "hr-1234"].map(BallotWatchAPI.billNumber), ["hr-1", "s-4214", "s-4214", "hjres-5", "hr-1234"])
+        for query in ["Section 8", "water", "119", "S. 1 and S. 2", ""] { XCTAssertNil(BallotWatchAPI.billNumber(query), query) }
+
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in [] }, sponsors: { _ in [] }, archive: { _, _, _, _ in [] },
+            search: { _, _, _, _, _ in [self.dated(9, "2026-12-01"), self.dated(12, "2026-11-01"), self.dated(1, "2025-01-03")] }
+        ))
+        model.query = "H.R. 1"
+        await settled(model)
+        XCTAssertEqual(model.displayedItems.map(\.id), ["119-hr-1", "119-hr-9", "119-hr-12"])
+        model.sort = .introduced
+        XCTAssertEqual(model.displayedItems.first?.id, "119-hr-1")
+    }
+
+    private func settled(_ model: BillsDeskModel) async {
+        for _ in 0..<300 where model.isSearching { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.isSearching)
+    }
+
+    /// More bills match than one answer holds: the list goes on, and says so.
+    func testASearchGoesOnAfterItsFirstHundred() async {
+        let matches = (1...130).reversed().map { dated($0, "2026-01-01") }
+        var asked: [[Int]] = []
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in [] }, sponsors: { _ in [] }, archive: { _, _, _, _ in [] },
+            search: { _, _, _, limit, offset in asked.append([limit, offset]); return Array(matches.dropFirst(offset).prefix(limit)) }
+        ))
+        model.query = "water"
+        await settled(model)
+        XCTAssertTrue(model.summary.hasPrefix("100 or more bills found, "), model.summary)
+        XCTAssertTrue(model.hasMore)
+        await model.loadMore()
+        XCTAssertEqual(asked, [[100, 0], [100, 100]])
+        XCTAssertEqual(model.items.count, 130)
+        XCTAssertFalse(model.hasMore)
+        XCTAssertTrue(model.summary.hasPrefix("130 bills found, "), model.summary)
+    }
+
+    /// "Try again" after a failed search searches again.
+    func testTryAgainAfterAFailedSearchSearches() async {
+        var isOnline = false, browsed = 0
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in browsed += 1; return [] }, sponsors: { _ in [] }, archive: { _, _, _, _ in browsed += 1; return [] },
+            search: { _, _, _, _, _ in
+                guard isOnline else { throw URLError(.notConnectedToInternet) }
+                return [self.dbBill("119-hr-7")]
+            }
+        ))
+        model.query = "water"
+        await settled(model)
+        XCTAssertTrue(model.error?.hasPrefix("Search failed") ?? false)
+        isOnline = true
+        await model.refresh()
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.items.map(\.id), ["119-hr-7"])
+        XCTAssertEqual(browsed, 0)
+    }
+
+    /// The page after the first hundred cannot be read: no smaller count is given out.
+    func testAFailedNextPageOfASearchIsAnError() async {
+        let matches = (1...100).map { dated($0, "2026-01-01") }
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in [] }, sponsors: { _ in [] }, archive: { _, _, _, _ in [] },
+            search: { _, _, _, _, offset in
+                if offset > 0 { throw URLError(.timedOut) }
+                return matches
+            }
+        ))
+        model.query = "water"
+        await settled(model)
+        await model.loadMore()
+        XCTAssertTrue(model.error?.hasPrefix("Search failed") ?? false)
+        XCTAssertFalse(model.summary.contains("found"), model.summary)
+    }
+
     /// Typing does not cancel a pull to refresh's search. When it fails
     /// after a newer search has taken over, the newer search owns the screen.
     func testAnOlderRefreshFailingLeavesTheNewerSearch() async {

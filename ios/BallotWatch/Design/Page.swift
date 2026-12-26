@@ -71,9 +71,32 @@ extension View {
     /// title would hang beside it.
     func column(_ title: String? = nil) -> some View { modifier(Column(title: title)) }
 
+    /// Runs `act` once a new Congress has been sworn in, also when the page was
+    /// in the background or under another one at that moment.
+    func onNewCongress(_ act: @escaping () async -> Void) -> some View { modifier(OnNewCongress(act: act)) }
+
     /// How every sheet opens.
     func sheetGround(_ detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
         modifier(SheetGround(detents: detents))
+    }
+}
+
+private struct OnNewCongress: ViewModifier {
+    let act: () async -> Void
+    @State private var congress = CongressAPI.currentCongress
+    @Environment(\.scenePhase) private var phase
+
+    func body(content: Content) -> some View {
+        content.task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                if congress != CongressAPI.currentCongress {
+                    congress = CongressAPI.currentCongress
+                    Task { await act() } // its own, so that leaving the page does not cut it short
+                }
+                try? await Task.sleep(for: .seconds(max(1, CongressAPI.nextNoon(after: Date()).timeIntervalSinceNow)))
+            }
+        }
     }
 }
 

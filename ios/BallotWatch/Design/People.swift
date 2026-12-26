@@ -132,10 +132,10 @@ extension PersonRow {
 
 extension Politician {
     /// "Democrat, California 12", as the website writes a seat. The roster has no
-    /// district for House members; a list that knows it passes it in.
-    func partyAndSeat(district known: Int? = nil) -> String {
+    /// district for House members; `inSeat` gives them theirs.
+    func partyAndSeat() -> String {
         let place = USStates.name(for: state)
-        let number = chamber == .house ? (known ?? district.flatMap(Int.init)).flatMap { $0 > 0 ? " \($0)" : nil } ?? "" : ""
+        let number = chamber == .house ? district.flatMap(Int.init).flatMap { $0 > 0 ? " \($0)" : nil } ?? "" : ""
         return [party == .unknown ? partyRaw : party.label, place + number].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -145,8 +145,8 @@ extension Politician {
         MembersSeats.role(self, status).replacingOccurrences(of: "Representative", with: "House representative")
     }
 
-    /// The line under somebody a reader follows: "Democrat, Texas", and "Former
-    /// Senator, South Carolina" once they have left.
+    /// The line under somebody a reader follows: "Democrat, Texas 37", and
+    /// "Former Senator, South Carolina" once they have left.
     func line(_ service: MemberService?) -> String {
         service?.status == .left ? "\(job(.left)), \(USStates.name(for: state))" : partyAndSeat()
     }

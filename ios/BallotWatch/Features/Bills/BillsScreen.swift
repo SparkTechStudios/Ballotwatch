@@ -58,10 +58,10 @@ struct BillsScreen: View {
 
     @ViewBuilder private var list: some View {
         let rows = model.displayedItems
-        if model.isLoading {
+        if model.isLoading || (model.isSearching && rows.isEmpty) {
             SkeletonRows(count: 6)
         } else if let error = model.error {
-            ErrorStateView(message: error) { Task { await model.fetchBills(reset: true) } }
+            ErrorStateView(message: error) { Task { await model.refresh() } }
         } else if rows.isEmpty {
             EmptyStateView(title: "No Bill Matches That", message: "Try fewer words, or another Congress.",
                            action: ("Clear all", { model.resetAll() }))
@@ -70,9 +70,9 @@ struct BillsScreen: View {
                 NavigationLink { BillDetailScreen(billID: item.id) } label: { BillsDeskRow(item: item) }
                     .buttonStyle(RowButtonStyle())
             }
-            if model.hasMore && !model.isSearchMode {
+            if model.hasMore {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
-                    .onAppear { if !model.isLoadingMore { Task { await model.fetchBills(reset: false) } } }
+                    .onAppear { if !model.isLoadingMore { Task { await model.loadMore() } } }
                     .id(rows.count)
             }
         }
@@ -95,6 +95,8 @@ struct BillsListItem: Identifiable, Hashable {
     let sponsorState: String?
     /// The database copy's stage; nil for Congress.gov rows.
     let legislativeStage: String?
+    /// How many members signed on; nil for a bill the database does not have yet.
+    let cosponsors: Int?
 
     var status: BillsStatus {
         if latestActionText == nil, let legislativeStage {
@@ -116,6 +118,7 @@ struct BillsListItem: Identifiable, Hashable {
         sponsorParty = bill.sponsorParty
         sponsorState = bill.sponsorState
         legislativeStage = bill.legislativeStage
+        cosponsors = bill.cosponsorCount
     }
 
     init?(live: BillsCongressGov.ListBill, sponsor: Bill?) {
@@ -131,6 +134,7 @@ struct BillsListItem: Identifiable, Hashable {
         sponsorParty = sponsor?.sponsorBioguideID == nil ? nil : sponsor?.sponsorParty
         sponsorState = sponsor?.sponsorBioguideID == nil ? nil : sponsor?.sponsorState
         legislativeStage = nil
+        cosponsors = sponsor?.cosponsorCount
     }
 }
 
@@ -169,7 +173,7 @@ struct BillsDeskRow: View {
 struct BillsDeskSources {
     /// Congress.gov's live list for the current Congress (through the proxy).
     var liveList: (_ congress: Int, _ type: String?, _ limit: Int, _ offset: Int) async throws -> [BillsCongressGov.ListBill]
-    /// Database rows for the live list's sponsor bylines.
+    /// Database rows for the live list's sponsors and the number of cosponsors.
     var sponsors: (_ ids: [String]) async throws -> [Bill]
     /// The database copy: past Congresses, and the fallback for the current one.
     var archive: (_ congress: Int?, _ type: String?, _ limit: Int, _ offset: Int) async throws -> [Bill]
@@ -194,15 +198,6 @@ final class BillsDeskModel: ObservableObject {
             case .cosponsors: return "Most cosponsors"
             case .introduced: return "Recently introduced"
             case .number: return "Bill number"
-            }
-        }
-        /// How the list says it is sorted.
-        var phrase: String {
-            switch self {
-            case .latest: return "latest action first"
-            case .cosponsors: return "most cosponsors first"
-            case .introduced: return "newest first"
-            case .number: return "by number"
             }
         }
     }
@@ -230,6 +225,7 @@ final class BillsDeskModel: ObservableObject {
     /// when something happened to the bill: on December 25, 2026 the newest
     /// action stood 324th. So this many are read before they are put in order.
     static let liveLimit = 500
+    static let searchLimit = 100
     private static let liveRetryCooldown: TimeInterval = 60
 
     private let sources: BillsDeskSources
@@ -238,13 +234,15 @@ final class BillsDeskModel: ObservableObject {
         self.sources = sources
     }
 
-    @Published private(set) var items: [BillsListItem] = []
+    @Published private(set) var items: [BillsListItem] = [] { didSet { arrange() } }
+    /// The same bills in the order that was chosen.
+    @Published private(set) var displayedItems: [BillsListItem] = []
     @Published private(set) var isLoading = true
     @Published private(set) var isLoadingMore = false
     @Published private(set) var isSearching = false
     @Published private(set) var hasMore = true
     @Published private(set) var error: String?
-    @Published var sort: Sort = .latest
+    @Published var sort: Sort = .latest { didSet { if sort != oldValue { arrange() } } }
 
     @Published var query = "" {
         didSet {
@@ -267,6 +265,11 @@ final class BillsDeskModel: ObservableObject {
     }
 
     private var offset = 0
+    /// "-hr-1234" when that number was searched for: the bill itself stands
+    /// above the titles that mention it.
+    private var asked: String?
+    /// How far the database copy has been read, which has an order of its own.
+    private var archiveOffset = 0
     private var liveListFailed = false
     private var liveFailedAt: Date?
     private var started = false
@@ -289,19 +292,31 @@ final class BillsDeskModel: ObservableObject {
         !isSearchMode && (congress == nil || (congress ?? 0) < BillsFormat.congressMax)
     }
 
-    var displayedItems: [BillsListItem] {
-        var list = items
-        switch sort {
-        case .latest:
-            list.sort { (DateParsing.date(from: $0.latestActionDate) ?? .distantPast) > (DateParsing.date(from: $1.latestActionDate) ?? .distantPast) }
-        case .cosponsors:
-            break // The list endpoints carry no cosponsor counts; order is unchanged, as on the web.
-        case .introduced:
-            list.sort { (DateParsing.date(from: $0.introducedAt) ?? .distantPast) > (DateParsing.date(from: $1.introducedAt) ?? .distantPast) }
-        case .number:
-            list.sort { ($0.key?.number ?? 0) < ($1.key?.number ?? 0) }
+    /// Dates here are "2026-12-20", which sort as they are written.
+    private func arrange() {
+        func newest(_ day: KeyPath<BillsListItem, String?>) -> [BillsListItem] {
+            items.sorted { ($0[keyPath: day] ?? "") > ($1[keyPath: day] ?? "") }
         }
-        return list
+        let sorted = switch sort {
+        case .latest: newest(\.latestActionDate)
+        case .cosponsors: items.sorted { ($0.cosponsors ?? 0) > ($1.cosponsors ?? 0) }
+        case .introduced: newest(\.introducedAt)
+        case .number: items.sorted { ($0.key?.number ?? 0) < ($1.key?.number ?? 0) }
+        }
+        displayedItems = asked.map { asked in sorted.filter { $0.id.hasSuffix(asked) } + sorted.filter { !$0.id.hasSuffix(asked) } } ?? sorted
+    }
+
+    /// How the list is sorted, in words. The database copy has no date of the
+    /// latest action, so its bills stand by the day they were introduced.
+    private var order: String {
+        switch sort {
+        case .number: return "by number"
+        case .cosponsors: return items.contains { $0.cosponsors != nil } ? "most cosponsors first" : "without the number of cosponsors, which did not load"
+        case .introduced: return "newest first"
+        case .latest:
+            let dated = items.filter { $0.latestActionDate != nil }.count
+            return dated == items.count ? "latest action first" : dated == 0 ? "newest first" : "latest action first, then the newest"
+        }
     }
 
     func loadIfNeeded() async {
@@ -343,12 +358,19 @@ final class BillsDeskModel: ObservableObject {
         if isSearchMode { scheduleSearch() } else { Task { await fetchBills(reset: true) } }
     }
 
+    func loadMore() async {
+        guard isSearchMode else { return await fetchBills(reset: false) }
+        // While a new search runs, the bills on the page are the last one's.
+        if !isSearching { await runSearch(more: true) }
+    }
+
     // MARK: Browse
 
     func fetchBills(reset: Bool) async {
         if reset {
             isLoading = true
             offset = 0
+            archiveOffset = 0
         } else {
             isLoadingMore = true
         }
@@ -364,14 +386,24 @@ final class BillsDeskModel: ObservableObject {
         let congress = self.congress
         let billType = self.billType
 
+        // After bills of the live list, the copy is read from its start: it has
+        // another order. Those that are on the page already are passed over.
+        let there = reset ? [] : Set(items.map(\.id))
+        var liveEnd = currentOffset, archiveEnd = reset ? 0 : archiveOffset
+        var isAtEnd = false
         func browseDB() async throws -> [BillsListItem] {
-            try await sources.archive(congress, billType, Self.limit, currentOffset)
-                .map(BillsListItem.init(bill:))
+            let step = archiveEnd < there.count ? 200 : Self.limit
+            while true {
+                let page = try await sources.archive(congress, billType, step, archiveEnd).map(BillsListItem.init(bill:))
+                archiveEnd += page.count
+                isAtEnd = page.count < step
+                let new = page.filter { !there.contains($0.id) }
+                if !new.isEmpty || isAtEnd { return new }
+            }
         }
 
         do {
             var newItems: [BillsListItem]
-            var asked = Self.limit
             let coolingDown = liveFailedAt.map { Date().timeIntervalSince($0) < Self.liveRetryCooldown } ?? false
             if usesArchiveBrowse || (!reset && liveListFailed) || (reset && coolingDown) {
                 newItems = try await browseDB()
@@ -380,7 +412,8 @@ final class BillsDeskModel: ObservableObject {
                     let live = try await sources.liveList(
                         congress ?? BillsFormat.congressMax, billType, Self.liveLimit, currentOffset
                     )
-                    asked = Self.liveLimit
+                    isAtEnd = live.count < Self.liveLimit
+                    liveEnd += live.count
                     // The list endpoint omits sponsors; one database read fills
                     // the bylines, as the web's enrichBillsWithSponsorsFromDb.
                     let ids = live.compactMap(\.id)
@@ -406,14 +439,16 @@ final class BillsDeskModel: ObservableObject {
             // A stale response for filters that have since changed is dropped.
             guard congress == self.congress, billType == self.billType, !isSearchMode else { return }
 
+            asked = nil
             if reset {
                 items = newItems
             } else {
                 let existing = Set(items.map(\.id))
                 items.append(contentsOf: newItems.filter { !existing.contains($0.id) })
             }
-            hasMore = newItems.count >= asked
-            offset = currentOffset + newItems.count
+            hasMore = !isAtEnd
+            offset = liveEnd
+            archiveOffset = archiveEnd
             error = nil
         } catch {
             if Self.isCancellation(error) {
@@ -446,20 +481,24 @@ final class BillsDeskModel: ObservableObject {
         }
     }
 
-    private func runSearch() async {
-        searchID += 1
+    private func runSearch(more: Bool = false) async {
+        if !more { searchID += 1 }
         let mine = searchID
         let term = query.trimmed
         let congress = self.congress
         let billType = self.billType
-        isSearching = true
+        let start = more ? offset : 0
+        if more { isLoadingMore = true } else { isSearching = true; error = nil }
+        defer { if more { isLoadingMore = false } }
         do {
-            let results = try await sources.search(term, congress, billType, 100, 0)
+            let results = try await sources.search(term, congress, billType, Self.searchLimit, start)
             guard mine == searchID, term == query.trimmed, congress == self.congress, billType == self.billType else { return }
-            items = results.map(BillsListItem.init(bill:))
-            hasMore = false
-            offset = results.count
-            error = nil
+            let found = results.map(BillsListItem.init(bill:))
+            let existing = more ? Set(items.map(\.id)) : []
+            asked = BallotWatchAPI.billNumber(term).map { "-\($0)" }
+            items = (more ? items : []) + found.filter { !existing.contains($0.id) }
+            hasMore = results.count >= Self.searchLimit
+            offset = start + results.count
         } catch {
             // A newer search owns the results. A keystroke also cancels this
             // one, which PostgREST reports as a transport error, so the
@@ -467,7 +506,7 @@ final class BillsDeskModel: ObservableObject {
             guard mine == searchID, !Self.isCancellation(error) else { return }
             self.error = "Search failed: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
         }
-        isSearching = false
+        if !more { isSearching = false }
     }
 
     /// What the list shows now, in one line.
@@ -475,7 +514,10 @@ final class BillsDeskModel: ObservableObject {
         let place = [billType == nil ? nil : Self.typeOptions.first { $0.value == billType }?.label, congressFilterLabel]
             .compactMap { $0 }.joined(separator: ", ")
         if isSearching { return "Searching the \(place)" }
-        if isSearchMode { return "\(items.count) \(items.count == 1 ? "bill" : "bills") found, \(place)" }
-        return "\(place), \(sort.phrase)"
+        if isSearchMode, error == nil {
+            // With more to come, nobody has counted them yet.
+            return "\(items.count)\(hasMore ? " or more" : "") \(items.count == 1 ? "bill" : "bills") found, \(place)"
+        }
+        return "\(place), \(order)"
     }
 }

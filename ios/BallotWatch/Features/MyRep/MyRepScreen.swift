@@ -5,6 +5,7 @@ import SwiftUI
 /// people, and the members you follow.
 struct MyRepScreen: View {
     @StateObject private var model = MyRepModel()
+    @StateObject private var followed = FollowedMembers()
     @State private var typingAddress = false
     @EnvironmentObject private var userData: UserData
     @Environment(\.theme) private var theme
@@ -17,14 +18,12 @@ struct MyRepScreen: View {
         .accountButton()
         .sheet(isPresented: $typingAddress, onDismiss: model.cancelChange) { AddressSheet(model: model) }
         .task(id: userData.place) { await loadReps() }
+        .onNewCongress { await loadReps(force: true) }
         .onChange(of: scenePhase) { _, phase in
-            // Open or asleep since before a new Congress was sworn in, or since a
-            // day on which its members were not all known yet.
-            guard phase == .active else { return }
-            let old = userData.place?.congress.map { $0 < CongressAPI.currentCongress } ?? false
-            Task { await loadReps(force: old || model.note != nil || model.repsError != nil) }
+            // Open since a day on which the members were not all known yet.
+            guard phase == .active, model.note != nil || model.repsError != nil else { return }
+            Task { await loadReps(force: true) }
         }
-        .task(id: userData.followedMembers) { await model.loadFavorites(ids: userData.followedMembers) }
     }
 
     /// Keeps the place in step with the Congress whose members are shown.
@@ -37,32 +36,41 @@ struct MyRepScreen: View {
 
     // MARK: The question
 
-    private var question: some View {
-        SkyHero {
-            VStack(spacing: 0) {
-                Text("Who Speaks For You?")
-                    .plainType(.hero)
-                    .accessibilityAddTraits(.isHeader)
-                ZIPField(zip: $model.zip, working: model.isLoading) {
-                    Task { await model.findZIP(into: userData) }
-                }
-                .padding(.top, 28)
-                if let error = model.error {
-                    Text(error).plainType(.body).padding(.top, 14)
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 28) { otherWays }
-                    VStack(spacing: 0) { otherWays }
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(model.isLoading)
-                .padding(.top, 10)
-            }
-            .padding(.top, 12)
+    /// Alone over the whole building, or above the members a reader follows.
+    @ViewBuilder private var question: some View {
+        if userData.followedMembers.isEmpty {
+            SkyHero { asking.padding(.top, 12) }
+                .navigationTitle("My Reps")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+        } else {
+            SkyPage(title: "My Reps", dome: true) { asking } content: { following(userData.followedMembers) }
+                .scrollDismissesKeyboard(.interactively)
         }
-        .navigationTitle("My Reps")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+    }
+
+    private var asking: some View {
+        VStack(spacing: 0) {
+            Text("Who Speaks For You?")
+                .plainType(.hero)
+                // With the keyboard up and large text it would lose its last line.
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            ZIPField(zip: $model.zip, working: model.isLoading) {
+                Task { await model.findZIP(into: userData) }
+            }
+            .padding(.top, 28)
+            if let error = model.error {
+                Text(error).plainType(.body).padding(.top, 14)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 28) { otherWays }
+                VStack(spacing: 0) { otherWays }
+            }
+            .buttonStyle(SecondaryButtonStyle())
+            .disabled(model.isLoading)
+            .padding(.top, 10)
+        }
     }
 
     @ViewBuilder private var otherWays: some View {
@@ -75,9 +83,15 @@ struct MyRepScreen: View {
     private func people(for place: UserData.SavedPlace) -> some View {
         SkyPage(title: "My Reps", dome: true) {
             VStack(spacing: 0) {
-                Text("Your Representatives").plainType(.display).accessibilityAddTraits(.isHeader)
+                Text("Your Representatives")
+                    .plainType(.display)
+                    // Smaller before the long word breaks in two.
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.4)
+                    .accessibilityAddTraits(.isHeader)
                 Text(model.representing(place)).plainType(.body).padding(.top, 14)
-                if let district = place.district {
+                // A delegate speaks for the whole place, which is named already.
+                if let district = place.district, !MembersSeats.nonVoting.contains(place.state) {
                     InfoPhrase(seat(district, in: place), term: district == "0" ? "atLarge" : "district").plainType(.body)
                 }
                 Button("Change") {
@@ -90,7 +104,8 @@ struct MyRepScreen: View {
         } content: {
             VStack(alignment: .leading, spacing: Space.section) {
                 delegation(place)
-                if !model.others.isEmpty { following }
+                let others = userData.followedMembers.subtracting(model.mine)
+                if !others.isEmpty, !model.isLoadingReps { following(others) }
             }
         }
         .refreshable { await loadReps(force: true) }
@@ -153,19 +168,11 @@ struct MyRepScreen: View {
         }
     }
 
-    private var following: some View {
+    private func following(_ ids: Set<String>) -> some View {
         VStack(alignment: .leading, spacing: 24) {
             SectionTitle("Following")
-            VStack(alignment: .leading, spacing: 18) {
-                ForEach(model.others) { member in
-                    HStack(spacing: 8) {
-                        NavigationLink(value: HomeScreen.Route.member(member)) {
-                            PersonRow(member, line: member.line(model.services[member.id])) { EmptyView() }
-                        }
-                            .buttonStyle(RowButtonStyle())
-                        FollowStar(member: member)
-                    }
-                }
+            FollowedList(followed: followed, ids: ids) { member, row in
+                NavigationLink(value: HomeScreen.Route.member(member)) { row }
             }
         }
     }
@@ -311,14 +318,9 @@ final class MyRepModel: ObservableObject {
     @Published private(set) var senate: [Rep] = []
     /// What to say while a new Congress is still being filled in.
     @Published private(set) var note: String?
-    @Published private(set) var favorites: [Politician] = []
-    @Published private(set) var services: [String: MemberService] = [:]
 
-    /// The members followed who are not already on the page as one's own.
-    var others: [Politician] {
-        let mine = Set((house + senate).map(\.id))
-        return favorites.filter { !mine.contains($0.id) }
-    }
+    /// Who is on the page as one's own.
+    var mine: Set<String> { Set((house + senate).map(\.id)) }
 
     private let location = LocationProvider()
     private var loadedPlace: UserData.SavedPlace?
@@ -412,15 +414,15 @@ final class MyRepModel: ObservableObject {
         }
         let label = (place.label ?? "").trimmed
         let zipPart = zip.isEmpty || state != place.state ? "" : " \(zip)"
-        if label.isEmpty || label == place.state { return "\(place.state)\(zipPart)" }
+        if label.isEmpty || label == place.state { return "\(USStates.name(for: place.state))\(zipPart)" }
         return "\(label), \(place.state)\(zipPart)"
     }
 
     // MARK: Lookup
 
-    /// A ZIP names the state, so its two senators, and in a state with one House
-    /// seat the House member too. It can cross House districts, so anywhere else
-    /// the page asks for the street address next.
+    /// A ZIP names the state, so its two senators, and where the whole place has
+    /// one seat the House member or the delegate too. It can cross House
+    /// districts, so anywhere else the page asks for the street address next.
     func findZIP(into userData: UserData) async {
         guard zip.count == 5 else {
             error = "Enter the five digits of your ZIP code."
@@ -444,7 +446,7 @@ final class MyRepModel: ObservableObject {
     }
 
     /// Web `findRepresentatives`: street and state are required; the Census
-    /// geocoder finds the district, an at-large state needs none, and
+    /// geocoder finds the district, a place with one seat needs none, and
     /// otherwise only the senators are named. True when the form has done its
     /// work.
     func find(into userData: UserData) async -> Bool {
@@ -472,7 +474,7 @@ final class MyRepModel: ObservableObject {
             failure = error as? DistrictLookupError
         }
         guard mine == lookup else { return false }
-        if let failure, failure.isTemporary, !DistrictLookup.atLargeStates.contains(state) {
+        if let failure, failure.isTemporary, !DistrictLookup.hasOneSeat(state) {
             // Nothing was learned about the address, so the saved place stays.
             error = failure.errorDescription
             return false
@@ -481,7 +483,7 @@ final class MyRepModel: ObservableObject {
             resolvedState = info.state
             district = info.district
             congress = info.congress
-        } else if DistrictLookup.atLargeStates.contains(state) {
+        } else if DistrictLookup.hasOneSeat(state) {
             district = "0"
         } else {
             error = "We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number."
@@ -543,13 +545,13 @@ final class MyRepModel: ObservableObject {
             // Without it no House member can be named, so a failure says so.
             let (congress, listed, isFull) = try await congressTask
             let services = await servicesTask
-            let members = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: services ?? [:])
+            let members = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: services.byID)
             guard mine == load else { return nil }
             // Noon on January 3 went by meanwhile: these members are not in office any more.
             guard congress == CongressAPI.currentCongress else { return await loadReps(for: saved, force: true) }
             // Never a district on other lines than the members were elected on.
             (house, senate) = Self.reps(in: roster, listed: members, district: saved.on(congress: congress).district)
-            note = isFull ? (services == nil ? MemberService.datesUnreadNote : nil) : MemberService.newCongressNote(congress)
+            note = isFull ? (services.unread ? MemberService.datesUnreadNote : nil) : MemberService.newCongressNote(congress)
             return congress
         } catch {
             guard mine == load else { return nil }
@@ -558,37 +560,24 @@ final class MyRepModel: ObservableObject {
         }
     }
 
-    /// Who of the roster represents the district and its state. The roster
-    /// also holds people who have left, so only those on the Congress's own
-    /// list count, with the district that list gives them.
+    /// Who represents the district and its state. The roster also holds people
+    /// who have left, and has everybody in the seat of their last recorded vote.
+    /// So only those on the Congress's own list count, in the seat it gives them.
     nonisolated static func reps(
         in roster: [Politician], listed: [CongressAPI.MemberSummary], district: String?
     ) -> (house: [Rep], senate: [Rep]) {
-        let seats = Dictionary(listed.map { ($0.bioguideID, $0.district.map(String.init)) }, uniquingKeysWith: { a, _ in a })
-        let serving = roster.filter { seats.keys.contains($0.id) }
-        let senate = serving.filter { $0.chamber == .senate }
+        let known = Dictionary(roster.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var seen = Set<String>()
+        let serving = listed.filter { seen.insert($0.bioguideID).inserted }
+            .compactMap { known[$0.bioguideID]?.inSeat(of: $0) ?? Politician(listed: $0) }
             .sorted { $0.name < $1.name }
-            .map { Rep(politician: $0, district: nil) }
+        let senate = serving.filter { $0.chamber == .senate }.map { Rep(politician: $0, district: nil) }
         // Only a known district names a House member, as on the web.
         guard let district else { return ([], senate) }
         let delegation = serving.filter { $0.chamber == .house }
         let house = delegation
-            .filter { seats[$0.id] == .some(district) || (district == "0" && delegation.count == 1) }
+            .filter { $0.district == district || (district == "0" && delegation.count == 1) }
             .map { Rep(politician: $0, district: district == "0" ? "AL" : district) }
         return (house, senate)
-    }
-
-    func loadFavorites(ids: Set<String>) async {
-        guard !ids.isEmpty else { favorites = []; return }
-        async let servicesTask = MembersCongressTerm.services(ids: Array(ids))
-        var found: [Politician] = []
-        await withTaskGroup(of: Politician?.self) { group in
-            for id in ids {
-                group.addTask { try? await BallotWatchAPI.politician(id: id) }
-            }
-            for await member in group { if let member { found.append(member) } }
-        }
-        services = await servicesTask ?? [:]
-        favorites = found.sorted { $0.name < $1.name }
     }
 }

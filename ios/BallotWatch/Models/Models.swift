@@ -123,7 +123,11 @@ enum NamedBallot {
     static func ballot(question: String?, votes: [Vote]) -> Ballot? {
         guard isNamed(question), !votes.contains(where: { $0.position == .yea || $0.position == .nay }) else { return nil }
         var tally: [String: Int] = [:]
-        for name in votes.compactMap(\.named) { tally[name, default: 0] += 1 }
+        // A ballot is only ever saved whole. Where a name is missing nobody is
+        // counted: half a ballot names the wrong winner.
+        if votes.allSatisfy({ $0.position != .candidate || $0.named != nil }) {
+            for name in votes.compactMap(\.named) { tally[name, default: 0] += 1 }
+        }
         let counts = tally.map { Count(candidate: $0.key, votes: $0.value) }
             .sorted { $0.votes == $1.votes ? $0.candidate < $1.candidate : $0.votes > $1.votes }
         return Ballot(counts: counts, present: votes.filter { $0.position == .present }.count,
@@ -153,6 +157,34 @@ struct Politician: Codable, Identifiable, Hashable, Sendable {
     var chamber: Chamber { Chamber(raw: chamberRaw) ?? .house }
 
     var displayTitle: String { "\(chamber.shortTitle) \(name)" }
+
+    /// The same person in another seat. The roster has the seat of a member's
+    /// last recorded vote, and no district.
+    func inSeat(_ chamber: Chamber, state: String? = nil, district: Int?) -> Politician {
+        Politician(id: id, name: name, chamberRaw: chamber.rawValue, state: state ?? self.state,
+                   district: chamber == .house ? district.map(String.init) : nil, partyRaw: partyRaw, photoURL: photoURL)
+    }
+
+    /// In the seat they hold, or held last, by our own dates.
+    func inSeat(of service: MemberService?) -> Politician {
+        guard let service, service.status != .unknown, let seat = service.seat else { return self }
+        return inSeat(Chamber(raw: seat.chamber) ?? chamber, state: seat.state, district: seat.district.flatMap(Int.init))
+    }
+
+    /// In the seat a list of members gives them.
+    func inSeat(of listed: CongressAPI.MemberSummary) -> Politician {
+        inSeat(listed.chamber ?? chamber, district: listed.district)
+    }
+}
+
+extension Politician {
+    /// A member the roster does not have yet: new, and without a recorded vote.
+    init?(listed: CongressAPI.MemberSummary) {
+        guard !listed.name.isEmpty, let chamber = listed.chamber, let state = USStates.abbreviation(for: listed.state) else { return nil }
+        self.init(id: listed.bioguideID, name: listed.displayName, chamberRaw: chamber.rawValue, state: state,
+                  district: chamber == .house ? listed.district.map(String.init) : nil,
+                  partyRaw: listed.partyName ?? "", photoURL: listed.depiction?.imageUrl)
+    }
 }
 
 // MARK: - Member stats (member_stats table)
@@ -208,9 +240,15 @@ struct Bill: Codable, Identifiable, Hashable, Sendable {
     let sponsorParty: String?
     let sponsorState: String?
     let legislativeStage: String?
+    var cosponsors: [Cosponsors]?
+
+    struct Cosponsors: Codable, Hashable, Sendable { let count: Int }
+
+    /// How many members have signed on and not withdrawn. nil where nobody asked for it.
+    var cosponsorCount: Int? { cosponsors?.first?.count }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, summary
+        case id, title, summary, cosponsors
         case introducedAt = "introduced_at"
         case crsSummary = "crs_summary"
         case policyArea = "policy_area"

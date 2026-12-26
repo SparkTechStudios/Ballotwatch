@@ -31,6 +31,10 @@ enum BallotWatchAPI {
         )
     }
 
+    static func politicians(ids: [String]) async throws -> [Politician] {
+        try await PostgREST.shared.select("politicians", columns: politicianColumns, filters: [.inList("id", ids)], as: Politician.self)
+    }
+
     static func politicians(state: String, chamber: Chamber? = nil) async throws -> [Politician] {
         var filters: [Filter] = [.eq("state", state)]
         if let chamber { filters.append(.eq("chamber", chamber.rawValue)) }
@@ -280,8 +284,9 @@ enum BallotWatchAPI {
 
         if let query, !query.trimmed.isEmpty {
             let safe = PostgREST.sanitizeForOr(query)
-            if let idFragment = billIDPattern(safe) {
-                filters.append(.or(["title.ilike.*\(safe)*", "id.ilike.*\(idFragment)*"]))
+            if let idFragment = billNumber(safe) {
+                // The bill itself ("S 4214", not S. 42140 or H.Res. 4214), and titles that name it.
+                filters.append(.or(["title.ilike.*\(safe)*", "id.ilike.*-\(idFragment)"]))
             } else if safe.allSatisfy(\.isNumber) {
                 filters.append(.or(["title.ilike.*\(safe)*", "id.ilike.*-\(safe)*"]))
             } else {
@@ -299,19 +304,25 @@ enum BallotWatchAPI {
             filters.append(.like("id", "*-\(billType.lowercased())-*"))
         }
 
+        // Hundreds of bills can share a day. The id settles their order, so the
+        // next page repeats and misses none.
         return try await selectBills(
             filters: filters,
-            order: [Order("introduced_at", ascending: false, nullsFirst: false)],
-            limit: limit, offset: offset
+            order: [Order("introduced_at", ascending: false, nullsFirst: false), Order("id", ascending: true)],
+            limit: limit, offset: offset, counted: true
         )
     }
 
+    /// How many members signed on, beside a bill. Those who withdrew do not count.
+    private static let billColumnsCounted = billColumnsFull + ", cosponsors:bill_cosponsors(count)"
+    private static let stillSigned = Filter.isNull("cosponsors.withdrawn_at")
+
     private static func selectBills(
-        filters: [Filter], order: [Order], limit: Int, offset: Int
+        filters: [Filter], order: [Order], limit: Int, offset: Int, counted: Bool = false
     ) async throws -> [Bill] {
         do {
             return try await PostgREST.shared.select(
-                "bills", columns: billColumnsFull, filters: filters,
+                "bills", columns: counted ? billColumnsCounted : billColumnsFull, filters: filters + (counted ? [stillSigned] : []),
                 order: order, limit: limit, offset: offset, as: Bill.self
             )
         } catch let error as PostgRESTError where error.isMissingSchema {
@@ -340,7 +351,7 @@ enum BallotWatchAPI {
             for start in stride(from: 0, to: ids.count, by: 100) {
                 let part = Array(ids[start..<min(start + 100, ids.count)])
                 group.addTask {
-                    try await PostgREST.shared.select("bills", columns: billColumnsFull, filters: [.inList("id", part)], as: Bill.self)
+                    try await PostgREST.shared.select("bills", columns: billColumnsCounted, filters: [.inList("id", part), stillSigned], as: Bill.self)
                 }
             }
             return try await group.reduce(into: []) { $0 += $1 }
@@ -355,18 +366,10 @@ enum BallotWatchAPI {
         )
     }
 
-    /// "S4214", "S. 4214", "hr-1234" → "s-4214" / "hr-1234", the fragment that
-    /// appears inside a bill id.
-    private static func billIDPattern(_ query: String) -> String? {
-        let pattern = #"^\s*([a-zA-Z]+)[\s.\-]*(\d+)\s*$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(
-                in: query, range: NSRange(query.startIndex..., in: query)
-              ),
-              let typeRange = Range(match.range(at: 1), in: query),
-              let numRange = Range(match.range(at: 2), in: query)
-        else { return nil }
-        return "\(query[typeRange].lowercased())-\(query[numRange])"
+    /// "S4214", "S. 4214", "H.R. 1234" → "s-4214" / "hr-1234", as a bill's id ends.
+    static func billNumber(_ query: String) -> String? {
+        let bare = query.lowercased().filter { !$0.isWhitespace && $0 != "." && $0 != "-" }
+        return bare.wholeMatch(of: #/(hr|s|hjres|sjres|hconres|sconres|hres|sres)([0-9]+)/#).map { "\($0.1)-\($0.2)" }
     }
 
     // MARK: - Plain-English bill explanation

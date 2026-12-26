@@ -28,7 +28,9 @@ final class UserData: ObservableObject {
             let lines = congress ?? (sitting < 120 ? 119 : nil)
             guard lines != listed || congress == nil else { return self }
             let moved = lines != listed && (DistrictLookup.redrawnFor120.contains(state) || (lines == nil && state == "MO"))
-            return SavedPlace(state: state, district: moved ? nil : district, label: label, congress: listed)
+            // A place with one seat needs no district. The first versions saved DC without one.
+            let known = district ?? (DistrictLookup.hasOneSeat(state) ? "0" : nil)
+            return SavedPlace(state: state, district: moved ? nil : known, label: label, congress: listed)
         }
     }
 

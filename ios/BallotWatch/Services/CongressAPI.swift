@@ -15,6 +15,11 @@ enum CongressAPI {
     /// Congress on January 3 of odd years, at noon in Washington.
     static var currentCongress: Int { sitting(at: Date()) }
     static func sitting(at now: Date) -> Int { FloorWeb.currentCongress(now.addingTimeInterval(-17 * 3600)) }
+    /// The moment the Congress after that begins.
+    static func nextNoon(after now: Date) -> Date {
+        let year = MembersCongress.startYear(sitting(at: now) + 1)
+        return DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .gmt, year: year, month: 1, day: 3, hour: 17).date ?? .distantFuture
+    }
 
     struct MemberSummary: Decodable, Identifiable, Hashable {
         let bioguideID: String
@@ -47,15 +52,12 @@ enum CongressAPI {
         var id: String { bioguideID }
         var party: Party { Party(raw: partyName) }
 
-        /// The API returns "Simon, Lateefah" in list responses and
-        /// "Lateefah Simon" in detail. Normalize to natural order.
+        /// The API returns "Simon, Lateefah" and "Bishop, Sanford D., Jr." in
+        /// list responses, "Lateefah Simon" in detail. Normalize to natural order.
         var displayName: String {
-            guard name.contains(",") else { return name }
-            let parts = name.split(separator: ",", maxSplits: 1).map {
-                $0.trimmingCharacters(in: .whitespaces)
-            }
-            guard parts.count == 2 else { return name }
-            return "\(parts[1]) \(parts[0])"
+            let parts = name.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count > 1 else { return name }
+            return ([parts[1], parts[0]] + parts.dropFirst(2)).joined(separator: " ")
         }
 
         var chamber: Chamber? {
@@ -114,9 +116,9 @@ enum CongressAPI {
         }
         guard !isFull else { return here }
         let known = Set(here.map(\.bioguideID))
-        return here + services.filter { $0.value.status == .serving && !known.contains($0.key) }.map { id, service in
-            MemberSummary(bioguideID: id, name: "", partyName: nil, state: service.seat?.state,
-                          district: service.seat?.district.flatMap(Int.init), depiction: nil, terms: nil)
+        return here + services.compactMap { id, service in
+            guard service.status == .serving, !known.contains(id), let seat = service.seat else { return nil }
+            return moved(MemberSummary(bioguideID: id, name: "", partyName: nil, state: seat.state, district: nil, depiction: nil, terms: nil), to: seat)
         }
     }
 

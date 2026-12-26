@@ -91,6 +91,7 @@ struct PoliticianDetailScreen: View {
             }
         }
         .task { await model.load() }
+        .onNewCongress { await model.loadBio() }
         .task(id: model.visibleBillIDs) { await gists.loadVisible(model.visibleBillIDs) }
     }
 
@@ -106,7 +107,7 @@ struct PoliticianDetailScreen: View {
             // Who they are stays blank until it is known whether they still serve.
             Text(model.standing).font(Typo.label(18)).opacity(model.described ? 1 : 0).padding(.top, 12)
             InfoPhrase(politician.party.label, term: "party").font(Typo.label(18))
-            if !model.service.sentence.isEmpty { Text(model.service.sentence).plainType(.body).padding(.top, 6) }
+            if model.described, !model.serviceLine.isEmpty { Text(model.serviceLine).plainType(.body).padding(.top, 6) }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions }
                 VStack(spacing: 12) { actions }
@@ -153,6 +154,10 @@ struct PoliticianDetailScreen: View {
                 SkeletonRows(count: 4)
             } else if let error = model.voteError {
                 Text(error).plainType(.body).foregroundStyle(theme.ink2)
+                Button("Try again") { Task { await model.loadVotes() } }.buttonStyle(SecondaryButtonStyle())
+            } else if model.againstOnly && model.splitsUnread {
+                // Without how the parties split, a vote against one's own does not show.
+                Text("We could not check how the parties split on every vote.").plainType(.body).foregroundStyle(theme.ink2)
                 Button("Try again") { Task { await model.loadVotes() } }.buttonStyle(SecondaryButtonStyle())
             } else if model.visible.isEmpty {
                 Text(model.againstOnly ? "No recorded votes against their party." : "No recorded votes for this Congress.")
@@ -233,7 +238,10 @@ final class PoliticianDetailModel: ObservableObject {
     @Published private(set) var profile: MembersCongressProfile?
     /// Who serves, by the rule the website uses too.
     @Published private(set) var service = MemberService([])
-    private var terms: [MembersCongressTerm] = []
+    /// Our own dates, or the votes that can speak against them, could not be read.
+    @Published private(set) var serviceUnread = false
+    /// nil until they are read, and when they cannot be.
+    private var terms: [MembersCongressTerm]?
     @Published private(set) var described = false
     @Published private(set) var stats: MemberStats?
     @Published private(set) var votes: [ProfileVote] = []
@@ -243,11 +251,18 @@ final class PoliticianDetailModel: ObservableObject {
     @Published private(set) var financeMessage: String?
     @Published private(set) var loading = true
     @Published private(set) var voteError: String?
+    /// How the parties split could not be read for some of the votes.
+    @Published private(set) var splitsUnread = false
     @Published private(set) var notable: (typical: [ProfileVote], atypical: [ProfileVote])?
     @Published var againstOnly = false { didSet { limit = 10 } }
     @Published var limit = 10
     private var loaded = false
-    init(politician: Politician) { self.politician = politician }
+    private var bioRead = false
+    private let sources: MemberPageSources
+    init(politician: Politician, sources: MemberPageSources = MemberPageSources()) {
+        self.politician = politician
+        self.sources = sources
+    }
 
     struct BillBlock: Identifiable {
         let first: ProfileVote
@@ -324,25 +339,39 @@ final class PoliticianDetailModel: ObservableObject {
             return service.awaiting == nil && profile?.currentMember == true && profile?.currentTerm?.congress == service.seated
         }
     }
+    /// The member in the seat they hold, or held last. Our own dates say which
+    /// that is. While they do not, Congress.gov's profile does, with a district
+    /// only from the Congress that sits now: lines change. Same as `seatOf` in
+    /// shared/memberRecord.js.
+    var member: Politician {
+        guard service.status == .unknown else { return politician.inSeat(of: service) }
+        let term = profile?.currentTerm
+        let district = term.flatMap { $0.congress == service.seated ? $0.district : nil }
+            ?? service.seat.flatMap { $0.congress == service.seated ? $0.district.flatMap(Int.init) : nil }
+        return politician.inSeat(Chamber(raw: term?.chamber) ?? politician.chamber, district: district)
+    }
     /// "Senator, North Dakota", "Former U.S. Senator for South Carolina".
     var standing: String {
         switch service.status {
         case .left: seat
-        case .serving: "\(politician.job()), \(seat)"
-        case .unknown: "\(politician.job(hasOffice ? .serving : .unknown)), \(seat)"
+        case .serving: "\(member.job()), \(seat)"
+        case .unknown: "\(member.job(hasOffice ? .serving : .unknown)), \(seat)"
         }
     }
     var seat: String {
         let state = profile?.state ?? USStates.name(for: politician.state)
         if service.status == .left, let seat = service.seat { return MembersSeats.former(seat, state: state) }
-        guard politician.chamber == .house,
-              let d = profile?.currentTerm?.district ?? politician.district.flatMap(Int.init) else { return state }
+        guard !MembersSeats.isDelegate(member), let d = member.district.flatMap(Int.init) else { return state }
         return d == 0 ? "\(state) at large" : "\(state)’s \(MembersFormat.districtOrdinal(d)) District"
+    }
+    /// How long they have served, or that nobody could check.
+    var serviceLine: String {
+        serviceUnread ? "We could not check just now whether \(name) is in office." : service.sentence
     }
     var count: Int? { stats?.totalVotes ?? (loading || voteError != nil ? nil : votes.count) }
     var attendance: Int? {
         // The vote feed includes no eligibility flag for territorial or DC seats.
-        guard !MembersSeats.isDelegate(politician) else { return nil }
+        guard !MembersSeats.isDelegate(member) else { return nil }
         if let rate = stats?.participationPct { return Int(rate.rounded()) }
         return Self.attended(votes.map(\.vote.position))
     }
@@ -385,20 +414,31 @@ final class PoliticianDetailModel: ObservableObject {
         async let voting: Void = loadVotes()
         async let bio: Void = loadBio()
         async let money: Void = loadFinance()
-        ideology = try? await VoteviewIdeology.estimate(for: politician.id)
+        ideology = try? await sources.ideology(politician.id)
         _ = await (voting, bio, money)
-        if service.status == .left { service = MemberService(terms, lastVote: votes.compactMap(\.vote.votedAt).max()) }
         loaded = !Task.isCancelled
     }
-    private func loadBio() async {
-        async let p = try? MembersCongressProfile.fetch(bioguideID: politician.id)
-        async let t = try? MembersCongressTerm.all(bioguideID: politician.id)
+    func loadBio() async {
+        async let p = sources.profile(politician.id)
+        async let t = sources.terms(politician.id)
         // Together, so that no office shows up before it is known who left.
-        let (found, terms) = (await p, await t ?? [])
-        profile = found
+        let (found, terms) = await (p, t)
+        guard !Task.isCancelled else { return }
+        profile = found ?? profile
         self.terms = terms
-        service = MemberService(terms)
-        withAnimation(Motion.short) { described = true }
+        bioRead = true
+        reckonService()
+    }
+    /// Who serves, from the dates and the votes, once either has come: a vote
+    /// long after the day somebody left says that they are back. Without the
+    /// votes nobody can say "former".
+    private func reckonService() {
+        guard bioRead else { return }
+        let found = MemberService(terms ?? [], now: sources.now(), lastVote: votes.compactMap(\.vote.votedAt).max())
+        let isLeaving = found.status == .left
+        serviceUnread = terms == nil || (isLeaving && voteError != nil)
+        service = serviceUnread ? MemberService([], now: sources.now()) : found
+        if !(isLeaving && loading) { withAnimation(Motion.short) { described = true } }
     }
     func financeSource(_ f: FECService.CampaignFinance) -> String {
         let raised = "Raised in the \(f.cycle) cycle"
@@ -411,32 +451,35 @@ final class PoliticianDetailModel: ObservableObject {
     }
 
     private func loadFinance() async {
-        do { finance = try await FECService.campaignFinance(name: politician.name, state: politician.state, chamber: politician.chamber) }
+        do { finance = try await sources.finance(politician) }
         catch FECService.ServiceError.candidateNotFound, FECService.ServiceError.totalsNotFound { financeRecordMissing = true }
         catch { financeMessage = "Campaign finance could not be loaded." }
     }
     func loadVotes() async {
         loading = true
         voteError = nil
-        defer { loading = false }
+        defer {
+            loading = false
+            reckonService()
+        }
         do {
-            stats = try? await BallotWatchAPI.memberStats(politicianID: politician.id)
-            let records = try await MemberCongressVotes.read(memberID: politician.id, congress: congress)
+            stats = try? await sources.stats(politician.id)
+            let records = try await sources.votes(politician.id, congress)
             let ids = Array(Set(records.compactMap(\.rollCallID)))
             var calls: [String: RollCall] = [:]
             var counts: [String: RollCallStats] = [:]
-            await withTaskGroup(of: ([RollCall], [RollCallStats]).self) { group in
+            await withTaskGroup(of: ([RollCall]?, [RollCallStats]?).self) { [sources] group in
                 for offset in stride(from: 0, to: ids.count, by: 150) {
                     let chunk = Array(ids[offset..<min(offset + 150, ids.count)])
                     group.addTask {
-                        async let roll = try? BallotWatchAPI.rollCalls(ids: chunk)
-                        async let stats = try? BallotWatchAPI.rollCallStats(ids: chunk)
-                        return (await roll ?? [], await stats ?? [])
+                        async let roll = twice { try await sources.rollCalls(chunk) }
+                        async let stats = twice { try await sources.splits(chunk) }
+                        return (await roll, await stats)
                     }
                 }
                 for await (rolls, stats) in group {
-                    for roll in rolls { calls[roll.id] = roll }
-                    for stat in stats { counts[stat.rollCallID] = stat }
+                    for roll in rolls ?? [] { calls[roll.id] = roll }
+                    for stat in stats ?? [] { counts[stat.rollCallID] = stat }
                 }
             }
             let missing = Array(Set(records.filter { $0.bill?.title == nil }.compactMap { vote in
@@ -444,10 +487,10 @@ final class PoliticianDetailModel: ObservableObject {
             }))
             var titles: [String: String] = [:]
             for i in stride(from: 0, to: missing.count, by: 100) {
-                let bills = try? await BallotWatchAPI.bills(ids: Array(missing[i..<min(i + 100, missing.count)]))
+                let bills = try? await sources.bills(Array(missing[i..<min(i + 100, missing.count)]))
                 for bill in bills ?? [] { titles[bill.id] = bill.title }
             }
-            let shown = await BallotWatchAPI.withoutFalseAbsences(records, calls: calls)
+            let shown = await sources.withoutFalseAbsences(records, calls)
             try Task.checkCancellation()
             var seen = Set<String>()
             votes = shown.filter { seen.insert($0.id).inserted }.map { vote in
@@ -455,6 +498,7 @@ final class PoliticianDetailModel: ObservableObject {
                 return ProfileVote(vote: vote, call: call, stats: vote.rollCallID.flatMap { counts[$0] },
                                    fallbackTitle: (vote.billID ?? call?.billID).flatMap { titles[$0] })
             }
+            splitsUnread = votes.contains { $0.stats == nil && $0.vote.rollCallID != nil && [.yea, .nay].contains($0.vote.position) }
             if votes.count >= 50 {
                 let ranked = VotingPatterns.rankNotableVotes(bioguideID: politician.id, party: politician.party,
                                                             votes: votes.map(\.vote), statsByRollCall: counts,
@@ -464,4 +508,25 @@ final class PoliticianDetailModel: ObservableObject {
             } else { notable = nil }
         } catch { if !Task.isCancelled { voteError = "The voting record could not be loaded." } }
     }
+}
+
+/// Where a member's page comes from. Tests swap in stubs.
+struct MemberPageSources {
+    var profile: (_ id: String) async -> MembersCongressProfile? = { try? await MembersCongressProfile.fetch(bioguideID: $0) }
+    /// nil when they cannot be read, also the second time.
+    var terms: (_ id: String) async -> [MembersCongressTerm]? = { id in await twice { try await MembersCongressTerm.all(bioguideID: id) } }
+    var stats: (_ id: String) async throws -> MemberStats? = { try await BallotWatchAPI.memberStats(politicianID: $0) }
+    var votes: (_ id: String, _ congress: Int) async throws -> [BallotWatchAPI.VoteWithBill] = { try await MemberCongressVotes.read(memberID: $0, congress: $1) }
+    var rollCalls: (_ ids: [String]) async throws -> [RollCall] = { try await BallotWatchAPI.rollCalls(ids: $0) }
+    /// How the parties split on each vote.
+    var splits: (_ ids: [String]) async throws -> [RollCallStats] = { try await BallotWatchAPI.rollCallStats(ids: $0) }
+    var bills: (_ ids: [String]) async throws -> [Bill] = { try await BallotWatchAPI.bills(ids: $0) }
+    var withoutFalseAbsences: (_ votes: [BallotWatchAPI.VoteWithBill], _ calls: [String: RollCall]) async -> [BallotWatchAPI.VoteWithBill] = {
+        await BallotWatchAPI.withoutFalseAbsences($0, calls: $1)
+    }
+    var ideology: (_ id: String) async throws -> VoteviewIdeology.Estimate? = { try await VoteviewIdeology.estimate(for: $0) }
+    var finance: (_ member: Politician) async throws -> FECService.CampaignFinance = {
+        try await FECService.campaignFinance(name: $0.name, state: $0.state, chamber: $0.chamber)
+    }
+    var now: () -> Date = { Date() }
 }

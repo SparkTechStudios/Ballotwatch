@@ -144,7 +144,8 @@ struct SkyHero<Content: View>: View {
     var body: some View {
         ZStack(alignment: .top) {
             GeometryReader { geo in
-                let tip = min(foot + 40, geo.size.height * 0.68)
+                // With large text on a small phone nothing of it is left to see.
+                let tip = foot + 40
                 let building = (Sky.size.height - Sky.tip) / Sky.size.width
                 SkyPhoto(width: max(geo.size.width * 1.12, (geo.size.height - tip) / building), tip: tip)
                     .background(Sky.top)

@@ -224,7 +224,7 @@ struct BillDetailScreen: View {
                                 Portrait(bioguideID: id, name: sponsor.name)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(BillPage.readableName(sponsor.name)).plainType(.name).foregroundStyle(theme.ink)
-                                    Text([Party(raw: sponsor.partyLetter).label, sponsor.state.map(USStates.name(for:))].compactMap { $0 }.joined(separator: ", "))
+                                    Text([Party(raw: sponsor.partyLetter).label, sponsor.place].compactMap { $0 }.joined(separator: ", "))
                                         .plainType(.body).foregroundStyle(theme.ink2)
                                 }
                                 .multilineTextAlignment(.leading)
@@ -366,6 +366,9 @@ struct BillPage {
         let district: Int?
 
         var seat: String? { state.map { s in district.map { "\(s)-\($0)" } ?? s } }
+
+        /// "California 12", as in every list of members.
+        var place: String? { state.map { USStates.name(for: $0) + (district.flatMap { $0 > 0 ? " \($0)" : nil } ?? "") } }
 
         var meta: String? {
             let parts = [partyLetter, seat].compactMap { $0 }

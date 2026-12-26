@@ -165,6 +165,11 @@ struct MemberService {
         utc.dateComponents([.day], from: date(from), to: date(to)).day ?? 0
     }
 
+    /// Only a vote after this day says that somebody who left on `day` is back.
+    static func monthAfter(_ day: String) -> String {
+        Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().format(date(day).addingTimeInterval(Double(sameServiceDays) * 86_400))
+    }
+
     private static func longDate(_ day: String) -> String { MembersFormat.longDate(date(day)) }
 
     private static func washingtonDay(_ now: Date) -> String {

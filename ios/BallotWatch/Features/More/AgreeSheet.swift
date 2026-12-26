@@ -12,6 +12,7 @@ struct AgreeSheet: View {
     @State private var atEnd = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
@@ -40,7 +41,7 @@ struct AgreeSheet: View {
                             dismiss()
                             agree()
                         } else {
-                            withAnimation(.easeInOut(duration: 0.6)) { reader.scrollTo(Self.end, anchor: .bottom) }
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.6)) { reader.scrollTo(Self.end, anchor: .bottom) }
                         }
                     }
                     .buttonStyle(PrimaryButtonStyle())
@@ -108,10 +109,20 @@ struct LegalText: Identifiable {
         var request = URLRequest(url: Config.siteURL.appendingPathComponent(page), timeoutInterval: 15)
         request.setValue("text/markdown", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
-        let text = LegalText(id: page, markdown: String(decoding: data, as: UTF8.self))
-        // Anything but the text itself, a sign-in page of a hotel say, is no text to agree to.
-        guard (response as? HTTPURLResponse)?.statusCode == 200, case .title? = text.blocks.first, text.blocks.count > 10 else { throw URLError(.badServerResponse) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let text = LegalText(page: page, answer: String(decoding: data, as: UTF8.self)) else { throw URLError(.badServerResponse) }
         return text
+    }
+
+    /// The whole of one page, or nil. Anything else, a sign-in page of a hotel,
+    /// another page, a text cut short, is no text to agree to. Every page of the
+    /// website names itself near its head and ends with the line for programs.
+    init?(page: String, answer: String) {
+        let lines = answer.components(separatedBy: .newlines).map(\.trimmed).filter { !$0.isEmpty }
+        let own = "\(Self.forMachines[0]) \(Config.siteURL.appendingPathComponent(page).absoluteString)"
+        guard lines.contains(own), lines.last?.hasPrefix(Self.forMachines[1]) == true else { return nil }
+        self.init(id: page, markdown: answer)
+        guard case .title? = blocks.first, blocks.count > 10 else { return nil }
     }
 
     /// What the plain-text form adds for programs that read it.

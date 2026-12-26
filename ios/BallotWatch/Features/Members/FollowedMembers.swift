@@ -1,0 +1,75 @@
+import SwiftUI
+
+/// The members a reader follows, for My Reps and the account sheet.
+@MainActor
+final class FollowedMembers: ObservableObject {
+    enum State { case loading, loaded, failed }
+
+    struct Sources {
+        var people: (_ ids: [String]) async throws -> [Politician] = { try await BallotWatchAPI.politicians(ids: $0) }
+        var services: (_ ids: [String]) async -> MemberServices = { await MembersCongressTerm.services(ids: $0) }
+    }
+
+    /// By name, each in the seat they hold now, or held last.
+    @Published private(set) var members: [Politician] = []
+    @Published private(set) var services = MemberServices()
+    @Published private(set) var state: State = .loading
+
+    private let sources: Sources
+    /// Counts the reads. An answer to an older one changes nothing.
+    private var reads = 0
+
+    init(sources: Sources = Sources()) { self.sources = sources }
+
+    func load(_ ids: Set<String>, again: Bool = false) async {
+        reads += 1
+        let mine = reads
+        members.removeAll { !ids.contains($0.id) }
+        // Somebody was unfollowed: there is nothing to read.
+        if members.count == ids.count, !again { state = .loaded; return }
+        state = .loading
+        let asked = ids.sorted()
+        async let servicesTask = sources.services(asked)
+        do {
+            let found = try await sources.people(asked)
+            let services = await servicesTask
+            guard mine == reads, !Task.isCancelled else { return }
+            self.services = services
+            members = found.map { $0.inSeat(of: services[$0.id]) }.sorted { $0.name < $1.name }
+            state = .loaded
+        } catch {
+            guard mine == reads, !Task.isCancelled else { return }
+            state = .failed
+        }
+    }
+}
+
+/// Everybody a reader follows, each with the star that ends it.
+struct FollowedList<Link: View>: View {
+    @ObservedObject var followed: FollowedMembers
+    let ids: Set<String>
+    /// The row, as a link to the member's page.
+    @ViewBuilder let link: (Politician, PersonRow<EmptyView>) -> Link
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(followed.members) { member in
+                HStack(spacing: 8) {
+                    link(member, PersonRow(member, line: member.line(followed.services[member.id])) { EmptyView() })
+                        .buttonStyle(RowButtonStyle())
+                    FollowStar(member: member)
+                }
+            }
+            switch followed.state {
+            case .loading where followed.members.isEmpty: SkeletonRows(count: min(ids.count, 3), faces: true)
+            case .failed:
+                Text("The members you follow could not be loaded. Check your connection.").plainType(.body).foregroundStyle(theme.ink2)
+                Button("Try again") { Task { await followed.load(ids) } }.buttonStyle(SecondaryButtonStyle())
+            default: EmptyView()
+            }
+        }
+        .task(id: ids) { await followed.load(ids) }
+        .onNewCongress { await followed.load(ids, again: true) }
+    }
+}

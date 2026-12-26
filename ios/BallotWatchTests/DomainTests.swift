@@ -5,6 +5,24 @@ import XCTest
 /// judgment calls — which tallies are trustworthy, what "passed" means for a
 /// given motion — so a future refactor can't quietly loosen them.
 final class LegalTextTests: XCTestCase {
+    /// As the website answers for a page (test/ios/legalText.test.js holds it to that).
+    private func answer(_ page: String, paragraphs: Int = 12) -> String {
+        (["# Terms Of Use", "", "By using BallotWatch you agree.", "", "- Canonical: https://www.ballotwatch.io/\(page)", ""]
+            + (1...paragraphs).flatMap { ["## Part \($0)", "", "Words.", ""] }
+            + ["Record URL patterns, API and MCP: https://www.ballotwatch.io/llms.txt", ""]).joined(separator: "\n")
+    }
+
+    /// Nobody can agree to anything but the whole text of the page itself.
+    func testOnlyThePageItselfAndAllOfItCounts() {
+        XCTAssertEqual(LegalText(page: "terms", answer: answer("terms"))?.blocks.count, 26)
+        XCTAssertNil(LegalText(page: "privacy", answer: answer("terms")), "the terms are not the privacy notice")
+        XCTAssertNil(LegalText(page: "terms", answer: String(answer("terms").dropLast(90))), "cut short")
+        XCTAssertNil(LegalText(page: "terms", answer: answer("terms", paragraphs: 2)), "hardly any text")
+        XCTAssertNil(LegalText(page: "terms", answer: "# Welcome To Hotel Wi-Fi\n\n" + (1...10).map { "Paragraph \($0).\n\n" }.joined()))
+        XCTAssertNil(LegalText(page: "terms", answer: "<html><body>Sign in</body></html>"))
+        XCTAssertNil(LegalText(page: "terms", answer: ""))
+    }
+
     func testReadsTheWebsitesPlainText() {
         let text = LegalText(id: "terms", markdown: """
         # Terms Of Use
@@ -34,6 +52,40 @@ final class LegalTextTests: XCTestCase {
 }
 
 final class FloorVoteRulesTests: XCTestCase {
+    private func votes(_ answers: [String]) throws -> [Vote] {
+        try answers.enumerated().map { n, answer in
+            let json: [String: Any] = ["politician_id": "P\(n)", "position": answer, "voted_at": "2026-12-10"]
+            return try JSONDecoder().decode(Vote.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+    }
+
+    /// The count comes from every vote on record, not only from those of members
+    /// who are in our roster: 1 yes and 2 no must not turn into 1 to 0.
+    func testTheCountDoesNotDependOnTheRoster() throws {
+        let all = try votes(["Yea", "Nay", "Nay", "Present", "Not Voting"])
+        let counted = RollCallData.tally(all, stored: nil, isBallot: false, chamber: .senate)
+        XCTAssertEqual([counted?.yea, counted?.nay, counted?.present, counted?.notVoting], [1, 2, 1, 1])
+
+        let stored = RollCallStats(rollCallID: "senate-119-2-1", demYea: 40, demNay: 5, repYea: 10, repNay: 44, indYea: 1, indNay: 0)
+        let official = RollCallData.tally(all, stored: stored, isBallot: false, chamber: .senate)
+        XCTAssertEqual([official?.yea, official?.nay, official?.notVoting], [51, 49, 1])
+        XCTAssertNil(RollCallData.tally(all, stored: stored, isBallot: true, chamber: .house))
+        XCTAssertNil(RollCallData.tally([], stored: nil, isBallot: false, chamber: .house))
+    }
+
+    /// Sorted once, by surname, without a "Jr." for one.
+    func testEachSideStandsBySurname() throws {
+        let names = ["Zoe Adams", "Al Baker Jr.", "Ann Baker, III", "Cid Young", "Bo"]
+        let members = names.map { RollCallData.MemberVote(member: Politician(id: $0, name: $0, chamberRaw: "senate", state: "TX", district: nil, partyRaw: "R", photoURL: nil),
+                                                          position: $0 == "Bo" ? .nay : .yea, candidate: nil) }
+        let page = RollCallData(id: "senate-119-2-1", meta: try XCTUnwrap(RollCallMeta(id: "senate-119-2-1")), question: nil, description: nil, votedAt: nil, bill: nil,
+                                tally: nil, party: nil, result: nil, resultOfficial: false, ballot: nil, sourceURL: nil, votes: members.reversed())
+        XCTAssertEqual(page.voters(.yea).map(\.name).first, "Zoe Adams")
+        XCTAssertEqual(page.voters(.yea).map(\.name).last, "Cid Young")
+        XCTAssertEqual(page.voters(.nay).map(\.name), ["Bo"])
+        XCTAssertTrue(page.voters(.present).isEmpty)
+    }
+
     /// The record keeps the day, not the hour, and gives the votes of one day in any order.
     @MainActor
     func testTheLaterVoteOfADayStandsFirst() {
@@ -573,6 +625,25 @@ final class DistrictLookupTests: XCTestCase {
         }
     }
 
+    /// The District of Columbia and the territories send one delegate each, so a
+    /// ZIP code alone names the person.
+    func testAPlaceWithADelegateNeedsNoDistrict() {
+        for place in ["DC", "PR", "GU", "VI", "AS", "MP", "WY"] { XCTAssertTrue(DistrictLookup.hasOneSeat(place), place) }
+        for state in ["TX", "MT", "CA"] { XCTAssertFalse(DistrictLookup.hasOneSeat(state), state) }
+        XCTAssertEqual(["00601", "00725", "00901", "00802", "96799", "96910", "96950"].map { DistrictLookup.territory(zip: $0) },
+                       ["PR", "PR", "PR", "VI", "AS", "GU", "MP"])
+        // Armed forces abroad, Palau, Hawaii and Washington are none of them.
+        for zip in ["09012", "96940", "96813", "20001", "01001"] { XCTAssertNil(DistrictLookup.territory(zip: zip), zip) }
+        XCTAssertEqual(USStates.name(for: "PR"), "Puerto Rico")
+        XCTAssertEqual(USStates.abbreviation(for: "Northern Mariana Islands"), "MP")
+        XCTAssertEqual(USStates.abbreviation(for: "TX"), "TX")
+        XCTAssertNil(USStates.abbreviation(for: "Atlantis"))
+        XCTAssertNil(USStates.abbreviation(for: nil))
+        // An earlier version saved DC without a district, and then found nobody.
+        XCTAssertEqual(UserData.SavedPlace(state: "DC", district: nil, label: "Washington").on(congress: 119, sitting: 119).district, "0")
+        XCTAssertNil(UserData.SavedPlace(state: "TX", district: nil, label: "Austin").on(congress: 119, sitting: 119).district)
+    }
+
     func testFIPSMapping() {
         XCTAssertEqual(FIPS.state("06"), "CA")
         XCTAssertEqual(FIPS.state("30"), "MT")
@@ -856,7 +927,13 @@ final class PartyTests: XCTestCase {
         XCTAssertEqual(member("senate", "CA", nil, "D").partyAndSeat(), "Democrat, California")
         // The roster has no district for House members; Congress.gov does.
         XCTAssertEqual(member("house", "CA", nil, "D").partyAndSeat(), "Democrat, California")
-        XCTAssertEqual(member("house", "CA", nil, "D").partyAndSeat(district: 12), "Democrat, California 12")
+        XCTAssertEqual(member("house", "CA", nil, "D").inSeat(.house, district: 12).partyAndSeat(), "Democrat, California 12")
+        XCTAssertEqual(member("house", "CA", "12", "D").inSeat(.senate, district: 12).partyAndSeat(), "Democrat, California")
+        XCTAssertEqual(member("house", "PR", "0", "D").partyAndSeat(), "Democrat, Puerto Rico")
+        // Who brought a bill, in the same words.
+        XCTAssertEqual(BillPage.Sponsor(name: "A", bioguideID: "A1", partyLetter: "D", state: "CA", district: 12).place, "California 12")
+        XCTAssertEqual(BillPage.Sponsor(name: "A", bioguideID: "A1", partyLetter: "R", state: "WY", district: 0).place, "Wyoming")
+        XCTAssertEqual(BillPage.Sponsor(name: "A", bioguideID: "A1", partyLetter: "R", state: "SC", district: nil).place, "South Carolina")
     }
 
     func testAJobInWords() {
@@ -994,6 +1071,17 @@ final class SpeakerVoteTests: XCTestCase {
         // Two people with one surname are two people.
         let johnsons = try XCTUnwrap(NamedBallot.ballot(question: "ELECTION OF SPEAKER", votes: votes([("Johnson (LA)", 110), ("Johnson (SD)", 110), ("Jeffries", 200)])))
         XCTAssertEqual(johnsons.result, "No one elected")
+    }
+
+    /// B had two of three. With B's two names missing A would have been elected.
+    func testABallotWithAMissingNameNamesNobody() throws {
+        var ballots = try votes([("A", 1), ("B", 2)])
+        XCTAssertEqual(NamedBallot.ballot(question: "Election of the Speaker", votes: ballots)?.result, "B elected")
+        for index in ballots.indices where ballots[index].candidate == "B" { ballots[index].candidate = nil }
+        let half = try XCTUnwrap(NamedBallot.ballot(question: "Election of the Speaker", votes: ballots))
+        XCTAssertFalse(half.recorded)
+        XCTAssertNil(half.result)
+        XCTAssertTrue(half.counts.isEmpty)
     }
 
     func testOnlyAnElectionIsCountedByName() throws {

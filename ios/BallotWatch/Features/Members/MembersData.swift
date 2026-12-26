@@ -104,29 +104,35 @@ struct MembersCongressProfile: Decodable {
     }
 }
 
-// MARK: - Current roster from Congress.gov (districts + surname order)
+// MARK: - Congress.gov's list of members
 
-/// The Supabase roster stores no House districts and keeps names in reading
-/// order. The web directory reads Congress.gov's current-member list, which
-/// carries both, so the app enriches its roster from the same list.
-enum MembersRosterEnrichment {
-    struct Entry: Hashable {
-        let district: Int?
-        /// "Ocasio-Cortez, Alexandria" — the order the web sorts by.
-        let sortName: String
-    }
-
-    /// The list of one Congress, or what could be read of it.
-    static func fetch(congress: Int) async -> [CongressAPI.MemberSummary] {
-        await withTaskGroup(of: [CongressAPI.MemberSummary].self) { group in
+/// The roster in Supabase has the seat of each member's last recorded vote, and
+/// no House districts. The website's directory reads Congress.gov's list of the
+/// Congress that sits now, and so does the app.
+enum MembersList {
+    /// The list of one Congress. `isComplete` is false when a part of it did not
+    /// come, also not the second time: then a missing member is no empty seat.
+    static func fetch(congress: Int) async -> (members: [CongressAPI.MemberSummary], isComplete: Bool) {
+        // While nobody is listed yet, Congress.gov takes long to say so.
+        let wait: TimeInterval = CongressAPI.isNew() ? 8 : 60
+        return await withTaskGroup(of: [CongressAPI.MemberSummary]?.self) { group in
             for offset in [0, 250, 500] {
                 group.addTask {
-                    (try? await CongressAPI.memberList("member/congress/\(congress)", limit: 250, offset: offset).members) ?? []
+                    await twice { try await CongressAPI.memberList("member/congress/\(congress)", limit: 250, offset: offset, wait: wait).members }
                 }
             }
-            return await group.reduce(into: []) { $0 += $1 }
+            return await group.reduce(into: (members: [], isComplete: true)) { list, page in
+                list.members += page ?? []
+                if page == nil { list.isComplete = false }
+            }
         }
     }
+}
+
+/// Reads something again when the first try fails, then gives nil.
+func twice<T>(_ read: () async throws -> T) async -> T? {
+    if let found = try? await read() { return found }
+    return Task.isCancelled ? nil : try? await read()
 }
 
 // MARK: - member_congress_terms
@@ -167,29 +173,71 @@ struct MembersCongressTerm: Decodable, Hashable {
         try await select([.eq("bioguide_id", bioguideID)])
     }
 
-    /// Who serves, by bioguide id: of the members in `ids`, or of everybody
-    /// with a term in the Congress that sits now or the one before it, in one
-    /// state or in all. Asked twice, then nil: nobody can say who left. Same as
-    /// `getServices` in src/services/memberTerms.js.
-    static func services(ids: [String]? = nil, state: String? = nil) async -> [String: MemberService]? {
-        if let found = await readServices(ids: ids, state: state) { return found }
-        return await readServices(ids: ids, state: state)
-    }
-
-    private static func readServices(ids: [String]?, state: String?) async -> [String: MemberService]? {
+    /// Who serves: of the members in `ids`, or of everybody with a term in the
+    /// Congress that sits now or the one before it, in one state or in all.
+    /// Same as `getServices` in src/services/memberTerms.js.
+    static func services(ids: [String]? = nil, state: String? = nil) async -> MemberServices {
         let seated = CongressAPI.currentCongress
         let reads = ids.map { [[Filter.inList("bioguide_id", $0)]] } ?? [seated - 1, seated].map { congress in
             [.eq("congress", String(congress))] + (state.map { [.eq("state", $0)] } ?? [])
         }
-        do {
-            let rows = try await withThrowingTaskGroup(of: [MembersCongressTerm].self) { group in
+        let rows = await twice {
+            try await withThrowingTaskGroup(of: [MembersCongressTerm].self) { group in
                 for filters in reads { group.addTask { try await select(filters) } }
                 return try await group.reduce(into: []) { $0 += $1 }
             }
-            return Dictionary(grouping: rows, by: \.bioguideID).mapValues { MemberService($0) }
-        } catch {
-            return nil
         }
+        guard let rows else { return MemberServices(unread: true) }
+        return await MemberServices.reckon(rows, votes: votesSinceLeaving)
+    }
+
+    /// For members whose dates say that they left: the day of the newest roll
+    /// call that lists them again, more than a month later. Same as
+    /// `votesSinceLeaving` in shared/memberService.js.
+    private static func votesSinceLeaving(_ left: [String: MemberService]) async throws -> [String: String] {
+        struct Row: Decodable {
+            let id: String
+            let day: String
+            enum CodingKeys: String, CodingKey { case id = "politician_id", day = "voted_at" }
+        }
+        let asked = left.compactMap { id, service in
+            service.until.map { "and(politician_id.eq.\(id),voted_at.gt.\(MemberService.monthAfter($0)))" }
+        }
+        var found: [String: String] = [:]
+        for start in stride(from: 0, to: asked.count, by: 60) {
+            let rows = try await PostgREST.shared.select(
+                "votes", columns: "politician_id, voted_at", filters: [.or(Array(asked[start..<min(start + 60, asked.count)]))],
+                order: [Order("voted_at", ascending: false)], limit: 1000, as: Row.self
+            )
+            for row in rows where found[row.id] == nil { found[row.id] = row.day }
+        }
+        return found
+    }
+}
+
+/// Who serves, for many members at once.
+struct MemberServices {
+    var byID: [String: MemberService] = [:]
+    /// Our own dates could not be read, or the votes that can speak against
+    /// them. Then nobody in here has left.
+    var unread = false
+
+    subscript(id: String) -> MemberService? { byID[id] }
+
+    /// - Parameter votes: gives the day of a later vote for those whose dates
+    ///   say that they left. The list of members can be days behind somebody
+    ///   who came back.
+    static func reckon(
+        _ rows: [MembersCongressTerm], now: Date = Date(), votes: ([String: MemberService]) async throws -> [String: String]
+    ) async -> MemberServices {
+        let own = Dictionary(grouping: rows, by: \.bioguideID)
+        let found = own.mapValues { MemberService($0, now: now) }
+        let left = found.filter { $0.value.status == .left }
+        guard !left.isEmpty else { return MemberServices(byID: found) }
+        guard let later = await twice({ try await votes(left) }) else {
+            return MemberServices(byID: found.filter { $0.value.status != .left }, unread: true)
+        }
+        return MemberServices(byID: found.merging(later.map { ($0, MemberService(own[$0] ?? [], now: now, lastVote: $1)) }) { $1 })
     }
 }
 
@@ -237,8 +285,6 @@ enum MembersCongress {
 enum MembersSeats {
     /// Web `NON_VOTING_JURISDICTIONS`.
     static let nonVoting: Set<String> = ["AS", "DC", "GU", "MP", "PR", "VI"]
-    /// Web `AT_LARGE_STATES`.
-    static let atLarge: Set<String> = ["AK", "DE", "ND", "SD", "VT", "WY"]
 
     static func isDelegate(_ p: Politician) -> Bool {
         p.chamber == .house && nonVoting.contains(p.state.uppercased())

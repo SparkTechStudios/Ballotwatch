@@ -168,19 +168,10 @@ private struct RollCallPage: View {
         if let url = rc.bill?.sourceURL { Button("Bill on Congress.gov") { openURL(url) } }
     }
 
-    private func voters(_ position: VotePosition) -> [Politician] {
-        rc.votes.filter { $0.position == position }.map(\.member).sorted { Self.last($0).localizedCompare(Self.last($1)) == .orderedAscending }
-    }
-
-    private static func last(_ member: Politician) -> String {
-        let name = member.name.replacingOccurrences(of: #",? (Jr|Sr|II|III|IV)\.?$"#, with: "", options: .regularExpression)
-        return name.split(separator: " ").last.map(String.init) ?? name
-    }
-
     /// The split counted from the members, when they add up to the official
     /// count; otherwise the stored one (`partySplit` in shared/voteWords.js).
     private func parties(_ tally: RollCallData.Tally) -> [PartySplit.Count] {
-        let yes = voters(.yea), no = voters(.nay)
+        let yes = rc.voters(.yea), no = rc.voters(.nay)
         if yes.count == tally.yea, no.count == tally.nay, !(yes + no).contains(where: { $0.party == .unknown }) {
             return [Party.republican, .democrat, .independent].map { party in
                 .init(party: party, yes: yes.filter { $0.party == party }.count, no: no.filter { $0.party == party }.count)
@@ -194,7 +185,7 @@ private struct RollCallPage: View {
 
     private func sides(_ tally: RollCallData.Tally) -> some View {
         let split = parties(tally)
-        let yes = voters(.yea), no = voters(.nay)
+        let yes = rc.voters(.yea), no = rc.voters(.nay)
         // The crowd counts itself, so it is drawn only when the members on file
         // add up to the official count.
         let crowd = rc.meta.chamber == .senate && rc.votes.count <= 110 && yes.count == tally.yea && no.count == tally.nay
@@ -218,7 +209,7 @@ private struct RollCallPage: View {
                     tally.notVoting > 0 ? "\(tally.notVoting) did not vote" : nil].compactMap { $0 }.joined(separator: ", ")
         if !line.isEmpty {
             HStack(spacing: 14) {
-                let away = voters(.present) + voters(.notVoting)
+                let away = rc.voters(.present) + rc.voters(.notVoting)
                 if faces, away.count <= 4 {
                     HStack(spacing: 6) {
                         ForEach(away) { MemberPhoto(bioguideID: $0.id, name: $0.name, senator: true, size: 46) }
@@ -363,6 +354,56 @@ struct RollCallData: Sendable {
     let ballot: NamedBallot.Ballot?
     let sourceURL: URL?
     let votes: [MemberVote]
+    /// Who gave each answer, by surname: sorted once, because the page is drawn
+    /// again with every letter typed into its filter.
+    private let sides: [VotePosition: [Politician]]
+
+    init(
+        id: String, meta: RollCallMeta, question: String?, description: String?, votedAt: Date?, bill: BillRef?, tally: Tally?,
+        party: PartySplit?, result: String?, resultOfficial: Bool, ballot: NamedBallot.Ballot?, sourceURL: URL?, votes: [MemberVote]
+    ) {
+        self.id = id
+        self.meta = meta
+        self.question = question
+        self.description = description
+        self.votedAt = votedAt
+        self.bill = bill
+        self.tally = tally
+        self.party = party
+        self.result = result
+        self.resultOfficial = resultOfficial
+        self.ballot = ballot
+        self.sourceURL = sourceURL
+        self.votes = votes
+        sides = Dictionary(grouping: votes, by: \.position).mapValues { side in
+            side.map { (name: Self.surname($0.member.name), member: $0.member) }
+                .sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+                .map(\.member)
+        }
+    }
+
+    func voters(_ position: VotePosition) -> [Politician] { sides[position] ?? [] }
+
+    private static func surname(_ name: String) -> String {
+        let suffixes: Set<String> = ["Jr", "Jr.", "Sr", "Sr.", "II", "III", "IV"]
+        let parts = name.split(separator: " ").map(String.init)
+        let core = parts.last.map(suffixes.contains) == true && parts.count > 1 ? parts.dropLast() : parts[...]
+        return core.last?.trimmingCharacters(in: CharacterSet(charactersIn: ",")) ?? name
+    }
+
+    /// How many answered what. Everybody on record counts, also somebody who is
+    /// not in our roster. Same rule as src/services/rollCall.js: the stored
+    /// count when it has any votes, else a count of the members' own; shown only
+    /// when it can be true. An election of the Speaker has a count per person
+    /// instead.
+    static func tally(_ votes: [Vote], stored: RollCallStats?, isBallot: Bool, chamber: Chamber) -> Tally? {
+        guard !isBallot else { return nil }
+        func count(_ position: VotePosition) -> Int { votes.reduce(0) { $0 + ($1.position == position ? 1 : 0) } }
+        let isStored = stored.map { $0.totalYea + $0.totalNay > 0 } ?? false
+        let yea = isStored ? stored?.totalYea ?? 0 : count(.yea), nay = isStored ? stored?.totalNay ?? 0 : count(.nay)
+        guard FloorVotes.isSane(yea: yea, nay: nay, chamber: chamber) else { return nil }
+        return Tally(yea: yea, nay: nay, present: count(.present), notVoting: count(.notVoting))
+    }
 
     /// The filters under the table's heading.
     var choices: [String] {
@@ -421,23 +462,7 @@ final class RollCallModel: ObservableObject {
             }
             .sorted { $0.member.name.localizedCompare($1.member.name) == .orderedAscending }
 
-            // Same tally rule as src/services/rollCall.js: the stats row when it
-            // has any votes, else a count of member votes; shown only when sane.
-            let present = members.filter { $0.position == .present }.count
-            let notVoting = members.filter { $0.position == .notVoting }.count
-            var tally: RollCallData.Tally?
-            if ballot != nil {
-                // The election of the Speaker has a count per person instead.
-            } else if let stats, stats.totalYea + stats.totalNay > 0 {
-                tally = .init(yea: stats.totalYea, nay: stats.totalNay, present: present, notVoting: notVoting)
-            } else if !members.isEmpty {
-                tally = .init(
-                    yea: members.filter { $0.position == .yea }.count,
-                    nay: members.filter { $0.position == .nay }.count,
-                    present: present, notVoting: notVoting
-                )
-            }
-            if let t = tally, !FloorVotes.isSane(yea: t.yea, nay: t.nay, chamber: meta.chamber) { tally = nil }
+            let tally = RollCallData.tally(votes, stored: stats, isBallot: ballot != nil, chamber: meta.chamber)
 
             let result = ballot?.result ?? tally.flatMap {
                 FloorVotes.deriveResult(question: call.question, yea: $0.yea, nay: $0.nay, chamber: meta.chamber, description: call.description,
