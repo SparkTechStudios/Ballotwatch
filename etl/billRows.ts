@@ -35,20 +35,14 @@ const stepsOf = (part: CommitteePart): CommitteeActivity[] => (part.activities ?
 export const has = <T extends object>(entry: T | null | undefined, ...fields: Array<keyof T>): boolean => fields.every((field) => entry?.[field]);
 
 /**
- * Congress names a committee without any step when only a subcommittee of it held a hearing: S. 976, S. 1136,
- * S. 1809 and H.R. 471 in December 2026. The steps of the subcommittee say so.
- */
-const isOnlyNamed = (c: CommitteeItem): boolean =>
-  !c.activities?.length && Boolean(c.subcommittees?.length) && c.subcommittees!.every((s) => !whatHappened(stepsOf(s)));
-
-/**
  * Whether an entry leaves nothing open that we take from it. In the files of December 2026 none of the 190,891
- * cosponsors and none of the 25,974 committees did. A bill with an open entry is asked for again.
+ * cosponsors did, and of 25,974 committees the four that are named without a step (see committeeRoutings). A bill
+ * with an open entry is asked for again: for those four that is a few requests every night.
  */
 export const isWholeCosponsor = (c: CosponsorItem): boolean => has(c, 'bioguideId', 'sponsorshipDate');
 export const isWholeCommittee = (c: CommitteeItem): boolean => has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every((part) => {
   const happened = whatHappened(stepsOf(part));
-  return has(part, 'systemCode', 'name') && (!happened || has(happened, 'referred_at', 'activity_type') || (part === c && isOnlyNamed(c)));
+  return has(part, 'systemCode', 'name') && (!happened || has(happened, 'referred_at', 'activity_type'));
 });
 
 /** Whether a record has what each of the 21,053 bills of December 2026 had. A policy area can be missing: 432 had none. */
@@ -130,7 +124,7 @@ export function committeeRoutings(billId: string, committees: CommitteeItem[]): 
       if (!happened) return [];
       return [{ ...committee, subcommittee_code: s.systemCode!.toUpperCase(), subcommittee_name: s.name ?? null, ...happened, ...(!has(happened, 'referred_at', 'activity_type') && guess(s)) }];
     });
-    // Named for its subcommittee (isOnlyNamed), or the list lacks its steps, and no subcommittee shows that it had the bill.
+    // Congress names a committee without any step when only a subcommittee of it held a hearing: four in December 2026.
     const onlyNamed = !c.activities?.length && c.subcommittees?.length && !subcommittees.some((s) => s.activity_type);
     const happened = onlyNamed ? null : whatHappened(stepsOf(c));
     if (!happened) return subcommittees;

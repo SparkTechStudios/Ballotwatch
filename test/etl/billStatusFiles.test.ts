@@ -40,9 +40,6 @@ describe('one bill', () => {
       expect([lost, without(lost)]).toEqual([lost, false])
     }
     expect(without(/<policyArea>[^]*?<\/policyArea>/)).toBe(true)
-    // A committee without a step, whose subcommittee held a hearing (S. 1136). Nothing is open when that can be seen.
-    const named = (name: string) => factsOf(bill('ordinary').replace(/<activities>[^]*?<\/activities>/, '').replace('<systemCode>hsfa00</systemCode>', `<systemCode>hsfa00</systemCode><subcommittees><item><systemCode>hsfa05</systemCode><name>Europe Subcommittee</name><activities><item><name>${name}</name><date>2025-06-10T16:01:32Z</date></item></activities></item></subcommittees>`), 119, 'hr').whole
-    expect([named('Hearings By (subcommittee)'), named('Referred to'), named('')]).toEqual([true, false, false])
   })
 
   it('keeps a cosponsor who withdrew, with the day', () => {

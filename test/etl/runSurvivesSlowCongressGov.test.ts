@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
   events: [] as string[],
   votesDeadline: null as null | number,
   listOptions: null as null | { congress: number; deadline?: number },
-  introOptions: null as null | { congress: number; deadline?: number; inFiles?: Set<string>; known?: unknown; list?: unknown },
+  introOptions: null as null | { congress: number; deadline?: number; inFiles?: Set<string>; known?: unknown; askAgain?: Set<string>; list?: unknown },
   filesOptions: null as null | { congress: number; deadline?: number; list?: unknown },
   list: new Map([['119-hr-1', { title: 'Listed Act' }]]),
   listFails: false,
@@ -38,6 +38,9 @@ const state = vi.hoisted(() => ({
   known: new Map([['119-hr-1', 5]]),
   knownFails: false,
   wholeFails: false,
+  missing: [] as { table: string; row: Record<string, string | null> }[],
+  takenOut: null as null | unknown[],
+  takeOutFails: false,
 }))
 
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
@@ -144,7 +147,12 @@ vi.mock('../../etl/billFacts.js', async (importOriginal) => ({
     state.events.push(`bill files ${options.congress}`)
     state.filesOptions = options
     if (state.filesFail) throw new Error('nothing written: BILLSTATUS-119-hr.zip is not there')
-    return new Set(['119-hr-1'])
+    return { inFiles: new Set(['119-hr-1']), missing: state.missing }
+  },
+  takeOut: async (_db: unknown, ...what: [missing: unknown[], rows: unknown, dates: unknown]) => {
+    if (what[0].length) state.events.push('take out')
+    state.takenOut = what
+    if (state.takeOutFails) throw new Error('bill_cosponsors: down')
   },
   readDates: async () => {
     if (state.knownFails) throw new Error('etl_metadata: down')
@@ -220,6 +228,9 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.misread = false
     state.introBillId = '119-hr-9612'
     state.billsLoaded = null
+    state.missing = []
+    state.takenOut = null
+    state.takeOutFails = false
   })
   afterEach(() => {
     vi.unstubAllEnvs()
@@ -284,6 +295,24 @@ describe('daily ETL with a slow Congress.gov', () => {
     // One list for both.
     expect(state.filesOptions!.list).toBe(state.list)
     expect(state.introOptions!.list).toBe(state.list)
+  })
+
+  it('asks Congress.gov about what the files lack, and has it taken out after everything is written', async () => {
+    state.missing = [{ table: 'bill_cosponsors', row: { bill_id: '119-hr-3046', bioguide_id: 'A000370' } }]
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const last = async () => { state.events.length = 0; return [await runETLPipeline(options), state.events.slice(-5)] as const }
+
+    const [result, events] = await last()
+    expect(events).toEqual(['load bills', 'dates 119', 'take out', 'crs', 'pre-warm'])
+    expect(result.errors).toEqual([])
+    expect(state.introOptions!.askAgain).toEqual(new Set(['119-hr-3046']))
+    expect(state.takenOut).toEqual([state.missing, { bill_cosponsors: [], bill_committee_routings: [] }, state.whole])
+
+    // If that fails, the next night asks again. After a night that did not write everything, nothing is taken out.
+    state.takeOutFails = true
+    expect((await last())[0].success).toBe(true)
+    state.billsLoad = 'errors'
+    expect((await last())[1]).toEqual(['introduced bills', 'dates 119 in part', 'load bills', 'crs', 'pre-warm'])
   })
 
   it('goes on without the list, and says that it could not be read', async () => {

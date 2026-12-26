@@ -45,11 +45,11 @@ the files can be behind: on December 26, 2026 the record of 180 bills was, half 
 them by two months or more.
 
 Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
-both and writes what differs. It fills gaps, corrects, and takes out a cosponsor
-or a committee that the official record does not have any more. It remembers how new
-the record of each bill was and never goes back to an older one. What changed since
-the files saw it comes from the Congress.gov API the same night
-(`etl/extractIntroducedBills.ts`).
+both and writes what differs. It fills gaps and corrects. It remembers how new the
+record of each bill was and never goes back to an older one. What changed since the
+files saw it comes from the Congress.gov API the same night
+(`etl/extractIntroducedBills.ts`). A cosponsor or a committee that Congress has taken
+off a bill goes when both the files and the API no longer have it.
 
 Caveat: the day a committee got a bill is the day in Washington. A committee that
 only held a hearing on a bill is not listed. Bills of earlier Congresses have a

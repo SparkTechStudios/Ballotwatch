@@ -325,10 +325,16 @@ npx tsx --env-file=.env etl/billFacts.ts --undo <file>   # take that back
 Looking needs `SUPABASE_URL` and any key that can read; writing needs
 `SUPABASE_SERVICE_ROLE_KEY`. Do not write while the daily run is going. It never
 puts nothing in the place of a fact, and never touches a summary; a second run
-changes nothing. It deletes one kind of row: a cosponsor or a committee whose day
-is before the day of the bill's record, and who is not in it. Congress corrects its
-record. On December 18, 2025 H.R. 4935 got a cosponsor under another member's
-name. A record that leaves something open takes nobody out.
+changes nothing. It never deletes a row either.
+
+Congress does correct its record: on December 18, 2025 H.R. 4935 got a cosponsor under
+another member's name. So at night a stored cosponsor or committee that the files do
+not have is a question to Congress.gov: step 7 below asks for that bill again, and
+when all of it was read and does not have the row either, `takeOut` deletes the row
+and logs it whole. One source alone can be a day late or lack something, so it is
+never enough. If the files lack more than 50 rows at once, they are wrong and nothing
+is asked or deleted. A bill row is never deleted, and in the first days of a Congress
+the one before keeps what it has.
 
 Every change moves the date of a bill's record (`updateDate`): it did for all 327
 bills that changed between the files of December 25 and 26, 2026, and no date went
@@ -348,12 +354,11 @@ before December 2026 until then (`guess` in `billRows.ts`).
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for
-two weeks, when more than 25 bills would get another sponsor, when more than 50
-rows would be deleted, and at night also when it would write more than two busy
-weeks do (5,000 bills, 10,000 cosponsors, 2,000 committees). The log then says to
-run the look. A bill whose XML cannot be read, or that has a date that does not
-exist, stays as it is and is named. More than ten in one file, and the file is
-wrong.
+two weeks, when more than 25 bills would get another sponsor, and at night also when
+it would write more than two busy weeks do (5,000 bills, 10,000 cosponsors, 2,000
+committees). The log then says to run the look. A bill whose XML cannot be read, or
+that has a date that does not exist, stays as it is and is named. More than ten in
+one file, and the file is wrong.
 
 A new Congress has no files in its first days, and small ones after that. For 60
 days that is no error, and the API step brings every new bill. In the same 60 days
@@ -366,7 +371,8 @@ own row when it has subcommittees, `referred_at` is the day it got the bill (in
 Washington), and `activity_type` is the last thing it did. A committee that only
 held a hearing on a bill, or wrote a letter about it, never had it and gets no
 row. In four bills of the 119th Congress a committee is named without any step,
-because a subcommittee of it held a hearing: no row either.
+because a subcommittee of it held a hearing: no row either. Those four are asked for
+every night, since a lost list would look the same.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
@@ -423,7 +429,8 @@ providers stops starting new work by a deadline:
    Congress, and when step 6 failed, no bill is in the files. No new Congress.gov
    request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed
    request is not retried past it. Bills after the first 1,000 are written with
-   what the list has.
+   what the list has. Last, a cosponsor or a committee goes that neither the files
+   nor Congress.gov have any more.
 8. CRS summaries, then explanation pre-warm (its own 17-minute budget).
    Neither starts a new bill after the job deadline, 50 minutes after the run
    began (`ETL_JOB_BUDGET_MINUTES`).
