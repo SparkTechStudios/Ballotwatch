@@ -500,28 +500,46 @@ it('takes nothing back for what a list that is not whole does not have', async (
 })
 
 // Congress lists the steps newest first. S.Con.Res. 22 went to a committee and was discharged eleven seconds later.
-it('says of a committee what its entry says, and leaves the rest as it is stored', async () => {
+it('says of a committee what its entry says; the rest stays as it is stored, and is our best guess where nothing is', async () => {
   await fill()
   const sent = { name: 'Referred To', date: '2026-12-01T14:05:00Z' }, markup = { name: 'Markup By', date: '2026-12-08T15:00:00Z' }, reported = { name: 'Reported By', date: '2026-12-10T15:00:00Z' }
   const load = (code: string, entry: CommitteeItem) => upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', [{ systemCode: code, name: 'Agriculture', chamber: 'House', ...entry }]))
-  const now = async (code: string) => (await committeesOf('119-hr-3924')).filter(([each]) => each === code)
-  const lacking: Array<[entry: CommitteeItem, day: string | null, step: string | null]> = [
-    [{ activities: [{ name: 'Reported By' }, markup, sent] }, '2026-12-01', 'reported_by'],
-    [{ activities: [reported, markup, { name: 'Referred To' }] }, null, 'reported_by'],
-    [{ activities: [{ date: reported.date }, markup, sent] }, '2026-12-01', null],
-    [{ activities: [reported, markup, { date: sent.date }] }, null, 'reported_by'],
-    [{ activities: undefined }, null, null],
-    [{ activities: [reported, markup, sent], chamber: undefined, name: undefined }, '2026-12-01', 'reported_by'],
+  const now = async (code: string) => (await committeesOf('119-hr-3924')).filter(([each]) => each === code).map((row) => row.slice(2))
+  /** What the entry makes of a stored [2026-12-01, markup], and what of nothing. */
+  const lacking: Array<[entry: CommitteeItem, stored: [string, string], fresh: [string | null, string]]> = [
+    [{ activities: [{ name: 'Reported By' }, markup, sent] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+    [{ activities: [reported, markup, { name: 'Referred To' }] }, ['2026-12-01', 'reported_by'], ['2026-12-08', 'reported_by']],
+    [{ activities: [{ date: reported.date }, sent] }, ['2026-12-01', 'markup'], ['2026-12-01', 'referred_to']],
+    [{ activities: [reported, markup, { date: sent.date }] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+    [{ activities: [{ ...sent, date: '2026-12-12T15:00:00Z' }, reported, { date: sent.date }] }, ['2026-12-01', 'referred_to'], ['2026-12-12', 'referred_to']],
+    [{ activities: [{ date: '2026-12-02T15:00:00Z' }] }, ['2026-12-02', 'markup'], ['2026-12-02', 'referred_to']],
+    [{ activities: undefined }, ['2026-12-01', 'markup'], [null, 'referred_to']],
+    [{ activities: null as any }, ['2026-12-01', 'markup'], [null, 'referred_to']],
+    [{ activities: [reported, markup, sent], chamber: undefined, name: undefined }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
   ]
-  for (const [i, [entry, day, step]] of lacking.entries()) {
-    // One we do not have yet, and one we have.
-    await load(`HSAA0${i}`, entry)
-    expect(await now(`HSAA0${i}`)).toEqual([[`HSAA0${i}`, null, day, step]])
+  for (const [i, [entry, stored, fresh]] of lacking.entries()) {
     await load(`HSBB0${i}`, { activities: [markup, sent] })
-    await load(`HSBB0${i}`, entry)
-    expect(await now(`HSBB0${i}`)).toEqual([[`HSBB0${i}`, null, '2026-12-01', step ?? 'markup']])
+    for (const _night of [1, 2]) {
+      await load(`HSAA0${i}`, entry)
+      await load(`HSBB0${i}`, entry)
+      expect([await now(`HSAA0${i}`), await now(`HSBB0${i}`)]).toEqual([[fresh], [stored]])
+    }
+    await load(`HSAA0${i}`, { activities: [reported, markup, sent] })
+    expect(await now(`HSAA0${i}`)).toEqual([['2026-12-01', 'reported_by']])
   }
-  expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: 6 }])
+  expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: lacking.length }])
+})
+
+it('does the same with a file whose record lacks the steps of a committee', async () => {
+  const damaged = bill('committees').replace(/(<systemCode>hssy00<\/systemCode>[\s\S]*?)<activities>[\s\S]*?<\/activities>/, '$1')
+  const published = { ...PUBLISHED, '119-hr': zipOf(bill('ordinary'), damaged) }
+  await fill(published)
+  const scienceOf = async () => (await committeesOf('119-hr-3924')).filter(([code]) => code === 'HSSY00')
+  expect(await scienceOf()).toEqual([['HSSY00', null, null, 'referred_to']])
+  await fill()
+  expect(await scienceOf()).toEqual([['HSSY00', null, '2025-06-11', 'referred_to']])
+  await fill(published)
+  expect(await scienceOf()).toEqual([['HSSY00', null, '2025-06-11', 'referred_to']])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,

@@ -68,8 +68,9 @@ describe('one bill', () => {
 })
 
 describe('what a committee did', () => {
-  const did = (...activities: [string | undefined, string | null][]) =>
-    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }]).map(routing)[0]?.slice(2)
+  const rowOf = (...activities: [string | undefined, string | null][]) =>
+    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }])[0]
+  const did = (...activities: Parameters<typeof rowOf>) => [rowOf(...activities)].filter(Boolean).map(routing)[0]?.slice(2)
 
   it('is dated by the day in Washington', () => {
     expect(did(['Referred To', '2026-12-12T03:22:07Z'])).toEqual(['2026-12-11', 'referred_to'])
@@ -86,11 +87,32 @@ describe('what a committee did', () => {
   it('is nothing when a committee only talked or wrote about the bill, because then it never had it', () => {
     expect(did(['Hearings By (full committee)', '2026-05-13T18:30:00Z'])).toBeUndefined()
     expect(did(['Unknown', '2025-12-10T22:24:21Z'], ['Bills of Interest - Exchange of Letters', null])).toBeUndefined()
-    // And a step whose name an answer leaves out can be one of those.
-    expect(did([undefined, '2026-05-13T18:30:00Z'])).toBeUndefined()
   })
-  it('is unknown without a list of what it did', () => {
-    expect(did()).toEqual([null, null])
+  // The Senate Homeland Security Committee and S. 1136, which had gone to the Judiciary Committee. And three others.
+  it('is nothing for a committee that is only named because a subcommittee of it held a hearing', () => {
+    const codes = (name?: string) => committeeRoutings('119-s-1136', [{
+      systemCode: 'ssga00', activities: [], subcommittees: [{ systemCode: 'ssga22', activities: [{ name, date: '2025-06-10T16:01:32Z' }] }],
+    }]).map((row) => row.subcommittee_code)
+    expect(codes('Hearings By (subcommittee)')).toEqual([])
+    expect(codes()).toEqual(['SSGA22'])
+    expect(codes('Referred to')).toEqual([null, 'SSGA22'])
+  })
+  it('is open without a list of what it did, and our guess is that it got the bill', () => {
+    expect(rowOf()).toMatchObject({ referred_at: null, activity_type: null, guess: { referred_at: null, activity_type: 'referred_to' } })
+  })
+  it('is open after a step without a name', () => {
+    expect(rowOf([undefined, '2027-01-04T16:15:10Z'])).toMatchObject({ referred_at: '2027-01-04', activity_type: null, guess: { activity_type: 'referred_to' } })
+    expect(rowOf([undefined, '2026-02-01T15:00:00Z'], ['Markup By', '2026-01-20T15:00:00Z'], ['Referred To', '2026-01-10T15:00:00Z']))
+      .toMatchObject({ referred_at: '2026-01-10', activity_type: null, guess: { activity_type: 'markup' } })
+  })
+  it('has an open day when a step without a name can be the referral, and that is another day', () => {
+    expect(did(['Reported By', '2026-02-01T15:00:00Z'], [undefined, '2026-01-10T15:00:00Z'])).toEqual(['2026-01-10', 'reported_by'])
+    expect(rowOf(['Referred to', '2025-12-01T17:00:00Z'], ['Discharged from', '2025-11-19T17:00:00Z'], [undefined, '2025-06-13T17:00:00Z']))
+      .toMatchObject({ referred_at: null, activity_type: 'referred_to', guess: { referred_at: '2025-12-01' } })
+    expect(rowOf([undefined, '2026-02-01T15:00:00Z'], [undefined, '2026-01-10T15:00:00Z'])).toMatchObject({ referred_at: null, activity_type: null, guess: { referred_at: '2026-01-10' } })
+  })
+  it('has no guess when the list says all', () => {
+    expect(rowOf(['Referred To', '2026-12-12T03:22:07Z'])).not.toHaveProperty('guess')
   })
   it('begins with its first day when the committee wrote the bill itself', () => {
     expect(did(['Reported Original Measure', '2026-02-01T15:00:00Z'])).toEqual(['2026-02-01', 'reported_by'])

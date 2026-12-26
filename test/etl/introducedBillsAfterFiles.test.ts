@@ -174,14 +174,17 @@ it.each([
   api.lacks = field
   const part = await night('2026-12-26', list)
   expect(Number.isInteger(part.dates.get('119-hr-3'))).toBe(false)
-  // Until then nothing gets a value that is not right.
-  const says = (row: object) => Object.fromEntries(Object.entries(row).filter(([, value]) => value != null))
+  // However many nights that takes, no committee that has its code is missing, and nothing we say for sure is wrong.
+  expect((await night('2026-12-27', list)).routings).toEqual(part.routings)
+  const codes: Record<string, unknown[]> = { 'committees.systemCode': [], 'committees.subcommittees.systemCode': [null] }
+  expect(part.routings.map((row) => row.subcommittee_code)).toEqual(codes[field] ?? all.routings.map((row) => row.subcommittee_code))
+  const says = ({ guess: _, ...row }: any) => Object.fromEntries(Object.entries(row).filter(([, value]) => value != null))
   for (const row of part.routings) expect(all.routings.find((right) => right.subcommittee_code === row.subcommittee_code)).toMatchObject(says(row))
   for (const row of part.cosponsors) expect(all.cosponsors.find((right) => right.bioguide_id === row.bioguide_id)).toMatchObject(says(row))
   api.lacks = ''
-  const next = await night('2026-12-27', list)
+  const next = await night('2026-12-28', list)
   expect([next.bills, next.routings, next.cosponsors]).toEqual([all.bills, all.routings, all.cosponsors])
-  await night('2026-12-28', list)
+  await night('2026-12-29', list)
   expect(asked()).toEqual([])
 })
 

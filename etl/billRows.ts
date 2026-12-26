@@ -70,24 +70,30 @@ function activityType(name: string | null | undefined): string | null {
  * there. A committee that sent back a bill can get it again. One that wrote the
  * bill itself was never sent it: its first day counts.
  *
- * Null when nothing in the list moved the bill. Some 230 committees of the 119th
- * Congress held a hearing on a bill, or wrote a letter about it, and never had it.
- * Without any list there is nothing to say about the day or the last step.
+ * Null when the steps show that it never had the bill. Some 230 committees of the
+ * 119th Congress held a hearing on a bill, or wrote a letter about it, and no more.
  *
  * Congress lists the steps newest first: in December 2026 it did so for all 28,323
- * committees and subcommittees. So a step without its day still has its place, and
- * one without its name could be any, a hearing too: what depends on it is not known.
+ * committees and subcommittees. So a step without its day still has its place. One
+ * without its name can be any. What depends on it is null, and `guess` is what fits
+ * best, for a row we do not have yet.
  *
  * The day is the one in Washington. In December 2026 the UTC day was another one
  * for 402 of 34,459 entries, and never the day in the bill's own history.
  */
-function whatHappened(activities: CommitteeActivity[] = []) {
-  if (!activities.length) return { referred_at: null, activity_type: null };
-  if (!activities.some((a) => activityType(a.name))) return null;
+function whatHappened(activities: CommitteeActivity[]): Pick<BillCommitteeRouting, 'referred_at' | 'activity_type' | 'guess'> | null {
   const newestFirst = activities.every((a) => a.date) ? [...activities].sort((a, b) => b.date!.localeCompare(a.date!)) : activities;
-  const last = newestFirst.find((a) => !a.name || activityType(a.name))!;
-  const sent = newestFirst.filter((a) => !a.name || /^referred/i.test(a.name)).at(-1) ?? newestFirst.at(-1)!;
-  return { referred_at: sent.name && sent.date ? washingtonDate(new Date(sent.date)) as string : null, activity_type: activityType(last.name) };
+  const last = newestFirst.find((a) => !a.name || activityType(a.name));
+  if (activities.length && !last) return null;
+  const day = (a?: CommitteeActivity): string | null => (a?.date ? washingtonDate(new Date(a.date)) as string : null);
+  const referral = newestFirst.map((a) => /^referred/i.test(a.name ?? '')).lastIndexOf(true);
+  const sent = newestFirst.at(referral);
+  // Before the first referral we can see there can be another. If we see none, any step can be it.
+  const open = newestFirst.slice(referral + 1).some((a) => !a.name && a !== sent);
+  const known = { referred_at: open ? null : day(sent), activity_type: activityType(last?.name) };
+  if (known.referred_at && known.activity_type) return known;
+  const guess = { referred_at: day(sent) ?? day(newestFirst.filter((a) => a.date).at(-1)), activity_type: newestFirst.map((a) => activityType(a.name)).find(Boolean) ?? 'referred_to' };
+  return { ...known, guess };
 }
 
 /** One row for each committee that had the bill, and one for each such subcommittee. Null is what the list does not say. */
@@ -102,12 +108,14 @@ export function committeeRoutings(billId: string, committees: CommitteeItem[]): 
       subcommittee_name: null,
       chamber: c.chamber ?? null,
     };
-    return [c, ...(c.subcommittees ?? [])].flatMap((part) => {
-      const happened = part.systemCode ? whatHappened(part.activities) : null;
-      if (!happened) return [];
-      const subcommittee = part === c ? {} : { subcommittee_code: part.systemCode!.toUpperCase(), subcommittee_name: part.name ?? null };
-      return [{ ...committee, ...subcommittee, ...happened }];
+    const subcommittees = (c.subcommittees ?? []).flatMap((s) => {
+      const happened = s.systemCode ? whatHappened(s.activities ?? []) : null;
+      return happened ? [{ ...committee, subcommittee_code: s.systemCode!.toUpperCase(), subcommittee_name: s.name ?? null, ...happened }] : [];
     });
+    // Congress names a committee without any step when only a subcommittee of it held a hearing: four in December 2026.
+    const onlyNamed = !c.activities?.length && c.subcommittees?.length && !subcommittees.some((s) => s.activity_type);
+    const happened = onlyNamed ? null : whatHappened(c.activities ?? []);
+    return happened ? [{ ...committee, ...happened }, ...subcommittees] : subcommittees;
   });
 }
 
