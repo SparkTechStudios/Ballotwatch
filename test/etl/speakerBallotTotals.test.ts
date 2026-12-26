@@ -1,9 +1,9 @@
-// Value: protects=the count an election of the Speaker is checked against before it is stored: the House Clerk's own;
-//   fails_when=Congress.gov's wrong totals keep a right ballot out, a doubtful Clerk file lets one in, or a Clerk that is down stops the import;
+// Value: protects=an election of the Speaker being stored only with the answers in the House Clerk's own record;
+//   fails_when=a doubtful or missing Clerk file lets a ballot in, or a ballot that could not be read passes for a complete day;
 //   why_new=on 5 of the 20 ballots from 2023 to 2025 Congress.gov's list or totals were off; seam=fetchCongressApi and fetch
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ question: 'Election of the Speaker', totals: [] as Array<{ candidate: string; total: number }>, members: [] as Array<[string, string]> }))
+const api = vi.hoisted(() => ({ question: 'Election of the Speaker', members: [] as Array<[string, string]>, roll: 2, membersDown: false, detail: true, listDown: '', listEmpty: false, startDate: '2027-01-03T13:00:00-05:00' }))
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../etl/utils.js')>()),
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
@@ -12,11 +12,15 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
     for (let i = 1; ; i++) try { return await fn() } catch (error) { if (i >= attempts) throw error }
   },
   fetchCongressApi: async (endpoint: string) => {
+    if (endpoint === '/house-vote/120' && api.listDown) throw new Error(api.listDown)
+    if (endpoint === '/house-vote/120' && api.listEmpty) return { pagination: { count: 1 } }
     if (endpoint === '/house-vote/120') return { houseRollCallVotes: [{ congress: 120, rollCallNumber: 2, sessionNumber: 1, startDate: '2027-01-03T13:00:00-05:00' }] }
     if (endpoint === '/house-vote/120/1/2') {
-      return { houseRollCallVote: { congress: 120, sessionNumber: 1, rollCallNumber: 2, startDate: '2027-01-03T13:00:00-05:00', voteQuestion: api.question, result: 'Jeffries', votePartyTotal: api.totals } }
+      if (!api.detail) return {}
+      return { houseRollCallVote: { congress: 120, sessionNumber: 1, rollCallNumber: api.roll, startDate: api.startDate, voteQuestion: api.question, result: 'Jeffries' } }
     }
     if (endpoint === '/house-vote/120/1/2/members') {
+      if (api.membersDown) throw new Error('Congress API error: 503')
       return { houseRollCallVoteMemberVotes: { results: api.members.map(([bioguideID, voteCast]) => ({ bioguideID, firstName: 'A', lastName: 'B', voteParty: 'D', voteState: 'NJ', voteCast })) } }
     }
     if (endpoint.startsWith('/member')) return { members: [] }
@@ -38,58 +42,86 @@ let house: ReturnType<typeof vi.fn>
 const run = async (answer: () => Response) => {
   house = vi.fn(async (url: string) => (String(url).startsWith('https://clerk.house.gov/') ? answer() : new Response('', { status: 404 })))
   vi.stubGlobal('fetch', house)
-  const extracted = await extractRecentVotes(config, new Date('2027-01-05T12:00:00Z'))
+  const report = { skippedForTime: 0, cutShort: [], failed: [] as string[] }
+  const extracted = await extractRecentVotes(config, new Date('2027-01-05T12:00:00Z'), Number.POSITIVE_INFINITY, report)
   const { votes, refused } = transformVoteData(extracted, config)
-  return { votes: votes.map((v) => v.candidate ?? v.position), refused, asked: house.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('https://clerk.house.gov/')) }
+  return { votes: votes.map((v) => v.candidate ?? v.position), refused, failed: report.failed, asked: house.mock.calls.map(([url]) => String(url)).filter((url) => url.startsWith('https://clerk.house.gov/')) }
 }
 
-beforeEach(() => {
-  api.question = 'Election of the Speaker'
-  api.members = [...VOTES]
-  api.totals = [{ candidate: 'Jeffries', total: 2 }, { candidate: 'Johnson (LA)', total: 1 }, { candidate: 'Not Voting', total: 1 }]
-})
+const good = () => new Response(clerk(TOTALS, VOTES))
+
+beforeEach(() => { Object.assign(api, { question: 'Election of the Speaker', members: [...VOTES], roll: 2, membersDown: false, detail: true, listDown: '', listEmpty: false, startDate: '2027-01-03T13:00:00-05:00' }) })
 afterEach(() => { vi.unstubAllGlobals() })
 
-it('is the Clerk\'s, also where Congress.gov lists a member twice and counts both', async () => {
-  // As on October 17, 2023: P000604 twice in the list, and Jeffries one too many in the totals.
+it('is stored when both lists agree, also where Congress.gov lists a member twice', async () => {
+  // As on October 17, 2023: P000604 twice in the list.
   api.members.push(VOTES[0])
-  api.totals[0].total = 3
-  const { votes, refused, asked } = await run(() => new Response(clerk(TOTALS, VOTES)))
-  expect(asked).toEqual(['https://clerk.house.gov/evs/2027/roll002.xml'])
-  expect(refused).toEqual([])
-  expect(votes).toEqual(['Jeffries', 'Johnson (LA)', 'Jeffries', 'Not Voting'])
-})
-
-it('keeps a ballot out that lacks a voter the Clerk counted', async () => {
-  api.members.pop()
-  const { votes, refused } = await run(() => new Response(clerk(TOTALS, VOTES)))
-  expect(votes).toEqual([])
-  expect(refused).toEqual([expect.stringContaining('house-120-1-2 was not stored: the members listed do not add up to the official totals (Not Voting: total 1, listed 0)')])
-})
-
-it('is Congress.gov\'s when the Clerk cannot be reached, after a second try', async () => {
-  const down = await run(() => new Response('', { status: 503 }))
-  expect(down.asked).toHaveLength(2)
-  expect(down.refused).toEqual([])
-  expect(down.votes).toHaveLength(4)
-
-  api.totals[0].total = 3
-  const { votes, refused } = await run(() => new Response('', { status: 503 }))
-  expect(votes).toEqual([])
-  expect(refused).toEqual([expect.stringContaining('Jeffries: total 3, listed 2')])
+  expect(await run(good)).toEqual({ votes: ['Jeffries', 'Johnson (LA)', 'Jeffries', 'Not Voting'], refused: [], failed: [], asked: ['https://clerk.house.gov/evs/2027/roll002.xml'] })
 })
 
 it.each([
-  ['names a candidate twice in its totals', clerk([['Jeffries', 215], ...TOTALS], VOTES)],
-  ['is not the file it should be', '<html>Page moved</html>'],
-])('is nobody\'s when the Clerk\'s file %s: the ballot waits', async (_name, xml) => {
-  const { votes, refused } = await run(() => new Response(xml))
+  ['lacks a voter the Clerk has', VOTES.slice(0, 3), 'P000004: nothing here, "Not Voting" there'],
+  ['gives two members each other\'s answer, though it adds up', [['P000001', 'Johnson (LA)'], ['P000002', 'Jeffries'], VOTES[2], VOTES[3]], 'P000001: "Johnson (LA)" here, "Jeffries" there; P000002: "Jeffries" here, "Johnson (LA)" there'],
+  ['came without its members', [], 'it came without its members'],
+])('is kept out, whole, when it %s', async (_name, members, why) => {
+  api.members = members as typeof api.members
+  const { votes, refused } = await run(good)
   expect(votes).toEqual([])
-  expect(refused).toEqual([expect.stringContaining('there are no official totals to check it against')])
+  expect(refused).toEqual([expect.stringContaining('house-120-1-2 was not stored: ')])
+  expect(refused![0]).toContain(why)
 })
 
-it('is not asked for on an ordinary vote', async () => {
+it.each([
+  ['cannot be reached', () => new Response('', { status: 503 }), 3],
+  ['names a candidate twice in its totals', () => new Response(clerk([['Jeffries', 215], ...TOTALS], VOTES)), 1],
+  ['has another file there', () => new Response('<html>Page moved</html>'), 1],
+])('waits when the Clerk %s: nobody else can say that each answer is right', async (_name, answer, tries) => {
+  const { votes, refused, asked } = await run(answer)
+  expect(votes).toEqual([])
+  expect(refused).toEqual([expect.stringContaining("the House Clerk's record, which it is checked against, could not be read")])
+  expect(asked).toHaveLength(tries)
+})
+
+it('is not stored under another number than the one it was asked for by', async () => {
+  api.roll = 3
+  expect(await run(good)).toMatchObject({ votes: [], refused: [], failed: ['house-120-1-2 could not be read: Asked for house-120-1-2, but the answer is about house-120-1-3. The next run tries again.'] })
+})
+
+it('is reported when its members cannot be read', async () => {
+  api.membersDown = true
+  expect(await run(good)).toMatchObject({ votes: [], failed: [expect.stringMatching(/^house-120-1-2 could not be read: .*503/)] })
+})
+
+it.each([
+  ['its details are missing', { detail: false }, /^house-120-1-2 could not be read: no details in the answer/],
+  ['the list of votes cannot be read', { listDown: 'Congress API error: 503 Service Unavailable' }, /^House 120: the list of votes could not be read: .*503/],
+  ['the answer has no list of votes', { listEmpty: true }, /^House 120: the list of votes could not be read: an answer without a list of votes/],
+])('is reported when %s, so the day is not taken for complete', async (_name, change, message) => {
+  Object.assign(api, change)
+  expect(await run(good)).toMatchObject({ votes: [], refused: [], failed: [expect.stringMatching(message)] })
+})
+
+it('takes a Congress without a list of votes yet for one without votes', async () => {
+  api.listDown = 'Congress API error: 404 Not Found'
+  expect(await run(good)).toMatchObject({ votes: [], refused: [], failed: [] })
+})
+
+it('is not stored with a date outside its session', async () => {
+  // By its year alone it would be stored as house-120-2-2. January 3 is the first day of the next session.
+  for (const day of ['2028-01-05', '2028-01-03']) {
+    api.startDate = `${day}T13:00:00-05:00`
+    expect(await run(good)).toMatchObject({ votes: [], refused: [expect.stringContaining(`house-120-1-2 was not stored: its date, ${day}, is not in session 1 of Congress 120`)] })
+  }
+})
+
+it('is not asked of the Clerk on an ordinary vote', async () => {
   api.question = 'On Passage'
   api.members = [['P000001', 'Yea'], ['P000002', 'Nay']]
-  expect(await run(() => new Response('', { status: 500 }))).toEqual({ votes: ['Yea', 'Nay'], refused: [], asked: [] })
+  expect(await run(() => new Response('', { status: 500 }))).toEqual({ votes: ['Yea', 'Nay'], refused: [], failed: [], asked: [] })
+})
+
+it('is not looked for in a motion about the election, which is a yes or no', async () => {
+  api.question = 'On Motion to Table the Election of the Speaker'
+  api.members = [['P000001', 'Yea'], ['P000002', 'Nay']]
+  expect(await run(() => new Response('', { status: 500 }))).toEqual({ votes: ['Yea', 'Nay'], refused: [], failed: [], asked: [] })
 })

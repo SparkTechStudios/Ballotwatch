@@ -18,6 +18,8 @@ import {
 } from '../../api/_lib/mcpTools.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
 
+// These cases are from the 119th Congress. The date stands still, so they hold after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
 const C = currentCongress()
 const SITE = 'https://www.ballotwatch.io'
 const TIE_NOTE = "The senators' votes are tied. The Vice President may have cast the deciding vote, which is not in this record; see source_url for the official result."
@@ -298,9 +300,9 @@ describe('get_member_votes', () => {
     expect(out.votes.map(({ roll_call_id, position, position_note }) => [roll_call_id, position, position_note])).toEqual([
       [id(10), null, NAMED_BALLOT_NOTE], [id(9), 'Not Voting', undefined],
     ])
-    // The page, then one check that this ballot has no names on record. No reread of the edge days.
+    // The page, then one look at this ballot, which has no names on record. No reread of the edge days.
     expect(db.tables().filter((t) => t === 'votes')).toEqual(['votes', 'votes'])
-    expect(db.ops('votes', 'in')).toEqual([])
+    expect(db.ops('votes', 'in')).toEqual([['in', 'position', ['Candidate', 'Not Voting']]])
   })
 
   it.each([

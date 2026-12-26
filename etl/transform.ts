@@ -36,7 +36,9 @@ import {
   formatRollCallId,
   logger,
 } from './utils.js';
-import { answerWord, countAnswers, countsThatDiffer, type Answer } from './clerkBallot.js';
+import { answerWord, type Answer } from './clerkBallot.js';
+// @ts-ignore -- untyped JS module
+import { sessionYear } from '../api/_lib/rollCallResult.js';
 // @ts-ignore -- untyped JS module
 import { isNamedBallot } from '../shared/namedBallot.js';
 
@@ -155,6 +157,14 @@ export function transformVoteData(
 }
 
 /**
+ * The session the source gives. The date decides only where there is none: a
+ * vote on January 2, 2027 is still in the second session of the 119th Congress,
+ * and by its year it would take the place of a vote from January 2025.
+ */
+const sessionOf = (vote: CongressVoteDetail, year: number): number =>
+  (vote.session === 1 || vote.session === 2 ? vote.session : getSessionNumber(year));
+
+/**
  * Why a House roll call must not be stored, or null when it may be.
  *
  * Two misreadings put words in members' mouths. An answer we do not know was
@@ -165,6 +175,12 @@ export function transformVoteData(
  */
 function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[]): string | null {
   if (normalizeChamber(vote.chamber) !== 'house') return null;
+  // The last days of a session are January 1 and 2 of the next year.
+  const year = sessionYear(vote.congress, vote.session);
+  const day = (vote.date ?? '').slice(0, 10);
+  if (year && /^\d{4}-/.test(day) && (day < `${year}-01-03` || day >= `${year + 1}-01-03`)) {
+    return `its date, ${day}, is not in session ${vote.session} of Congress ${vote.congress}`;
+  }
   const named = isNamedBallot(vote.question);
   const answers = new Map<string, Answer>();
 
@@ -188,9 +204,14 @@ function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[
 
   if (!named) return null;
   if (!transformRollCall(vote, null)) return 'its date cannot be read';
-  if (!vote.answerTotals) return 'there are no official totals to check it against';
-  const off = countsThatDiffer(new Map(Object.entries(vote.answerTotals)), countAnswers(answers.values()));
-  return off ? `the members listed do not add up to the official totals (${off})` : null;
+  if (!answers.size) return 'it came without its members';
+  if (!vote.officialAnswers) return "the House Clerk's record, which it is checked against, could not be read";
+  const official = new Map(Object.entries(vote.officialAnswers));
+  const listed = new Map([...answers].map(([member, answer]) => [member, answerWord(answer)]));
+  const off = [...new Set([...official.keys(), ...listed.keys()])].filter((member) => official.get(member) !== listed.get(member));
+  if (!off.length) return null;
+  const said = (word: string | undefined) => (word ? `"${word}"` : 'nothing');
+  return `${off.length} members have another answer in the House Clerk's record (${off.slice(0, 5).map((member) => `${member}: ${said(listed.get(member))} here, ${said(official.get(member))} there`).join('; ')})`;
 }
 
 // =============================================================================
@@ -322,7 +343,7 @@ function transformVote(
     logger.warn(`Unparseable vote date for roll ${voteDetail.rollNumber}: ${voteDetail.date}`);
     return null;
   }
-  const session = getSessionNumber(year);
+  const session = sessionOf(voteDetail, year);
 
   // Construct source URL — chamber must be normalized for both the URL and
   // the roll_call_id. Synthetic "unknown" ids would collide across roll calls
@@ -374,7 +395,7 @@ function transformRollCall(
   const year = parseInt(yearStr, 10);
   if (!Number.isFinite(year)) return null;
 
-  const session = getSessionNumber(year);
+  const session = sessionOf(voteDetail, year);
   const id = formatRollCallId(chamber, voteDetail.congress, session, voteDetail.rollNumber);
 
   // Cap upstream text at 4000 chars. Congress.gov has historically returned

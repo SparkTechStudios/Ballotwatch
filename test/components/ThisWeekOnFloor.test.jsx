@@ -18,6 +18,9 @@ import ThisWeekOnFloor, { weekLabel } from '../../src/components/ThisWeekOnFloor
 import ThisWeekPage from '../../src/components/ThisWeekPage'
 import { STATIC_PAGES } from '../../api/_lib/staticPages.js'
 
+// These cases are from the 119th Congress. The date stands still, so they hold after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
+
 const SOURCE = 'https://docs.house.gov/floor/Default.aspx?date=2026-09-14'
 
 function item(n, overrides = {}) {

@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The result of such an election is counted from the votes by name, and the page says so. The list our official results come from does not say who won: it has the text "Elected Speaker Name" for all 20 elections since 2023, also for the 17 that elected nobody. That text is not shown anywhere.
 - The API, the MCP tools, the Markdown pages and the open data have a new `candidate` field, and `position` has a fifth value, `Candidate`, used only for these votes. `/api/v1/votes/{rollCallId}` also gives `summary.candidates`, and in the MCP tools `result_derived` says who was elected. Every other vote is unchanged.
 - The iPhone app says who a member voted for as Speaker ("Voted for Jeffries"). Its vote page shows the count for each person, who was elected, and a filter by person, and its list of recent votes says who was elected.
-- `etl/repairSpeakerBallots.ts`, which puts the names back on the January 3, 2025 ballot, from the House Clerk's record, and takes that missed vote out of the 434 members' totals. Run it once after the deploy.
+- `etl/repairSpeakerBallots.ts`, which compares the January 3, 2025 ballot with the House Clerk's record and writes the SQL that puts the names back and takes that missed vote out of the 434 members' totals, both or neither, with a file to undo it. Run it once after the deploy.
 
 ### Changed
 
@@ -25,6 +25,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The daily update keeps the name when a member votes for a person, so the January 3, 2027 election loads correctly.
 - An answer that is not known is never read as "Not Voting", on a House roll call or in the iPhone app.
 - Participation on the member page counts a vote for Speaker as a vote cast.
+- A member with no yes or no vote yet has no figure for voting with their party. On the first days of a Congress, when there may only be votes for Speaker, it would have said 0% for everybody. The API gives null.
+- The home page's latest recorded vote can be the election of the Speaker, with its count and result, instead of an older yes and no vote.
+- Votes of one day stand in the order of their roll call numbers on the home page, This Week and the record card, and the new Congress above the old one on January 3. Without that the first of several ballots for Speaker could stand as the latest vote.
+- When the count of a ballot cannot be read, the home page leaves its votes out for that moment. While the names of the newest election are not in yet, it names no latest vote. In both cases it would have shown the ballot before it.
+- In the MCP tools, `get_member` gives null for voting with their party before the first yes or no vote, as the API does, and its latest votes stand in the order of their numbers.
+- "The Record, Up Front" on a member's page is about one Congress. The figure for breaking with their party could come from the Congress before, and the heading named the Congress of the ideology estimate. The estimate now says which Congress it is from when that is another one. The iPhone app no longer fills in the party figure from the Congress before either.
+- A list of votes the daily update could not read counts as a failed update, not as a day without votes.
+
+## [0.16.1.6] - 2026-12-26
+
+### Fixed
+
+- The Bills page opens with the bills where something happened last. It used to sort only the 20 bills whose pages Congress.gov had touched last, so "Latest action" could open with a year-old bill. It now reads 500 before it sorts, and shows 20 at a time.
+- Every list from Congress.gov comes in the order that was asked for. The site sent the order in a form that Congress.gov ignores, without an error: the Bills page, the notable bills and the shutdown tracker's funding bills all read a random part of the list.
+- An answer that comes after the reader has asked for another list is dropped. It used to be added to the new one, so House bills could stand under "Senate bills" or among search results.
+- When Congress.gov does not answer "Load more bills", the list stays as it is and says so. It went on in the database copy, which is in another order, so some bills came twice and others never.
+- Clearing the search box ends "searching...", and a new search no longer shows every loaded bill while it waits.
+- The first 250 bills are asked for once, not twice.
+- A bill that Congress.gov gives twice stands in the list and in the counts once.
+- "Try again" after a search that failed searches again. It used to show the ordinary list under the search term.
+- Searching for a bill by its number finds it as people write it ("H.R. 4821"), and no other bill whose number begins the same way. The bill type counts under "All Congresses" too.
+- The page names the order the bills are in. Bills from the database copy and from a search have no latest action, so they stand by the day they were introduced, and the menu says "Recently introduced".
+- "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
+- A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
+
+## [0.16.1.4] - 2026-12-26
+
+### Fixed
+
+- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
 
 ## [0.16.1.1] - 2026-12-25
 

@@ -7,6 +7,7 @@ import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
 import { sayPosition, sayVote, votedWords } from '../../shared/voteWords.js'
 import { speakerVotes } from '../../shared/memberRecord.js'
 import { recordDate } from '../utils/recordDate.js'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
 import '../styles/VoteDashboard.css'
 
 // ┌─────────────────────────────────────────────────────────────────────┐
@@ -263,6 +264,7 @@ function VoteDashboard({ bioguideId }) {
   if (dashData) {
     const { votes, stats, isStale, lastRun } = dashData
     const displayVotes = votes.slice(0, visibleCount)
+    const agreement = partyAgreement(stats)
 
     return (
       <section className="vote-dashboard" ref={containerRef}>
@@ -278,13 +280,13 @@ function VoteDashboard({ bioguideId }) {
           <div className="dash-stats-bar" ref={statsRef}>
             <div className="dash-stat-primary">
               <span className={`dash-stat-number ${statsAnimated ? 'animated' : ''}`}>
-                {stats.party_loyalty_pct}%
+                {agreement === null ? 'Not listed' : `${agreement}%`}
               </span>
               <span className="dash-stat-label">Party-majority match</span>
               <div className="dash-loyalty-bar">
                 <div
                   className="dash-loyalty-fill"
-                  style={{ width: statsAnimated ? `${stats.party_loyalty_pct}%` : '0%' }}
+                  style={{ width: statsAnimated ? `${agreement ?? 0}%` : '0%' }}
                 />
               </div>
             </div>

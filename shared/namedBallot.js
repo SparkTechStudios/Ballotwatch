@@ -7,7 +7,8 @@
 // importer, the site, the server pages, the API, the MCP tools and the repair
 // script all read it from here. Pure JavaScript, no imports.
 
-export const NAMED_BALLOT = /election of (the )?speaker/i
+// Not "On Motion to Table the Election of the Speaker": a motion is a yes or no.
+export const NAMED_BALLOT = /^(?!.*\bmotion\b).*election of (the )?speaker/i
 export const CANDIDATE = 'Candidate'
 
 export const isNamedBallot = (question) => NAMED_BALLOT.test(String(question || ''))
@@ -86,7 +87,7 @@ export function ballotVotes(ballot, votes) {
 
 /** The error of a read that named `candidate` before migration 20261226110000 added it. */
 export const isMissingCandidate = (error) =>
-  Boolean(error) && (error.code === '42703' || error.code === 'PGRST204' || /candidate/i.test(error.message || ''))
+  Boolean(error) && (error.code === '42703' || error.code === 'PGRST204' || /column\b.*\bcandidate\b.*does not exist|could not find\b.*\bcandidate\b.*column/i.test(error.message || ''))
 
 /**
  * `candidate` arrives with migration 20261226110000. Where it is missing, or
@@ -98,15 +99,20 @@ export async function withCandidate(read) {
   return isMissingCandidate(res?.error) ? read('') : res
 }
 
-/** The count of one ballot, or [] when no name is recorded or the read fails. */
+/**
+ * The count of one ballot, or [] when no name is on record. Throws when that
+ * cannot be read: a page that takes a failed read for "no names" goes on to the
+ * ballot before and calls that one the latest.
+ */
 export async function readCandidateCount(client, rollCallId) {
   const { data, error } = await client.from('votes').select('position, candidate').eq('roll_call_id', rollCallId).eq('position', CANDIDATE).limit(600)
+  if (error && !isMissingCandidate(error)) throw new Error(`votes: ${error.message || 'query failed'}`)
   return error ? [] : countCandidates(data)
 }
 
-/** roll_calls rows, each ballot by name with its count as `candidates` ([] as above). */
+/** roll_calls rows, each ballot by name with its count as `candidates`. One that cannot be read has none, and so no result. */
 export const withCandidateCounts = (client, calls) => Promise.all((calls || []).map(async (call) => (
-  isNamedBallot(call.question) ? { ...call, candidates: await readCandidateCount(client, call.id) } : call)))
+  isNamedBallot(call.question) ? { ...call, candidates: await readCandidateCount(client, call.id).catch(() => []) } : call)))
 
 const rowsOf = ({ data, error }, table) => {
   if (error) throw new Error(`${table}: ${error.message || 'query failed'}`)
@@ -119,11 +125,19 @@ export async function hasNames(client, rollCallId) {
   return rows.some((r) => r.position === CANDIDATE)
 }
 
+/** The members "Not Voting" on a ballot that has names on record, or nobody when it has none. One read, so both are from the same moment. */
+async function membersWhoMissed(client, rollCallId) {
+  const rows = rowsOf(await client.from('votes').select('politician_id, position').eq('roll_call_id', rollCallId).in('position', [CANDIDATE, 'Not Voting']).limit(1000), 'votes')
+  return rows.some((r) => r.position === CANDIDATE) ? rows.filter((r) => r.position === 'Not Voting').map((r) => r.politician_id) : []
+}
+
 /**
  * Votes with the position taken out (null) where it says "Not Voting" on a
  * named ballot that has no names on record. Once a ballot has names, "Not
- * Voting" is what the member did and stays. `questionOf` gives a vote's
- * question; without it the questions are read here, and a failed read throws.
+ * Voting" is what the member did and stays. The votes need `politician_id`:
+ * they may have been read just before the names came in, so each is looked up
+ * again on the ballot as it is now. `questionOf` gives a vote's question;
+ * without it the questions are read here, and a failed read throws.
  * Nothing is read unless such a row can be in the list.
  */
 export async function withholdUnnamed(client, votes, questionOf = null) {
@@ -137,12 +151,12 @@ export async function withholdUnnamed(client, votes, questionOf = null) {
     ask = (v) => questions.get(v.roll_call_id)
   }
   const doubtful = new Set(absent.filter((v) => isNamedBallot(ask(v))))
-  const named = new Set()
+  const missed = new Set()
   await Promise.all([...new Set([...doubtful].map((v) => v.roll_call_id))].map(async (id) => {
     // A read that fails proves nothing, so the position stays out.
-    if (await hasNames(client, id).catch(() => false)) named.add(id)
+    for (const member of await membersWhoMissed(client, id).catch(() => [])) missed.add(`${id} ${member}`)
   }))
-  return votes.map((v) => (doubtful.has(v) && !named.has(v.roll_call_id) ? { ...v, position: null } : v))
+  return votes.map((v) => (doubtful.has(v) && !missed.has(`${v.roll_call_id} ${v.politician_id}`) ? { ...v, position: null } : v))
 }
 
 /**
@@ -166,6 +180,20 @@ export async function unnamedAbsences(client, politicianId = null) {
     if (!await hasNames(client, id)) unnamed.add(id)
   }))
   return rows.filter((r) => unnamed.has(r.roll_call_id))
+}
+
+/**
+ * Totals, with the absences to take out of them (withoutUnnamed). The names of
+ * a ballot and the totals come right in the same moment, so both have to be
+ * from before it or from after it. `read` reads the totals. When a ballot
+ * still lacks its names afterwards, they were from before. When none does, the
+ * names may have come in since, so the totals are read once more.
+ */
+export async function totalsAndAbsences(client, read, politicianId = null) {
+  const res = await read()
+  if (res.error || ![res.data].flat().some((s) => Number(s?.not_voting_count) > 0)) return { res, absences: [] }
+  const absences = await unnamedAbsences(client, politicianId)
+  return { res: absences.length ? res : await read(), absences }
 }
 
 /**

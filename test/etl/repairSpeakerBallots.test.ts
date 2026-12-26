@@ -1,10 +1,13 @@
 // @vitest-environment node
-// Value: protects=the one-off write to 434 votes and as many totals: the approved roll call only, whole or not at all, and nothing when anything is off;
-//   fails_when=half a ballot can be stored, a correct row or another member's totals move, or a second run writes;
-//   why_new=etl/repairSpeakerBallots.ts is new; seam=the real supabase-js client on a real Postgres (speakerDatabase.ts), and a stand-in for clerk.house.gov
+// Value: protects=the one-off change of 434 votes and as many totals: the approved roll call only, names and totals together or neither, and nothing when anything is off;
+//   fails_when=names can go in without the totals, a row that changed since it was read is overwritten, another column or member moves, or the undo does not bring it all back;
+//   why_new=etl/repairSpeakerBallots.ts is new; seam=the real supabase-js client on a real Postgres (speakerDatabase.ts), which also runs the written files, and a stand-in for clerk.house.gov
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import type { PGlite } from '@electric-sql/pglite'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clerkXmlUrl, parseClerkBallot } from '../../etl/clerkBallot'
 import { parseArgs, repairSpeakerBallot } from '../../etl/repairSpeakerBallots'
 import { DATABASE_START, MIGRATION, openDatabase, postgrest, query, resetTables, type Sent } from './speakerDatabase'
@@ -56,16 +59,16 @@ describe('the Clerk\'s record', () => {
 
 describe('the command line', () => {
   it('changes only the approved roll call, and only when it is named', () => {
-    expect(parseArgs([])).toEqual({ mode: 'dry', rollCallId: ID })
-    expect(parseArgs(['--execute', ID])).toEqual({ mode: 'execute', rollCallId: ID })
-    expect(parseArgs(['--execute'])).toEqual({ error: expect.stringContaining('--execute needs the roll call') })
-    expect(parseArgs(['--execute', 'house-118-1-15'])).toEqual({ error: expect.stringContaining('REFUSED: only house-119-1-2 is approved') })
-    expect(parseArgs(['--execute', 'house-118-1-15', '--also-approved'])).toEqual({ mode: 'execute', rollCallId: 'house-118-1-15' })
-    expect(parseArgs(['house-118-1-15'])).toEqual({ mode: 'dry', rollCallId: 'house-118-1-15' })
+    expect(parseArgs([])).toEqual({ mode: 'look', rollCallId: ID })
+    expect(parseArgs(['--sql', ID])).toEqual({ mode: 'sql', rollCallId: ID })
+    expect(parseArgs(['--sql'])).toEqual({ error: expect.stringContaining('--sql needs the roll call') })
+    expect(parseArgs(['--sql', 'house-118-1-15'])).toEqual({ error: expect.stringContaining('REFUSED: only house-119-1-2 is approved') })
+    expect(parseArgs(['--sql', 'house-118-1-15', '--also-approved'])).toEqual({ mode: 'sql', rollCallId: 'house-118-1-15' })
+    expect(parseArgs(['house-118-1-15'])).toEqual({ mode: 'look', rollCallId: 'house-118-1-15' })
     expect(parseArgs(['--official', ID])).toEqual({ mode: 'official', rollCallId: ID })
   })
 
-  it.each([[['--exectue', ID]], [['--execute', ID, 'house-118-1-15']], [['--execute', '--official', ID]], [['--execute', 'senate-119-1-2']], [['all']]])('does not guess: %j', (argv) => {
+  it.each([[['--slq', ID]], [['--sql', ID, 'house-118-1-15']], [['--sql', '--official', ID]], [['--sql', 'senate-119-1-2']], [['all']]])('does not guess: %j', (argv) => {
     expect(parseArgs(argv)).toEqual({ error: expect.any(String) })
   })
 })
@@ -98,36 +101,48 @@ describe('the run', () => {
     totals: await query(db, 'SELECT * FROM member_stats ORDER BY politician_id, congress'),
   })
   const answers = async () => (await query(db, `SELECT coalesce(candidate, position) AS a FROM votes WHERE roll_call_id = '${ID}' ORDER BY id`)).map((r) => r.a)
-  const run = async (execute: boolean, { xml = clerk(), status = 200, rollCallId = ID } = {}) => {
+  let folder: string
+  beforeEach(() => { folder = mkdtempSync(join(tmpdir(), 'speaker-')) })
+  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+  const file = (kind: 'repair' | 'undo') => join(folder, `speaker-${kind}-${ID}.sql`)
+  /** What `supabase db query -f` does with a file. */
+  const apply = (kind: 'repair' | 'undo') => db.exec(readFileSync(file(kind), 'utf8'))
+
+  const run = async (sql: boolean, { xml = clerk(), status = 200, rollCallId = ID } = {}) => {
     const log: string[] = []
     sent.length = 0
     const client = createClient('https://x.supabase.co', 'k', { auth: { autoRefreshToken: false, persistSession: false }, global: { fetch: postgrest(db, sent) } })
-    const code = await repairSpeakerBallot({ client, rollCallId, execute, log: (l) => log.push(l), fetcher: vi.fn(async () => new Response(xml, { status })) as never })
-    return { code, text: log.join('\n'), writes: sent.filter((s) => s.method !== 'GET') }
+    const code = await repairSpeakerBallot({ client, rollCallId, sql, folder, log: (l) => log.push(l), fetcher: vi.fn(async () => new Response(xml, { status })) as never })
+    // The script itself never writes to the database, whatever it is asked.
+    expect(sent.filter((s) => s.method !== 'GET')).toEqual([])
+    return { code, text: log.join('\n'), files: readdirSync(folder).sort() }
   }
+  const NOTHING_TO_DO = { code: 0, text: expect.stringContaining('Nothing to do: the votes and the totals are right already. Nothing was written.') }
 
-  it('is a dry run unless told otherwise: the plan in full, and no writes', async () => {
+  it('is a look unless told otherwise: the plan in full, and no files', async () => {
     const before = await tables()
-    const { code, text, writes } = await run(false)
+    const { code, text, files } = await run(false)
     expect(code).toBe(0)
     expect(text).toMatch(/Johnson \(LA\)\s+4\n\s+Emmer\s+1\n\s+Jeffries\s+1\n\s+Present\s+1\n\s+Not Voting\s+1\n\s+result:\s+Johnson \(LA\) elected/)
     expect(text).toContain('8, 2 right already, 6 to correct')
     expect(text).toContain('totals, Congress 119: 8 members, 6 with one missed vote too many')
     expect(text).toMatch(/missed votes\s+10 -> 4\n/)
-    expect(text).toContain('Dry run: 6 votes and 6 members\' totals would change. Nothing was written.')
-    expect(text).toContain('--execute house-119-1-2')
-    expect(writes).toEqual([])
+    expect(text).toContain("6 votes and 6 members' totals would change. This was a look. Nothing was written.")
+    expect(text).toContain('--sql house-119-1-2')
+    expect(files).toEqual([])
     expect(await tables()).toEqual(before)
   })
 
-  it('saves the whole ballot in one statement, then turns one missed vote of each of those members into a vote cast. A second run writes nothing', async () => {
+  it('writes a file that names the ballot and takes one missed vote from each of those members, and nothing else. The undo brings every value back', async () => {
+    // A correction somebody else made to a source and a date since the import has to survive.
+    await db.exec("UPDATE votes SET source_url = 'https://corrected', voted_at = '2025-01-05' WHERE id = 3")
     const before = await tables()
-    const { code, text, writes } = await run(true)
-    expect(text).toContain('read back, all 8 rows equal the Clerk\'s list (Johnson (LA) 4, Emmer 1, Jeffries 1)')
-    expect(text).toContain('BACKUP, votes that were "Not Voting" (id): [1,2,3,4,5,6]')
+    const { code, files } = await run(true)
     expect(code).toBe(0)
-    expect(writes.map((w) => [w.table, w.rows.length])).toEqual([['votes', 8], ['member_stats', 6]])
+    expect(files).toEqual([`speaker-repair-${ID}.sql`, `speaker-undo-${ID}.sql`])
+    expect(await tables()).toEqual(before)
 
+    await apply('repair')
     const after = await tables()
     expect(await answers()).toEqual(ANSWERS.map(([, a]) => a))
     // Same rows: id, bill, date and source stay. Other roll calls are untouched.
@@ -137,40 +152,85 @@ describe('the run', () => {
     expect(after.totals.map(({ updated_at: _u, ...t }) => t)).toEqual(before.totals.map(({ updated_at: _u, ...t }) => (
       t.congress === 119 && NAMED.includes(t.politician_id) ? { ...t, not_voting_count: t.not_voting_count - 1 } : t)))
     expect(after.totals.filter((t) => !NAMED.includes(t.politician_id) || t.congress !== 119)).toEqual(before.totals.filter((t) => !NAMED.includes(t.politician_id) || t.congress !== 119))
+    expect(await run(true)).toMatchObject(NOTHING_TO_DO)
 
-    const again = await run(true)
-    expect(again).toMatchObject({ code: 0, writes: [], text: expect.stringContaining('Nothing to do: the votes and the totals are right already. Nothing was written.') })
+    // A second time it stops, and changes nothing.
+    await expect(apply('repair')).rejects.toThrow('0 of 6 votes are still as they were read. Nothing was changed.')
     expect(await tables()).toEqual(after)
+
+    await apply('undo')
+    const back = await tables()
+    expect(back.votes).toEqual(before.votes)
+    expect(back.totals.map(({ updated_at: _u, ...t }) => t)).toEqual(before.totals.map(({ updated_at: _u, ...t }) => t))
   })
 
-  it('never leaves half a ballot: a row that fails takes the whole statement with it', async () => {
-    await db.exec(`CREATE FUNCTION stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.politician_id = 'A000005' THEN RAISE EXCEPTION 'connection lost'; END IF; RETURN NEW; END $$;
-      CREATE TRIGGER stop BEFORE UPDATE ON votes FOR EACH ROW EXECUTE FUNCTION stop();`)
+  it('is undone with the votes that came in later still counted', async () => {
+    await run(true)
+    await apply('repair')
     const before = await tables()
-    const { code, text } = await run(true)
-    expect(code).toBe(1)
-    expect(text).toContain('STOPPED: the ballot was not saved: connection lost. It is one statement, so all of it is in or none.')
-    expect(await tables()).toEqual(before)
+    // The next nightly import: A000004 missed one more vote, A000001 cast one.
+    await db.exec(`INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000004', 'house-119-2-8', 'Not Voting', '2026-12-26', 'u'), ('A000001', 'house-119-2-8', 'Yea', '2026-12-26', 'u');
+      UPDATE member_stats SET total_votes = total_votes + 1, not_voting_count = not_voting_count + 1 WHERE politician_id = 'A000004' AND congress = 119;
+      UPDATE member_stats SET total_votes = total_votes + 1, yea_count = yea_count + 1 WHERE politician_id = 'A000001' AND congress = 119;`)
+    // Somebody else on this ballot by then is none of our business.
+    await db.exec(`INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000009', '${ID}', 'Not Voting', '2025-01-03', 'u')`)
+    const other = async () => query(db, "SELECT * FROM member_stats WHERE politician_id = 'A000009'")
+    const [untouched] = [await other()]
+    await apply('undo')
+    expect(await other()).toEqual(untouched)
+    await db.exec(`DELETE FROM votes WHERE politician_id = 'A000009' AND roll_call_id = '${ID}'`)
+    const missed = (t: any[]) => Object.fromEntries(t.filter((r) => r.congress === 119).map((r) => [r.politician_id, r.not_voting_count]))
+    const then = missed(before.totals)
+    expect(missed((await tables()).totals)).toEqual(Object.fromEntries(Object.entries(then).map(([id, n]) => [id, Number(n) + (NAMED.includes(id) ? 1 : 0) + (id === 'A000004' ? 1 : 0)])))
+    expect(await answers()).toEqual(ANSWERS.map(([, a]) => (a === 'Present' ? a : 'Not Voting')))
+    // A second undo finds no names, and changes nothing.
+    const undone = await tables()
+    await expect(apply('undo')).rejects.toThrow('0 of 6 votes are still as they were read')
+    expect(await tables()).toEqual(undone)
   })
 
-  it('finishes the totals when an earlier run stopped before them', async () => {
-    await db.exec(`CREATE FUNCTION stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'timeout'; END $$; CREATE TRIGGER stop BEFORE UPDATE ON member_stats FOR EACH ROW EXECUTE FUNCTION stop();`)
-    const stopped = await run(true)
-    expect(stopped).toMatchObject({ code: 1, text: expect.stringContaining('STOPPED: the totals were not saved: timeout. The names are in.') })
-    expect(await answers()).toEqual(ANSWERS.map(([, a]) => a))
-
-    await db.exec('DROP TRIGGER stop ON member_stats')
-    const finished = await run(true)
-    expect(finished.code).toBe(0)
-    expect(finished.writes.map((w) => w.table)).toEqual(['member_stats'])
-    expect((await run(true)).writes).toEqual([])
+  it.each([
+    ['the totals fail', `CREATE FUNCTION stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.politician_id = 'A000005' THEN RAISE EXCEPTION 'connection lost'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER stop BEFORE UPDATE ON member_stats FOR EACH ROW EXECUTE FUNCTION stop();`, 'connection lost'],
+    ['one vote fails', `CREATE FUNCTION stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.politician_id = 'A000005' THEN RAISE EXCEPTION 'connection lost'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER stop BEFORE UPDATE ON votes FOR EACH ROW EXECUTE FUNCTION stop();`, 'connection lost'],
+    ['a vote was corrected after the look', "UPDATE votes SET position = 'Present' WHERE id = 2", '5 of 6 votes are still as they were read'],
+    ['a vote belongs to another roll call by now', `UPDATE votes SET roll_call_id = 'house-119-2-9' WHERE id = 2`, '5 of 6 votes are still as they were read'],
+    ['the daily update changed a total', "UPDATE member_stats SET not_voting_count = not_voting_count + 1 WHERE politician_id = 'A000004' AND congress = 119", '5 of 6 totals are still as they were read'],
+    ['a vote that was right was changed', "UPDATE votes SET position = 'Not Voting' WHERE id = 8", "The ballot would not be the House Clerk's"],
+    ['a row was added', `INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000009', '${ID}', 'Not Voting', '2025-01-03', 'u')`, "The ballot would not be the House Clerk's"],
+    ['another vote was missed since', "INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000004', 'house-119-2-8', 'Not Voting', '2026-12-01', 'u')", '1 members would have totals that are not their votes'],
+    ['the database saves another name', `CREATE FUNCTION other() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.politician_id = 'A000002' THEN NEW.candidate := 'Emmer'; END IF; RETURN NEW; END $$;
+      CREATE TRIGGER other BEFORE UPDATE ON votes FOR EACH ROW EXECUTE FUNCTION other();`, "The ballot would not be the House Clerk's"],
+  ])('changes nothing at all when %s', async (_name, change, message) => {
+    expect((await run(true)).code).toBe(0)
+    await db.exec(change)
+    const before = await tables()
+    await expect(apply('repair')).rejects.toThrow(message)
+    expect(await tables()).toEqual(before)
   })
 
   it('leaves the totals alone when the daily update got there first', async () => {
     await db.exec(`UPDATE member_stats SET not_voting_count = not_voting_count - 1 WHERE congress = 119 AND politician_id IN ('${NAMED.join("','")}')`)
-    const { code, writes } = await run(true)
-    expect(code).toBe(0)
-    expect(writes.map((w) => w.table)).toEqual(['votes'])
+    const { totals } = await tables()
+    expect((await run(true)).code).toBe(0)
+    await apply('repair')
+    expect((await tables()).totals).toEqual(totals)
+    expect(await run(true)).toMatchObject(NOTHING_TO_DO)
+  })
+
+  it('writes a name with an apostrophe as it is', async () => {
+    const answersWith: Array<[string, string]> = ANSWERS.map(([id, a]) => [id, a === 'Emmer' ? "O'Neill" : a])
+    await run(true, { xml: clerk(answersWith) })
+    await apply('repair')
+    expect(await answers()).toEqual(answersWith.map(([, a]) => a))
+  })
+
+  it('does not write over files that are there: after the repair, the undo is the only way back', async () => {
+    await run(true)
+    const undo = readFileSync(file('undo'), 'utf8')
+    await expect(run(true)).rejects.toThrow('EEXIST')
+    expect(readFileSync(file('undo'), 'utf8')).toBe(undo)
   })
 
   it.each([
@@ -182,42 +242,30 @@ describe('the run', () => {
     ['totals that are two votes off', "UPDATE member_stats SET not_voting_count = 9 WHERE politician_id = 'A000004' AND congress = 119", 'A000004 has 9 missed votes in the totals, but 0 in the votes'],
     ['totals already short of a missed vote', "UPDATE member_stats SET not_voting_count = 0 WHERE politician_id = 'A000007' AND congress = 119", 'A000007 has 0 missed votes in the totals, but 1 in the votes'],
     ['no totals', "DELETE FROM member_stats WHERE politician_id = 'A000004'", 'A000004 has no totals for this Congress'],
-  ])('writes nothing at all when it finds %s', async (_name, change, problem) => {
+  ])('writes no file when it finds %s', async (_name, change, problem) => {
     await db.exec(change)
-    const before = await tables()
-    const { code, text, writes } = await run(true)
+    const { code, text, files } = await run(true)
     expect(code).toBe(1)
     expect(text).toContain(`PROBLEM: ${problem}`)
     expect(text).toContain('REFUSED')
-    expect(writes).toEqual([])
-    expect(await tables()).toEqual(before)
+    expect(files).toEqual([])
   })
 
-  it('compares what is stored with the Clerk\'s list after the write', async () => {
-    await db.exec(`CREATE FUNCTION other() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.politician_id = 'A000002' THEN NEW.candidate := 'Emmer'; END IF; RETURN NEW; END $$;
-      CREATE TRIGGER other BEFORE UPDATE ON votes FOR EACH ROW EXECUTE FUNCTION other();`)
-    const { code, text, writes } = await run(true)
-    expect(code).toBe(1)
-    expect(text).toContain('STOPPED: the stored rows are not the Clerk\'s list: A000002 is stored as "Emmer", officially "Jeffries".')
-    expect(writes.map((w) => w.table)).toEqual(['votes'])
-  })
-
-  it('will not write before the migration, but still shows the dry run', async () => {
+  it('writes no file before the migration, but still shows the look', async () => {
     await db.exec('ALTER TABLE votes DROP COLUMN candidate')
-    expect(await run(false)).toMatchObject({ code: 0, text: expect.stringContaining('Apply 20261226110000_named_ballots.sql before --execute') })
-    expect(await run(true)).toMatchObject({ code: 1, writes: [], text: expect.stringContaining('REFUSED: votes.candidate does not exist') })
+    expect(await run(false)).toMatchObject({ code: 0, files: [], text: expect.stringContaining('votes.candidate does not exist yet. Apply 20261226110000_named_ballots.sql first.') })
+    expect(await run(true)).toMatchObject({ code: 1, files: [], text: expect.stringContaining('REFUSED: no file was written.') })
   })
 
   it('refuses a roll call that is no election of the Speaker, or is not stored', async () => {
-    expect(await run(true, { rollCallId: 'house-119-2-9' })).toMatchObject({ code: 1, writes: [], text: expect.stringContaining('not an election of the Speaker') })
-    expect(await run(true, { rollCallId: 'house-119-1-4' })).toMatchObject({ code: 1, writes: [], text: expect.stringContaining('is not in roll_calls') })
+    expect(await run(true, { rollCallId: 'house-119-2-9' })).toMatchObject({ code: 1, files: [], text: expect.stringContaining('not an election of the Speaker') })
+    expect(await run(true, { rollCallId: 'house-119-1-4' })).toMatchObject({ code: 1, files: [], text: expect.stringContaining('is not in roll_calls') })
   })
 
-  it('fails without writing when the Clerk is down or a read fails', async () => {
+  it('writes no file when the Clerk is down or a read fails', async () => {
     await expect(run(true, { status: 503 })).rejects.toThrow('answered 503')
-    expect(sent.filter((s) => s.method !== 'GET')).toEqual([])
     await db.exec('ALTER TABLE member_stats RENAME TO gone')
     await expect(run(true)).rejects.toThrow('member_stats could not be read')
-    expect(sent.filter((s) => s.method !== 'GET')).toEqual([])
+    expect(existsSync(file('repair')) || existsSync(file('undo'))).toBe(false)
   })
 })

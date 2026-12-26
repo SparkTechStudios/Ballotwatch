@@ -81,6 +81,8 @@
 .bills-desk .bill-lastaction { margin-top: 6px; color: var(--ink-3); font-size: 16px; line-height: 1.4; }
 
 .bills-desk .load-more { padding: 48px 0 0; }
+.bills-desk .load-more p { margin: 0 0 16px; }
+.bills-desk .bill-list[aria-busy="true"] { opacity: .45; }
 .bills-desk .load-more .loading-spinner-small { display: inline-block; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: bw-spin .7s linear infinite; }
 @keyframes bw-spin { to { transform: rotate(360deg); } }
 .bills-desk .bills-empty { padding: 40px 0 80px; font-size: 20px; }

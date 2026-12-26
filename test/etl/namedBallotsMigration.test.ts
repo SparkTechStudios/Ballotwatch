@@ -96,6 +96,7 @@ describe('what stops it, with the table left as it was', () => {
     ['no check lists the positions', 'ALTER TABLE votes DROP CONSTRAINT vote_words', /Expected one check on votes that lists the positions, found 0: none/],
     ['two checks list them', "ALTER TABLE votes ADD CONSTRAINT also_words CHECK (position <> 'Yea' OR bill_id IS NULL)", /found 2: .*also_words/],
     ['the check lists one word more', replaceCheck("CHECK (position IN ('Yea', 'Nay', 'Present', 'Not Voting', 'Paired'))"), /not the one this replaces: vote_words .*Paired/],
+    ['the check has our five words but another name', replaceCheck(FIVE), /has our five words but another name: vote_words/],
     ['the check covers more than the position', replaceCheck("CHECK (position IN ('Yea', 'Nay', 'Present', 'Not Voting') AND voted_at > '1789-01-01')"), /not the one this replaces: vote_words .*1789/],
     ['our first name is taken', 'ALTER TABLE votes ADD CONSTRAINT votes_position_check CHECK (length(position) < 50)', /has a name we need: votes_position_check/],
     ['our second name is taken', 'ALTER TABLE votes ADD CONSTRAINT votes_candidate_check CHECK (length(position) < 50)', /has a name we need: votes_candidate_check/],

@@ -80,7 +80,17 @@
 ## Put the names back on the January 3, 2025 Speaker election
 **Priority:** High, before January 3, 2027
 **Context:** From 0.16.2.0 a vote for a person is stored with the name (`votes.candidate`, position `Candidate`). `house-119-1-2` was loaded before that, so its 434 rows still say "Not Voting" and each member's total has one missed vote too many. Until the repair runs, the pages say the names are not on record.
-**What to do:** In this order: apply `supabase/migrations/20261226110000_named_ballots.sql`, deploy, then run `npx tsx --env-file=.env etl/repairSpeakerBallots.ts` (dry run), the same with `--execute house-119-1-2`, and that once more: it must find nothing to do. It also corrects those 434 members' totals. The open data follows with the next daily export. Then delete this entry. `unnamedAbsences` and `withoutUnnamed` in `shared/namedBallot.js`, which keep the totals right until then, can go too.
+**What to do:** In this order: apply `supabase/migrations/20261226110000_named_ballots.sql`, deploy, then run `npx tsx --env-file=.env etl/repairSpeakerBallots.ts` (a look), the same with `--sql house-119-1-2`, apply the repair file it writes with `supabase db query --linked -f`, and take the look once more: it must find nothing to do. It also corrects those 434 members' totals. The open data follows with the next daily export. Then delete this entry. `unnamedAbsences` and `withoutUnnamed` in `shared/namedBallot.js`, which keep the totals right until then, can go too.
+
+## A Senate roll call that cannot be read passes for a complete day
+**Priority:** Low
+**Context:** From 0.16.2.0 a House roll call or list that could not be read makes the nightly run fail and keeps the freshness marker where it was (`report.failed` in `etl/extractHouseVotes.ts`). The Senate reader (`extractSenateVotesFromXML`) only logs it.
+**What to do:** Report both the same way.
+
+## A member's vote history on the website ends at 500 votes
+**Priority:** Medium
+**Context:** `src/services/supabaseVotes.js` reads the newest 500 votes, and "Show more" in `VoteDashboard.jsx` only opens rows that are already there. On December 25, 2026, 422 of 434 House members had more than 500 votes in this Congress, so their older ones, the January 3, 2025 election of the Speaker among them, can be reached on the vote's own page but not from the member's.
+**What to do:** Let "Show more" read the next page.
 
 ## The Senate import still reads an unknown answer as "Not Voting"
 **Priority:** Low

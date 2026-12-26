@@ -346,16 +346,18 @@ final class PoliticianDetailModel: ObservableObject {
         if let rate = stats?.participationPct { return Int(rate.rounded()) }
         return Self.attended(votes.map(\.vote.position))
     }
-    /// Percent of votes attended, from the votes alone. A vote by name and an
-    /// answer that is not on record are in neither count, so neither can read
-    /// as an absence.
+    /// Percent of votes attended, from the votes alone. A vote by name is a vote
+    /// cast. An answer that is not on record is in neither count, so it cannot
+    /// read as an absence.
     static func attended(_ positions: [VotePosition]) -> Int? {
-        let known = positions.filter { [.yea, .nay, .present, .notVoting].contains($0) }
+        let known = positions.filter { [.yea, .nay, .present, .candidate, .notVoting].contains($0) }
         guard !known.isEmpty else { return nil }
         return percent(known.filter { $0 != .notVoting }.count, of: known.count)
     }
     var loyalty: Int? {
-        if let rate = stats?.partyLoyaltyPct { return Int(rate.rounded()) }
+        // The totals are of one Congress and the votes below can go back into the
+        // one before, so the votes only answer while there are no totals.
+        if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }
         let substantive = votes.filter { [.yea, .nay].contains($0.vote.position) }
         guard !substantive.isEmpty, substantive.allSatisfy({ $0.stats != nil }) else { return nil }
         let matches = substantive.filter { vote in

@@ -112,7 +112,7 @@ export async function getMemberPage(bioguideId) {
     supabaseAdmin.from('member_congress_terms').select('congress, chamber, state, district, party, term_start, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
     latestMemberStats(supabaseAdmin, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count, party_loyalty_pct'),
     withCandidate((extra) => supabaseAdmin.from('votes')
-      .select(`roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
+      .select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
       .eq('politician_id', id)
       .order('voted_at', { ascending: false, nullsFirst: false })
       .limit(MEMBER_VOTE_LIMIT)),
@@ -128,7 +128,7 @@ export async function getMemberPage(bioguideId) {
   const terms = must(termsRes, 'member_congress_terms')
   const stats = must(statsRes, 'member_stats')
 
-  const votes = votesRes.data || []
+  const votes = newestVotes(votesRes.data, MEMBER_VOTE_LIMIT)
   const rollCallIds = [...new Set(votes.map((v) => v.roll_call_id).filter(Boolean))]
   const questions = new Map()
   if (rollCallIds.length) {
@@ -189,7 +189,7 @@ export async function getRecordPage(bioguideId) {
     supabaseAdmin.from('member_congress_terms').select('congress, chamber, state, district, party, term_start, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
     latestMemberStats(supabaseAdmin, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
     withCandidate((extra) => supabaseAdmin.from('votes')
-      .select(`roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
+      .select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
       .eq('politician_id', id)
       .order('voted_at', { ascending: false, nullsFirst: false })
       .limit(RECORD_VOTE_READ)),
@@ -375,10 +375,10 @@ export async function getHomeVotes() {
       .select('id, bill_id, question, description, voted_at, official_result')
       .not('voted_at', 'is', null)
       .order('voted_at', { ascending: false })
-      .limit(HOME_SCAN),
+      .limit(RECORD_VOTE_READ),
     'roll_calls',
   ) || []
-  const rows = rcs.filter((r) => parseRollCallId(r.id))
+  const rows = newestVotes(rcs.filter((r) => parseRollCallId(r.id)), HOME_SCAN)
   if (!rows.length) return { latest: null, recent: [] }
 
   const ids = rows.map((r) => r.id)
@@ -412,15 +412,25 @@ export async function getHomeVotes() {
       resultOfficial: succeeded(r.official_result) !== null,
     }
   })
-  const latest = shaped.find((r) => r.tally) || null
-  if (latest) latest.partyBreaks = await latestPartyBreaks(latest.id)
-  const recent = shaped.slice(0, HOME_RECENT)
-  await Promise.all(recent.filter((r) => isNamedBallot(r.question)).map(async (r) => {
+  const count = async (r) => {
+    if (!isNamedBallot(r.question)) return
     const candidates = await readCandidateCount(supabaseAdmin, r.id)
     if (!candidates.length) return
     const result = namedBallotResult(candidates)
     Object.assign(r, { candidates, tally: null, result, resultKind: resultKind(result), resultOfficial: false })
-  }))
+  }
+  const recent = shaped.slice(0, HOME_RECENT)
+  await Promise.all(recent.map(count))
+  // The latest vote is the newest one with a count, by yes and no or by name.
+  // An election whose names are not in yet (an import writes the roll call
+  // first) has no count, and then nothing before it may pass for the latest.
+  let latest = null
+  for (const r of shaped) {
+    if (!recent.includes(r)) await count(r)
+    if (r.tally || r.candidates) { latest = r; break }
+    if (isNamedBallot(r.question)) break
+  }
+  if (latest?.tally) latest.partyBreaks = await latestPartyBreaks(latest.id)
   return { latest, recent }
 }
 

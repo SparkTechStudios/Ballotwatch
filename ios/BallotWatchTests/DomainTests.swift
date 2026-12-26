@@ -904,6 +904,17 @@ final class MemberStatsTests: XCTestCase {
         )
         XCTAssertNil(stats.participationPct)
     }
+
+    func testNoPartyFigureBeforeTheFirstYesOrNo() {
+        func pct(yea: Int?, nay: Int?) -> Double? {
+            MemberStats(politicianID: "X", congress: 120, totalVotes: 1, yeaCount: yea, nayCount: nay,
+                        presentCount: 0, notVotingCount: 0, partyLoyaltyPct: 0).partyAgreementPct
+        }
+        XCTAssertNil(pct(yea: 0, nay: 0))
+        XCTAssertNil(pct(yea: nil, nay: nil))
+        // One vote, against the party, is a real 0.
+        XCTAssertEqual(pct(yea: 0, nay: 1), 0)
+    }
 }
 
 // MARK: - The election of the Speaker
@@ -958,10 +969,11 @@ final class SpeakerVoteTests: XCTestCase {
     }
 
     @MainActor
-    func testAttendanceFromTheVotesAloneLeavesNamesAndUnknownsOut() {
+    func testAttendanceFromTheVotesAloneCountsNamesAndLeavesUnknownsOut() {
         XCTAssertEqual(PoliticianDetailModel.attended([.yea, .nay, .present, .notVoting]), 75)
-        XCTAssertEqual(PoliticianDetailModel.attended([.yea, .nay, .present, .notVoting, .candidate, .candidate, .unknown, .unknown]), 75)
-        XCTAssertNil(PoliticianDetailModel.attended([.candidate, .unknown]))
+        XCTAssertEqual(PoliticianDetailModel.attended([.candidate, .notVoting, .unknown, .unknown]), 50)
+        XCTAssertEqual(PoliticianDetailModel.attended([.candidate, .unknown]), 100)
+        XCTAssertNil(PoliticianDetailModel.attended([.unknown]))
         XCTAssertNil(PoliticianDetailModel.attended([]))
     }
 

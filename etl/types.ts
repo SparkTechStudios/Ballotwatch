@@ -164,8 +164,8 @@ export interface CongressVoteDetail {
     number: number;
   };
   votes: CongressMemberVote[];
-  /** On a ballot by name, how many gave each answer, as the source counted it ("Jeffries" 215, "Present" 0). */
-  answerTotals?: Record<string, number>;
+  /** On a ballot by name, each member's answer in the House Clerk's own list, by Bioguide ID. */
+  officialAnswers?: Record<string, string>;
 }
 
 export interface CongressMemberVote {

@@ -93,7 +93,7 @@ paths:
   /api/v1/members/{bioguideId}/stats:
     get:
       summary: Get voting statistics for one member
-      description: One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so.
+      description: One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
       parameters:
         - $ref: "#/components/parameters/bioguideId"
       responses:

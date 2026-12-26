@@ -24,6 +24,7 @@ const state = vi.hoisted(() => ({
   billsLoad: 'ok' as 'ok' | 'errors' | 'throws',
   marked: 0,
   votesCutShort: false,
+  voteFailed: false,
   misread: false,
   introBillId: '119-hr-9612',
   billsLoaded: null as null | Map<string, Record<string, unknown>>,
@@ -44,7 +45,7 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
 vi.mock('../../etl/extractHouseVotes.js', () => ({
   extractRecentVotes: async (
     _config: unknown, _now: Date, deadline: number,
-    report: { skippedForTime: number; cutShort: string[] },
+    report: { skippedForTime: number; cutShort: string[]; failed?: string[] },
   ) => {
     state.events.push('extract votes')
     state.votesDeadline = deadline
@@ -52,6 +53,7 @@ vi.mock('../../etl/extractHouseVotes.js', () => ({
       report.skippedForTime = 4
       report.cutShort.push('House 119')
     }
+    if (state.voteFailed) report.failed = ['house-119-2-331 could not be read: 503.']
     return [
       {
         vote: {
@@ -161,6 +163,9 @@ const workflowTimeout = Number(
   )?.[1]
 )
 
+// These cases are from the 119th Congress. The date stands still, so they hold after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
+
 describe('daily ETL with a slow Congress.gov', () => {
   beforeEach(() => {
     state.events.length = 0
@@ -174,6 +179,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.billsLoad = 'ok'
     state.marked = 0
     state.votesCutShort = false
+    state.voteFailed = false
     state.misread = false
     state.introBillId = '119-hr-9612'
     state.billsLoaded = null
@@ -255,6 +261,17 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.marked).toBe(0)
     expect(result.success).toBe(false)
     expect(result.errors).toEqual([expect.stringMatching(/^house-119-2-331 was not stored: .*"Paired", which we do not know\. The next run tries again\.$/)])
+  })
+
+  it('loads the rest, keeps the marker where it was and fails when a roll call could not be read at all', async () => {
+    state.voteFailed = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    expect(state.events.slice(0, 3)).toEqual(['extract votes', 'load votes', 'stats 119'])
+    expect(state.marked).toBe(0)
+    expect(result.success).toBe(false)
+    expect(result.errors).toContain('house-119-2-331 could not be read: 503.')
   })
 
   it('a bill both feeds produce is written once, with the listing\'s title, sponsor and stage', async () => {

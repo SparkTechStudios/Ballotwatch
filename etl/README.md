@@ -167,22 +167,25 @@ npm run etl:enrich
 ## Repairing elections of the Speaker
 
 Until 0.16.2 a vote for a person was stored as "Not Voting".
-`etl/repairSpeakerBallots.ts` reads the House Clerk's record of one election of
-the Speaker, saves the name each member called out (the whole ballot in one
-statement), and takes the one missed vote out of those members' `member_stats`.
-It touches no other roll call, member or number, reads everything back, and
-writes nothing unless the Clerk's list, the stored votes and the totals line up.
-Apply `supabase/migrations/20261226110000_named_ballots.sql` and deploy first.
+`etl/repairSpeakerBallots.ts` compares one election of the Speaker with the House
+Clerk's record. It writes nothing to the database. With `--sql` it writes two
+files: one gives each vote the name that member called out and takes the one
+missed vote out of those members' `member_stats`, the other undoes that. Each is
+one transaction, so all of it happens or none, and it stops when a row is not as
+it was read. No file is written unless the Clerk's list, the stored votes and
+the totals line up. Apply
+`supabase/migrations/20261226110000_named_ballots.sql` and deploy first.
 
 ```bash
-npx tsx etl/repairSpeakerBallots.ts --official house-119-1-2                 # the Clerk's count, no database
-npx tsx --env-file=.env etl/repairSpeakerBallots.ts                          # dry run of house-119-1-2
-npx tsx --env-file=.env etl/repairSpeakerBallots.ts --execute house-119-1-2  # write
-npx tsx --env-file=.env etl/repairSpeakerBallots.ts --execute house-119-1-2  # again: must find nothing to do
+npx tsx etl/repairSpeakerBallots.ts --official house-119-1-2             # the Clerk's count, no database
+npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # a look at house-119-1-2
+npx tsx --env-file=.env etl/repairSpeakerBallots.ts --sql house-119-1-2  # write the two files here
+supabase db query --linked -f speaker-repair-house-119-1-2.sql           # apply; keep speaker-undo-house-119-1-2.sql
+npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # again: must find nothing to do
 ```
 
-Only `house-119-1-2` is approved. For another election give its id for a dry
-run; to write it the owner has to approve it, and the command needs
+Only `house-119-1-2` is approved. For another election give its id for a look; to
+write its files the owner has to approve it, and the command needs
 `--also-approved`.
 
 ### Operator Scripts

@@ -14,7 +14,7 @@ const result = (rows) => namedBallotResult(countCandidates(rows))
 describe('what a named ballot is', () => {
   it('is the election of the Speaker and nothing else', () => {
     expect(['Election of the Speaker', 'ELECTION OF SPEAKER'].every(isNamedBallot)).toBe(true)
-    expect(['On Passage', 'On Motion to Adjourn', 'Call of the House', 'Declaring the office of Speaker vacant', '', null, undefined].some(isNamedBallot)).toBe(false)
+    expect(['On Passage', 'On Motion to Adjourn', 'Call of the House', 'Declaring the office of Speaker vacant', 'On Motion to Table the Election of the Speaker', 'Election of the Speaker: Motion to Adjourn', '', null, undefined].some(isNamedBallot)).toBe(false)
   })
 
   it('reads a name only from a vote for a candidate', () => {
@@ -94,12 +94,19 @@ describe('database reads', () => {
     expect(down).toHaveBeenCalledTimes(1)
   })
 
-  it('counts one ballot, and gives an empty count when it cannot be read', async () => {
+  it('counts one ballot, gives an empty count before the names have a column, and fails when it cannot be read', async () => {
     const db = makeSupabaseMock()
     db.responses.votes = { data: ELECTED }
     expect(candidateLine(await readCandidateCount(db, 'house-119-1-2'))).toBe('Johnson (LA) 4, Jeffries 2, Emmer 1')
     db.responses.votes = MISSING_COLUMN
     expect(await readCandidateCount(db, 'house-119-1-2')).toEqual([])
+    db.responses.votes = { data: null, error: { message: 'TypeError: fetch failed' } }
+    await expect(readCandidateCount(db, 'house-119-1-2')).rejects.toThrow('fetch failed')
+    // An error page can repeat the address that was asked for, and the column stands in it.
+    db.responses.votes = { data: null, error: { message: '502 Bad Gateway: /rest/v1/votes?select=position,candidate&position=eq.Candidate' } }
+    await expect(readCandidateCount(db, 'house-119-1-2')).rejects.toThrow('502')
+    // In a list of a member's votes that ballot has no result then, and the list stays.
+    expect(await withCandidateCounts(db, [{ id: 'house-119-1-2', question: QUESTION }])).toEqual([{ id: 'house-119-1-2', question: QUESTION, candidates: [] }])
   })
 
   it('adds the count to each election in a list of roll calls, and reads nothing for the others', async () => {
@@ -115,7 +122,8 @@ describe('database reads', () => {
 
   it('withholds a member\'s "Not Voting" until the ballot has names, then takes it at its word', async () => {
     const db = makeSupabaseMock()
-    const mine = [{ roll_call_id: 'house-119-1-2', position: 'Not Voting' }, { roll_call_id: 'house-119-1-9', position: 'Not Voting' }, { roll_call_id: 'house-119-1-3', position: 'Yea' }]
+    const vote = (roll_call_id, position) => ({ politician_id: 'A000001', roll_call_id, position })
+    const mine = [vote('house-119-1-2', 'Not Voting'), vote('house-119-1-9', 'Not Voting'), vote('house-119-1-3', 'Yea')]
     const question = (v) => (v.roll_call_id === 'house-119-1-2' ? QUESTION : 'On Passage')
     const shown = async () => (await withholdUnnamed(db, mine, question)).map((v) => v.position)
 
@@ -123,8 +131,12 @@ describe('database reads', () => {
     expect(await shown()).toEqual([null, 'Not Voting', 'Yea'])
     db.responses.votes = { data: null, error: { message: 'down' } }
     expect(await shown()).toEqual([null, 'Not Voting', 'Yea'])
-    db.responses.votes = { data: [{ position: 'Candidate' }] }
+    const named = { politician_id: 'A000009', position: 'Candidate' }
+    db.responses.votes = { data: [named, { politician_id: 'A000001', position: 'Not Voting' }] }
     expect(await shown()).toEqual(['Not Voting', 'Not Voting', 'Yea'])
+    // `mine` was read just before the names came in: the ballot now has this member's name.
+    db.responses.votes = { data: [named, { politician_id: 'A000001', position: 'Candidate' }] }
+    expect(await shown()).toEqual([null, 'Not Voting', 'Yea'])
 
     // Nothing is read for a member with no such row.
     db.reset()
@@ -177,6 +189,20 @@ describe('a missed vote that was none', () => {
     // Nothing to look up for a member who missed nothing.
     db.responses.member_stats = tableOf([{ politician_id: 'A000001', congress: 119, total_votes: 10, not_voting_count: 0 }])
     expect((await read()).data).toMatchObject({ total_votes: 10 })
+  })
+
+  it('is not counted when the names come in between the two reads', async () => {
+    // The totals are read, then the repair happens: names and totals, together.
+    const totals = (not_voting_count) => tableOf([{ politician_id: 'A000001', congress: 119, total_votes: 10, not_voting_count }])
+    seed(UNREPAIRED_ROWS)
+    let reads = 0
+    db.responses.member_stats = (c) => {
+      const answer = totals(reads++ ? 2 : 3)
+      db.responses.votes = tableOf([row('A000001', BALLOT, 'Candidate'), row('A000002', BALLOT, 'Candidate')])
+      return typeof answer === 'function' ? answer(c) : answer
+    }
+    expect((await latestMemberStats(db, 'A000001', 'congress, total_votes, not_voting_count', NOW)).data).toMatchObject({ total_votes: 10, not_voting_count: 2 })
+    expect(reads).toBe(2)
   })
 
   it('is withheld from a list that came without its questions, and a failed look throws', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -52,6 +52,16 @@ describe('the leaders on the Members page', () => {
     expect(card('Jim Jordan').getByText('House Minority Leader')).toBeTruthy()
     fireEvent.click(chip())
     expect(shown()).toEqual(['Jim Jordan', 'John Thune'])
+  })
+
+  it('change on a page that is left open over noon, with the filter on too', async () => {
+    await openAt(LAST_SECOND)
+    fireEvent.click(chip())
+    expect(shown()).toEqual(['Steve Scalise', 'John Thune'])
+    vi.setSystemTime(new Date(NOON))
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(shown()).toEqual(['Jim Jordan', 'John Thune'])
+    expect(card('John Thune').getByText('Senate Minority Leader')).toBeTruthy()
   })
 
   it('are nobody, and no filter, in a Congress without a list', async () => {

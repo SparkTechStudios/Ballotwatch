@@ -18,6 +18,7 @@ import { recordPath, normalizePosition, partyLetter } from '../../shared/memberR
 import { memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
 import { resultBasis, tieLine } from '../../shared/voteWords.js'
 import { recordMarkdown, billMarkdown } from './markdown.js'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
 import { CANDIDATE, candidateLine, candidateOf, isNamedBallot, MAJORITY_RULE, namedBallotResult, readCandidateCount, UNNAMED_NOTE, unnamedAbsences, withCandidate, withholdUnnamed } from '../../shared/namedBallot.js'
 
 export { currentCongress }
@@ -300,7 +301,7 @@ export async function getMember({ bioguide_id }) {
     serving,
     photo_url: m.photo_url,
     terms: m.terms,
-    stats: m.stats,
+    stats: m.stats && { ...m.stats, party_loyalty_pct: partyAgreement(m.stats) },
     recorded_votes: m.voteCount,
     latest_votes: m.votes.slice(0, 10).map((v) => {
       const rc = context.get(v.roll_call_id)
@@ -403,7 +404,7 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
   }
 
   const matching = (options, extra = '') => {
-    let q = supabaseAdmin.from('votes').select(`roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, options).eq('politician_id', id)
+    let q = supabaseAdmin.from('votes').select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, options).eq('politician_id', id)
     if (since) q = q.gte('voted_at', since)
     if (until) q = q.lte('voted_at', until)
     if (wantPosition) q = q.in('position', POSITION_SPELLINGS[wantPosition])
@@ -908,7 +909,9 @@ export async function getRecentVotes({ chamber, since, until, query, bill, limit
     const { data } = await supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', page.map((r) => r.id))
     for (const s of data || []) statsById.set(s.roll_call_id, s)
   }
-  const candidatesById = new Map(await Promise.all(page.filter((r) => isNamedBallot(r.question)).map(async (r) => [r.id, await readCandidateCount(supabaseAdmin, r.id)])))
+  const counts = await Promise.all(page.filter((r) => isNamedBallot(r.question)).map(async (r) => [r.id, await readCandidateCount(supabaseAdmin, r.id)])).catch(() => null)
+  if (!counts) return { error: 'Vote lookup failed' }
+  const candidatesById = new Map(counts)
   const updatedAt = await lastRun()
   const out = {
     total,

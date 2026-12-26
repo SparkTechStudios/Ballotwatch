@@ -83,6 +83,10 @@ BEGIN
     RAISE EXCEPTION 'The check on votes.position is not the one this replaces: %. Nothing was changed.', listed.found;
   END IF;
 
+  IF words @> five AND listed.name <> 'votes_position_check' THEN
+    RAISE EXCEPTION 'The check on votes.position has our five words but another name: %. Nothing was changed.', listed.found;
+  END IF;
+
   -- 4. The two names we are about to use.
   SELECT string_agg(con.conname || ' ' || pg_get_constraintdef(con.oid), '; ') INTO problem
   FROM pg_constraint con
