@@ -326,8 +326,6 @@ export async function extractIntroducedBills(
     let sponsor: SponsorItem | null = null;
     let billCommittees: CommitteeItem[] | null = null;
     let billCosponsors: CosponsorItem[] | null = null;
-    // The lists that do not add up. Their rows are added, and change nothing that is here.
-    const doubtful = new Set<'committees' | 'cosponsors'>();
 
     if (ask) {
       detailBudget--;
@@ -340,9 +338,9 @@ export async function extractIntroducedBills(
           ),
           3, 1000, retryInTime
         );
-        // An answer without a date is no record of a bill, and what it lacks says nothing.
-        if (!lastChange(detail.bill?.updateDate, detail.bill?.updateDateIncludingText)) throw new Error('an answer without the bill');
-        d = detail.bill;
+        const { bill } = detail;
+        if (!bill?.type || generateBillId(bill.congress, bill.type, bill.number) !== id) throw new Error('an answer without the bill');
+        d = bill;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         // Falls back to list data; one detail failure isn't fatal.
@@ -363,18 +361,19 @@ export async function extractIntroducedBills(
           stats.detailed++;
         }
 
+        // Each of the 21,053 bills of December 2026 had these four. A record without one
+        // of them is not all of it, and whatever else it lacks says nothing.
+        const complete = Boolean(changed && d?.title && d.introducedDate && d.sponsors?.length);
+
         // Optional sub-fetches, unless the detail says that there are none. The daily
         // ETL keeps these on; the historical bill backfill can disable them so bill
         // visibility is not blocked by much larger routing/cosponsor call volume.
-        let whole = Boolean(d) && includeCommittees && includeCosponsors;
+        let whole = complete && includeCommittees && includeCosponsors;
         const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<T[] | null> => {
-          if (d && !d[name]) return null;
+          if (complete && !d?.[name]) return null;
           try {
             const { all, said } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
-            if (![d?.[name], ...said].every((says) => addsUp(all, says))) {
-              whole = false;
-              doubtful.add(name);
-            }
+            if (![d?.[name], ...said].every((says) => addsUp(all, says))) whole = false;
             return all;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
@@ -428,11 +427,11 @@ export async function extractIntroducedBills(
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
         unknownCommitteeCodes.set(`${committee_code}:${subcommittee_code ?? ''}`, { committee_code, subcommittee_code });
       }
-      routings.push({ ...routing, activity_type: routing.activity_type ?? 'referred_to', ...(doubtful.has('committees') ? { only_new: true } : {}) });
+      routings.push({ ...routing, activity_type: routing.activity_type ?? 'referred_to' });
       stats.routingsEmitted++;
     }
     const billRows = cosponsorRows(id, billCosponsors ?? []);
-    cosponsors.push(...(doubtful.has('cosponsors') ? billRows.map((row) => ({ ...row, only_new: true })) : billRows));
+    cosponsors.push(...billRows);
     stats.cosponsorsEmitted += billRows.length;
   }
 

@@ -710,12 +710,6 @@ async function upsertVotes(
   return result;
 }
 
-/** The batches to write: rows that go over what is stored, then those that are only added (`only_new` in types.ts). */
-function sureThenOnlyNew<T extends { only_new?: boolean }>(rows: T[]): Array<{ batch: T[]; ignoreDuplicates: boolean }> {
-  return [false, true].flatMap((ignoreDuplicates) =>
-    chunk(rows.filter((row) => Boolean(row.only_new) === ignoreDuplicates), 100).map((batch) => ({ batch, ignoreDuplicates })));
-}
-
 /**
  * Upserts bill_committee_routings to Supabase.
  *
@@ -729,7 +723,8 @@ export async function upsertBillCommitteeRoutings(
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (routings.length === 0) return result;
 
-  for (const { batch, ignoreDuplicates } of sureThenOnlyNew(routings)) {
+  const batches = chunk(routings, 100);
+  for (const batch of batches) {
     try {
       const { data, error } = await supabase
         .from('bill_committee_routings')
@@ -751,7 +746,7 @@ export async function upsertBillCommitteeRoutings(
             // onConflict; the COALESCE expression in the migration handles the null
             // case at the DB level. We pass the three columns directly.
             onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates,
+            ignoreDuplicates: false,
           }
         )
         .select();
@@ -788,7 +783,8 @@ export async function upsertBillCosponsors(
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (cosponsors.length === 0) return result;
 
-  for (const { batch, ignoreDuplicates } of sureThenOnlyNew(cosponsors)) {
+  const batches = chunk(cosponsors, 100);
+  for (const batch of batches) {
     try {
       const { data, error } = await supabase
         .from('bill_cosponsors')
@@ -801,7 +797,7 @@ export async function upsertBillCosponsors(
           })),
           {
             onConflict: 'bill_id,bioguide_id',
-            ignoreDuplicates,
+            ignoreDuplicates: false,
           }
         )
         .select();
