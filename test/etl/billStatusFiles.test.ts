@@ -29,8 +29,20 @@ describe('one bill', () => {
         bill_id: '119-hr-3625', committee_code: 'HSFA00', committee_name: 'Foreign Affairs Committee', subcommittee_code: null, subcommittee_name: null,
         chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to',
       }],
-      named: true,
+      whole: true,
     })
+  })
+
+  it('is not whole when something of it is open, so that the API is asked too', () => {
+    const without = (lost: string | RegExp, xml = bill('ordinary')) => factsOf(xml.replace(lost, ''), 119, 'hr').whole
+    expect([without('nothing'), without('nothing', bill('committees'))]).toEqual([true, true])
+    for (const lost of ['<fullName>Rep. Crane, Elijah [R-AZ-2]</fullName>', '<introducedDate>2025-05-29</introducedDate>', '<bioguideId>H001099</bioguideId>', /<sponsorshipDate>.*?<\/sponsorshipDate>/, '<name>Referred To</name>', '<name>Foreign Affairs Committee</name>']) {
+      expect([lost, without(lost)]).toEqual([lost, false])
+    }
+    expect(without(/<policyArea>[^]*?<\/policyArea>/)).toBe(true)
+    // A committee without a step, whose subcommittee held a hearing (S. 1136). Nothing is open when that can be seen.
+    const named = (name: string) => factsOf(bill('ordinary').replace(/<activities>[^]*?<\/activities>/, '').replace('<systemCode>hsfa00</systemCode>', `<systemCode>hsfa00</systemCode><subcommittees><item><systemCode>hsfa05</systemCode><name>Europe Subcommittee</name><activities><item><name>${name}</name><date>2025-06-10T16:01:32Z</date></item></activities></item></subcommittees>`), 119, 'hr').whole
+    expect([named('Hearings By (subcommittee)'), named('Referred to'), named('')]).toEqual([true, false, false])
   })
 
   it('keeps a cosponsor who withdrew, with the day', () => {
@@ -69,9 +81,8 @@ describe('one bill', () => {
 })
 
 describe('what a committee did', () => {
-  const rowOf = (...activities: [string | undefined, string | null][]) =>
-    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }])[0]
-  const did = (...activities: Parameters<typeof rowOf>) => [rowOf(...activities)].filter(Boolean).map(routing)[0]?.slice(2)
+  const did = (...activities: [string | undefined, string | null][]) =>
+    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }]).map(routing)[0]?.slice(2)
 
   it('is dated by the day in Washington', () => {
     expect(did(['Referred To', '2026-12-12T03:22:07Z'])).toEqual(['2026-12-11', 'referred_to'])
@@ -98,22 +109,32 @@ describe('what a committee did', () => {
     expect(codes()).toEqual(['SSGA22'])
     expect(codes('Referred to')).toEqual([null, 'SSGA22'])
   })
-  it('is open without a list of what it did, and our guess is that it got the bill', () => {
-    expect(rowOf()).toMatchObject({ referred_at: null, activity_type: null, guess: { referred_at: null, activity_type: 'referred_to' } })
+  it('is open without a list of what it did', () => {
+    expect(did()).toEqual([null, null])
   })
   it('is open after a step without a name', () => {
-    expect(rowOf([undefined, '2027-01-04T16:15:10Z'])).toMatchObject({ referred_at: '2027-01-04', activity_type: null, guess: { activity_type: 'referred_to' } })
-    expect(rowOf([undefined, '2026-02-01T15:00:00Z'], ['Markup By', '2026-01-20T15:00:00Z'], ['Referred To', '2026-01-10T15:00:00Z']))
-      .toMatchObject({ referred_at: '2026-01-10', activity_type: null, guess: { activity_type: 'markup' } })
+    expect(did([undefined, '2027-01-04T16:15:10Z'])).toEqual(['2027-01-04', null])
+    expect(did([undefined, '2026-02-01T15:00:00Z'], ['Markup By', '2026-01-20T15:00:00Z'], ['Referred To', '2026-01-10T15:00:00Z'])).toEqual(['2026-01-10', null])
   })
   it('has an open day when a step without a name can be the referral, and that is another day', () => {
     expect(did(['Reported By', '2026-02-01T15:00:00Z'], [undefined, '2026-01-10T15:00:00Z'])).toEqual(['2026-01-10', 'reported_by'])
-    expect(rowOf(['Referred to', '2025-12-01T17:00:00Z'], ['Discharged from', '2025-11-19T17:00:00Z'], [undefined, '2025-06-13T17:00:00Z']))
-      .toMatchObject({ referred_at: null, activity_type: 'referred_to', guess: { referred_at: '2025-12-01' } })
-    expect(rowOf([undefined, '2026-02-01T15:00:00Z'], [undefined, '2026-01-10T15:00:00Z'])).toMatchObject({ referred_at: null, activity_type: null, guess: { referred_at: '2026-01-10' } })
+    expect(did(['Referred to', '2025-12-01T17:00:00Z'], ['Discharged from', '2025-11-19T17:00:00Z'], [undefined, '2025-06-13T17:00:00Z'])).toEqual([null, 'referred_to'])
+    // S. 3044: the hearing was before the referral.
+    expect(did([undefined, '2025-10-23T16:29:11Z'], ['Hearings By (full committee)', '2025-09-10T18:15:31Z'])).toEqual([null, null])
   })
-  it('has no guess when the list says all', () => {
-    expect(rowOf(['Referred To', '2026-12-12T03:22:07Z'])).not.toHaveProperty('guess')
+  // The import before December 2026 took the first entry of the list, and had no row for a committee with subcommittees.
+  it('is what the old import wrote, for a row that we do not have yet and whose list leaves something open', () => {
+    const steps = (...all: [string | undefined, string | undefined][]) => all.map(([name, date]) => ({ name, date }))
+    const guesses = (activities: any, ...subcommittees: any[]) =>
+      committeeRoutings('119-s-3044', [{ systemCode: 'ssev00', activities, subcommittees: subcommittees.map((each, i) => ({ systemCode: `ssev0${i + 1}`, activities: each })) }])
+        .map((row) => row.guess && [row.guess.referred_at, row.guess.activity_type])
+    expect(guesses(steps([undefined, '2025-10-23T16:29:11Z'], ['Hearings By (full committee)', '2025-09-10T18:15:31Z']))).toEqual([['2025-10-23', 'referred_to']])
+    expect(guesses(steps(['Referred To', undefined]))).toEqual([[null, 'referred_to']])
+    expect(guesses(null)).toEqual([[null, 'referred_to']])
+    const sent = steps(['Referred To', '2027-01-04T15:00:00Z'])
+    expect(guesses(sent)).toEqual([undefined])
+    expect(guesses(sent, sent, steps(['Referred to', undefined]), undefined)).toEqual([undefined, undefined, ['2027-01-04', 'referred_to'], ['2027-01-04', 'referred_to']])
+    expect(guesses(steps([undefined, '2027-01-04T15:00:00Z']), sent)).toEqual([undefined, undefined])
   })
   it('begins with its first day when the committee wrote the bill itself', () => {
     expect(did(['Reported Original Measure', '2026-02-01T15:00:00Z'])).toEqual(['2026-02-01', 'reported_by'])

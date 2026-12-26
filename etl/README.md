@@ -328,7 +328,7 @@ puts nothing in the place of a fact, and never touches a summary; a second run
 changes nothing. It deletes one kind of row: a cosponsor or a committee whose day
 is before the day of the bill's record, and who is not in it. Congress corrects its
 record. On December 18, 2025 H.R. 4935 got a cosponsor under another member's
-name. A record that lacks a name or a code in one of its entries takes nobody out.
+name. A record that leaves something open takes nobody out.
 
 Every change moves the date of a bill's record (`updateDate`): it did for all 327
 bills that changed between the files of December 25 and 26, 2026, and no date went
@@ -337,13 +337,14 @@ bill's rows come from, from the files or from the API. A bill whose record in th
 files is older than that is left as it is, and the API step asks for it. The dates
 are written before the rows, half a millisecond early, and exactly once all rows are
 there. So when a run breaks off, or a part of a bill could not be read, the same
-record is still new to the next run, and an older one is not. An answer of the API is
-such a part when it lacks what every bill has (a title, a sponsor, a day of
-introduction, a date), when a list does not add up to Congress.gov's own counts, or
-when an entry of it lacks something we take from it, such as the day a member signed
-on. What such a list or entry does not have changes nothing that is stored. For a
-committee we do not have yet, the day and the step that fit best go in until then
-(`guess` in `billRows.ts`).
+record is still new to the next run, and an older one is not. A record in the files
+or an answer of the API is such a part when it lacks what every bill has (a title, a
+sponsor, a day of introduction, a date), when a list does not add up to
+Congress.gov's own counts, or when an entry of it leaves something open that we take
+from it, such as the day a member signed on. Then the API is asked for the bill again,
+in the same night when it was the file. What such a list or entry leaves open changes
+nothing that is stored. A committee we do not have yet gets what the import wrote
+before December 2026 until then (`guess` in `billRows.ts`).
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for
@@ -364,8 +365,8 @@ cosponsors to our rows, for the files and the API alike. A committee keeps its
 own row when it has subcommittees, `referred_at` is the day it got the bill (in
 Washington), and `activity_type` is the last thing it did. A committee that only
 held a hearing on a bill, or wrote a letter about it, never had it and gets no
-row. Congress names four committees of the 119th without any step, because a
-subcommittee of theirs held a hearing: no row either.
+row. In four bills of the 119th Congress a committee is named without any step,
+because a subcommittee of it held a hearing: no row either.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
