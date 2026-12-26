@@ -48,8 +48,12 @@ interface CLIOptions {
   verbose: boolean;
 }
 
-function parseArgs(): CLIOptions {
-  const args = process.argv.slice(2);
+const OPTIONS = ['--dry-run', '--backfill-explanations', '--skip-prewarm', '--verbose', '-v', '--days'];
+
+export function parseArgs(args = process.argv.slice(2)): CLIOptions {
+  // A command from an old note, such as --enrich-only, must not start the whole import.
+  const unknown = args.find((a) => a.startsWith('-') && !OPTIONS.includes(a));
+  if (unknown) throw new Error(`"${unknown}" is not an option of the import (${OPTIONS.join(', ')}). Nothing was started.`);
 
   const options: CLIOptions = {
     dryRun: args.includes('--dry-run'),

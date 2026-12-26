@@ -8,18 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
-- `npx tsx --env-file=.env etl/deleteTitleSummaries.ts`, which deletes the summaries AI had guessed from titles. It only counts them until it is told to `--write`. It saves them to a file first and can put them back. `etl/deleteTitleExplanations.ts` does the same for 9,394 longer explanations guessed from titles between May and August. The website had stopped showing those in October, but they could still be read in the database.
+- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts`, which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It can put them back.
 
 ### Changed
 
 - A bill's `summary` in the API is the official one, otherwise the first sentence of the explanation the website shows, otherwise null. It used to be a summary that AI had guessed from the bill's title. `bill_summary` in the list of votes follows the same rule.
 - A bill page with an explanation written from the bill's text can appear in search results, and it returns its full text without JavaScript. A page that had nothing but a guess no longer can.
 - Structured data on a bill page says when AI wrote the description, and from what.
+- Link previews, share images and the text for search results show the official summary where there is one, like the API. Where AI wrote the sentence, they say so.
+- The nightly import writes an explanation again when the bill has another title since. The old one is not shown, so those bills had none until somebody opened them.
+- `etl/run.ts` stops at an option it does not know. It used to ignore it and start the whole import.
 
 ### Fixed
 
 - Bill pages, their Markdown and share images no longer give a summary guessed from the title. Some contradicted the explanation right above them.
-- When the database fails for a moment, a bill page no longer asks search engines to drop it.
+- When the database fails for a moment, a bill page no longer asks search engines to drop it. Share pages, the search in the API and the answers of `/api/explain` say that they could not load it. They used to say there was nothing, and caches kept that for up to an hour.
+- On a bill's share image a long title no longer runs into the lines at the bottom.
+- The nightly import starts no more explanations once its time for them is up, also when reading a bill's text took long.
 - The data sources page, `llms.txt` and the methodology say that explanations are written from a bill's official text. They still named the official summary.
 
 ### Removed

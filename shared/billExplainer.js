@@ -239,10 +239,11 @@ async function callModel({ apiKey, prompt, strict }) {
 /**
  * Explain one bill. Returns `{ status: 'ok', row, usage }` with a row ready
  * for bill_explanations, `{ status: 'no_source' }` when Congress.gov has
- * neither text nor a summary yet, or `{ status: 'rejected', reason }` when
- * the model guessed twice.
+ * neither text nor a summary yet, `{ status: 'rejected', reason }` when the
+ * model guessed twice, or `{ status: 'late', usage }` when `deadline` (ms since
+ * epoch) went by before an answer: reading a source can take a minute.
  */
-export async function explainBill({ key, title, crsSummary }, { congressApiKey, openaiApiKey }) {
+export async function explainBill({ key, title, crsSummary }, { congressApiKey, openaiApiKey, deadline = Infinity }) {
   if (!openaiApiKey) throw new Error('OpenAI key not configured')
   const sources = await fetchBillSources(key, { apiKey: congressApiKey, crsSummary })
   if (!sources.text && !sources.summary) return { status: 'no_source' }
@@ -251,6 +252,7 @@ export async function explainBill({ key, title, crsSummary }, { congressApiKey, 
   const usage = []
   let parsed = null
   for (const strict of [false, true]) {
+    if (Date.now() >= deadline) return { status: 'late', usage }
     const out = await callModel({ apiKey: openaiApiKey, prompt, strict })
     if (out.usage) usage.push(out.usage)
     parsed = parseModelOutput(out.raw)

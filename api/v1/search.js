@@ -35,7 +35,8 @@ async function route(req) {
         .ilike('name', `%${searchTerm.replace(/[%_*\\]/g, ' ').trim()}%`)
         .limit(limitParam)
 
-      if (!error) results.members = await withService(members || [])
+      if (error) throw error
+      results.members = await withService(members || [])
     }
 
     if (!type || type === 'bills') {
@@ -46,7 +47,8 @@ async function route(req) {
         .order('introduced_at', { ascending: false, nullsFirst: false })
         .limit(limitParam)
 
-      if (!error) results.bills = await withSummaries(bills || [])
+      if (error) throw error
+      results.bills = await withSummaries(bills || [])
     }
 
     logUsage(auth.key, '/v1/search', 'GET', 200, Date.now() - start)

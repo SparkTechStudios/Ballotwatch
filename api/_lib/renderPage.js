@@ -9,6 +9,7 @@
 import { officialRollCallUrl, rollCallPath, TIED } from './rollCallResult.js'
 import { billPath, billLabel } from './pages.js'
 import { congressOrdinal } from './billCard.js'
+import { signedSummary } from './billSummary.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import {
   RECORD_VOTE_LIMIT, recordPath, recordHeadline, recordSeatCode, recordSeatTitle,
@@ -448,8 +449,8 @@ export function renderRollCallBody(rc) {
 export function billMeta(b) {
   const title = `${b.label}: ${clampText(b.title, 90)} (${ordinal(b.congress)} Congress)`
   const latest = b.rollCalls[0]
-  const desc = clampText(
-    b.oneLiner || b.crs_summary || `${b.label}, ${String(b.title || '').replace(/\.$/, '')}.${latest?.tally ? ` Latest vote: ${latest.chamber} ${latest.tally.yea} yea, ${latest.tally.nay} nay${latest.result ? `, ${latest.result.toLowerCase()}` : ''}.` : ''} Source-linked record on BallotWatch.`,
+  const desc = signedSummary(b, 200, clampText) || clampText(
+    `${b.label}, ${String(b.title || '').replace(/\.$/, '')}.${latest?.tally ? ` Latest vote: ${latest.chamber} ${latest.tally.yea} yea, ${latest.tally.nay} nay${latest.result ? `, ${latest.result.toLowerCase()}` : ''}.` : ''} Source-linked record on BallotWatch.`,
     200,
   )
   return { title: clampText(title, 110), description: desc, canonical: `${SITE}${billPath(b.id)}` }

@@ -14,8 +14,9 @@ describe('OpenAPI spec is served unchanged', () => {
 
   it('names every value of summary_source, and so does llms.txt', () => {
     const explained = (source_kind) => billSummary({ title: 'T' }, { explanation: 'It does this.', bill_title: 'T', source_kind }).summary_source
-    // The kinds shared/billExplainer.js writes.
-    const values = ['crs', ...['bill-text', 'bill-text-partial', 'crs-summary'].map(explained)]
+    const values = ['crs', ...['bill-text', 'bill-text-partial'].map(explained)]
+    // What AI wrote from anything but the bill itself is no summary.
+    for (const source_kind of ['crs-summary', 'title', '', null]) expect(explained(source_kind)).toBeNull()
     expect(billSummary({ crs_summary: 'It does this.' }).summary_source).toBe('crs')
     expect(readFileSync(resolve(root, 'docs/api/openapi.yaml'), 'utf8')).toContain(`enum: [${values.join(', ')}, null]`)
     const llms = readFileSync(resolve(root, 'public/llms.txt'), 'utf8')

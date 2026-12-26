@@ -707,8 +707,8 @@ components:
           type: string
     SummarySource:
       type: [string, "null"]
-      enum: [crs, ai-bill-text, ai-bill-text-partial, ai-crs-summary, null]
-      description: Who wrote the summary. crs is the official summary by the Congressional Research Service. Every value that starts with ai- was written by AI, from the bill's official text (ai-bill-text), from the outline and opening of a long text (ai-bill-text-partial), or from the official summary (ai-crs-summary). Null when there is no summary.
+      enum: [crs, ai-bill-text, ai-bill-text-partial, null]
+      description: Who wrote the summary. crs is the official summary by the Congressional Research Service. Every value that starts with ai- was written by AI, from the bill's official text (ai-bill-text) or from the outline and opening of a long one (ai-bill-text-partial). Null when there is no summary.
     Position:
       type: [string, "null"]
       enum: [Yea, Nay, Present, Not Voting, Candidate, null]

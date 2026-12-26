@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { explanationSentence } from './billSummary.js'
+import { billSummary } from './billSummary.js'
 import { EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION } from './site.js'
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -63,19 +63,26 @@ export function clamp(s, n) {
   return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s
 }
 
+// A failed read is no answer: a card must not say for a day that a bill has no
+// summary, no vote, or does not exist.
+const must = ({ data, error }, what) => {
+  if (error) throw new Error(`${what}: ${error.message}`)
+  return data
+}
+
 export async function fetchCardData(billId) {
   const parsed = parseBillId(billId)
   if (!parsed) return null
 
-  const { data: bill } = await supabase
+  const bill = must(await supabase
     .from('bills')
     .select('id, title, introduced_at, crs_summary, policy_area, source_url')
     .eq('id', billId)
-    .maybeSingle()
+    .maybeSingle(), 'bills')
 
   if (!bill) return null
 
-  const [{ data: latestVote }, { data: explanation }] = await Promise.all([
+  const [voteRead, explanationRead] = await Promise.all([
     supabase
       .from('votes')
       .select('roll_call_id, voted_at')
@@ -91,11 +98,13 @@ export async function fetchCardData(billId) {
       .eq('prompt_version', EXPLANATION_PROMPT_VERSION)
       .maybeSingle(),
   ])
+  const latestVote = must(voteRead, 'votes')
+  const explanation = must(explanationRead, 'bill_explanations')
 
   let tally = null
   let question = null
   if (latestVote?.roll_call_id) {
-    const [{ data: stats }, { data: rc }] = await Promise.all([
+    const [statsRead, callRead] = await Promise.all([
       supabase
         .from('roll_call_stats')
         .select('dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay')
@@ -107,6 +116,8 @@ export async function fetchCardData(billId) {
         .eq('id', latestVote.roll_call_id)
         .maybeSingle(),
     ])
+    const stats = must(statsRead, 'roll_call_stats')
+    const rc = must(callRead, 'roll_calls')
     if (stats) {
       const yea = (stats.dem_yea || 0) + (stats.rep_yea || 0) + (stats.ind_yea || 0)
       const nay = (stats.dem_nay || 0) + (stats.rep_nay || 0) + (stats.ind_nay || 0)
@@ -122,10 +133,6 @@ export async function fetchCardData(billId) {
     question = rc?.question || null
   }
 
-  // A cached explanation generated for an earlier (wrong) title is not this
-  // bill's explanation. H.R. 1 of the 119th once carried "For the People Act"
-  // prose on its share card for exactly this reason.
-  const aiOneLiner = explanationSentence(bill, explanation) || bill.crs_summary || null
-
-  return { bill, parsed, tally, question, aiOneLiner }
+  // What the API says too (billSummary.js), and by whom.
+  return { bill, parsed, tally, question, ...billSummary(bill, explanation) }
 }

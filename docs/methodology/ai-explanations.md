@@ -33,10 +33,12 @@ Other AI functions receive structured data such as:
 AI text should be signaled typographically as editorial marginalia or section-level
 disclosure. Do not add per-sentence AI badges.
 
-In the API a bill's `summary` is the official CRS summary where there is one,
-otherwise the first sentence of the explanation, otherwise null
-(`api/_lib/billSummary.js`). `summary_source` is `crs` for the official summary;
-every value that starts with `ai-` was written by AI.
+Where there is room for one sentence, it is the official CRS summary where there
+is one, otherwise the first sentence of an explanation written from the bill's
+own text, otherwise nothing (`api/_lib/billSummary.js`). That is the `summary` in
+the API, in link previews, on share images and in search results. In the API
+`summary_source` is `crs` for the official summary; every value that starts with
+`ai-` was written by AI. Everywhere else the text itself says so.
 
 ## Caveats
 

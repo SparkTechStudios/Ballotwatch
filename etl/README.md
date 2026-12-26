@@ -268,28 +268,27 @@ newest row into `politicians`, with a one-letter party and a district. It does
 nothing while `write_member_terms` writes; for every other writer it works as
 before.
 
-`etl/deleteTitleSummaries.ts` empties `bills.summary`, once. Until 0.16.4 a
-nightly step filled it with summaries that AI had guessed from the title. Our
-own code does not give them out any more, whether they are still there or not.
+`etl/deleteTitleGuesses.ts` helps to delete, once, what AI guessed from titles:
+the `summaries` in `bills.summary` that a nightly step wrote until 0.16.4, and
+the long `explanations` in `bill_explanations` that gpt-4o-mini wrote between May
+and August 2026 (`prompt_version` 2). Our own code does not give them out any
+more, whether they are still there or not.
 
 ```bash
-npx tsx --env-file=.env etl/deleteTitleSummaries.ts                           # look: how many, and examples
-npx tsx --env-file=.env etl/deleteTitleSummaries.ts --write                   # save them to a file here, then delete
-npx tsx --env-file=.env etl/deleteTitleSummaries.ts --restore <file>          # look at the way back
-npx tsx --env-file=.env etl/deleteTitleSummaries.ts --restore <file> --write  # put them back
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries                               # look: how many, and examples
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --save <folder> --expect <n>  # the copy, and the SQL that deletes
+supabase db query --linked -f <folder>/title-summaries-<time>.sql                         # delete them
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json>          # look at the way back
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json> --write  # put them back
 ```
 
-Looking needs `SUPABASE_URL` and any key that can read; writing needs
-`SUPABASE_SERVICE_ROLE_KEY`. Deploy 0.16.4 first, and do not run it while the
-daily run is going. It refuses when it finds a number that cannot be true
-(2,443 on December 25, 2026, and up to 50 more for each run of the old step),
-deletes in one statement, writes no other column, and a second run finds
-nothing to do. Keep the file: it is the only copy.
-
-`etl/deleteTitleExplanations.ts` does the same, once, for the 9,394 long
-explanations in `bill_explanations` that gpt-4o-mini guessed from titles between
-May and August 2026 (`prompt_version` 2). It takes the same options, saves whole
-rows, and refuses any other number, because nothing writes such rows any more.
+The script itself never deletes. The SQL keeps every other writer out while it
+runs, compares the table with a fingerprint of the copy, and changes nothing
+when one letter differs, so nothing can go that is not in the copy. Deploy
+0.16.4 first, and do not do this while the daily run is going. Keep the copy: it
+is the only one. On December 25, 2026 there were 2,443 summaries, and up to 50
+more for each run of the old step since; there were 9,394 explanations, and
+nothing writes such rows any more.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,

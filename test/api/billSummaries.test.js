@@ -180,21 +180,25 @@ describe.each(BOTH)('what a bill does, %s', (_, guess) => {
     db.responses.roll_calls = { data: [] } // nobody voted on these bills
     const indexable = {}
     for (const id of IDS) indexable[id] = (await getBillPage(id)).indexable
-    // 5 was explained under its earlier title: that text is not shown, but the
-    // page keeps its place until the new one is written.
-    expect(indexable).toEqual({ '119-hr-1': true, '119-hr-2': true, '119-hr-3': true, '119-hr-4': false, '119-hr-5': true, '119-hr-6': false, '119-hr-7': false })
+    // 5 was explained under its earlier title: that text is not shown, so it does not count.
+    expect(indexable).toEqual({ '119-hr-1': true, '119-hr-2': true, '119-hr-3': true, '119-hr-4': false, '119-hr-5': false, '119-hr-6': false, '119-hr-7': false })
   })
 
-  it('the share image and the share page', async () => {
-    // One line has room for the plain sentence; the official summary opens with the title.
-    const lines = { '119-hr-1': says(1), '119-hr-2': says(2), '119-hr-3': says(3) }
+  it('the share image, the share page and the description of the bill page, which name AI as the author', async () => {
     for (const id of IDS) {
       const image = JSON.stringify(renderCard({}, { ...(await fetchCardData(id)), tally: null }))
       const res = { status: () => res, setHeader: () => res, send(html) { this.page = html } }
       await shareHandler({ headers: {}, query: { bill: id } }, res)
+      const { summary, summary_source: source } = EXPECTED[id]
+      const description = (html) => /<meta name="description" content="([^"]*)"/.exec(html)[1]
+      for (const text of [description(res.page), description(renderPage(shell, await getBillPage(id)))]) {
+        if (summary) expect(text).toBe(source === 'crs' ? summary : `${summary} (Written by AI from the bill’s text.)`)
+        else expect(text).toContain(BILLS.find((b) => b.id === id).title)
+      }
       for (const text of [image, res.page]) {
         expect(text).toContain(BILLS.find((b) => b.id === id).title)
-        if (lines[id]) expect(text).toContain(lines[id])
+        if (summary) expect(text).toContain(summary)
+        expect(text.includes('Written by AI from the bill’s official text')).toBe(Boolean(source?.startsWith('ai-')))
         expect(text).not.toContain(GUESS)
         expect(text).not.toContain(OLD_EXPLANATION)
       }
@@ -230,6 +234,27 @@ describe('when the explanations cannot be read', () => {
     const { status, body } = await get(handler, url)
     expect(status).toBe(500)
     expect(body.error.code).toMatch(/_ERROR$/)
+  })
+
+  it('a share page is not kept that says a bill has no summary, or does not exist', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const table of ['bills', 'votes', 'bill_explanations']) {
+      fill(null)
+      db.responses[table] = failed
+      const res = { headers: {}, status(code) { this.code = code; return this }, setHeader(k, v) { this.headers[k] = v; return this }, send(text) { this.text = text } }
+      await shareHandler({ headers: {}, query: { bill: '119-hr-2' } }, res)
+      expect([res.code, res.headers['Cache-Control'], res.text]).toEqual([503, 'no-store', 'This page could not be loaded just now. Please try again.'])
+      await expect(fetchCardData('119-hr-2')).rejects.toThrow(table)
+    }
+    quiet.mockRestore()
+  })
+
+  it('a search without its bills or its members fails rather than find nothing', async () => {
+    for (const [table, type] of [['bills', 'bills'], ['politicians', 'members']]) {
+      fill(null)
+      db.responses[table] = failed
+      expect((await get(searchHandler, `/api/v1/search?q=Example&type=${type}`)).status).toBe(500)
+    }
   })
 
   it('the bill page fails rather than leave the index, and so it does without its bill or votes', async () => {

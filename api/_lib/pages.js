@@ -6,7 +6,7 @@ import { supabaseAdmin } from './supabase.js'
 import { parseBillId, formatBillNumber } from './billCard.js'
 import { parseRollCallId, deriveResult, resultKind, saneTally, succeeded, tallyFromStats, voteSourceUrl } from './rollCallResult.js'
 import { memberGate, rollCallGate, billGate, isPlaceholderTitle } from './indexGate.js'
-import { explanationSentence } from './billSummary.js'
+import { billSummary, explanationSentence } from './billSummary.js'
 import { getDataUpdatedAt } from './etlMeta.js'
 import { MAX_ROLL_CALL_ROWS, EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION, congressGovMemberUrl, bioguideUrl } from './site.js'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
@@ -329,10 +329,7 @@ export async function getBillPage(billId) {
   }
 
   const oneLiner = explanationSentence(bill, explanation)
-  // An explanation written for the bill's earlier title is not shown, but it
-  // still counts here: the next reader's visit replaces it, and a page must not
-  // drop out of search meanwhile because "of 2025" became "of 2026".
-  const hasSummary = Boolean(bill.crs_summary || explanation?.source_kind)
+  const hasSummary = Boolean(bill.crs_summary || oneLiner)
   const gate = billGate({ title: bill.title, hasVote: rollCalls.length > 0, hasSummary })
 
   return {
@@ -346,6 +343,7 @@ export async function getBillPage(billId) {
     legislative_stage: bill.legislative_stage,
     sponsor: bill.sponsor_bioguide_id ? { id: bill.sponsor_bioguide_id, name: bill.sponsor_name, party: bill.sponsor_party, state: bill.sponsor_state } : null,
     crs_summary: bill.crs_summary,
+    ...billSummary(bill, explanation),
     oneLiner,
     // Written by AI from the bill's own text (shared/billExplainer.js).
     explanation: oneLiner

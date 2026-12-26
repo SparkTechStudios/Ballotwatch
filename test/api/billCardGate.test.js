@@ -23,7 +23,7 @@ describe('fetchCardData explanation gate', () => {
     tables.votes = null
     tables.bill_explanations = { explanation: 'The For the People Act of 2025 is a piece of legislation aimed at voting.', bill_title: 'For the People Act of 2025', source_kind: 'bill-text' }
     const card = await fetchCardData('119-hr-1')
-    expect(card.aiOneLiner).toBe('Official CRS text.')
+    expect(card).toMatchObject({ summary: 'Official CRS text.', summary_source: 'crs' })
   })
 
   it('keeps an explanation generated for the current title', async () => {
@@ -31,6 +31,6 @@ describe('fetchCardData explanation gate', () => {
     tables.votes = null
     tables.bill_explanations = { explanation: 'The Water Resources Development Act of 2026 authorizes projects.', bill_title: 'Water Resources Development Act of 2026', source_kind: 'bill-text' }
     const card = await fetchCardData('119-hr-4795')
-    expect(card.aiOneLiner).toBe('The Water Resources Development Act of 2026 authorizes projects.')
+    expect(card).toMatchObject({ summary: 'The Water Resources Development Act of 2026 authorizes projects.', summary_source: 'ai-bill-text' })
   })
 })

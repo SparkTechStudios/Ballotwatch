@@ -83,6 +83,14 @@ describe('GET /api/explain', () => {
     expect(explainBill).not.toHaveBeenCalled()
   })
 
+  it('never says that a bill does not exist because it could not be read', async () => {
+    db.responses.bills = { data: null, error: { message: 'timeout' } }
+    const res = await get('bill=119-hr-18', '9.9.9.11')
+    expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
+    expect(await res.json()).toEqual({ status: 'unavailable', bill: '119-hr-18' })
+    expect(explainBill).not.toHaveBeenCalled()
+  })
+
   it('never writes in the read-only preview, which could not store it', async () => {
     vi.stubEnv('VERCEL_ENV', 'preview')
     vi.stubEnv('VITE_BALLOTWATCH_READ_ONLY_PREVIEW', 'true')

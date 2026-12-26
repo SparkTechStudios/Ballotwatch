@@ -122,7 +122,11 @@ export async function getOrCreateExplanation(billKey, { allowGenerate = true } =
   if (inFlight.has(id)) return inFlight.get(id)
   const job = (async () => {
     // Only bills we carry. This also keeps arbitrary ids from spending model calls.
-    const { data: bill } = await supabaseAdmin.from('bills').select('id, title, crs_summary').eq('id', id).maybeSingle()
+    const { data: bill, error: billError } = await supabaseAdmin.from('bills').select('id, title, crs_summary').eq('id', id).maybeSingle()
+    if (billError) {
+      console.error(`[explain] ${id} bill read failed:`, billError.message)
+      return { status: 'unavailable', reason: 'database_error' }
+    }
     if (!bill) return { status: 'not_found' }
     if (await onDemandWrittenToday() >= DAILY_ON_DEMAND_CAP) {
       console.warn(`[explain] daily cap of ${DAILY_ON_DEMAND_CAP} reached; ${id} not written`)
