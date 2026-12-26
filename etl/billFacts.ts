@@ -4,15 +4,18 @@
  * introduced, its policy area, its stage, its sponsor and cosponsors, and the
  * committees it went to.
  *
- * They come from Congress's own bulk files (sources/billStatusFiles.ts). This step
- * reads the eight files one after another, compares them with the database and
- * writes only what differs. It fills gaps and corrects. It never deletes a row,
- * and it never puts nothing in the place of a fact: what the files do not have
- * stays as it is.
+ * They come from Congress's own bulk files (sources/billStatusFiles.ts), but for
+ * two that change and that the files can have wrong for months: the title and the
+ * stage come from Congress.gov's own list of the day (listBills in
+ * extractIntroducedBills.ts). This step reads the eight files one after another,
+ * compares them with the database and writes only what differs. It fills gaps and
+ * corrects. It never deletes a row, and it never puts nothing in the place of a
+ * fact: what the files do not have stays as it is.
  *
- * The nightly run (etl/run.ts) does this by itself, for the Congress of the day.
- * What is newer than the files comes from the Congress.gov API right after it
- * (extractIntroducedBills.ts). The first fill is this file, run by hand:
+ * The nightly run (etl/run.ts) does this by itself, for the Congress that sits.
+ * The bills the files lack come from the Congress.gov API right after it. The
+ * first fill is this file, run by hand. It has no list, so a title or a stage we
+ * have waits for the next night:
  *
  *   npx tsx --env-file=.env etl/billFacts.ts                 # look: counts and examples, writes nothing
  *   npx tsx --env-file=.env etl/billFacts.ts --write         # save what will change to a file, then write
@@ -31,10 +34,12 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 // @ts-ignore -- untyped JS module
-import { getCurrentCongress } from '../shared/congressCalendar.js';
+import { getSeatedCongress } from '../shared/congressCalendar.js';
 // @ts-ignore -- untyped JS module
 import { congressFirstDay, washingtonDate } from '../shared/memberService.js';
+import { deriveLegislativeStage } from '../shared/legislativeStage.js';
 import { lookupCommittee } from './data/committees.js';
+import type { ListedBills } from './extractIntroducedBills.js';
 import { billsIn, fetchBillFile, type BillFacts } from './sources/billStatusFiles.js';
 import { BILL_TYPES, chunk, getBillSourceUrl, logger, parseBillId, preferRealTitle, retry, type BillType } from './utils.js';
 
@@ -111,33 +116,38 @@ export interface Plan {
   unlisted: Record<Table, string[]>;
   /** Bills left out because their XML cannot be read, and why. */
   unreadable: string[];
-  /** The day of each bill's last update, by its id, as far as the files know. */
-  updated: Map<string, string>;
+  /** The id of every bill that was read. */
+  read: Set<string>;
 }
 
 /** The rows one bill should have. A fact the file leaves open is null here. */
-function rowsOf(bill: BillFacts, stored: Stored): Record<Table, Row[]> {
+function rowsOf(bill: BillFacts, stored: Stored, list?: ListedBills): Record<Table, Row[]> {
   const was = stored.bills.get(bill.id);
-  const { cosponsors, routings, updated, ...facts } = bill;
+  // Without the list nobody can tell whether the file or our row is newer. So ours stays.
+  const listed = list?.get(bill.id);
+  const stage = listed ? deriveLegislativeStage(listed.latestAction?.text) : was?.legislative_stage ?? bill.legislative_stage;
+  const { cosponsors, routings, ...facts } = bill;
   return {
     bills: [{
       ...facts,
-      title: preferRealTitle(bill.title, was?.title),
+      title: preferRealTitle(listed ? listed.title?.trim() : was?.title, preferRealTitle(bill.title, was?.title)),
       // 'unknown' says nothing, so it is only for a new bill (as in mergeBillRow, load.ts).
-      legislative_stage: bill.legislative_stage === 'unknown' && was ? null : bill.legislative_stage,
+      legislative_stage: stage === 'unknown' && was ? null : stage,
     }],
     bill_cosponsors: cosponsors as unknown as Row[],
     bill_committee_routings: routings as unknown as Row[],
   };
 }
 
-/** A withdrawal on record stays, unless the file has the member signing on again after it. */
-const signedOnAgain = (row: Row, was: Row) => !row.withdrawn_at && Boolean(was.withdrawn_at) && (row.cosponsored_at ?? '') >= was.withdrawn_at!;
+/** A withdrawal on record stays, unless the file has the member signing on again on a later day. */
+const signedOnAgain = (row: Row, was: Row) => !row.withdrawn_at && Boolean(was.withdrawn_at) && (row.cosponsored_at ?? '') > was.withdrawn_at!;
 
 function compare(table: Table, row: Row, was: Row | null): Change | null {
   const next = { ...row };
   for (const column of FACTS[table]) next[column] = row[column] ?? was?.[column] ?? null;
   if (table === 'bill_cosponsors' && was && signedOnAgain(row, was)) next.withdrawn_at = null;
+  // Congress lists the committee with the bill and says no more.
+  if (table === 'bill_committee_routings') next.activity_type ??= 'referred_to';
   return was && FACTS[table].every((column) => next[column] === (was[column] ?? null)) ? null : { row: next, was };
 }
 
@@ -145,7 +155,7 @@ function compare(table: Table, row: Row, was: Row | null): Change | null {
 export async function makePlan(
   stored: Stored,
   congress: number,
-  { fetchFile = fetch, deadline = Number.POSITIVE_INFINITY }: { fetchFile?: typeof fetch; deadline?: number } = {},
+  { list, fetchFile = fetch, deadline = Number.POSITIVE_INFINITY }: { list?: ListedBills; fetchFile?: typeof fetch; deadline?: number } = {},
 ): Promise<Plan> {
   const plan: Plan = {
     congress,
@@ -154,7 +164,7 @@ export async function makePlan(
     same: { bills: 0, bill_cosponsors: 0, bill_committee_routings: 0 },
     unlisted: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
     unreadable: [],
-    updated: new Map(),
+    read: new Set(),
   };
   const listed = new Set<string>();
   for (const type of BILL_TYPES) {
@@ -165,8 +175,8 @@ export async function makePlan(
     try {
       for (const bill of billsIn(zip, congress, type, plan.unreadable)) {
         count += 1;
-        plan.updated.set(bill.id, bill.updated);
-        const rows = rowsOf(bill, stored);
+        plan.read.add(bill.id);
+        const rows = rowsOf(bill, stored, list);
         for (const table of TABLES) {
           for (const row of rows[table]) {
             const key = keyOf(table, row);
@@ -226,7 +236,7 @@ export function reasonToStop(plan: Plan, stored: Stored, { nightly, now }: { nig
     for (const type of BILL_TYPES) {
       if (!plan.files.has(type)) return `BILLSTATUS-${plan.congress}-${type}.zip is not there`;
       const known = [...stored.bills.values()].filter((b) => typeOf(b.id!) === type && b.introduced_at && b.introduced_at < longAgo);
-      const gone = known.filter((b) => !plan.updated.has(b.id!)).length;
+      const gone = known.filter((b) => !plan.read.has(b.id!)).length;
       if (gone > Math.max(MOST_GONE, known.length / 10)) {
         return `BILLSTATUS-${plan.congress}-${type}.zip holds ${plan.files.get(type)} bills and lacks ${gone} of the ${known.length} we have had for two weeks or more`;
       }
@@ -282,16 +292,20 @@ function unknownCodes(plan: Plan): Row[] {
   return [...codes.values()];
 }
 
-/** Bills first: cosponsors and committees point at them. */
+/**
+ * Bills before their cosponsors and committees, which point at them. The list of
+ * unknown committees comes first: they are known by the new rows of this plan, so
+ * a run that broke off after those would never name them.
+ */
 export async function writePlan(db: SupabaseClient, plan: Plan): Promise<void> {
   const outside = TABLES.flatMap((table) => plan.changes[table].map(({ row }) => row[KEYS[table][0]]!)).find((id) => !id.startsWith(`${plan.congress}-`));
   if (outside) throw new Error(`nothing written: ${outside} is not a bill of Congress ${plan.congress}`);
-  for (const table of TABLES) await save(db, table, plan.changes[table].map((c) => c.row));
   const codes = unknownCodes(plan);
   if (codes.length) {
     const { error } = await db.from('unknown_committee_codes').upsert(codes, { onConflict: 'committee_code,subcommittee_code', ignoreDuplicates: true });
     if (error) throw new Error(`unknown_committee_codes: ${error.message}`);
   }
+  for (const table of TABLES) await save(db, table, plan.changes[table].map((c) => c.row));
 }
 
 const some = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}`;
@@ -301,30 +315,30 @@ const counts = (plan: Plan, table: Table) => {
 };
 
 /**
- * The nightly step. Throws when it stops, with nothing written. Returns the day
- * each bill was last updated in the files, so that the API is asked only for what
- * is newer.
+ * The nightly step. Throws when it stops, with nothing written. Returns the bills
+ * it has dealt with, so that the API is asked only for the others.
  */
 export async function syncBillFacts(
   db: SupabaseClient,
-  { congress, dryRun = false, now = new Date(), deadline, fetchFile }: { congress: number; dryRun?: boolean; now?: Date; deadline?: number; fetchFile?: typeof fetch },
-): Promise<Map<string, string>> {
+  { congress, list, dryRun = false, now = new Date(), deadline, fetchFile }:
+    { congress: number; list?: ListedBills; dryRun?: boolean; now?: Date; deadline?: number; fetchFile?: typeof fetch },
+): Promise<Set<string>> {
   const stored = await readStored(db, congress);
-  const plan = await makePlan(stored, congress, { fetchFile, deadline });
+  const plan = await makePlan(stored, congress, { list, fetchFile, deadline });
   const stop = reasonToStop(plan, stored, { nightly: true, now });
   if (stop) throw new Error(`nothing written: ${stop}`);
   const absent = BILL_TYPES.filter((type) => !plan.files.has(type));
   if (absent.length) logger.info(`Bill files: Congress ${congress} has no file yet for ${absent.join(', ')}`);
   if (!dryRun && rowsIn(plan)) await writePlan(db, plan);
   logger.info(
-    `Bill files${dryRun ? ' (dry run)' : ''}: ${plan.updated.size} bills read. Bills: ${counts(plan, 'bills')}. ` +
+    `Bill files${dryRun ? ' (dry run)' : ''}: ${plan.read.size} bills read. Bills: ${counts(plan, 'bills')}. ` +
     `Cosponsors: ${counts(plan, 'bill_cosponsors')}. Committees: ${counts(plan, 'bill_committee_routings')}`,
   );
   if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${some(plan.unreadable)}`);
   for (const table of ['bill_cosponsors', 'bill_committee_routings'] as const) {
     if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table])}`);
   }
-  return plan.updated;
+  return plan.read;
 }
 
 // =============================================================================
@@ -334,7 +348,7 @@ export async function syncBillFacts(
 /** What the plan does, in counts and examples. */
 export function reportPlan(plan: Plan, stored: Stored): string {
   const n = (count: number) => count.toLocaleString('en-US');
-  const lines = [`Files of Congress ${plan.congress}: ${n(plan.updated.size)} bills (${[...plan.files].map(([type, count]) => `${type} ${count}`).join(', ') || 'no file yet'})`];
+  const lines = [`Files of Congress ${plan.congress}: ${n(plan.read.size)} bills (${[...plan.files].map(([type, count]) => `${type} ${count}`).join(', ') || 'no file yet'})`];
   const line = (count: number, what: string) => lines.push(`${n(count).padStart(9)}  ${what}`);
   for (const table of TABLES) {
     const changed = plan.changes[table].filter((c) => c.was);
@@ -386,7 +400,8 @@ export async function undoFor(db: SupabaseClient, plan: Plan): Promise<Undo> {
 
 /**
  * Takes a fill back: added cosponsors and committees go, and changed rows get
- * their old values. Bills that were missing stay, because votes may point at them.
+ * their old values. Bills that were missing stay, because votes may point at them,
+ * and so do the new lines in the list of committees our glossary does not know.
  */
 export async function undo(db: SupabaseClient, { was, added }: Undo): Promise<void> {
   for (const table of GROWING) {
@@ -419,7 +434,7 @@ async function main(): Promise<void> {
     return console.log(`Put back what was stored on ${saved.saved_at}. Bills that were missing then stay.`);
   }
 
-  const current = getCurrentCongress(now);
+  const current = getSeatedCongress(now);
   const congress = Number(after('--congress') ?? current);
   if (!(congress >= FIRST_CONGRESS && congress <= current)) throw new Error(`--congress takes a number from ${FIRST_CONGRESS} to ${current}`);
   const stored = await readStored(db, congress);

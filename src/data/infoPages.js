@@ -44,7 +44,7 @@ export const DATA_SOURCES = [
   {
     name: 'Bill status files',
     publisher: 'U.S. Government Publishing Office',
-    takes: 'For every bill of this Congress: title, sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.',
+    takes: 'For every bill of this Congress: sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.',
     cadence: 'Daily',
     url: 'https://www.govinfo.gov/bulkdata/BILLSTATUS',
     linkLabel: 'govinfo.gov',

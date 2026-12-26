@@ -34,7 +34,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
 - State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate; until that has been read, only what the count proves.
-- Bill explanations are written by AI from the bill's official text and say so. For anything precise, quote that text or the official CRS summary.
+- Bill explanations are written by AI from the bill's official text, or from the official CRS summary while the text is not out, and say from which. For anything precise, quote the text or the CRS summary.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 
 ## Open data (bulk download, CC0 1.0)
@@ -477,7 +477,7 @@ URL: https://api.congress.gov/
 
 ## Bill status files (U.S. Government Publishing Office)
 
-For every bill of this Congress: title, sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.
+For every bill of this Congress: sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.
 Cadence: Daily
 URL: https://www.govinfo.gov/bulkdata/BILLSTATUS
 

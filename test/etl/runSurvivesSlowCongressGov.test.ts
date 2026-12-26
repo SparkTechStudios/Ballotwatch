@@ -15,8 +15,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   events: [] as string[],
   votesDeadline: null as null | number,
-  introOptions: null as null | { deadline?: number; inFiles?: Map<string, string> },
-  filesOptions: null as null | { congress: number; deadline?: number },
+  listOptions: null as null | { congress: number; deadline?: number },
+  introOptions: null as null | { congress: number; deadline?: number; inFiles?: Set<string>; list?: unknown },
+  filesOptions: null as null | { congress: number; deadline?: number; list?: unknown },
+  list: new Map([['119-hr-1', { title: 'Listed Act' }]]),
+  listFails: false,
   crsDeadline: null as null | number,
   prewarmDeadline: null as null | number,
   introFails: false,
@@ -79,7 +82,12 @@ vi.mock('../../etl/extractHouseVotes.js', () => ({
   },
 }))
 vi.mock('../../etl/extractIntroducedBills.js', () => ({
-  extractIntroducedBills: async (_config: unknown, options: { deadline?: number }) => {
+  listBills: async (_config: unknown, options: { congress: number; deadline?: number }) => {
+    state.events.push('bill list')
+    state.listOptions = options
+    return state.listFails ? { bills: new Map(), errors: ['list hr page 0: Congress API error: 502 Bad Gateway'] } : { bills: state.list, errors: [] }
+  },
+  extractIntroducedBills: async (_config: unknown, options: { congress: number; deadline?: number }) => {
     state.events.push('introduced bills')
     state.introOptions = options
     if (state.introFails) throw new Error('Congress API error: 502 Bad Gateway')
@@ -91,7 +99,7 @@ vi.mock('../../etl/extractIntroducedBills.js', () => ({
         sponsor_state: 'TX', legislative_stage: 'passed_one',
       }],
       routings: [], cosponsors: [], unknownCommitteeCodes: [],
-      stats: { listed: 1, unique: 1, detailed: 1, emitted: 1, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
+      stats: { listed: 1, inFiles: 0, detailed: 1, emitted: 1, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
     }
   },
 }))
@@ -130,7 +138,7 @@ vi.mock('../../etl/billFacts.js', () => ({
     state.events.push('bill files')
     state.filesOptions = options
     if (state.filesFail) throw new Error('nothing written: BILLSTATUS-119-hr.zip is not there')
-    return new Map([['119-hr-1', '2026-12-14']])
+    return new Set(['119-hr-1'])
   },
 }))
 vi.mock('../../etl/fetchCRS.js', () => ({
@@ -178,8 +186,10 @@ describe('daily ETL with a slow Congress.gov', () => {
   beforeEach(() => {
     state.events.length = 0
     state.votesDeadline = null
+    state.listOptions = null
     state.introOptions = null
     state.filesOptions = null
+    state.listFails = false
     state.crsDeadline = null
     state.prewarmDeadline = null
     state.introFails = false
@@ -209,6 +219,7 @@ describe('daily ETL with a slow Congress.gov', () => {
       'stats 119',
       'marker',
       'member terms',
+      'bill list',
       'bill files',
       'introduced bills',
       'load bills',
@@ -236,7 +247,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill files', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list', 'bill files', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
@@ -246,7 +257,30 @@ describe('daily ETL with a slow Congress.gov', () => {
     await runETLPipeline(options)
 
     expect(state.filesOptions).toMatchObject({ congress: 119 })
-    expect(state.introOptions!.inFiles).toEqual(new Map([['119-hr-1', '2026-12-14']]))
+    expect(state.introOptions!.inFiles).toEqual(new Set(['119-hr-1']))
+    // One list for both.
+    expect(state.filesOptions!.list).toBe(state.list)
+    expect(state.introOptions!.list).toBe(state.list)
+  })
+
+  it('goes on without the list, and says that it could not be read', async () => {
+    state.listFails = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    expect(state.events).toContain('bill files')
+    expect(state.events.at(-1)).toBe('pre-warm')
+    expect(result.success).toBe(true)
+    expect(result.errors).toEqual(['list hr page 0: Congress API error: 502 Bad Gateway'])
+  })
+
+  it.each([['2027-01-03T06:00:00Z', 119], ['2027-01-03T17:30:00Z', 120]])('at %s it is about the bills of the Congress that sits, the %sth', async (now, congress) => {
+    vi.setSystemTime(new Date(now))
+    const { runETLPipeline } = await import('../../etl/run.js')
+    await runETLPipeline(options)
+    vi.setSystemTime(new Date('2026-12-15T15:00:00Z'))
+
+    expect([state.listOptions, state.filesOptions, state.introOptions].map((o) => o!.congress)).toEqual([congress, congress, congress])
   })
 
   it('reports files it could not use, and carries on as if there were none', async () => {
@@ -362,7 +396,9 @@ describe('daily ETL with a slow Congress.gov', () => {
     // The roll calls get 20 minutes to fetch.
     expect(state.votesDeadline! - start).toBe(20 * MINUTE)
 
-    // Congress's files of bills get 10 minutes.
+    // The list of all bills gets 10 minutes, and Congress's files of them 10 more.
+    expect(state.listOptions!.deadline! - start).toBeGreaterThan(9 * MINUTE)
+    expect(state.listOptions!.deadline! - Date.now()).toBeLessThanOrEqual(10 * MINUTE)
     expect(state.filesOptions!.deadline! - start).toBeGreaterThan(9 * MINUTE)
     expect(state.filesOptions!.deadline! - Date.now()).toBeLessThanOrEqual(10 * MINUTE)
 
@@ -379,6 +415,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     await runETLPipeline(options)
 
     expect(state.votesDeadline).toBe(Number.POSITIVE_INFINITY)
+    expect(state.listOptions!.deadline).toBeUndefined()
     expect(state.filesOptions!.deadline).toBeUndefined()
     expect(state.introOptions!.deadline).toBe(Number.POSITIVE_INFINITY)
     expect(state.crsDeadline).toBe(Number.POSITIVE_INFINITY)

@@ -64,6 +64,63 @@ describe('guest representative lookup', () => {
     expect(save).toHaveBeenCalledWith({ street: '123 Main St', city: 'New York', state: 'NY', zip: '10001' }, key)
   })
 
+  it('keeps the state the Census found with the address, not the one that was chosen', async () => {
+    geocode.mockResolvedValue({ state: 'NJ', district: '8' })
+    members.mockResolvedValue([rep, senator])
+    renderGuest()
+    input('Street address', '1 Observer Hwy')
+    submit()
+    fireEvent.click(await screen.findByRole('link', { name: 'Create an account to save' }))
+    expect(geocode).toHaveBeenCalledWith('1 Observer Hwy', 'New York', 'NY', '10001')
+    expect(save).toHaveBeenCalledWith({ street: '1 Observer Hwy', city: 'New York', state: 'NJ', zip: '10001' }, expect.any(String))
+  })
+
+  const addressForm = () => ['Street address', 'City', 'State', 'ZIP code'].map(label => screen.getByLabelText(label).value)
+  const typeAddress = (street, city, state) => {
+    input('Street address', street)
+    input('City', city)
+    input('State', state)
+    fireEvent.click(screen.getByRole('button', { name: 'Use a ZIP code' }))
+  }
+  const toAddress = () => fireEvent.click(screen.getByRole('button', { name: 'Use a street address' }))
+
+  it.each(['00901', '10001', ''])('keeps the address the reader typed when they come back from the ZIP field with "%s"', (zip) => {
+    renderGuest()
+    typeAddress('1 Calle Fortaleza', 'San Juan', 'PR')
+    input('ZIP code', zip)
+    toAddress()
+    expect(addressForm()).toEqual(['1 Calle Fortaleza', 'San Juan', 'PR', zip])
+  })
+
+  // The ZIP service has no territories, so nothing was filled in for them before either.
+  it.each([
+    ['names the delegate of a territory', async () => [{ bioguideId: 'H001103', name: 'Hernández, Pablo', chamber: 'house' }], 'Resident Commissioner'],
+    ['cannot load the members', async () => { throw new Error('503') }, 'We could not load your representatives. Please try again.'],
+  ])('keeps the address the reader typed when a ZIP code %s', async (_what, answer, shown) => {
+    members.mockImplementation(answer)
+    renderGuest()
+    typeAddress('1 Calle Fortaleza', 'San Juan', 'PR')
+    input('ZIP code', '00901')
+    submit()
+    await screen.findByText(shown)
+    expect(members).toHaveBeenCalledWith('PR', '0')
+    toAddress()
+    expect(addressForm()).toEqual(['1 Calle Fortaleza', 'San Juan', 'PR', '00901'])
+  })
+
+  it.each([['00802', 0], ['10001', 0], ['00902', 1], ['', 1]])('goes on from a Puerto Rico ZIP code with "%s" without a delegate of another place', async (zip, delegates) => {
+    members.mockResolvedValue([{ bioguideId: 'H001103', name: 'Hernández, Pablo', chamber: 'house' }])
+    renderGuest()
+    typeAddress('', '', '')
+    input('ZIP code', '00901')
+    submit()
+    await screen.findByText('Resident Commissioner')
+    input('ZIP code', zip)
+    toAddress()
+    expect(screen.queryAllByText('Resident Commissioner')).toHaveLength(delegates)
+    expect(addressForm()).toEqual(['', '', '', zip])
+  })
+
   it('shows state senators after an unmatched address and explains how to check the district', async () => {
     geocode.mockResolvedValue(null)
     members.mockResolvedValue([senator])

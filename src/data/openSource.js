@@ -95,7 +95,7 @@ export const METHODOLOGY_PAGES = [
       },
       {
         heading: 'Sponsors, cosponsors and committees',
-        body: 'For bills since January 2025 these come from the bill status files Congress publishes every day on govinfo.gov, with the title, the policy area and the day of introduction. Each night we compare every bill of the current Congress with them. Bills of the last day come straight from Congress.gov.',
+        body: 'For bills since January 2025 these come from the bill status files Congress publishes every day on govinfo.gov, with the policy area and the day of introduction. Each night we compare every bill of the current Congress with them. The title and the stage, and the bills of the last day, come straight from Congress.gov.',
       },
       {
         heading: 'When members serve',

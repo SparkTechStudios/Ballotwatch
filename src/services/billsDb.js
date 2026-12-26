@@ -116,6 +116,7 @@ export async function searchBillsInDb({
       .from('bills')
       .select(`${baseSelect}, bill_cosponsors!inner(bioguide_id)`)
       .eq('bill_cosponsors.bioguide_id', cosponsorBioguideId)
+      .is('bill_cosponsors.withdrawn_at', null)
   } else {
     q = supabase.from('bills').select(`${baseSelect}, ${COSPONSOR_COUNT}`).is('cosponsors.withdrawn_at', null)
   }

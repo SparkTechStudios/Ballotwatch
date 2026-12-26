@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov only for bills the files do not have yet, so it takes about 25 minutes instead of 45.
+- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills the files do not have yet. So it takes about 25 minutes instead of 45.
 - The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
 - Where a member's page as search engines read it, its Markdown and the MCP tools count the bills a member sponsored or cosponsored, they say since when: January 2025.
 - The day a committee got a bill is the day the bill was sent there, in Washington. It used to be the day of the last thing the committee did. A committee keeps its own line when one of its subcommittees has the bill.
@@ -34,7 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
-- Bills have all their cosponsors. We read only the first 20 of each.
+- Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor.
+- A committee that only held a hearing on a bill is not listed as one the bill was sent to.
 - 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
 - `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
 - "Load more" in the bills list neither repeats nor skips bills introduced on the same day.
@@ -45,6 +46,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Removed
 
 - From the nightly import: listing every bill touched in the last 100 days, and asking for the details of up to 1,000 of them.
+
+## [0.16.4.1] - 2026-12-26
+
+### Fixed
+
+- A ZIP code in Puerto Rico, Guam, the Virgin Islands, American Samoa or the Northern Mariana Islands names the delegate. The service that knows ZIP codes has none of these places, so the lookup said to check the ZIP code. The MCP server already had the rule.
+- The letter tool names the delegate of the District of Columbia from a ZIP code alone.
+- The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none. When the Census misses a street in a territory, its ZIP code names the delegate.
+- An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
+- A whole address pasted into a ZIP code field is not taken for a ZIP code. The field kept the first five characters, which can be a house number. A pasted ZIP code with four more digits goes in as before.
+- An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
+- On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
+
+### Removed
+
+- The part of the ZIP code lookup that read a ZIP code or a state out of a whole address. Nothing used it, and it could take a house number for a ZIP code.
 
 ## [0.16.4.0] - 2026-12-26
 

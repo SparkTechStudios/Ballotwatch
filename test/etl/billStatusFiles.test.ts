@@ -28,7 +28,6 @@ describe('one bill', () => {
         bill_id: '119-hr-3625', committee_code: 'HSFA00', committee_name: 'Foreign Affairs Committee', subcommittee_code: null, subcommittee_name: null,
         chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to',
       }],
-      updated: expect.stringMatching(/^202\d-\d\d-\d\d$/),
     })
   })
 
@@ -69,7 +68,7 @@ describe('one bill', () => {
 
 describe('what a committee did', () => {
   const did = (...activities: [string, string | null][]) =>
-    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }]).map(routing)[0].slice(2)
+    committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }]).map(routing)[0]?.slice(2)
 
   it('is dated by the day in Washington', () => {
     expect(did(['Referred To', '2026-12-12T03:22:07Z'])).toEqual(['2026-12-11', 'referred_to'])
@@ -78,9 +77,20 @@ describe('what a committee did', () => {
     expect(did(['Hearings By (full committee)', '2026-03-01T15:00:00Z'], ['Reported By', '2026-02-01T15:00:00Z'], ['Markup By', '2026-01-20T15:00:00Z'], ['Referred To', '2026-01-10T15:00:00Z']))
       .toEqual(['2026-01-10', 'reported_by'])
   })
+  // H.R. 3426 in December 2025.
+  it('is the referral when a committee gets back a bill it had let go', () => {
+    expect(did(['Referred to', '2025-12-01T17:00:00Z'], ['Discharged from', '2025-11-19T17:00:00Z'], ['Referred to', '2025-06-13T17:00:00Z'])).toEqual(['2025-06-13', 'referred_to'])
+  })
+  // The Senate Small Business Committee and H.R. 3174, and some 230 others.
+  it('is nothing when a committee only talked or wrote about the bill, because then it never had it', () => {
+    expect(did(['Hearings By (full committee)', '2026-05-13T18:30:00Z'])).toBeUndefined()
+    expect(did(['Unknown', '2025-12-10T22:24:21Z'], ['Bills of Interest - Exchange of Letters', null])).toBeUndefined()
+  })
+  it('is unknown without a list of what it did', () => {
+    expect(did()).toEqual([null, null])
+  })
   it('begins with its first day when the committee wrote the bill itself', () => {
     expect(did(['Reported Original Measure', '2026-02-01T15:00:00Z'])).toEqual(['2026-02-01', 'reported_by'])
-    expect(did()).toEqual([null, 'referred_to'])
   })
 })
 
@@ -117,6 +127,14 @@ describe('a file', () => {
     expect(read(zipOf(cut, bill('ordinary')), unreadable)).toEqual(['119-hr-3625'])
     expect(unreadable).toEqual(['BILLSTATUS-1.xml: <bill> is never closed'])
     expect(() => read(zipOf(...Array(11).fill(cut)))).toThrow('more than 10 bills cannot be read, such as BILLSTATUS-1.xml')
+  })
+
+  it.each([['a cosponsor', '<sponsorshipDate>2025-06-03<', '<sponsorshipDate>2026-02-31<'], ['a committee', /<activities>(\s*)<item>(\s*)<name>Referred To<\/name>(\s*)<date>[^<]*/, '<activities>$1<item>$2<name>Referred To</name>$3<date>2026-02-31T10:00:00Z'], ['the bill', '<introducedDate>2025-05-29<', '<introducedDate>soon<']])('leaves out a bill whose date for %s does not exist', (_, was, is) => {
+    const damaged = bill('ordinary').replace(was, is)
+    expect(damaged).not.toBe(bill('ordinary'))
+    const unreadable: string[] = []
+    expect(read(zipOf(damaged, bill('committees')), unreadable)).toEqual(['119-hr-3924'])
+    expect(unreadable).toHaveLength(1)
   })
 
   it('is refused when its bills lack what every bill has, because then its form has changed', () => {

@@ -38,14 +38,20 @@ Used for, on every bill since the 119th Congress (January 2025):
 
 - The sponsor and the cosponsors, with the day each signed on or withdrew.
 - The committees and subcommittees it went to, when, and what they did last.
-- The title, the day of introduction, the policy area and the stage.
+- The day of introduction and the policy area.
 
-Every night `etl/billFacts.ts` compares each bill of the Congress of the day with
-them and writes what differs. It fills gaps and corrects, and never deletes. A
+The title and the stage come from Congress.gov's own list of bills. They change, and
+the files can be behind: on December 25, 2026 one bill in twenty was, a few by
+months.
+
+Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
+both and writes what differs. It fills gaps and corrects, and never deletes. A
 bill that is not in the files yet comes from the Congress.gov API the same night
 (`etl/extractIntroducedBills.ts`).
 
-Caveat: the day a committee got a bill is the day in Washington. Bills of earlier
+Caveat: the day a committee got a bill is the day in Washington. A committee that
+only held a hearing on a bill is not listed, but for 24 older entries that say the
+bill was sent to it. Bills of earlier
 Congresses have a title, a date and a stage here, and no sponsor. Six numbers of
 the 119th Congress are set aside for the leaders and were never used (H.R. 6, 9,
 11, 13, 16 and 19). The files leave them out, so they have no sponsor here. In

@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { leftToDo, makePlan, readStored, reasonToStop, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
+import type { ListedBill } from '../../etl/extractIntroducedBills'
 import { logger } from '../../etl/utils'
 import { bill, govinfo, numbered, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
@@ -82,6 +83,11 @@ const cosponsorsOf = async (id: string) =>
 const committeesOf = async (id: string) =>
   (await query(pg, `SELECT committee_code, subcommittee_code, referred_at::text, activity_type FROM bill_committee_routings WHERE bill_id = '${id}' ORDER BY 1, 2 NULLS FIRST`)).map((r) => Object.values(r))
 const writes = () => sent.filter((s) => s.method !== 'GET')
+/** Congress.gov's own list of the day. */
+const listOf = (bills: Record<string, [title: string, lastAction?: string]>) => new Map(Object.entries(bills).map(([id, [title, text]]): [string, ListedBill] => {
+  const [congress, type, number] = id.split('-')
+  return [id, { congress: Number(congress), type: type.toUpperCase(), number: Number(number), title, ...(text ? { latestAction: { text } } : {}) }]
+}))
 /** Every row, without the times the database sets itself. */
 const everything = async () => ({
   bills: await query(pg, 'SELECT id, title, introduced_at::text, policy_area, summary, crs_summary, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, source_url, created_at FROM bills ORDER BY id'),
@@ -121,7 +127,8 @@ describe('the first fill', () => {
   it('keeps the stage we know when the last action says nothing about it', async () => {
     const silent = bill('committees').replace(/(<latestAction>\s*<actionDate>2026-05-14<\/actionDate>\s*<text>)[^<]*/, '$1Sponsor introductory remarks on measure.')
     expect(silent).not.toBe(bill('committees'))
-    await fill(files({ hr: [silent, numbered(silent, 9000)] }))
+    const list = listOf({ '119-hr-3924': ['Wildfire Risk Evaluation Act', 'Sponsor introductory remarks on measure.'] })
+    await night(files({ hr: [silent, numbered(silent, 9000)] }), { list })
     expect((await billRow('119-hr-3924')).legislative_stage).toBe('committee')
     expect((await billRow('119-hr-9000')).legislative_stage).toBe('unknown')
   })
@@ -129,6 +136,7 @@ describe('the first fill', () => {
   it('keeps a good title when the file only has a stub', async () => {
     const stub = bill('committees').replace(/<title>Wildfire Risk Evaluation Act<\/title>/g, '<title>H.R. 3924</title>')
     await fill(files({ hr: [stub] }))
+    await night(files({ hr: [stub] }), { list: listOf({ '119-hr-3924': ['H.R. 3924'] }) })
     expect((await billRow('119-hr-3924')).title).toBe('Wildfire Risk Evaluation Act')
   })
 
@@ -148,6 +156,9 @@ describe('the first fill', () => {
     const forgotten = bill('withdrawn').replace(/<sponsorshipWithdrawnDate>.*?<\/sponsorshipWithdrawnDate>/, '')
     await fill(files({ sres: [forgotten] }))
     expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-07-13', '2026-07-14'])
+    // Signing on that very day was before the withdrawal, not after it.
+    await fill(files({ sres: [forgotten.replace('<sponsorshipDate>2026-07-13<', '<sponsorshipDate>2026-07-14<')] }))
+    expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-07-14', '2026-07-14'])
     await fill(files({ sres: [forgotten.replace('<sponsorshipDate>2026-07-13<', '<sponsorshipDate>2026-09-01<')] }))
     expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-09-01', null])
   })
@@ -173,8 +184,10 @@ describe('the first fill', () => {
     expect(again.same).toEqual({ bills: 6, bill_cosponsors: 13, bill_committee_routings: 11 })
   })
 
-  it('writes down the subcommittees our glossary does not know, once', async () => {
+  // It is known by the new rows, so a run that broke off after them would never name it.
+  it('writes down the subcommittees our glossary does not know, once, before their rows', async () => {
     await fill()
+    expect(writes().map((w) => w.table)).toEqual(['unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings'])
     await fill(files({ hr: [numbered(bill('committees'), 4000)] }))
     expect(await query(pg, 'SELECT committee_code, subcommittee_code, occurrence_count FROM unknown_committee_codes ORDER BY 1')).toEqual([
       { committee_code: 'HSII00', subcommittee_code: 'HSII10', occurrence_count: 1 },
@@ -219,16 +232,32 @@ describe('reading what is stored', () => {
 })
 
 describe('a night', () => {
-  it('writes what differs, and says which bills the files hold and as of when', async () => {
+  it('writes what differs, and says which bills it has dealt with', async () => {
     await fill()
     sent.length = 0
     const signed = bill('ordinary').replace('<bioguideId>H001099</bioguideId>', '<bioguideId>H009999</bioguideId>')
-    const updated = await night({ ...PUBLISHED, '119-hr': zipOf(signed, bill('committees')) })
-    expect(updated.get('119-sres-499')).toBe('2026-08-17')
-    expect(updated.size).toBe(6)
+    const read = await night({ ...PUBLISHED, '119-hr': zipOf(signed, bill('committees')) })
+    expect([...read]).toEqual(['119-hr-3625', '119-hr-3924', '119-s-5957', '119-s-5172', '119-sres-499', '119-sjres-48'])
     expect(writes().map((w) => [w.table, w.rows])).toEqual([
       ['bill_cosponsors', [{ bill_id: '119-hr-3625', bioguide_id: 'H009999', cosponsored_at: '2026-01-27', withdrawn_at: null }]],
     ])
+  })
+
+  // On December 25, 2026 the files were behind for one bill in twenty, and H.R. 5688 had another title there.
+  it('takes the title and the stage from Congress.gov\'s list, so an old file never puts back what was corrected', async () => {
+    await fill()
+    const list = listOf({ '119-hr-3625': ['Dalilah’s Law', 'Became Public Law No: 119-140.'], '119-hr-3924': ['Wildfire Risk Evaluation Act', 'Presented to President.'] })
+    await night(PUBLISHED, { list })
+    const corrected = { title: 'Dalilah’s Law', legislative_stage: 'enacted', sponsor_bioguide_id: 'C001132' }
+    expect(await billRow('119-hr-3625')).toMatchObject(corrected)
+    expect((await billRow('119-hr-3924')).legislative_stage).toBe('passed_both')
+    // The same old files again, and the list without this bill, or no list at all.
+    for (const today of [list, listOf({ '119-hr-3924': ['Wildfire Risk Evaluation Act', 'Presented to President.'] }), undefined]) {
+      sent.length = 0
+      await night(PUBLISHED, { list: today })
+      expect(writes()).toEqual([])
+    }
+    expect(await billRow('119-hr-3625')).toMatchObject(corrected)
   })
 
   it('writes nothing when nothing changed, and nothing in a dry run', async () => {
@@ -269,7 +298,7 @@ describe('the brakes', () => {
   const planOf = (changes: Partial<Plan['changes']>, congress = 119): Plan => ({
     congress, files: new Map(TYPES.map((t) => [t as any, 1])), changes: { bills: [], bill_cosponsors: [], bill_committee_routings: [], ...changes },
     same: { bills: 0, bill_cosponsors: 0, bill_committee_routings: 0 }, unlisted: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
-    unreadable: [], updated: new Map(),
+    unreadable: [], read: new Set(),
   })
   const times = <T>(n: number, value: T) => Array<T>(n).fill(value)
   const added = { row: {}, was: null }
@@ -309,8 +338,8 @@ describe('January 2027', () => {
 
   it('a Congress without files is no error, and the one before stays as it is', async () => {
     const before = await everything()
-    const updated = await syncBillFacts(db, { congress: 120, now: JANUARY_4, fetchFile: govinfo(PUBLISHED) })
-    expect(updated.size).toBe(0)
+    const read = await syncBillFacts(db, { congress: 120, now: JANUARY_4, fetchFile: govinfo(PUBLISHED) })
+    expect(read.size).toBe(0)
     expect(writes()).toEqual([])
     expect(await everything()).toEqual(before)
     expect(vi.mocked(logger.info).mock.calls.flat()).toContain('Bill files: Congress 120 has no file yet for hr, s, hres, sres, hjres, sjres, hconres, sconres')
@@ -319,11 +348,11 @@ describe('January 2027', () => {
   it('the first small files count', async () => {
     // Two bills came over the API before there was a file. One is in it by now.
     await pg.exec(`INSERT INTO bills (id, title, source_url, introduced_at) SELECT '120-hr-' || n, 'Bill ' || n, 'x', DATE '2027-01-03' FROM generate_series(1, 400) n`)
-    const updated = await syncBillFacts(db, {
+    const read = await syncBillFacts(db, {
       congress: 120, now: new Date('2027-01-20T06:00:00Z'),
       fetchFile: govinfo({ ...PUBLISHED, '120-hr': zipOf(numbered(ofCongress120(bill('ordinary')), 7), ofCongress120(bill('committees'))) }),
     })
-    expect([...updated.keys()]).toEqual(['120-hr-7', '120-hr-3924'])
+    expect([...read]).toEqual(['120-hr-7', '120-hr-3924'])
     expect(await billRow('120-hr-7')).toMatchObject({ sponsor_bioguide_id: 'C001132' })
     expect(await billRow('120-hr-3924')).toMatchObject({ title: 'Wildfire Risk Evaluation Act' })
     expect(await query(pg, `SELECT count(*)::int AS n FROM bills WHERE id LIKE '120-%'`)).toEqual([{ n: 401 }])

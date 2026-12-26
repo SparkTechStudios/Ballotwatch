@@ -714,10 +714,16 @@ export const searchBills = (options = {}) => {
   return request
 }
 
+/** Everyone who cosponsors a bill now. Who withdrew does not, unless they signed on again, which is a line of its own. */
 export const getBillCosponsors = async (congress, billType, billNumber) => {
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`)
-    return response.data.cosponsors || []
+    const all = []
+    for (;;) {
+      // Congress.gov gives 20 unless asked for more.
+      const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`, { params: { limit: PER_REQUEST, offset: all.length } })
+      all.push(...(data.cosponsors || []))
+      if ((data.cosponsors || []).length < PER_REQUEST) return all.filter((c) => !c.sponsorshipWithdrawnDate)
+    }
   } catch (error) {
     console.error('Error fetching bill cosponsors:', error)
     return []

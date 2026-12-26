@@ -37,8 +37,8 @@ export const DATA_LICENSE = {
 }
 
 export const DATA_SOURCES = [
-  { title: 'Congress.gov (Library of Congress)', path: 'https://www.congress.gov/', notes: 'Members, terms, bills, sponsors, cosponsors, policy areas, House roll calls via the /house-vote API.' },
-  { title: 'Bill status files (U.S. Government Publishing Office)', path: 'https://www.govinfo.gov/bulkdata/BILLSTATUS', notes: 'Titles, dates, policy areas, stages, sponsors and cosponsors of the bills since the 119th Congress.' },
+  { title: 'Congress.gov (Library of Congress)', path: 'https://www.congress.gov/', notes: 'Members, terms, bills with their titles and stages, sponsors, cosponsors, policy areas, House roll calls via the /house-vote API.' },
+  { title: 'Bill status files (U.S. Government Publishing Office)', path: 'https://www.govinfo.gov/bulkdata/BILLSTATUS', notes: 'Dates, policy areas, sponsors and cosponsors of the bills since the 119th Congress.' },
   { title: 'Office of the Clerk, U.S. House of Representatives', path: 'https://clerk.house.gov/Votes', notes: 'House roll-call votes and member positions.' },
   { title: 'U.S. Senate (Legislative Information System)', path: 'https://www.senate.gov/legislative/votes_new.htm', notes: 'Senate roll-call votes and member positions.' },
   { title: 'congress-legislators (public domain, kept by volunteers)', path: 'https://github.com/unitedstates/congress-legislators', notes: 'The first and last day of each term.' },

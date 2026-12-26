@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { extractIntroducedBills } from '../../etl/extractIntroducedBills'
+import { extractIntroducedBills, listBills } from '../../etl/extractIntroducedBills'
 
 // Until December 2026 this step asked Congress.gov for the details of up to a
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, list: [] as any[] }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -24,7 +24,7 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
   fetchCongressApi: async (endpoint: string, _key: string, params: any = {}) => {
     api.calls.push([endpoint, params])
-    if (endpoint === '/bill/119/hr') return { bills: LIST }
+    if (endpoint === '/bill/119/hr') return { bills: api.list.slice(params.offset, params.offset + params.limit) }
     if (/^\/bill\/\d+\/[a-z]+$/.test(endpoint)) return { bills: [] }
     if (endpoint.endsWith('/committees')) {
       return { committees: [{ systemCode: 'hsag00', name: 'Agriculture Committee', chamber: 'House', activities: [{ name: 'Referred To', date: '2026-12-25T02:10:00Z' }] }] }
@@ -36,10 +36,10 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
 }))
 
 const config = { congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's', daysBack: 7, maxVotesPerRun: 100, dryRun: false } as never
-const IN_FILES = new Map([['119-hr-1', '2026-12-24'], ['119-hr-2', '2026-12-23']])
+const IN_FILES = new Set(['119-hr-1', '119-hr-2'])
 const asked = () => api.calls.map(([endpoint]) => endpoint).filter((e) => !/^\/bill\/119\/[a-z]+$/.test(e))
 
-beforeEach(() => { api.calls.length = 0; api.cosponsors = 2; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { api.calls.length = 0; api.cosponsors = 2; api.list = LIST; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -47,12 +47,10 @@ it('asks for the details of the bills the files lack, and for no others', async 
 
   // Number 4 has no committee and no cosponsor yet, so nobody asks for them.
   expect(asked()).toEqual(['/bill/119/hr/4', '/bill/119/hr/3', '/bill/119/hr/3/committees', '/bill/119/hr/3/cosponsors'])
-  expect(stats).toMatchObject({ unique: 4, inFiles: 1, detailed: 2, emitted: 3, errors: [] })
-  // The file has number 1 as of the same day. The one for number 2 is a day older, and the list knows its new stage.
+  expect(stats).toMatchObject({ listed: 4, inFiles: 2, detailed: 2, emitted: 2, errors: [] })
   expect(bills.map((b) => [b.id, b.title, b.introduced_at, b.sponsor_bioguide_id, b.legislative_stage])).toEqual([
     ['119-hr-4', 'Bare Act', '2026-12-24', 'B000944', 'introduced'],
     ['119-hr-3', 'New Act', '2026-12-24', 'A000375', 'referred'],
-    ['119-hr-2', 'Changed Act', '2025-01-03', null, 'enacted'],
   ])
   // Sent there on the evening of December 24 in Washington.
   expect(routings).toEqual([expect.objectContaining({ bill_id: '119-hr-3', committee_code: 'HSAG00', subcommittee_code: null, referred_at: '2026-12-24', activity_type: 'referred_to' })])
@@ -76,5 +74,25 @@ it('reads every cosponsor, not the first 20', async () => {
 
 it.each([['a new Congress has none yet', new Map()], ['they could not be read', undefined]])('asks for every bill of these days when %s', async (_why, inFiles) => {
   const { stats } = await extractIntroducedBills(config, { congress: 119, inFiles })
-  expect(stats).toMatchObject({ unique: 4, inFiles: 0, detailed: 4, emitted: 4 })
+  expect(stats).toMatchObject({ listed: 4, inFiles: 0, detailed: 4, emitted: 4 })
+})
+
+it('takes the list of the whole Congress as it was read, and asks only for what changed in these days', async () => {
+  const { bills: list } = await listBills(config, { congress: 119 })
+  api.calls.length = 0
+  const { stats } = await extractIntroducedBills(config, { congress: 119, list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-12-21' }]]), inFiles: IN_FILES })
+  expect(asked()).toHaveLength(4)
+  expect(api.calls).toHaveLength(4)
+  expect(stats).toMatchObject({ listed: 5, inFiles: 2, detailed: 2, emitted: 2 })
+})
+
+it('lists every bill of a Congress, page after page, and none of another one', async () => {
+  // Congress.gov has answered a question about one Congress with a bill of another.
+  api.list = [...Array.from({ length: 600 }, (_, i) => ({ congress: 119, type: 'HR', number: i + 1, title: `Act ${i + 1}` })), { congress: 118, type: 'HR', number: 7, title: 'Of the Congress before' }]
+  const { bills, errors } = await listBills(config, { congress: 119 })
+  expect(bills.size).toBe(600)
+  expect(bills.get('119-hr-600')).toMatchObject({ title: 'Act 600' })
+  expect([...bills.keys()].filter((id) => !id.startsWith('119-'))).toEqual([])
+  expect(errors).toEqual([])
+  expect(api.calls.slice(0, 4)).toEqual([[0, 'hr'], [250, 'hr'], [500, 'hr'], [0, 's']].map(([offset, type]) => [`/bill/119/${type}`, { sort: 'updateDate desc', limit: 250, offset }]))
 })

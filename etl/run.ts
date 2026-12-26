@@ -20,14 +20,14 @@
  *   ETL_DRY_RUN              - Optional: Set to 'true' for dry run mode
  */
 
-import { getCurrentCongress } from '../shared/congressCalendar.js';
+import { getCurrentCongress, getSeatedCongress } from '../shared/congressCalendar.js';
 import type { ETLRunResult, ETLConfig, TransformedData, Bill } from './types.js';
 import type { LoadResult } from './types.js';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { extractRecentVotes, type VoteExtractReport } from './extractHouseVotes.js';
-import { extractIntroducedBills } from './extractIntroducedBills.js';
+import { extractIntroducedBills, listBills } from './extractIntroducedBills.js';
 import { transformVoteData, validateTransformedData, getTransformStats } from './transform.js';
 import { loadToSupabase, checkTablesExist, getExistingCounts, mergeIntroducedBill } from './load.js';
 import { preWarmBillExplanations } from './preWarmBillExplanations.js';
@@ -123,7 +123,8 @@ export async function markLastSuccessfulRun(
  */
 export const WATCHDOG_GRACE_MINUTES = 15;
 
-/** Reading the bulk files of bills takes about a minute. This is for a slow server. */
+/** The list of all bills takes about a minute, and so do their bulk files. These are for a slow server. */
+const BILL_LIST_BUDGET_MINUTES = 10;
 const BILL_FILES_BUDGET_MINUTES = 10;
 
 /**
@@ -378,19 +379,34 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     }
 
     // ===========================================
+    // BILL LIST PHASE
+    // ===========================================
+    // Congress.gov's own list of every bill, for the two phases after it. They
+    // are about the Congress that sits: the run in the night before noon on
+    // January 3 is the last one of the old Congress.
+    logger.info('=== BILL LIST PHASE ===');
+    const billCongress = getSeatedCongress(startTime);
+    const { bills: list, errors: listErrors } = await listBills(config, {
+      congress: billCongress,
+      deadline: timeLimitsOn() ? Math.min(Date.now() + BILL_LIST_BUDGET_MINUTES * 60_000, jobDeadline) : undefined,
+    });
+    result.errors.push(...listErrors.slice(0, 5));
+
+    // ===========================================
     // BILL FILES PHASE
     // ===========================================
     // The facts of every bill of this Congress, from Congress's own bulk files
     // (billFacts.ts). A failure is a warning: the next phase then asks
     // Congress.gov as if there were no files, and the next run tries again.
     logger.info('=== BILL FILES PHASE ===');
-    let inFiles: Map<string, string> | undefined;
+    let inFiles: Set<string> | undefined;
     try {
       const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
       inFiles = await syncBillFacts(db, {
-        congress: getCurrentCongress(startTime),
+        congress: billCongress,
+        list,
         dryRun: config.dryRun,
         deadline: timeLimitsOn() ? Math.min(Date.now() + BILL_FILES_BUDGET_MINUTES * 60_000, jobDeadline) : undefined,
       });
@@ -414,7 +430,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         ? Math.min(Date.now() + minutesFromEnv('ETL_INTRO_BILLS_BUDGET_MINUTES', 25) * 60_000, jobDeadline)
         : Number.POSITIVE_INFINITY;
       const intro = await extractIntroducedBills(config, {
-        congress: getCurrentCongress(startTime),
+        congress: billCongress,
+        list,
         inFiles,
         deadline: introDeadline,
       });
