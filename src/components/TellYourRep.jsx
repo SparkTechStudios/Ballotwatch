@@ -203,8 +203,8 @@ export default function TellYourRep({ context, members, offered = true }) {
       .catch(() => { if (mounted.current) setContacts((c) => ({ ...c, [id]: { status: 'error' } })) })
   }, [open, selected])
 
-  // Rebuild the outline when the member changes. Keep the person's edits:
-  // only replace text that is still the untouched outline.
+  // Rebuild the outline when the member changes, or moves to another seat. Keep
+  // the person's edits: only replace text that is still the untouched outline.
   useEffect(() => {
     if (!selected) return
     const origin = typeof window !== 'undefined' ? window.location.origin : ''
@@ -213,7 +213,7 @@ export default function TellYourRep({ context, members, offered = true }) {
     setText((current) => (!current || current === scaffold ? next : current))
     setCopyState('idle')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, context?.ref, context?.result, context?.sourceUrl, context?.title, constituent])
+  }, [selectedId, selected && `${memberTitle(selected)} ${seatLabel(selected)}`, context?.ref, context?.result, context?.sourceUrl, context?.title, constituent])
 
   // Count "draft opened" once per member per page view. Reference and
   // bioguide id only: no text, no address, no user id.

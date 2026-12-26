@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
 import { shell } from '../fixtures/pages.js'
 
@@ -41,6 +41,10 @@ function makeRes() {
   }
 }
 const req = (query, accept = 'text/html') => ({ headers: { host: 'www.ballotwatch.io', 'x-forwarded-proto': 'https', accept }, query })
+
+// These members sit in the 119th Congress, whatever day the tests run on.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('record in 60 seconds: loader', () => {
   beforeEach(reset)

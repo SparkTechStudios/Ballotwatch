@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
 
 const db = makeSupabaseMock()
@@ -13,6 +13,10 @@ import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
 import { memberTallySentence as serverTally, memberFaq as serverFaq } from '../../api/_lib/renderPage.js'
 
 const member = { id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: '11', party: 'Democratic' }
+
+// These members sit in the 119th Congress, whatever day the tests run on.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('services/memberRecord getMemberRecord', () => {
   beforeEach(() => db.reset())

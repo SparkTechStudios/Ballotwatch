@@ -61,33 +61,38 @@ function PoliticianDetail() {
   }, [bioguideId, congress])
 
   // Read again when a new Congress begins, behind the page: a letter that is
-  // being written stays.
-  const shown = useRef(null)
-  const newest = useRef(0) // an answer that a newer question has overtaken shows nothing
+  // being written stays. Answers can come in any order, or not at all, so the
+  // page shows the newest one it got for this member.
+  const wanted = useRef(null)
+  const asked = useRef(0)
+  const shown = useRef({ id: null, question: 0 })
   useEffect(() => {
-    fetchMemberData(shown.current === bioguideId)
-    shown.current = bioguideId
-    return () => { newest.current += 1 }
+    wanted.current = bioguideId
+    fetchMemberData(bioguideId)
+    return () => { wanted.current = null }
   }, [bioguideId, congress])
 
-  const fetchMemberData = async (again) => {
-    const mine = newest.current += 1
+  const fetchMemberData = async (id) => {
+    const question = asked.current += 1
+    const isShown = () => shown.current.id === id
     try {
-      if (!again) setLoading(true)
+      setError(null)
+      setLoading(!isShown())
       const [memberData, termRows] = await Promise.all([
-        getMemberDetails(bioguideId),
-        getAllTermsForMember(bioguideId),
+        getMemberDetails(id),
+        getAllTermsForMember(id),
       ])
-      if (newest.current !== mine) return
+      if (wanted.current !== id || (isShown() && shown.current.question > question)) return
+      shown.current = { id, question }
       setMember(memberData)
       setCareerTerms(termRows)
       setError(null)
       setLoading(false)
       fetchDonations(memberData)
     } catch (err) {
-      if (newest.current !== mine) return
-      if (!again) setError('We could not load this profile. Try again.')
       console.error('[PoliticianDetail] Error loading member:', err)
+      if (wanted.current !== id || isShown() || asked.current !== question) return
+      setError('We could not load this profile. Try again.')
       setLoading(false)
     }
   }

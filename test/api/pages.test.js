@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
 
 const db = makeSupabaseMock()
@@ -12,6 +12,10 @@ import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
 const reset = () => { db.reset(); _resetEtlMetaCache() }
 
 const person = (id, name, extra = {}) => ({ id, name, party: 'Democratic', state: 'CA', district: '11', chamber: 'house', ...extra })
+
+// These members sit in the 119th Congress, whatever day the tests run on.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('pages loaders', () => {
   beforeEach(reset)
