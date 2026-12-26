@@ -3,12 +3,12 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { representativesSignupHref } from '../config/cta'
-import { getCongressionalDistrict, getDistrictFromAddress, memberListNote, US_STATES } from '../services/district'
+import { getCongressionalDistrict, getDistrictFromAddress, memberListNote } from '../services/district'
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
-import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -21,7 +21,6 @@ import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import '../styles/MyPolitician.css'
 
-const jurisdictions = [...US_STATES, ...DELEGATE_JURISDICTIONS]
 const HOUSE_DIRECTORY = 'https://www.house.gov/representatives/find-your-representative'
 
 export default function GuestRepresentativeLookup() {
@@ -165,7 +164,6 @@ export default function GuestRepresentativeLookup() {
       </div>}
       <RepresentativeAddressForm
         formData={form}
-        jurisdictions={jurisdictions}
         isLoading={pending}
         lockFields={pending}
         canSubmit={canSubmit}

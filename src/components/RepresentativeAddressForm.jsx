@@ -1,7 +1,10 @@
 import { US_STATES } from '../services/district'
+import { DELEGATE_JURISDICTIONS } from '../../shared/atLargeStates.js'
+
+const jurisdictions = [...US_STATES, ...DELEGATE_JURISDICTIONS]
 
 export default function RepresentativeAddressForm({
-  formData, jurisdictions = US_STATES, isLoading, loadingLabel = 'Finding',
+  formData, isLoading, loadingLabel = 'Finding',
   lockFields = false, canSubmit = formData.street.trim() && formData.state, error, onChange, onSubmit, onReset,
 }) {
   return (

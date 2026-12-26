@@ -197,6 +197,8 @@ function MyPolitician() {
   const isLoading = loadingHouse || loadingSenators
   const note = hasSearched && !isLoading ? memberListNote() : ''
   const hasResults = houseRep || senators.length > 0 || note
+  // The District of Columbia and the territories send a delegate and no senators.
+  const hasSenators = !isDelegateJurisdiction(formData.state) || senators.length > 0
 
   return (
     <div className="my-politician">
@@ -259,7 +261,7 @@ function MyPolitician() {
             </div>
           )}
 
-          {(senators.length > 0 || !note) && <div className="rep-section">
+          {hasSenators && (senators.length > 0 || !note) && <div className="rep-section">
             <h3><Term id="senate">U.S. Senate</Term></h3>
             {loadingSenators ? (
               <div className="senators-loading">
@@ -279,7 +281,7 @@ function MyPolitician() {
         </div>
       )}
 
-      {loadingSenators && houseRep && (
+      {hasSenators && loadingSenators && houseRep && (
         <div className="senators-loading-standalone">
           <div className="loading-spinner small"></div>
           <p>Loading senators. This can take a minute.</p>

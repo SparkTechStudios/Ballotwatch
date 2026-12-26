@@ -88,6 +88,17 @@ describe('MyPolitician — a lookup that is still running', () => {
     await waitFor(() => expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'delegate' }]]))
   })
 
+  it('looks for no senators where a place has none, also when the Census finds no match', async () => {
+    district.getCongressionalDistrict.mockResolvedValue(null)
+    district.getSenatorsForState.mockResolvedValue([])
+    const { container } = renderWithSaved({ street: '1 Calle Fortaleza', city: 'San Juan', state: 'PR', zip: '00901' })
+    await screen.findByRole('heading', { name: 'Your Representatives' })
+    await waitFor(() => expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'delegate' }]]))
+    expect(district.getHouseRepForDistrict).toHaveBeenCalledWith('PR', '0')
+    expect(container.querySelector('select[name="state"]').value).toBe('PR')
+    expect(container.textContent).not.toMatch(/No senators found|U\.S\. Senate/)
+  })
+
   it('shows and counts nothing after the address is cleared', async () => {
     let answer
     district.getCongressionalDistrict.mockReturnValue(new Promise((resolve) => { answer = resolve }))

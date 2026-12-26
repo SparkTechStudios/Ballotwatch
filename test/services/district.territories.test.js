@@ -36,6 +36,13 @@ describe('a ZIP in a place with a delegate', () => {
     expect(get).not.toHaveBeenCalled()
   })
 
+  it('takes no house number for a ZIP code', async () => {
+    for (const address of ['96910 Main St, Portland, OR 97201', '00901 Main St, Portland, Oregon']) {
+      expect(await getDistrictFromAddress(address)).toEqual({ state: 'OR', district: null, needsDistrict: true })
+    }
+    expect(await getDistrictFromAddress(' 00901-1234 ')).toMatchObject({ state: 'PR', district: '0' })
+  })
+
   it('names the delegate of the District of Columbia', async () => {
     get.mockResolvedValue({ data: { places: [{ 'state abbreviation': 'DC', 'place name': 'Washington' }] } })
     expect(await getDistrictFromAddress('20001')).toMatchObject({ state: 'DC', district: '0', city: 'Washington' })

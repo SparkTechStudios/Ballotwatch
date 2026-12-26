@@ -96,8 +96,9 @@ export const getDistrictFromAddress = async (address) => {
     }
 
     const zipCode = zipMatch[1]
-    // The service below has no Puerto Rico and no territories.
-    const territory = territoryForZip(zipCode)
+    // The service below has no Puerto Rico and no territories. In a longer
+    // text the number can be a house's: "96910 Main St, Portland, OR".
+    const territory = address.trim() === zipMatch[0] ? territoryForZip(zipCode) : null
     if (territory) return { state: territory, district: '0', fullAddress: address }
 
     // Use Zippopotam.us API (free, CORS-enabled)
