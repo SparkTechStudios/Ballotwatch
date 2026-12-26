@@ -20,7 +20,7 @@
 #   SUPABASE_SERVICE_ROLE_KEY - Supabase service role key
 #
 # OPENAI_API_KEY is intentionally NOT used here. Backfill always passes
-# --skip-enrich so a stale/rotating OpenAI key never blocks the procedural-
+# --skip-prewarm so a stale/rotating OpenAI key never blocks the procedural-
 # vote question population (which is the whole point of this run).
 
 name: Procedural Vote Backfill
@@ -136,13 +136,11 @@ jobs:
           ETL_TIME_LIMITS: 'off'
         run: |
           DAYS="${{ github.event.inputs.days_back || '600' }}"
-          echo "Running procedural backfill: --days $DAYS --skip-enrich --skip-prewarm"
-          # --skip-enrich avoids the OpenAI bill-summary step (irrelevant for
-          # this workflow's purpose, and may 401 if the OpenAI key is stale).
-          # --skip-prewarm likewise: warming long-form bill explanations has
+          echo "Running procedural backfill: --days $DAYS --skip-prewarm"
+          # --skip-prewarm: warming long-form bill explanations has
           # nothing to do with backfilling votes, and it was spending 20 minutes
           # of a 90-minute budget on every run. The daily ETL warms the cache.
-          npm run etl -- --days "$DAYS" --skip-enrich --skip-prewarm
+          npm run etl -- --days "$DAYS" --skip-prewarm
 
       - name: Snapshot roll_calls coverage AFTER
         env:

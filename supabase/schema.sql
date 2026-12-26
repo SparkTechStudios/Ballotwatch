@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS bills (
   id TEXT PRIMARY KEY,                -- e.g., "118-hr-1234"
   title TEXT NOT NULL,                -- Bill title
   introduced_at DATE,                 -- Date bill was introduced
-  summary TEXT,                       -- AI-generated plain-English summary
+  summary TEXT,                       -- Not used any more: held summaries AI guessed from the title (api/_lib/billSummary.js)
   crs_summary TEXT,                   -- Official CRS summary from Congress.gov
   policy_area TEXT,                   -- e.g., "Healthcare", "Defense"
   source_url TEXT NOT NULL,           -- Link to official Congress.gov page

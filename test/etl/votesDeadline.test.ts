@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// Deadlines on the two remaining open-ended loops of the daily job: fetching
-// each roll call's member votes, and the AI summary pass. See
-// runSurvivesSlowCongressGov.test.ts for why the job needs them.
+// The deadline on an open-ended loop of the daily job: fetching each roll
+// call's member votes. See runSurvivesSlowCongressGov.test.ts for why the job
+// needs it.
 
 const congressApi = vi.hoisted(() => ({
   calls: [] as string[],
@@ -13,7 +13,6 @@ const congressApi = vi.hoisted(() => ({
   detailTimesOut: false,
 }))
 const clock = vi.hoisted(() => ({ now: 0 }))
-const ai = vi.hoisted(() => ({ calls: 0 }))
 
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../etl/utils.js')>()),
@@ -48,40 +47,23 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
   },
 }))
 
-vi.mock('../../etl/load.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../etl/load.js')>()),
-  getBillsNeedingSummaries: async () => [
-    { id: '119-hr-1', title: 'A Real Title Act', crs_summary: 'What it does.' },
-    { id: '119-hr-2', title: 'Another Real Act', crs_summary: 'What it does.' },
-  ],
-  updateBillSummary: async () => true,
-}))
-
 const config = {
-  congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's', openaiApiKey: 'sk-test',
+  congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's',
   daysBack: 7, maxVotesPerRun: 100, dryRun: true,
 } as never
 
-describe('deadlines on roll calls and AI summaries', () => {
+describe('deadlines on roll calls', () => {
   afterEach(() => {
     congressApi.calls.length = 0
     congressApi.detailMovesClockTo = null
     congressApi.detailTimesOut = false
-    ai.calls = 0
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
   })
 
   // senate.gov is reached with plain fetch; answer 404 so only the House path runs.
   const stubFetch = () => {
-    const spy = vi.fn(async (url: string, _init?: RequestInit) => {
-      if (String(url).includes('api.openai.com')) {
-        ai.calls++
-        return new Response(JSON.stringify({ choices: [{ message: { content: 'A plain summary.' } }] }), { status: 200 })
-      }
-      return new Response('not found', { status: 404 })
-    })
+    const spy = vi.fn(async (_url: string, _init?: RequestInit) => new Response('not found', { status: 404 }))
     vi.stubGlobal('fetch', spy)
     return spy
   }
@@ -167,45 +149,5 @@ describe('deadlines on roll calls and AI summaries', () => {
     await extractRecentVotes(config, new Date('2026-12-06T06:00:00Z'), Number.POSITIVE_INFINITY, report)
 
     expect(report.cutShort).toContain('Senate 119')
-  })
-
-  it('starts no AI summary after the deadline', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', '')
-    stubFetch()
-    const { enrichBillsWithSummaries } = await import('../../etl/enrichBillsWithAI')
-    const result = await enrichBillsWithSummaries(config, 50, Date.now() - 1)
-
-    expect(ai.calls).toBe(0)
-    expect(result.billsProcessed).toBe(0)
-  })
-
-  it('gives each AI summary request a timeout, and retries a failed one only before the deadline', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', '')
-    const seen: Array<RequestInit | undefined> = []
-    clock.now = 1_000_000
-    // The first bill starts before the deadline; its request fails after it.
-    const deadline = clock.now + 1
-    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
-      seen.push(init)
-      ai.calls++
-      clock.now = deadline + 1
-      return new Response('overloaded', { status: 503 })
-    })
-    vi.spyOn(Date, 'now').mockImplementation(() => clock.now)
-    const { enrichBillsWithSummaries } = await import('../../etl/enrichBillsWithAI')
-    await enrichBillsWithSummaries(config, 50, deadline)
-
-    expect(ai.calls).toBe(1)
-    expect(seen[0]?.signal).toBeInstanceOf(AbortSignal)
-  })
-
-  it('without a deadline every bill gets its summary, as before', async () => {
-    vi.stubEnv('ANTHROPIC_API_KEY', '')
-    stubFetch()
-    const { enrichBillsWithSummaries } = await import('../../etl/enrichBillsWithAI')
-    const result = await enrichBillsWithSummaries(config, 50)
-
-    expect(ai.calls).toBe(2)
-    expect(result.billsProcessed).toBe(2)
   })
 })

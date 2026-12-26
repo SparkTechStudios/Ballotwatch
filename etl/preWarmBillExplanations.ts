@@ -24,6 +24,7 @@ import { getCurrentCongress } from '../shared/congressCalendar.js';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { ETLConfig } from './types.js';
 import { logger, sleep } from './utils.js';
+import { explanationHolds, type StoredExplanation } from '../api/_lib/billSummary.js';
 import {
   explainBill,
   parseBillKey,
@@ -59,12 +60,12 @@ function shouldStop(message: string): boolean {
   return /OpenAI (401|403|429)|insufficient_quota|no credits|not configured/i.test(message);
 }
 
-async function pagedIds(
+async function paged<T>(
   supabase: SupabaseClient,
   build: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: { message: string } | null }>,
-  pick: (row: any) => string
-): Promise<string[]> {
-  const out: string[] = [];
+  pick: (row: any) => T
+): Promise<T[]> {
+  const out: T[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await build(from, from + PAGE - 1);
@@ -84,25 +85,25 @@ async function fetchCandidates(supabase: SupabaseClient, maxBills: number): Prom
 
   // bill_key is unique within a (model, prompt_version) pair, so ordering by
   // it is a total order and offset paging cannot skip rows.
-  const done = new Set(
-    await pagedIds(
+  const done = new Map(
+    await paged(
       supabase,
       (from, to) =>
         supabase
           .from('bill_explanations')
-          .select('bill_key')
+          .select('bill_key, bill_title, source_kind, explanation')
           .eq('model', EXPLAINER_MODEL)
           .eq('prompt_version', EXPLAINER_PROMPT_VERSION)
           .order('bill_key', { ascending: true })
           .range(from, to),
-      (r) => r.bill_key
+      (r): [string, StoredExplanation] => [r.bill_key, r]
     )
   );
   logger.info(`Pre-warm: ${done.size} explanations already written`);
 
   const voted = new Set<string>();
   for (const c of congresses) {
-    const ids = await pagedIds(
+    const ids = await paged(
       supabase,
       (from, to) =>
         supabase
@@ -130,7 +131,9 @@ async function fetchCandidates(supabase: SupabaseClient, maxBills: number): Prom
       if (!data || data.length === 0) break;
       for (const r of data) {
         const id = String(r.id).toLowerCase();
-        if (!r.title || done.has(id) || !parseBillKey(id)) continue;
+        if (!r.title || !parseBillKey(id)) continue;
+        // One that is not shown is written again: for an earlier title, or from no source.
+        if (explanationHolds(r, done.get(id))) continue;
         rows.push({ id, title: r.title, crs_summary: r.crs_summary, introduced_at: r.introduced_at, voted: voted.has(id) });
       }
       if (data.length < PAGE) break;
@@ -227,11 +230,15 @@ export async function preWarmBillExplanations(
       try {
         const out = await explainBill(
           { key: parseBillKey(bill.id), title: bill.title, crsSummary: bill.crs_summary },
-          { congressApiKey: config.congressApiKey, openaiApiKey }
+          { congressApiKey: config.congressApiKey, openaiApiKey, deadline: startedAt + budgetMs }
         );
         for (const u of out.usage || []) {
           result.promptTokens += u.prompt_tokens || 0;
           result.completionTokens += u.completion_tokens || 0;
+        }
+        if (out.status === 'late') {
+          stop = true;
+          break;
         }
         if (out.status === 'no_source') result.noSource++;
         else if (out.status === 'rejected') {

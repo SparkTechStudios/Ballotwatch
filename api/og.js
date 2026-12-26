@@ -123,19 +123,20 @@ export function renderFallback(assets) {
   );
 }
 export function renderCard(assets, data) {
-  const { bill, parsed, tally, question, aiOneLiner } = data;
+  const { bill, parsed, tally, question, summary, summary_source: source } = data;
   const title = clampWords(String(bill.title || "").replace(/,? and for other purposes\.?$/i, ""), 150);
   // A bill that has been voted on shows the count; one that has not shows what it does.
-  const oneLiner = !tally && title.length <= 70 ? clampWords(aiOneLiner, 130) : "";
+  // With these lengths and sizes no title runs into the last lines (10,772 bills measured in December 2026).
+  const oneLiner = !tally && title.length <= 70 ? clampWords(summary, title.length <= 28 ? 130 : 90) : "";
   const chamber = tally?.chamber === "HOUSE" ? "House" : tally?.chamber === "SENATE" ? "Senate" : "";
   const introduced = bill.introduced_at ? `Introduced ${sentenceDate(formatDate(bill.introduced_at))}` : "No votes yet";
   const facts = tally
     ? [question ? clampWords(question, 58) : "", [chamber, sentenceDate(tally.date)].filter(Boolean).join(" \xB7 ")]
-    : [[bill.policy_area, introduced].filter(Boolean).join(" \xB7 ")];
+    : [oneLiner && source !== "crs" ? "Written by AI from the bill\u2019s official text" : "", [bill.policy_area, introduced].filter(Boolean).join(" \xB7 ")];
   return card(
     assets,
     line(`${formatBillNumber(parsed)} \xB7 ${congressOrdinal(parsed.congress)} Congress`, { marginTop: 44 }),
-    box({ marginTop: 14 }, headline(title, [[36, 76], [70, 62], [110, 50], [150, 42]])),
+    box({ marginTop: 14 }, headline(title, oneLiner ? [[28, 76], [46, 62], [70, 50]] : [[36, 76], [70, 62], [110, 50], [150, 42]])),
     oneLiner ? line(oneLiner, { marginTop: 20 }) : null,
     box(
       { marginTop: "auto", flexDirection: "column" },
@@ -192,6 +193,7 @@ export default async function handler(request) {
       const billId = url.searchParams.get("bill");
       const data = billId ? await withTimeout(fetchCardData(billId), DATA_TIMEOUT_MS, "bill") : null;
       element = data ? renderCard(assets, data) : renderFallback(assets);
+      cache = data ? CACHE_OK : CACHE_FALLBACK;
     }
     // Drawn in full before answering, so a card that cannot be drawn becomes
     // the static picture below instead of a broken image kept for a day.

@@ -6,6 +6,7 @@ import {
   sentenceDate,
   clamp,
 } from './_lib/billCard.js'
+import { signedSummary } from './_lib/billSummary.js'
 
 function escapeHtml(s) {
   if (s == null) return ''
@@ -50,11 +51,10 @@ ${FONT_FACE}
 }
 
 function renderHtml(data, origin) {
-  const { bill, parsed, tally, question, aiOneLiner } = data
+  const { bill, parsed, tally, question, summary } = data
   const billNumber = formatBillNumber(parsed)
   const congress = congressOrdinal(parsed.congress)
   const cardDate = sentenceDate(tally?.date || formatDate(bill.introduced_at))
-  const oneLiner = aiOneLiner || ''
   const title = bill.title || billNumber
   const yea = tally?.yea || 0
   const nay = tally?.nay || 0
@@ -77,7 +77,7 @@ function renderHtml(data, origin) {
   const appUrl = `${origin}/bill/${parsed.congress}/${parsed.billType}/${parsed.number}`
   const sourceUrl = bill.source_url || `https://www.congress.gov/bill/${parsed.congress}th-congress/${parsed.billType === 'hr' ? 'house-bill' : parsed.billType === 's' ? 'senate-bill' : `${parsed.billType}-bill`}/${parsed.number}`
 
-  const metaDescription = clamp(oneLiner || `${billNumber}: ${title}`, 200)
+  const metaDescription = signedSummary(data, 200, clamp) || clamp(`${billNumber}: ${title}`, 200)
   const socialTitle = clamp(`${billNumber}: ${title}`, 110)
 
   return `<!doctype html>
@@ -157,7 +157,7 @@ ${FONT_FACE}
   </header>
   <div class="wrap">
     <article>
-      ${oneLiner ? `<p class="one-liner">${escapeHtml(oneLiner)}</p>` : ''}
+      ${summary ? `<p class="one-liner">${escapeHtml(summary)}</p><p class="tally-label">${data.summary_source === 'crs' ? 'Official summary by the Congressional Research Service' : 'Written by AI from the bill’s official text'}</p>` : ''}
 
       <div class="tally-block">
         ${
@@ -214,6 +214,8 @@ export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
     res.status(200).send(renderHtml(data, origin))
   } catch (err) {
-    res.status(500).setHeader('Content-Type', 'text/plain').send(`share render error: ${err.message}`)
+    console.error('[share]', err.message)
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(503).setHeader('Content-Type', 'text/plain; charset=utf-8').send('This page could not be loaded just now. Please try again.')
   }
 }

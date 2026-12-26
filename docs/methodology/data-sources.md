@@ -128,8 +128,8 @@ Caveat: Coverage depends on API availability and project configuration.
 
 ## AI Summaries
 
-Source: Structured bill and vote records, plus OpenAI-backed summarization where
-enabled.
+Source: The official text of each bill, read by an OpenAI model, plus structured
+bill and vote records. Nothing is written from a bill's title.
 
 Used for:
 

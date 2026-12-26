@@ -97,9 +97,10 @@ describe('renderPage', () => {
   })
 
   it('inserts record text containing replacement patterns literally', () => {
-    const tricky = { ...bill, title: "Costs $' and $& and $$ and $1 million", summary: "Appropriates $' for $& projects." }
+    const tricky = { ...bill, title: "Costs $' and $& and $$ and $1 million", crs_summary: "Appropriates $' for $& projects." }
     const html = renderPage(shell, tricky)
     expect(html).toContain("Costs $&#39; and $&amp; and $$ and $1 million")
+    expect(html).toContain('Appropriates $&#39; for $&amp; projects.')
     expect(html.match(/<div id="root">/g)).toHaveLength(1)
     expect(html.match(/<\/head>/g)).toHaveLength(1)
     expect(html.match(/<script type="module"/g)).toHaveLength(1)

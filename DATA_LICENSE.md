@@ -37,7 +37,8 @@ United States (17 U.S.C. § 105). CC0 does not change their status.
   name or logo, and does not imply endorsement.
 - **AI-written text.** Plain-English bill explanations, summaries and other
   generated text are not part of the bulk files, and this dedication does not
-  extend to them, even where the API returns them. (The official CRS summaries
+  extend to them, even where the API returns them. In the API, `summary_source`
+  starts with `ai-` for such a text. (The bill texts and official CRS summaries
   they are written from are federal works.)
 - **Third-party material** that is not in the bulk files, such as member photos
   hosted by others, and campaign-finance data read live from the FEC.

@@ -5,7 +5,8 @@
 import { supabaseAdmin } from './supabase.js'
 import { parseBillId, formatBillNumber } from './billCard.js'
 import { parseRollCallId, deriveResult, resultKind, saneTally, succeeded, tallyFromStats, voteSourceUrl } from './rollCallResult.js'
-import { memberGate, rollCallGate, billGate, explanationMatchesBill, isPlaceholderTitle } from './indexGate.js'
+import { memberGate, rollCallGate, billGate, isPlaceholderTitle } from './indexGate.js'
+import { billSummary, explanationSentence } from './billSummary.js'
 import { getDataUpdatedAt } from './etlMeta.js'
 import { MAX_ROLL_CALL_ROWS, EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION, congressGovMemberUrl, bioguideUrl } from './site.js'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
@@ -300,19 +301,23 @@ export async function getBillPage(billId) {
   if (!parsed) return null
   const id = billId.toLowerCase()
 
-  const [{ data: bill }, { data: rcs }, { data: explanation }, updatedAt] = await Promise.all([
-    supabaseAdmin.from('bills').select('id, title, introduced_at, summary, crs_summary, policy_area, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, updated_at').eq('id', id).maybeSingle(),
+  const [billRes, rcsRes, explanationRes, updatedAt] = await Promise.all([
+    supabaseAdmin.from('bills').select('id, title, introduced_at, crs_summary, policy_area, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, updated_at').eq('id', id).maybeSingle(),
     supabaseAdmin.from('roll_calls').select('id, question, description, voted_at, official_result').eq('bill_id', id).order('voted_at', { ascending: false, nullsFirst: false }),
-    supabaseAdmin.from('bill_explanations').select('paragraphs, bill_title, key_points, source_kind, source_label, source_date, source_url').eq('bill_key', id).eq('model', EXPLANATION_MODEL).eq('prompt_version', EXPLANATION_PROMPT_VERSION).maybeSingle(),
+    supabaseAdmin.from('bill_explanations').select('explanation, paragraphs, bill_title, key_points, source_kind, source_label, source_date, source_url').eq('bill_key', id).eq('model', EXPLANATION_MODEL).eq('prompt_version', EXPLANATION_PROMPT_VERSION).maybeSingle(),
     lastRun(),
   ])
+  const bill = must(billRes, 'bills')
   if (!bill) return null
+  // These two decide whether the page may be indexed.
+  const rcs = must(rcsRes, 'roll_calls')
+  const explanation = must(explanationRes, 'bill_explanations')
 
   const rollCalls = []
   const ids = (rcs || []).map((r) => r.id)
   const statsById = new Map()
   if (ids.length) {
-    const { data: stats } = await supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', ids)
+    const stats = must(await supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', ids), 'roll_call_stats')
     for (const s of stats || []) statsById.set(s.roll_call_id, s)
   }
   for (const r of rcs || []) {
@@ -323,13 +328,9 @@ export async function getBillPage(billId) {
     rollCalls.push({ id: r.id, chamber: meta?.chamber || null, question: r.question, voted_at: r.voted_at, tally: ok ? { yea: t.yea, nay: t.nay } : null, result, resultKind: resultKind(result) })
   }
 
-  const oneLinerCandidate = explanation?.paragraphs?.[0] || null
-  const explanationOk = oneLinerCandidate
-    ? explanationMatchesBill({ explanationTitle: explanation.bill_title, oneLiner: oneLinerCandidate }, bill)
-    : false
-  const oneLiner = explanationOk ? oneLinerCandidate : null
-  const summary = bill.crs_summary || bill.summary || null
-  const gate = billGate({ title: bill.title, hasVote: rollCalls.length > 0, hasSummary: Boolean(summary) })
+  const oneLiner = explanationSentence(bill, explanation)
+  const summary = billSummary(bill, explanation)
+  const gate = billGate({ title: bill.title, hasVote: rollCalls.length > 0, hasSummary: Boolean(summary.summary) })
 
   return {
     kind: 'bill',
@@ -342,13 +343,13 @@ export async function getBillPage(billId) {
     legislative_stage: bill.legislative_stage,
     sponsor: bill.sponsor_bioguide_id ? { id: bill.sponsor_bioguide_id, name: bill.sponsor_name, party: bill.sponsor_party, state: bill.sponsor_state } : null,
     crs_summary: bill.crs_summary,
-    summary,
+    ...summary,
     oneLiner,
-    // Written by AI from the bill's own text (shared/billExplainer.js).
-    explanation: explanationOk
+    // Written by AI from the source it names (shared/billExplainer.js).
+    explanation: oneLiner
       ? { summary: oneLiner, paragraphs: (explanation.paragraphs || []).slice(1), keyPoints: explanation.key_points || [], source: { kind: explanation.source_kind, label: explanation.source_label, date: explanation.source_date, url: explanation.source_url } }
       : null,
-    explanationDiscarded: Boolean(oneLinerCandidate && !explanationOk),
+    explanationDiscarded: Boolean(explanation && !oneLiner),
     source_url: bill.source_url,
     rollCalls,
     indexable: gate.indexable,

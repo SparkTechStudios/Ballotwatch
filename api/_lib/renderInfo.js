@@ -238,7 +238,7 @@ const MCP_URL = `${SITE}/mcp`
 // Mirrors the endpoint cards in DeveloperPortal.jsx.
 const ENDPOINTS = [
   ['GET /api/v1/members', 'The current congressional roster. Filter members and delegates by state, chamber, or party, with photos, contact info, and districts.'],
-  ['GET /api/v1/bills', '10,000+ bills with CRS summaries, source-linked explanations, policy areas, and full status tracking.'],
+  ['GET /api/v1/bills', '10,000+ bills with a summary: the official one, or one AI wrote from the bill’s text. Policy areas and full status tracking.'],
   ['GET /api/v1/members/:id/votes', 'Complete voting history for any member. Joined with bill metadata for context.'],
   ['GET /api/v1/stats', 'Party-alignment statistics, attendance stats, bills by policy area. Pre-computed, fast.'],
   ['GET /api/v1/votes/:rollCallId', 'Full roll call breakdown: every member\'s vote, party splits, pass/fail summary.'],
