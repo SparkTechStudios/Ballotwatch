@@ -62,6 +62,15 @@ describe('findMembersForAddress', () => {
     expect(district.getHouseRepForDistrict).toHaveBeenCalledWith('AK', '0')
   })
 
+  it('needs no Census match where one seat covers the whole place', async () => {
+    district.getCongressionalDistrict.mockResolvedValue(null)
+    district.getSenatorsForState.mockResolvedValue([])
+    for (const state of ['PR', 'DC', 'WY']) {
+      expect(await findMembersForAddress({ street: '1 Main St', state })).toEqual({ state, district: '0', members: [house] })
+    }
+    expect(await findMembersForAddress({ street: '1 Main St', state: 'CA' })).toMatchObject({ district: null, members: [] })
+  })
+
   // REGRESSION: Montana (two districts since 2023) was treated as at-large.
   it('a Wyoming ZIP returns the at-large House member plus both senators', async () => {
     const wyHouse = { bioguideId: 'H2', name: 'Rep, WY', chamber: 'house', state: 'WY', district: '0' }

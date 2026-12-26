@@ -40,6 +40,9 @@ export async function findMembersForAddress(address) {
     }
   }
 
+  // The Census can miss an address. One seat for the whole place needs none.
+  if (district == null && hasOneSeat(state)) district = '0'
+
   if (!state) return null
   const members = await findMembersForDistrict(state, district)
   return { state, district, members }

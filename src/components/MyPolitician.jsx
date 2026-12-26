@@ -37,6 +37,7 @@ function MyPolitician() {
   const [loadingSenators, setLoadingSenators] = useState(false)
   const [error, setError] = useState(null)
   const [hasSearched, setHasSearched] = useState(!!savedAddress?.state)
+  const [place, setPlace] = useState(null) // the address looked up, in the state it lies in
   const [favorites, setFavorites] = useState([])
   const [services, setServices] = useState(new Map()) // which favorites still serve
   // The newest lookup. Clearing the address or leaving the page ends the one
@@ -96,6 +97,7 @@ function MyPolitician() {
     setLoadingSenators(true)
     setError(null)
     setHasSearched(true)
+    setPlace(null)
     setHouseRep(null)
     setSenators([])
 
@@ -128,6 +130,7 @@ function MyPolitician() {
         }
       }
 
+      setPlace({ ...data, state: resolvedState })
       let found = null
       let failed = false
 
@@ -164,8 +167,13 @@ function MyPolitician() {
 
       await Promise.all([housePromise, senatePromise])
       if (ended()) return
-      if (!found && failed) countLookupError(by)
-      else countLookup(by, found)
+      if (!found && failed) {
+        setError('We could not load your representatives. Please try again.')
+        countLookupError(by)
+        return
+      }
+      if (!found && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
+      countLookup(by, found)
 
     } catch (err) {
       if (ended()) return
@@ -188,6 +196,7 @@ function MyPolitician() {
     setLoadingSenators(false)
     clearUserAddress()
     setFormData({ street: '', city: '', state: '', zip: '' })
+    setPlace(null)
     setHouseRep(null)
     setSenators([])
     setHasSearched(false)
@@ -196,9 +205,9 @@ function MyPolitician() {
 
   const isLoading = loadingHouse || loadingSenators
   const note = hasSearched && !isLoading ? memberListNote() : ''
-  const hasResults = houseRep || senators.length > 0 || note
+  const hasResults = place && (houseRep || senators.length > 0 || note)
   // The District of Columbia and the territories send a delegate and no senators.
-  const hasSenators = !isDelegateJurisdiction(formData.state) || senators.length > 0
+  const hasSenators = !isDelegateJurisdiction(place?.state)
 
   return (
     <div className="my-politician">
@@ -248,7 +257,7 @@ function MyPolitician() {
         <div className="representatives-results">
           <h2>Your Representatives</h2>
           <p className="results-subtitle">
-            Representing {formData.street}{formData.city ? `, ${formData.city}` : ''}, {formData.state} {formData.zip}
+            Representing {place.street}{place.city ? `, ${place.city}` : ''}, {place.state} {place.zip}
           </p>
           {note && <p className="results-subtitle">{note}</p>}
 

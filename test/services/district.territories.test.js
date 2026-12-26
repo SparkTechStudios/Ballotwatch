@@ -30,17 +30,18 @@ describe('a ZIP in a place with a delegate', () => {
     ['00601', 'PR', 'H001103'], ['00901', 'PR', 'H001103'], ['00802', 'VI', 'P000610'], ['96799', 'AS', 'R000600'],
     ['96910', 'GU', 'M001219'], ['96932', 'GU', 'M001219'], ['96950', 'MP', 'K000404'],
   ])('%s names the delegate of %s without asking the ZIP service', async (zip, state, id) => {
-    expect(await getDistrictFromAddress(zip)).toEqual({ state, district: '0', fullAddress: zip })
+    expect(await getDistrictFromAddress(zip)).toEqual({ state, district: '0' })
     const found = await findMembersForAddress({ zip })
     expect([found.state, found.district, found.members.map((m) => m.bioguideId)]).toEqual([state, '0', [id]])
     expect(get).not.toHaveBeenCalled()
   })
 
-  it('takes no house number for a ZIP code', async () => {
-    for (const address of ['96910 Main St, Portland, OR 97201', '00901 Main St, Portland, Oregon']) {
-      expect(await getDistrictFromAddress(address)).toEqual({ state: 'OR', district: null, needsDistrict: true })
+  it('takes a ZIP code on its own, never a house number out of an address', async () => {
+    for (const address of ['96910 Main St, Portland, OR 97201', '20001 Main St', 'Portland, OR', '']) {
+      expect(await getDistrictFromAddress(address)).toBeNull()
     }
-    expect(await getDistrictFromAddress(' 00901-1234 ')).toMatchObject({ state: 'PR', district: '0' })
+    expect(get).not.toHaveBeenCalled()
+    expect(await getDistrictFromAddress(' 00901-1234 ')).toEqual({ state: 'PR', district: '0' })
   })
 
   it('names the delegate of the District of Columbia', async () => {
