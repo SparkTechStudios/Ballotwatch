@@ -123,7 +123,7 @@ export interface IntroducedBillsResult {
   routings: BillCommitteeRouting[];
   cosponsors: BillCosponsor[];
   unknownCommitteeCodes: Array<{ committee_code: string; subcommittee_code: string | null }>;
-  /** When Congress last changed the record of each bill that was read as a whole, for rememberDates (billFacts.ts). */
+  /** When Congress last changed the record of each bill that was read, for rememberDates (billFacts.ts). */
   dates: Map<string, number>;
   stats: {
     listed: number;
@@ -316,6 +316,8 @@ export async function extractIntroducedBills(
           policyArea = d.policyArea?.name?.trim() || null;
           sponsor = d.sponsors?.[0] || null;
           stats.detailed++;
+          const changed = Date.parse(d.updateDate ?? '');
+          if (changed) dates.set(id, changed);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -324,10 +326,11 @@ export async function extractIntroducedBills(
         if (stats.errors.length < 20) stats.errors.push(`detail ${id}: ${message}`);
       }
 
-      // Optional sub-fetches. The daily ETL keeps these on; the historical
+      // Optional sub-fetches, not without the detail: only that says how new they
+      // are, and whether there are any. The daily ETL keeps these on; the historical
       // bill backfill can disable them so bill visibility is not blocked by
       // much larger routing/cosponsor call volume.
-      if (includeCommittees && (!d || d.committees) && !outOfTime()) {
+      if (includeCommittees && d?.committees && !outOfTime()) {
         try {
           billCommittees = await fetchAll(
             `/bill/${congressNum}/${typeLower}/${number}/committees`,
@@ -339,7 +342,7 @@ export async function extractIntroducedBills(
         }
       }
 
-      if (includeCosponsors && (!d || d.cosponsors) && !outOfTime()) {
+      if (includeCosponsors && d?.cosponsors && !outOfTime()) {
         try {
           billCosponsors = await fetchAll(
             `/bill/${congressNum}/${typeLower}/${number}/cosponsors`,
@@ -350,9 +353,6 @@ export async function extractIntroducedBills(
           logger.debug(`Cosponsors fetch failed for ${id}: ${message}`);
         }
       }
-
-      const changed = Date.parse(d?.updateDate ?? '');
-      if (d && changed && (!d.committees || billCommittees) && (!d.cosponsors || billCosponsors)) dates.set(id, changed);
     } else if (!timeLeft) {
       skippedForTime++;
     } else {

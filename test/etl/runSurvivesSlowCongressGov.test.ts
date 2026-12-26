@@ -228,8 +228,8 @@ describe('daily ETL with a slow Congress.gov', () => {
       'bill list 119',
       'bill files 119',
       'introduced bills',
-      'load bills',
       'dates 119',
+      'load bills',
       'crs',
       'pre-warm',
     ])
@@ -254,7 +254,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'dates 119', 'crs', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'dates 119', 'load bills', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
@@ -285,10 +285,10 @@ describe('daily ETL with a slow Congress.gov', () => {
 
   // The last bills of the 119th Congress are signed in January 2027.
   it.each([
-    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'dates 119'], 119],
-    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
-    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
-    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120'], 120],
+    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'dates 119', 'load bills'], 119],
+    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'dates 120', 'load bills', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'dates 120', 'load bills', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'dates 120', 'load bills'], 120],
   ])('at %s it reads the bills of the Congress that sits, and in its first weeks those of the one before', async (now, events, sitting) => {
     vi.setSystemTime(new Date(now))
     const { runETLPipeline } = await import('../../etl/run.js')
@@ -318,7 +318,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     const at = state.events.indexOf('bill files 119')
-    expect(state.events.slice(at, at + 3)).toEqual(['bill files 119', 'introduced bills', 'load bills'])
+    expect(state.events.slice(at, at + 4)).toEqual(['bill files 119', 'introduced bills', 'dates 119', 'load bills'])
     expect(state.events.at(-1)).toBe('pre-warm')
     expect(state.introOptions!.inFiles).toBeUndefined()
     expect(state.marked).toBe(1)
@@ -334,7 +334,6 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.marked).toBe(1)
     expect(result.success).toBe(false)
     expect(result.errors).toContain('Routings upsert error: timeout')
-    expect(state.events).not.toContain('dates 119')
   })
 
   it('carries on past a bills write that throws: CRS and pre-warm run and the votes are marked fresh', async () => {

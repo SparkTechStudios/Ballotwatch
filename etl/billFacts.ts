@@ -111,9 +111,13 @@ async function writeDates(db: SupabaseClient, congress: number, dates: ReadonlyM
   });
 }
 
-/** Remembers how new the records are that were just written. Only after the rows, so that a run that broke off reads them all again. */
+/**
+ * Remembers how new the records are whose rows are about to be written. Before the
+ * rows, because a run can break off: then the same records are read again, and an
+ * older one never takes the place of the rows that got there.
+ */
 export async function rememberDates(db: SupabaseClient, congress: number, dates: ReadonlyMap<string, number>): Promise<void> {
-  if (!dates.size) return;
+  if (!dates.size || congress < FIRST_CONGRESS) return;
   const known = await readDates(db, congress);
   for (const [id, date] of dates) known.set(id, Math.max(date, known.get(id) ?? 0));
   await writeDates(db, congress, known);
@@ -338,18 +342,18 @@ function unknownCodes(plan: Plan): Row[] {
 /**
  * Bills before their cosponsors and committees, which point at them. The list of
  * unknown committees comes first: they are known by the new rows of this plan, so
- * a run that broke off after those would never name them. The dates come last.
+ * a run that broke off after those would never name them. So do the dates.
  */
 export async function writePlan(db: SupabaseClient, plan: Plan): Promise<void> {
   const outside = TABLES.flatMap((table) => plan.changes[table].map(({ row }) => row[KEYS[table][0]]!)).find((id) => !id.startsWith(`${plan.congress}-`));
   if (outside) throw new Error(`nothing written: ${outside} is not a bill of Congress ${plan.congress}`);
+  await rememberDates(db, plan.congress, plan.dates);
   const codes = unknownCodes(plan);
   if (codes.length) {
     const { error } = await db.from('unknown_committee_codes').upsert(codes, { onConflict: 'committee_code,subcommittee_code', ignoreDuplicates: true });
     if (error) throw new Error(`unknown_committee_codes: ${error.message}`);
   }
   for (const table of TABLES) await save(db, table, plan.changes[table].map((c) => c.row));
-  await rememberDates(db, plan.congress, plan.dates);
 }
 
 const some = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}`;

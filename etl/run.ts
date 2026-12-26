@@ -468,6 +468,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       reportValidation(introPayload, result);
       logger.info('=== LOAD PHASE (bills) ===');
       try {
+        // First, so that tomorrow's files put nothing older in the place of what gets there.
+        if (!config.dryRun) await rememberDates(billsDb, billCongress, introDates);
         const billsLoad = await loadToSupabase(introPayload, config);
         billsLoadErrors = billsLoad.errors.length;
         result.loadResult = combineLoadResults(loadResult, billsLoad);
@@ -477,8 +479,6 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
           routingsUpserted: billsLoad.billCommitteeRoutingsUpserted ?? 0,
           cosponsorsUpserted: billsLoad.billCosponsorsUpserted ?? 0,
         });
-        // So that tomorrow's files put nothing older in their place.
-        if (!config.dryRun && !billsLoadErrors) await rememberDates(billsDb, billCongress, introDates);
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);
         billsLoadErrors = 1;

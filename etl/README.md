@@ -334,8 +334,8 @@ bills that changed between the files of December 25 and 26, 2026, and no date we
 back. `etl_metadata` keeps, under `bill_dates_119`, the date of the record that each
 bill's rows come from, from the files or from the API. A bill whose record in the
 files is older than that is left as it is, and the API step asks for it if it
-changed in the last days. The dates are written after the rows, so a run that broke
-off reads everything again.
+changed in the last days. The dates are written before the rows. So when a run
+breaks off, the next one reads the same records again, and never an older one.
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for

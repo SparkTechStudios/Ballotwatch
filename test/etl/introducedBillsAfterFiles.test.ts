@@ -75,14 +75,20 @@ it('reads every cosponsor, not the first 20', async () => {
 })
 
 // For the next night: a file with an older record of the bill must not take its place.
-it('says how new the record of a bill is, but only when all of it was read', async () => {
-  const datesOf = async () => Object.fromEntries((await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })).dates)
-  const [three, four] = ['2026-12-25T05:01:00Z', '2026-12-25T04:00:00Z'].map(Date.parse)
-  expect(await datesOf()).toEqual({ '119-hr-3': three, '119-hr-4': four })
-  for (const part of ['/committees', '/cosponsors']) {
-    api.broken = part
-    expect(await datesOf()).toEqual({ '119-hr-4': four })
-  }
+it('says how new each record is, also when only a part of it could be read', async () => {
+  const read = () => extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  const dates = new Map([['119-hr-4', Date.parse('2026-12-25T04:00:00Z')], ['119-hr-3', Date.parse('2026-12-25T05:01:00Z')]])
+  expect((await read()).dates).toEqual(dates)
+  api.broken = '/cosponsors'
+  const part = await read()
+  expect([part.dates, part.routings.length, part.cosponsors.length]).toEqual([dates, 1, 0])
+})
+
+it('leaves out the committees and cosponsors of a bill when nobody can say how new they are', async () => {
+  api.broken = '/hr/3'
+  const { bills, routings, cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  expect(asked().filter((endpoint) => /hr\/3\//.test(endpoint))).toEqual([])
+  expect([bills.length, routings.length, cosponsors.length, [...dates.keys()]]).toEqual([2, 0, 0, ['119-hr-4']])
 })
 
 it('starts no request after the time limit, not even for the rest of a list', async () => {
@@ -92,7 +98,7 @@ it('starts no request after the time limit, not even for the rest of a list', as
   const { cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES, deadline: Date.now() + 11_500 })
   expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params.offset)).toEqual([0])
   expect(cosponsors).toEqual([])
-  expect([...dates.keys()]).toEqual(['119-hr-4'])
+  expect([...dates.keys()]).toEqual(['119-hr-4', '119-hr-3'])
 })
 
 it.each([['a new Congress has none yet', new Map()], ['they could not be read', undefined]])('asks for every bill of these days when %s', async (_why, inFiles) => {

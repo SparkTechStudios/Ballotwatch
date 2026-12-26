@@ -179,7 +179,7 @@ describe('the first fill', () => {
   // It is known by the new rows, so a run that broke off after them would never name it.
   it('writes down the subcommittees our glossary does not know, once, before their rows', async () => {
     await fill()
-    expect(writes().map((w) => w.table)).toEqual(['unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings', 'etl_metadata'])
+    expect(writes().map((w) => w.table)).toEqual(['etl_metadata', 'unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings'])
     await fill(files({ hr: [numbered(bill('committees'), 4000)] }))
     expect(await query(pg, 'SELECT committee_code, subcommittee_code, occurrence_count FROM unknown_committee_codes ORDER BY 1')).toEqual([
       { committee_code: 'HSII00', subcommittee_code: 'HSII10', occurrence_count: 1 },
@@ -301,17 +301,35 @@ describe('a night', () => {
     expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-07-13', null])
   })
 
-  it('remembers how new each record was, once its rows are written', async () => {
+  it('remembers how new each record was', async () => {
     await night(PUBLISHED, { dryRun: true })
-    await pg.exec('ALTER TABLE bill_committee_routings ADD CONSTRAINT broken CHECK (false) NOT VALID')
-    await expect(night()).rejects.toThrow('bill_committee_routings: ')
     expect(await datesOf()).toEqual({})
-    await pg.exec('ALTER TABLE bill_committee_routings DROP CONSTRAINT broken')
     await night()
     expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-01-28T09:05:39Z'), '119-sres-499': Date.parse('2026-08-17T21:25:40Z') })
     // The same record says the same, and a later one may bring only a later date.
     await night(files({ hr: [changedOn(bill('ordinary'), '2026-12-24')] }))
     expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-sres-499': Date.parse('2026-08-17T21:25:40Z') })
+  })
+
+  // H.R. 8875 went from "Markup By" to "Reported By" between two days of files.
+  it('goes on after a night that broke off, and never with an older record', async () => {
+    const [older, newer] = [changedOn(bill('withdrawn').replace('<bioguideId>C001047<', '<bioguideId>C009999<'), '2026-08-01'), bill('withdrawn')]
+    const broken = 'ALTER TABLE bill_committee_routings ADD CONSTRAINT broken CHECK (false) NOT VALID'
+    await pg.exec(broken)
+    await expect(night(files({ hr: [bill('committees')], sres: [newer] }))).rejects.toThrow('bill_committee_routings: ')
+    const half = await cosponsorsOf('119-sres-499')
+    expect(half).toContainEqual(['C001047', '2026-07-29', null])
+    await pg.exec('ALTER TABLE bill_committee_routings DROP CONSTRAINT broken')
+    await night(files({ hr: [bill('committees')], sres: [older] }))
+    expect(await cosponsorsOf('119-sres-499')).toEqual(half)
+    expect(await committeesOf('119-hr-3924')).toHaveLength(6)
+  })
+
+  it('writes nothing when it cannot remember how new the records are', async () => {
+    await pg.exec('ALTER TABLE etl_metadata ADD CONSTRAINT broken CHECK (false)')
+    const before = await everything()
+    await expect(night()).rejects.toThrow('etl_metadata: ')
+    expect(await everything()).toEqual(before)
   })
 
   it('knows how new a bill is that came over the API', async () => {
@@ -321,6 +339,9 @@ describe('a night', () => {
     // An older date never takes the place of a newer one.
     await rememberDates(db, 119, new Map([['119-hr-3625', 5], ['119-hr-1', 7]]))
     expect(await datesOf()).toEqual({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-hr-1': 7 })
+    // Of the Congresses before, nobody keeps these facts.
+    await rememberDates(db, 118, new Map([['118-hr-3625', 7]]))
+    expect(await datesOf(118)).toEqual({})
   })
 
   it('writes nothing when nothing changed, and nothing in a dry run', async () => {
