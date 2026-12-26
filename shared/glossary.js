@@ -181,7 +181,7 @@ export const GLOSSARY = {
   veto: {
     term: 'Veto',
     group: 'bills',
-    def: 'The President\'s refusal to sign a bill. Congress can still make it law if two-thirds of both the House and the Senate vote to override.',
+    def: 'The President\'s formal rejection of a bill. Congress can still make it law if two-thirds of both the House and the Senate vote to override.',
   },
   officialSummary: {
     term: 'Official summary',

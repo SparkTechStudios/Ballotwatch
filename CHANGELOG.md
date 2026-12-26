@@ -3,6 +3,14 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.3] - 2026-12-26
+
+### Fixed
+
+- The glossary says how a bill becomes law without a signature, as H.R. 6644 did on July 11, 2026. It said that the President had signed every law, or Congress had overridden a veto.
+- "Passed" and "Passed both chambers" are two entries. "Cloture" says that ending debate on a nomination needs a simple majority; 60 votes are for bills.
+- "Congress In One Minute" names the delegates of the District of Columbia and the territories, who have no senators.
+
 ## [0.16.5.2] - 2026-12-26
 
 ### Changed
