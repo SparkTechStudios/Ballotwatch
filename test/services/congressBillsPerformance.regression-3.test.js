@@ -37,7 +37,7 @@ beforeEach(() => {
   mocks.supabaseIn.mockReset()
   localStorage.clear()
   mocks.supabaseFrom.mockReturnValue({
-    select: vi.fn(() => ({ in: mocks.supabaseIn })),
+    select: vi.fn(() => ({ is: () => ({ in: mocks.supabaseIn }) })),
   })
 })
 
@@ -52,6 +52,7 @@ describe('Congress bills request fan-out regression', () => {
         sponsor_name: 'Alex Example',
         sponsor_party: 'D',
         sponsor_state: 'CA',
+        cosponsors: [{ count: 342 }],
       }],
       error: null,
     })
@@ -82,6 +83,7 @@ describe('Congress bills request fan-out regression', () => {
       bioguideId: 'A000001',
       fullName: 'Alex Example',
     })])
+    expect(firstResult.bills.map((b) => b.cosponsors?.count)).toEqual([342, undefined])
   })
 
   it('keeps the bill list usable when the sponsor batch is unavailable', async () => {

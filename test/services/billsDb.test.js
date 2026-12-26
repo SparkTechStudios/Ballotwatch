@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  */
 
 const supabaseCalls = []
+let answer = []
 
 vi.mock('../../src/lib/supabase', () => {
   function makeChain(tableName) {
@@ -39,9 +40,13 @@ vi.mock('../../src/lib/supabase', () => {
         supabaseCalls.push({ op: 'or', table: tableName, filter })
         return chain
       },
+      is(col, val) {
+        supabaseCalls.push({ op: 'is', table: tableName, col, val })
+        return chain
+      },
       order() { return chain },
       limit() {
-        return Promise.resolve({ data: [], error: null })
+        return Promise.resolve({ data: answer, error: null })
       },
       range(from, to) {
         supabaseCalls.push({ op: 'range', table: tableName, from, to })
@@ -72,6 +77,21 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     const { cols } = supabaseCalls.find((c) => c.op === 'select' && c.table === 'bills')
     expect(cols.split(', ')).toContain('title')
     expect(cols.split(', ')).not.toContain('summary')
+  })
+
+  it('counts who signed on and did not withdraw, except under the cosponsor filter', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    answer = [{ id: '119-hr-10', cosponsors: [{ count: 342 }] }, { id: '119-hr-1', cosponsors: [{ count: 0 }] }, { id: '119-hr-3' }]
+    const found = await searchBillsInDb({ query: 'H.R. 1' })
+    expect(found.map((b) => [b.id, b.cosponsors?.count, b.exact])).toEqual([['119-hr-10', 342, undefined], ['119-hr-1', 0, true], ['119-hr-3', undefined, undefined]])
+    expect(supabaseCalls.find((c) => c.op === 'select').cols).toContain('cosponsors:bill_cosponsors(count)')
+    expect(supabaseCalls.filter((c) => c.op === 'is')).toEqual([{ op: 'is', table: 'bills', col: 'cosponsors.withdrawn_at', val: null }])
+
+    // PostgREST cannot tell a filter on the same table joined twice apart.
+    supabaseCalls.length = 0
+    await searchBillsInDb({ cosponsorBioguideId: 'W000817' })
+    expect(supabaseCalls.find((c) => c.op === 'select').cols).not.toContain('(count)')
+    answer = []
   })
 
   it('plain query → no sponsor filter, no inner join', async () => {
@@ -105,6 +125,8 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     )
     expect(cosponsorEq).toBeDefined()
     expect(cosponsorEq.val).toBe('O000172')
+    // Somebody who withdrew is no cosponsor any more.
+    expect(supabaseCalls.filter((c) => c.op === 'is')).toEqual([{ op: 'is', table: 'bills', col: 'bill_cosponsors.withdrawn_at', val: null }])
   })
 
   it('combined sponsor + cosponsor filter (intersection)', async () => {

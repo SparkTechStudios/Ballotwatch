@@ -352,7 +352,8 @@ function BillsPage() {
     } else if (sort === 'number') {
       sorted.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0))
     }
-    return sorted
+    // The bill whose number was searched for stands above the titles that mention it.
+    return sorted.sort((a, b) => Boolean(b.exact) - Boolean(a.exact))
   }, [bills, statusFacet, policyFacet, chamberFacet, sort])
 
   // "Load more" shows the next rows of what was read, then reads on. With a
@@ -568,7 +569,9 @@ function BillsPage() {
         <main className="results">
           <div className="results-bar">
             <div className="results-count">
-              Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
+              {/* The bills from before can be of another Congress than the one asked for. */}
+              {!searching && <>Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · </>}
+              <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
               {found && found === searchTerm.trim() && !searching && <span className="results-filter"> matching "{found}"</span>}
               {!isSearching && searchTerm.trim() && <span className="results-filter"> · type two or more characters to search</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
@@ -589,7 +592,7 @@ function BillsPage() {
           {displayedBills.length > 0 ? (
             <>
               {/* Until the answer is here these are still the bills from before. */}
-              <div className="bill-list" aria-busy={searching}>
+              <div className="bill-list" aria-busy={searching} inert={searching ? '' : undefined}>
                 {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}

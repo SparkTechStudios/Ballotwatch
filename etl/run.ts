@@ -20,20 +20,21 @@
  *   ETL_DRY_RUN              - Optional: Set to 'true' for dry run mode
  */
 
-import { getCurrentCongress } from '../shared/congressCalendar.js';
+import { getCurrentCongress, getSeatedCongress } from '../shared/congressCalendar.js';
 import type { ETLRunResult, ETLConfig, TransformedData, Bill } from './types.js';
 import type { LoadResult } from './types.js';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { extractRecentVotes, type VoteExtractReport } from './extractHouseVotes.js';
-import { extractIntroducedBills } from './extractIntroducedBills.js';
+import { extractIntroducedBills, listBills, type ListedBills } from './extractIntroducedBills.js';
 import { transformVoteData, validateTransformedData, getTransformStats } from './transform.js';
 import { loadToSupabase, checkTablesExist, getExistingCounts, mergeIntroducedBill } from './load.js';
 import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
 import { syncMemberTerms } from './memberTerms.js';
+import { isNewCongress, readDates, rememberDates, syncBillFacts } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -121,6 +122,10 @@ export async function markLastSuccessfulRun(
  * line, rather than by GitHub's cancel at timeout-minutes.
  */
 export const WATCHDOG_GRACE_MINUTES = 15;
+
+/** The list of all bills takes about a minute, and so do their bulk files. These are for a slow server. */
+const BILL_LIST_BUDGET_MINUTES = 10;
+const BILL_FILES_BUDGET_MINUTES = 10;
 
 /**
  * ETL_TIME_LIMITS=off turns every deadline and the watchdog off. For runs
@@ -373,20 +378,52 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     }
 
     // ===========================================
+    // BILL FILES PHASE
+    // ===========================================
+    // The facts of every bill of one Congress: Congress.gov's own list, and then
+    // Congress's bulk files (billFacts.ts). A failure is a warning: the next phase
+    // then asks Congress.gov as if there were no files, and the next run tries again.
+    const within = (minutes: number) => (timeLimitsOn() ? Math.min(Date.now() + minutes * 60_000, jobDeadline) : undefined);
+    const billsDb = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const updateBills = async (congress: number): Promise<{ list: ListedBills; inFiles?: Set<string> }> => {
+      logger.info(`=== BILL FILES PHASE (Congress ${congress}) ===`);
+      const { bills: list, errors } = await listBills(config, { congress, deadline: within(BILL_LIST_BUDGET_MINUTES) });
+      result.errors.push(...errors.slice(0, 5));
+      try {
+        return { list, inFiles: await syncBillFacts(billsDb, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) }) };
+      } catch (filesError) {
+        const message = filesError instanceof Error ? filesError.message : String(filesError);
+        result.errors.push(`Bill files: ${message}`);
+        logger.warn(`Bill files not used: ${message}`);
+        return { list };
+      }
+    };
+    // The Congress that sits: the run in the night before noon on January 3 is the last one of the old Congress.
+    const billCongress = getSeatedCongress(startTime);
+    const { list, inFiles } = await updateBills(billCongress);
+
+    // ===========================================
     // INTRODUCED BILLS PHASE
     // ===========================================
-    // Runs every ETL execution — see extractIntroducedBills.ts. A bill the vote
+    // What changed since the files saw it: see extractIntroducedBills.ts. A bill the vote
     // feed also produced is merged (sponsor, stage, real title) and written
     // again; the loader keeps any stored title and dates (mergeBillRow). A
     // failure here must not break the vote pipeline, so it's fully isolated.
     logger.info('=== INTRODUCED BILLS PHASE ===');
     let introPayload: TransformedData | null = null;
+    let introDates: ReadonlyMap<string, number> = new Map();
     try {
       const introDeadline = timeLimitsOn()
         ? Math.min(Date.now() + minutesFromEnv('ETL_INTRO_BILLS_BUDGET_MINUTES', 25) * 60_000, jobDeadline)
         : Number.POSITIVE_INFINITY;
       const intro = await extractIntroducedBills(config, {
-        congress: getCurrentCongress(startTime),
+        congress: billCongress,
+        list,
+        inFiles,
+        // Without them nobody can tell an older answer from a newer one, so then this waits for the next night.
+        known: await readDates(billsDb, billCongress),
         deadline: introDeadline,
       });
       const introBills = new Map<string, Bill>();
@@ -408,6 +445,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         billCosponsors: intro.cosponsors,
         unknownCommitteeCodes: intro.unknownCommitteeCodes,
       };
+      introDates = intro.dates;
 
       logger.info('Introduced bills merged', intro.stats);
       if (intro.stats.errors.length > 0) {
@@ -432,6 +470,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       reportValidation(introPayload, result);
       logger.info('=== LOAD PHASE (bills) ===');
       try {
+        // First, so that tomorrow's files put nothing older in the place of what gets there.
+        if (!config.dryRun) await rememberDates(billsDb, billCongress, introDates, { part: true });
         const billsLoad = await loadToSupabase(introPayload, config);
         billsLoadErrors = billsLoad.errors.length;
         result.loadResult = combineLoadResults(loadResult, billsLoad);
@@ -441,6 +481,10 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
           routingsUpserted: billsLoad.billCommitteeRoutingsUpserted ?? 0,
           cosponsorsUpserted: billsLoad.billCosponsorsUpserted ?? 0,
         });
+        // After an error, or when this cannot be saved, they are only asked for again.
+        if (!config.dryRun && !billsLoadErrors) {
+          await rememberDates(billsDb, billCongress, introDates).catch((error) => logger.warn('Bills: not marked as read', error));
+        }
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);
         billsLoadErrors = 1;
@@ -448,6 +492,9 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         logger.error('Bills load failed, continuing', billsLoadError);
       }
     }
+
+    // The last bills of a Congress are signed in the weeks after it.
+    if (isNewCongress(billCongress, startTime)) await updateBills(billCongress - 1);
 
     // ===========================================
     // CRS SUMMARY PHASE

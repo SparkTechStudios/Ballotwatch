@@ -61,7 +61,7 @@ Normalizes raw API data to our database schema.
 |-----------|----------|----------------|
 | (computed) | `id` | `{congress}-{type}-{number}` e.g., "118-hr-1234" |
 | `bill.title` | `title` | Direct; a vote-derived record carries a stub like `HR 1` until the bill detail is fetched |
-| `bill.introducedDate` | `introduced_at` | ISO date string, or null until the bill detail has been fetched (never guessed) |
+| `bill.introducedDate` | `introduced_at` | ISO date string, or null until the bill files or the bill detail have it (never guessed) |
 | (none) | `summary` | Not read or written any more. Until December 2026 it held summaries AI guessed from the title |
 | (computed) | `source_url` | Congress.gov bill URL |
 
@@ -298,6 +298,75 @@ back. On December 25, 2026 there were 2,443 summaries, and up to 50 more for
 each run of the old step since; there were 9,394 explanations, and nothing
 writes such rows any more.
 
+`etl/billFacts.ts` keeps the facts of every bill of this Congress right: title,
+day of introduction, policy area, stage, sponsor, cosponsors and committees. They
+come from the bill status files Congress publishes in bulk on
+https://www.govinfo.gov/bulkdata/BILLSTATUS (free, no key), eight zips with one XML
+file per bill. It reads one zip after another, compares each bill with the
+database and writes only what differs. The nightly run does this for the Congress
+that sits.
+
+Two facts change in place, and a file can have them wrong for a long time: the title
+and the stage. On December 25, 2026 the files of 1,137 bills were older than what
+Congress.gov listed, one of them by 585 days. So the nightly run takes these two
+from Congress.gov's own list (`listBills` in `extractIntroducedBills.ts`), and a
+bill that is not in the list keeps what we have.
+
+The first fill is run by hand, and until it has run the nightly run writes nothing.
+It has no list, so it fills in a missing title or stage and leaves the others to the
+next night:
+
+```bash
+npx tsx --env-file=.env etl/billFacts.ts                 # look: counts and examples per kind of change
+npx tsx --env-file=.env etl/billFacts.ts --write         # save what it takes to undo to a file here, then write
+npx tsx --env-file=.env etl/billFacts.ts --undo <file>   # take that back
+```
+
+Looking needs `SUPABASE_URL` and any key that can read; writing needs
+`SUPABASE_SERVICE_ROLE_KEY`. Do not write while the daily run is going. It never
+puts nothing in the place of a fact, and never touches a summary; a second run
+changes nothing. It never deletes a row either. Congress does correct its record: on
+December 18, 2025 H.R. 4935 got a cosponsor under another member's name. Such a row
+stays, and the log names it ("not in the files, left as they are").
+
+Every change moves the date of a bill's record (`updateDate`): it did for all 327
+bills that changed between the files of December 25 and 26, 2026, and no date went
+back. `etl_metadata` keeps, under `bill_dates_119`, the date of the record that each
+bill's rows come from, from the files or from the API. A bill whose record in the
+files is older than that is left as it is, and the API step asks for it. The dates
+are written before the rows, half a millisecond early, and exactly once all rows are
+there. So when a run breaks off, or a part of a bill could not be read, the same
+record is still new to the next run, and an older one is not. A record in the files
+or an answer of the API is such a part when it lacks what every bill has (a title, a
+sponsor, a day of introduction, a date), when a list does not add up to
+Congress.gov's own counts, or when an entry of it leaves something open that we take
+from it, such as the day a member signed on. Then the API is asked for the bill again,
+in the same night when it was the file. What such a list or entry leaves open changes
+nothing that is stored. A committee we do not have yet gets what the import wrote
+before December 2026 until then (`guess` in `billRows.ts`).
+
+It stops with nothing written (`reasonToStop`) when a file is missing, cut
+off, of another Congress or lacks more than a tenth of the bills we have had for
+two weeks, when more than 25 bills would get another sponsor, and at night also when
+it would write more than two busy weeks do (5,000 bills, 10,000 cosponsors, 2,000
+committees). The log then says to run the look. A bill whose XML cannot be read, or
+that has a date that does not exist, stays as it is and is named. More than ten in
+one file, and the file is wrong.
+
+A new Congress has no files in its first days, and small ones after that. For 60
+days that is no error, and the API step brings every new bill. In the same 60 days
+the nightly run goes on with the Congress before it, whose last bills become law in
+January.
+
+`etl/billRows.ts` has the one rule from Congress.gov's lists of committees and
+cosponsors to our rows, for the files and the API alike. A committee keeps its
+own row when it has subcommittees, `referred_at` is the day it got the bill (in
+Washington), and `activity_type` is the last thing it did. A committee that only
+held a hearing on a bill, or wrote a letter about it, never had it and gets no
+row. In four bills of the 119th Congress a committee is named without any step,
+because a subcommittee of it held a hearing: no row either. Those four are asked for
+every night, since a lost list would look the same.
+
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
 full archive plus the current Congress, with `manifest.json` and a
@@ -338,12 +407,23 @@ providers stops starting new work by a deadline:
    `last_successful_run`.
 4. Bring the dates in `member_congress_terms` in line with the public list of
    members (`memberTerms.ts`). A failure is a warning; the votes are already in.
-5. List bills introduced or updated in the last 100 days and fetch their
-   details, then write them with routings and cosponsors. No new Congress.gov
-   request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a
-   failed request is not retried past it. Bills listed but not yet detailed
-   are written with list-only data; the CRS step fills them in later.
-6. CRS summaries, then explanation pre-warm (its own 20-minute budget).
+5. Read Congress.gov's own list of the bills of the Congress that sits
+   (`listBills` in `extractIntroducedBills.ts`): 88 requests in December 2026, about
+   a minute, at most ten. On January 3 the run before noon is the last one for the
+   old Congress.
+6. Compare every bill with Congress's bill status files and write what differs
+   (`billFacts.ts`), with the title and the stage from the list. It takes about a
+   minute and may take ten. A failure is a warning. In the first 60 days of a
+   Congress, steps 5 and 6 run again after step 7, for the Congress before it.
+7. Bring what the files do not have yet (`extractIntroducedBills.ts`): the details,
+   committees and cosponsors of the listed bills that are not in the files, every
+   night until all of a bill has been read since it last changed. Bills of which
+   something is missing come first, then the newest changes. In the first days of a
+   Congress, and when step 6 failed, no bill is in the files. No new Congress.gov
+   request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed
+   request is not retried past it. Bills after the first 1,000 are written with
+   what the list has.
+8. CRS summaries, then explanation pre-warm (its own 17-minute budget).
    Neither starts a new bill after the job deadline, 50 minutes after the run
    began (`ETL_JOB_BUDGET_MINUTES`).
 
