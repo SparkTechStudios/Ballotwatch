@@ -38,6 +38,8 @@ import {
 } from './utils.js';
 import { answerWord, type Answer } from './clerkBallot.js';
 // @ts-ignore -- untyped JS module
+import { sessionYear } from '../api/_lib/rollCallResult.js';
+// @ts-ignore -- untyped JS module
 import { isNamedBallot } from '../shared/namedBallot.js';
 
 // =============================================================================
@@ -155,6 +157,14 @@ export function transformVoteData(
 }
 
 /**
+ * The session the source gives. The date decides only where there is none: a
+ * vote on January 2, 2027 is still in the second session of the 119th Congress,
+ * and by its year it would take the place of a vote from January 2025.
+ */
+const sessionOf = (vote: CongressVoteDetail, year: number): number =>
+  (vote.session === 1 || vote.session === 2 ? vote.session : getSessionNumber(year));
+
+/**
  * Why a House roll call must not be stored, or null when it may be.
  *
  * Two misreadings put words in members' mouths. An answer we do not know was
@@ -165,6 +175,12 @@ export function transformVoteData(
  */
 function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[]): string | null {
   if (normalizeChamber(vote.chamber) !== 'house') return null;
+  // The last days of a session are January 1 to 3 of the next year.
+  const year = sessionYear(vote.congress, vote.session);
+  const day = (vote.date ?? '').slice(0, 10);
+  if (year && /^\d{4}-/.test(day) && (day < `${year}-01-03` || day > `${year + 1}-01-03`)) {
+    return `its date, ${day}, is not in session ${vote.session} of Congress ${vote.congress}`;
+  }
   const named = isNamedBallot(vote.question);
   const answers = new Map<string, Answer>();
 
@@ -327,7 +343,7 @@ function transformVote(
     logger.warn(`Unparseable vote date for roll ${voteDetail.rollNumber}: ${voteDetail.date}`);
     return null;
   }
-  const session = getSessionNumber(year);
+  const session = sessionOf(voteDetail, year);
 
   // Construct source URL — chamber must be normalized for both the URL and
   // the roll_call_id. Synthetic "unknown" ids would collide across roll calls
@@ -379,7 +395,7 @@ function transformRollCall(
   const year = parseInt(yearStr, 10);
   if (!Number.isFinite(year)) return null;
 
-  const session = getSessionNumber(year);
+  const session = sessionOf(voteDetail, year);
   const id = formatRollCallId(chamber, voteDetail.congress, session, voteDetail.rollNumber);
 
   // Cap upstream text at 4000 chars. Congress.gov has historically returned

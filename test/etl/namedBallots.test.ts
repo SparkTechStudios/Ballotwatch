@@ -80,6 +80,16 @@ describe('two candidates with one surname', () => {
   })
 })
 
+it('a vote on the last days of a session keeps the session it belongs to', () => {
+  // January 1, 2025: roll call 520 of the second session of the 118th, not of the first.
+  const call = rollCall(520, ['Yea', 'Nay'], { question: 'On Passage', date: '2025-01-01T12:00:00-05:00' }) as any
+  call.vote.session = 2
+  const data = transformVoteData([call], config)
+  expect(data.refused).toEqual([])
+  expect([...data.rollCalls.keys()]).toEqual(['house-118-2-520'])
+  expect(new Set(data.votes.map((v) => v.roll_call_id))).toEqual(new Set(['house-118-2-520']))
+})
+
 describe('a House roll call that was not read right is not stored at all', () => {
   const ballot = ['Johnson (LA)', 'Jeffries', 'Johnson (LA)', 'Jeffries', 'Johnson (LA)']
   const withMember = (i: number, change: object, answers = ballot, options = {}) => {
