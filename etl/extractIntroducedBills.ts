@@ -162,6 +162,8 @@ export interface ExtractIntroducedBillsOptions {
   inFiles?: ReadonlySet<string>;
   /** What is remembered of each bill's record (readDates in billFacts.ts). */
   known?: ReadonlyMap<string, number>;
+  /** Bills to ask for although nothing changed: the files lack a row of them that we have (takeOut in billFacts.ts). */
+  askAgain?: ReadonlySet<string>;
   /**
    * Only bills that changed in this many days. Use null for a full
    * Congress/type listing, which is what the historical bill backfill needs.
@@ -320,7 +322,7 @@ export async function extractIntroducedBills(
     const inFiles = options.inFiles?.has(id) ?? false;
     // The list has the day of the last change, the start of it in UTC here.
     const listedDay = Date.parse(listItem.updateDate?.slice(0, 10) ?? '');
-    const isRead = !missing(id) && held(id) >= listedDay;
+    const isRead = !missing(id) && held(id) >= listedDay && !options.askAgain?.has(id);
     const ask = !isRead && detailBudget > 0 && !outOfTime();
     if (isRead) stats.unchanged++;
     else if (!ask && detailBudget > 0) skippedForTime++;
@@ -377,8 +379,9 @@ export async function extractIntroducedBills(
         // backfill can disable them so bill visibility is not blocked by much larger
         // routing/cosponsor call volume.
         //
-        // The bill is whole with its own fields and with both lists.
-        let whole = includeCommittees && includeCosponsors && changed > 0 && isWholeBill(d);
+        // The bill is whole with its own fields and with both lists. An answer that is older than the list says comes
+        // from a server that is behind, and what it lacks can be new.
+        let whole = includeCommittees && includeCosponsors && changed > 0 && !(changed < listedDay) && isWholeBill(d);
         const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined, isWhole: (row: T) => boolean): Promise<BillList<T> | null> => {
           try {
             const list = await fetchList(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf, isWhole, d?.[name]);

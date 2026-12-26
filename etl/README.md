@@ -325,9 +325,18 @@ npx tsx --env-file=.env etl/billFacts.ts --undo <file>   # take that back
 Looking needs `SUPABASE_URL` and any key that can read; writing needs
 `SUPABASE_SERVICE_ROLE_KEY`. Do not write while the daily run is going. It never
 puts nothing in the place of a fact, and never touches a summary; a second run
-changes nothing. It never deletes a row either. Congress does correct its record: on
-December 18, 2025 H.R. 4935 got a cosponsor under another member's name. Such a row
-stays, and the log names it ("not in the files, left as they are").
+changes nothing. It never deletes a row either.
+
+Congress does correct its record: on December 18, 2025 H.R. 4935 got a cosponsor under
+another member's name. So at night a stored cosponsor or committee that is not in the
+bill's record in the files is a question to Congress.gov: step 7 below asks for that
+bill again. When that is the same record (`updateDate`), read whole both times, and
+does not have the row either, `takeOut` logs the row whole and deletes it. If Congress
+changed the bill since the files were made, the row waits until they have caught up:
+it can be what is new. A bill the files do not have yet, or whose record there is not
+whole, is no question. If the files lack more than 50 rows at once, they are wrong and
+nothing is asked or deleted. A bill row is never deleted, and in the first days of a
+Congress the one before keeps what it has.
 
 Every change moves the date of a bill's record (`updateDate`): it did for all 327
 bills that changed between the files of December 25 and 26, 2026, and no date went
@@ -422,7 +431,8 @@ providers stops starting new work by a deadline:
    Congress, and when step 6 failed, no bill is in the files. No new Congress.gov
    request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed
    request is not retried past it. Bills after the first 1,000 are written with
-   what the list has.
+   what the list has. Last, a cosponsor or a committee goes that neither the files
+   nor Congress.gov have any more.
 8. CRS summaries, then explanation pre-warm (its own 17-minute budget).
    Neither starts a new bill after the job deadline, 50 minutes after the run
    began (`ETL_JOB_BUDGET_MINUTES`).

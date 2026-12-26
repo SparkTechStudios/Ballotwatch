@@ -3,6 +3,16 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.2] - 2026-12-26
+
+### Changed
+
+- The nightly import takes out a cosponsor or a committee that Congress has taken off a bill. Until now it only added and corrected. It does so when the bill status files and Congress.gov, asked again the same night, have the same record of the bill and neither has the entry any more, and it logs each one whole. When the files lack more than 50 at once, it takes out nothing.
+
+### Removed
+
+- 27 entries that the official record does not have: 24 committees that only held a hearing on a bill, and three cosponsors. One of the three was entered under another member's name (H.R. 4935).
+
 ## [0.16.5.1] - 2026-12-26
 
 ### Changed
