@@ -333,9 +333,9 @@ Every change moves the date of a bill's record (`updateDate`): it did for all 32
 bills that changed between the files of December 25 and 26, 2026, and no date went
 back. `etl_metadata` keeps, under `bill_dates_119`, the date of the record that each
 bill's rows come from, from the files or from the API. A bill whose record in the
-files is older than that is left as it is, and the API step asks for it if it
-changed in the last days. The dates are written before the rows. So when a run
-breaks off, the next one reads the same records again, and never an older one.
+files is older than that is left as it is, and the API step asks for it. The dates
+are written before the rows. So when a run breaks off, the next one reads the same
+records again, and never an older one.
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for
@@ -406,12 +406,13 @@ providers stops starting new work by a deadline:
    minute and may take ten. A failure is a warning. In the first 60 days of a
    Congress, steps 5 and 6 run again after step 7, for the Congress before it.
 7. Bring what the files do not have yet (`extractIntroducedBills.ts`): the details,
-   committees and cosponsors of the listed bills that changed in the last three days
-   and are not in the files. No new Congress.gov request starts after 25 minutes
+   committees and cosponsors of the listed bills that are not in the files, every
+   night until they are, the newest changes first. In the first days of a Congress,
+   and when step 6 failed, that is every bill that changed in the last 100 days. No
+   new Congress.gov request starts after 25 minutes
    (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed request is not retried past
-   it. Bills listed but not yet detailed are written with list-only data, and the
-   next files have the rest. When step 6 failed, every bill of the three days is
-   one the files lack.
+   it. Bills listed but not yet detailed, after 1,000 of them, are written with
+   list-only data, and the next files have the rest.
 8. CRS summaries, then explanation pre-warm (its own 17-minute budget).
    Neither starts a new bill after the job deadline, 50 minutes after the run
    began (`ETL_JOB_BUDGET_MINUTES`).

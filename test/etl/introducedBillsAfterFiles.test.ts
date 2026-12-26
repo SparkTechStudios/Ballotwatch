@@ -59,12 +59,12 @@ it('asks for the details of the bills the files lack, and for no others', async 
   expect(cosponsors.map((c) => [c.bill_id, c.bioguide_id])).toEqual([['119-hr-3', 'M000000'], ['119-hr-3', 'M000001']])
 })
 
-it('lists what changed in the last three days, newest first', async () => {
+it('lists what changed in the last 100 days, newest first', async () => {
   await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
   const lists = api.calls.filter(([endpoint]) => /^\/bill\/119\/[a-z]+$/.test(endpoint))
   expect(lists.map(([endpoint]) => endpoint.split('/').at(-1))).toEqual(['hr', 's', 'hres', 'sres', 'hjres', 'sjres', 'hconres', 'sconres'])
   // With a plus sign instead of the space, Congress.gov sorts by nothing and says nothing.
-  expect(lists[0][1]).toEqual({ sort: 'updateDate desc', limit: 250, offset: 0, fromDateTime: '2026-12-22T06:10:00Z', toDateTime: '2026-12-25T06:10:00Z' })
+  expect(lists[0][1]).toEqual({ sort: 'updateDate desc', limit: 250, offset: 0, fromDateTime: '2026-09-16T06:10:00Z', toDateTime: '2026-12-25T06:10:00Z' })
 })
 
 it('reads every cosponsor, not the first 20', async () => {
@@ -101,15 +101,39 @@ it('starts no request after the time limit, not even for the rest of a list', as
   expect([...dates.keys()]).toEqual(['119-hr-4', '119-hr-3'])
 })
 
-it.each([['a new Congress has none yet', new Map()], ['they could not be read', undefined]])('asks for every bill of these days when %s', async (_why, inFiles) => {
+it.each([['a new Congress has none yet', new Set<string>()], ['they could not be read', undefined]])('asks for every bill when %s', async (_why, inFiles) => {
   const { stats } = await extractIntroducedBills(config, { congress: 119, inFiles })
   expect(stats).toMatchObject({ listed: 4, inFiles: 0, detailed: 4, emitted: 4 })
 })
 
-it('takes the list of the whole Congress as it was read, and asks only for what changed in these days', async () => {
+// Congress.gov answered 504 for whole days in December 2026.
+it('asks for a bill every night until the files have it, also when nothing changes on it', async () => {
+  const { bills: list } = await listBills(config, { congress: 119 })
+  const night = async (day: string, inFiles = IN_FILES) => {
+    vi.setSystemTime(new Date(`${day}T06:10:00Z`))
+    return (await extractIntroducedBills(config, { congress: 119, list, inFiles })).cosponsors.length
+  }
+  api.broken = '/cosponsors'
+  expect(await night('2027-01-04')).toBe(0)
+  api.broken = ''
+  expect(await night('2027-01-05')).toBe(2)
+  api.calls.length = 0
+  await night('2027-01-06', new Set([...IN_FILES, '119-hr-3', '119-hr-4']))
+  expect(asked()).toEqual([])
+})
+
+it('takes the newest changes of all kinds of bills first, when there is no time for all', async () => {
+  const bill = (type: string, number: number, updateDate: string) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate }] as const
+  const list = new Map([bill('HR', 7, '2026-12-20'), bill('HR', 8, '2026-12-02'), bill('S', 9, '2026-12-24'), bill('SRES', 10, '2026-12-19')]) as never
+  const { stats } = await extractIntroducedBills(config, { congress: 119, list, inFiles: new Set(), maxDetailCalls: 3 })
+  expect(asked()).toEqual(['/bill/119/s/9', '/bill/119/hr/7', '/bill/119/sres/10'])
+  expect(stats).toMatchObject({ listed: 4, detailed: 3, emitted: 4 })
+})
+
+it('takes the list of the whole Congress as it was read, and leaves out what did not change in 100 days', async () => {
   const { bills: list } = await listBills(config, { congress: 119 })
   api.calls.length = 0
-  const { stats } = await extractIntroducedBills(config, { congress: 119, list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-12-21' }]]), inFiles: IN_FILES })
+  const { stats } = await extractIntroducedBills(config, { congress: 119, list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-09-15' }]]), inFiles: IN_FILES })
   expect(asked()).toHaveLength(4)
   expect(api.calls).toHaveLength(4)
   expect(stats).toMatchObject({ listed: 5, inFiles: 2, detailed: 2, emitted: 2 })

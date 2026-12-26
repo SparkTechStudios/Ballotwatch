@@ -11,14 +11,14 @@
  *                            "Artificial Intelligence Data Center Moratorium Act" the
  *                            moment they're introduced, before any vote.
  *
- * For each bill of the list that changed in the last days and is not in the files,
- * it fetches /bill/{congress}/{type}/{number} to get the true introducedDate, the
- * full title, sponsor and policyArea, then its committees and cosponsors. It emits
- * Bill[] in the same shape transform.ts produces, so the existing loader (with its
+ * For each bill of the list that is not in the files, it fetches
+ * /bill/{congress}/{type}/{number} to get the true introducedDate, the full title,
+ * sponsor and policyArea, then its committees and cosponsors. It emits Bill[] in the
+ * same shape transform.ts produces, so the existing loader (with its
  * summary/crs_summary/policy_area preservation) handles upserts unchanged.
  *
  * Without the files (the first days of a Congress, or a night they could not be
- * read) every bill that changed in these days is one the files lack.
+ * read) that is every bill, the newest changes first, as far as the limits allow.
  *
  * Failure mode: best-effort. Detail fetch errors fall back to list data and
  * are logged but not fatal: the vote pipeline must not regress if this fails.
@@ -48,9 +48,9 @@ import { lookupCommittee } from './data/committees.js';
 // CONFIG
 // =============================================================================
 
-// The bulk files are made several times a day, so what is older is in them. Three
-// days leave room for a night without a run.
-const DAYS_BACK = 3;
+// A bill is asked for every night until the files have it. Congress.gov can fail for
+// days, and in January a new Congress has no files yet.
+const DAYS_BACK = 100;
 
 // Hard safety caps. Something procedural can touch thousands of older bills in a
 // day, so the detail calls of a run are limited too. The busiest list, hr, had
@@ -280,7 +280,10 @@ export async function extractIntroducedBills(
   let skippedForBudget = 0;
   let skippedForTime = 0;
 
-  for (const [id, listItem] of candidates) {
+  // The newest changes of all kinds of bills first: a limit can end this early.
+  const changedOn = (bill: ListedBill) => bill.updateDate ?? '9999';
+  const newestFirst = [...candidates].sort(([, a], [, b]) => changedOn(b).localeCompare(changedOn(a)));
+  for (const [id, listItem] of newestFirst) {
     if (options.inFiles?.has(id)) {
       stats.inFiles++;
       continue;
@@ -443,7 +446,7 @@ function getDateTimeRange(daysBack: number): {
 } {
   const now = new Date();
   const from = new Date(now);
-  from.setDate(from.getDate() - daysBack);
+  from.setUTCDate(from.getUTCDate() - daysBack);
 
   return {
     fromDateTime: toCongressDateTime(from),

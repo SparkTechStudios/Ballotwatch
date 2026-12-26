@@ -356,7 +356,7 @@ export async function writePlan(db: SupabaseClient, plan: Plan): Promise<void> {
   for (const table of TABLES) await save(db, table, plan.changes[table].map((c) => c.row));
 }
 
-const some = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}`;
+const some = (names: string[], most = 5) => `${names.slice(0, most).join(', ')}${names.length > most ? `, and ${names.length - most} more` : ''}`;
 const counts = (plan: Plan, table: Table) => {
   const added = plan.changes[table].filter((c) => !c.was).length;
   return `${added} new, ${plan.changes[table].length - added} changed`;
@@ -386,7 +386,7 @@ export async function syncBillFacts(
   if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${plan.unreadable.join('; ')}`);
   if (plan.older.size) logger.warn(`Bill files: ${plan.older.size} bills stay as they are, because the files have an older record of them than we do: ${some([...plan.older])}`);
   for (const table of ['bill_cosponsors', 'bill_committee_routings'] as const) {
-    if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table])}`);
+    if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table], 100)}`);
   }
   return new Set([...plan.read].filter((id) => !plan.older.has(id)));
 }
@@ -414,7 +414,7 @@ export function reportPlan(plan: Plan, stored: Stored): string {
         `(${keyOf(table, row)}: ${was![column] ?? 'empty'} -> ${row[column] ?? 'empty'})`);
     }
     line(plan.same[table], 'already right');
-    if (plan.unlisted[table].length) line(plan.unlisted[table].length, `not in the files, left as they are: ${some(plan.unlisted[table])}`);
+    if (plan.unlisted[table].length) line(plan.unlisted[table].length, `not in the files, left as they are: ${some(plan.unlisted[table], 100)}`);
   }
   lines.push('');
   line(unknownCodes(plan).length, 'committees for the list of those without a line in our glossary (unknown_committee_codes)');

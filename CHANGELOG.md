@@ -35,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
-- From the nightly import: listing every bill touched in the last 100 days, and asking for the details of up to 1,000 of them.
+- From the nightly import: asking for the details of up to 1,000 bills every night, whether their facts are known or not. Now it asks for those the files do not have.
 
 ## [0.16.4.1] - 2026-12-26
 
