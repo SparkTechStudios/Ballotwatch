@@ -431,13 +431,13 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [], billCommittees?.whole)) {
+    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [])) {
       const { committee_code, subcommittee_code } = routing;
       // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
         unknownCommitteeCodes.set(`${committee_code}:${subcommittee_code ?? ''}`, { committee_code, subcommittee_code });
       }
-      routings.push({ ...routing, activity_type: routing.activity_type ?? 'referred_to' });
+      routings.push(routing);
       stats.routingsEmitted++;
     }
     const billRows = cosponsorRows(id, billCosponsors?.rows ?? [], billCosponsors?.whole);

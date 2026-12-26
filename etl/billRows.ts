@@ -37,8 +37,8 @@ export const has = <T extends object>(entry: T | null | undefined, ...fields: Ar
  * 18 bills with those 52, which lack a step or its day, that is a few requests a night until the files have them.
  */
 export const isWholeCosponsor = (c: CosponsorItem): boolean => has(c, 'bioguideId', 'sponsorshipDate');
-const isWholePart = (part: CommitteePart): boolean => has(part, 'systemCode', 'name') && Boolean(part.activities?.length) && part.activities!.every((a) => has(a, 'name', 'date'));
-export const isWholeCommittee = (c: CommitteeItem): boolean => has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every(isWholePart);
+export const isWholeCommittee = (c: CommitteeItem): boolean => has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every((part) =>
+  has(part, 'systemCode', 'name') && part.activities?.length && part.activities.every((a) => has(a, 'name', 'date')));
 
 /**
  * When Congress last changed the record of a bill, or its text, in milliseconds, or 0.
@@ -74,24 +74,24 @@ function activityType(name: string | null | undefined): string | null {
  * Congress held a hearing on a bill, or wrote a letter about it, and never had it.
  * Without any list there is nothing to say about the day or the last step.
  *
+ * Congress lists the steps newest first: in December 2026 it did so for all 28,323
+ * committees and subcommittees. So a step without its day still has its place, and
+ * one without its name could be any, a hearing too: what depends on it is not known.
+ *
  * The day is the one in Washington. In December 2026 the UTC day was another one
  * for 402 of 34,459 entries, and never the day in the bill's own history.
  */
 function whatHappened(activities: CommitteeActivity[] = []) {
   if (!activities.length) return { referred_at: null, activity_type: null };
-  const newestFirst = [...activities].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-  const last = newestFirst.map((a) => activityType(a.name)).find(Boolean);
-  if (!last) return null;
-  const dated = newestFirst.filter((a) => a.date);
-  const sent = dated.filter((a) => /^referred/i.test(a.name ?? '')).at(-1) ?? dated.at(-1);
-  return { referred_at: sent ? washingtonDate(new Date(sent.date!)) as string : null, activity_type: last };
+  if (!activities.some((a) => activityType(a.name))) return null;
+  const newestFirst = activities.every((a) => a.date) ? [...activities].sort((a, b) => b.date!.localeCompare(a.date!)) : activities;
+  const last = newestFirst.find((a) => !a.name || activityType(a.name))!;
+  const sent = newestFirst.filter((a) => !a.name || /^referred/i.test(a.name)).at(-1) ?? newestFirst.at(-1)!;
+  return { referred_at: sent.name && sent.date ? washingtonDate(new Date(sent.date)) as string : null, activity_type: activityType(last.name) };
 }
 
-/**
- * One row for each committee that had the bill, and one for each such subcommittee. In a list that is not
- * whole, an entry that lacks something can lack the last step. Its row is only for where we have none.
- */
-export function committeeRoutings(billId: string, committees: CommitteeItem[], isWhole = true): BillCommitteeRouting[] {
+/** One row for each committee that had the bill, and one for each such subcommittee. Null is what the list does not say. */
+export function committeeRoutings(billId: string, committees: CommitteeItem[]): BillCommitteeRouting[] {
   return committees.flatMap((c) => {
     if (!c.systemCode) return [];
     const committee = {
@@ -106,8 +106,7 @@ export function committeeRoutings(billId: string, committees: CommitteeItem[], i
       const happened = part.systemCode ? whatHappened(part.activities) : null;
       if (!happened) return [];
       const subcommittee = part === c ? {} : { subcommittee_code: part.systemCode!.toUpperCase(), subcommittee_name: part.name ?? null };
-      const sure = isWhole || (has(c, 'name', 'chamber') && isWholePart(part));
-      return [{ ...committee, ...subcommittee, ...happened, ...(sure ? {} : { only_new: true }) }];
+      return [{ ...committee, ...subcommittee, ...happened }];
     });
   });
 }

@@ -68,7 +68,7 @@ describe('one bill', () => {
 })
 
 describe('what a committee did', () => {
-  const did = (...activities: [string, string | null][]) =>
+  const did = (...activities: [string | undefined, string | null][]) =>
     committeeRoutings('119-hr-1', [{ systemCode: 'hsii00', activities: activities.map(([name, date]) => ({ name, date })) }]).map(routing)[0]?.slice(2)
 
   it('is dated by the day in Washington', () => {
@@ -86,6 +86,8 @@ describe('what a committee did', () => {
   it('is nothing when a committee only talked or wrote about the bill, because then it never had it', () => {
     expect(did(['Hearings By (full committee)', '2026-05-13T18:30:00Z'])).toBeUndefined()
     expect(did(['Unknown', '2025-12-10T22:24:21Z'], ['Bills of Interest - Exchange of Letters', null])).toBeUndefined()
+    // And a step whose name an answer leaves out can be one of those.
+    expect(did([undefined, '2026-05-13T18:30:00Z'])).toBeUndefined()
   })
   it('is unknown without a list of what it did', () => {
     expect(did()).toEqual([null, null])
