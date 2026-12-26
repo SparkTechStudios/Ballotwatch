@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase'
 import { partyBreaks } from '../../shared/partyBreaks.js'
 import { deriveResult } from '../../api/_lib/rollCallResult.js'
 import { isNamedBallot, namedBallotResult, readCandidateCount } from '../../shared/namedBallot.js'
+import { newestVotes, RECORD_VOTE_READ } from '../../shared/memberRecord.js'
 
 // Reads the most recent recorded floor votes straight from the database for the
 // front page. Deliberately conservative: it only surfaces fields we can stand
@@ -119,7 +120,9 @@ async function fetchRecentFloorVotes(fetchCount) {
       .select('id, bill_id, question, description, created_at, voted_at, official_result')
       .order('voted_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
-      .limit(fetchCount)
+      .limit(Math.max(fetchCount, RECORD_VOTE_READ))
+    // Votes carry the day, not the hour: within a day the roll call number decides.
+    calls = newestVotes(calls, fetchCount)
 
     if (isMissingVotedAt(error)) {
       ;({ data: calls, error } = await supabase

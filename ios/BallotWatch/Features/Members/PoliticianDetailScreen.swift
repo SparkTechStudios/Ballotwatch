@@ -349,7 +349,9 @@ final class PoliticianDetailModel: ObservableObject {
         return percent(known.filter { $0 != .notVoting }.count, of: known.count)
     }
     var loyalty: Int? {
-        if let rate = stats?.partyAgreementPct { return Int(rate.rounded()) }
+        // The totals are of one Congress and the votes below can go back into the
+        // one before, so the votes only answer while there are no totals.
+        if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }
         let substantive = votes.filter { [.yea, .nay].contains($0.vote.position) }
         guard !substantive.isEmpty, substantive.allSatisfy({ $0.stats != nil }) else { return nil }
         let matches = substantive.filter { vote in

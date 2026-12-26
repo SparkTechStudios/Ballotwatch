@@ -375,10 +375,10 @@ export async function getHomeVotes() {
       .select('id, bill_id, question, description, voted_at, official_result')
       .not('voted_at', 'is', null)
       .order('voted_at', { ascending: false })
-      .limit(HOME_SCAN),
+      .limit(RECORD_VOTE_READ),
     'roll_calls',
   ) || []
-  const rows = rcs.filter((r) => parseRollCallId(r.id))
+  const rows = newestVotes(rcs.filter((r) => parseRollCallId(r.id)), HOME_SCAN)
   if (!rows.length) return { latest: null, recent: [] }
 
   const ids = rows.map((r) => r.id)
@@ -412,18 +412,21 @@ export async function getHomeVotes() {
       resultOfficial: succeeded(r.official_result) !== null,
     }
   })
-  const recent = shaped.slice(0, HOME_RECENT)
-  // The votes by name in the list, and any that is newer than the newest yes
-  // and no: with a count it is the latest vote.
-  const firstTally = shaped.findIndex((r) => r.tally && !isNamedBallot(r.question))
-  const counted = shaped.slice(0, Math.max(HOME_RECENT, firstTally < 0 ? shaped.length : firstTally))
-  await Promise.all(counted.filter((r) => isNamedBallot(r.question)).map(async (r) => {
+  const count = async (r) => {
+    if (!isNamedBallot(r.question)) return
     const candidates = await readCandidateCount(supabaseAdmin, r.id)
     if (!candidates.length) return
     const result = namedBallotResult(candidates)
     Object.assign(r, { candidates, tally: null, result, resultKind: resultKind(result), resultOfficial: false })
-  }))
-  const latest = shaped.find((r) => r.tally || r.candidates) || null
+  }
+  const recent = shaped.slice(0, HOME_RECENT)
+  await Promise.all(recent.map(count))
+  // The latest vote is the newest one with a count, by yes and no or by name.
+  let latest = null
+  for (const r of shaped) {
+    if (!recent.includes(r)) await count(r)
+    if (r.tally || r.candidates) { latest = r; break }
+  }
   if (latest?.tally) latest.partyBreaks = await latestPartyBreaks(latest.id)
   return { latest, recent }
 }

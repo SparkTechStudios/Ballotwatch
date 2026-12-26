@@ -266,6 +266,26 @@ describe('the home page and This Week', () => {
     }
   })
 
+  // January 2023 had three ballots on its first day, and the database keeps the day only.
+  it('take the last ballot of the day for the latest, whatever order the rows come in', async () => {
+    const ballots = [2, 3, 10].map((roll) => ({ id: `house-119-1-${roll}`, bill_id: null, question: QUESTION, description: null, voted_at: '2025-01-03', official_result: OFFICIAL_WORD }))
+    for (const order of [ballots, [...ballots].reverse(), [ballots[2], ballots[0], ballots[1]]]) {
+      seedLatest((c) => ({ data: c.ops.some(([op, k, v]) => op === 'eq' && k === 'roll_call_id' && v === 'house-119-1-10') ? ELECTED : NO_MAJORITY }))
+      db.responses.roll_calls = { data: order }
+      const votes = await getHomeVotes()
+      expect(votes.latest).toMatchObject({ id: 'house-119-1-10', result: 'Johnson (LA) elected' })
+      expect(votes.recent.map((r) => [r.roll, r.result])).toEqual([[10, 'Johnson (LA) elected'], [3, 'No one elected'], [2, 'No one elected']])
+    }
+  })
+
+  it('look past votes without any count for the latest one', async () => {
+    const call = (roll, question) => ({ id: `house-119-1-${roll}`, bill_id: null, question, description: null, voted_at: '2025-01-03', official_result: null })
+    seedLatest(NO_MAJORITY)
+    db.responses.roll_calls = { data: [...[9, 8, 7, 6, 5].map((n) => call(n, 'Call of the House')), call(3, 'On Passage'), call(4, QUESTION)] }
+    db.responses.roll_call_stats = { data: [{ roll_call_id: 'house-119-1-3', rep_yea: 215, dem_nay: 210 }] }
+    expect((await getHomeVotes()).latest).toMatchObject({ id: 'house-119-1-4', result: 'No one elected' })
+  })
+
   it('say nothing about the result while no name is on record', async () => {
     for (const rows of [[], UNREPAIRED]) {
       seedLatest(rows)
