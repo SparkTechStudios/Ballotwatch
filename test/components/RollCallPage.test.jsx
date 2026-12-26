@@ -59,6 +59,19 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     expect(open.querySelector('.rc-result').className.trim()).toBe('rc-result rc-result-')
   })
 
+  it('finds the members of a state or a territory, with or without its dots', async () => {
+    const plaskett = { position: 'Present', member: { id: 'P000610', name: 'Stacey Plaskett', party: 'Democratic', state: 'VI', district: '0' } }
+    services.getRollCall.mockResolvedValue({ ...rollCall, votes: [...rollCall.votes, plaskett] })
+    const { container } = renderAt('/vote/119/house/2/295')
+    const search = await screen.findByRole('searchbox', { name: 'Filter members by name or state' })
+    for (const typed of ['U.S. Virgin Islands', 'us virgin', 'VI', 'Plaskett']) {
+      fireEvent.change(search, { target: { value: typed } })
+      expect(rowNames(container)).toEqual(['Stacey Plaskett'])
+    }
+    fireEvent.change(search, { target: { value: 'cal' } })
+    expect(rowNames(container)).toEqual(['Nancy Pelosi'])
+  })
+
   it('renders the record, filters members by name, state, and position, and handles missing roll calls', async () => {
     services.getRollCall.mockResolvedValue(rollCall)
     const { container } = renderAt('/vote/119/house/2/295')

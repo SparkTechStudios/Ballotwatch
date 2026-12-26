@@ -45,13 +45,16 @@ beforeAll(async () => {
     INSERT INTO bills (id, title, introduced_at, policy_area, sponsor_bioguide_id)
       SELECT '119-sres-' || n, 'Resolution ' || n, DATE '2025-04-04', CASE WHEN n <= 100 THEN 'Congress' END, CASE WHEN n <= 60 THEN 'S000001' ELSE 'S000002' END FROM generate_series(1, 180) n;
     INSERT INTO politicians (id, chamber, name) VALUES ('W000817', 'senate', 'Elizabeth Warren'), ('D000626', 'house', 'Warren Davidson'), ('K000394', 'senate', 'Andy Kim'), ('K000397', 'house', 'Young Kim'),
-      ('S001216', 'house', 'Kim Schrier'), ('W000187', 'house', 'Maxine Waters'), ('V000081', 'house', 'Nydia Velázquez'), ('H001072', 'house', 'J. Hill'), ('S000033', 'senate', 'Bernie Sanders'), ('G000553', 'house', 'Al Green'), ('G000590', 'house', 'Mark Green'), ('S000148', 'senate', 'Charles Schumer');
+      ('S001216', 'house', 'Kim Schrier'), ('W000187', 'house', 'Maxine Waters'), ('V000081', 'house', 'Nydia Velázquez'), ('H001072', 'house', 'J. Hill'), ('S000033', 'senate', 'Bernie Sanders'), ('G000553', 'house', 'Al Green'), ('G000590', 'house', 'Mark Green'), ('S000148', 'senate', 'Charles Schumer'),
+      ('K000393', 'senate', 'John Kennedy'), ('B001319', 'senate', 'Katie Britt'), ('F000466', 'house', 'Brian Fitzpatrick'), ('C001087', 'house', 'Eric Crawford'), ('H001096', 'house', 'Harriet Hageman');
     INSERT INTO bills (id, title, introduced_at, sponsor_bioguide_id, sponsor_name) VALUES
       ('118-s-1', 'Bank Act', '2023-05-01', 'W000817', 'Sen. Warren, Elizabeth [D-MA]'), ('118-hr-1', 'Money Act', '2023-05-01', 'D000626', 'Rep. Davidson, Warren [R-OH-8]'),
       ('118-hr-2', 'Ports Act', '2023-05-01', 'K000394', 'Rep. Kim, Andy [D-NJ-3]'), ('118-s-2', 'Harbors Act', '2024-12-20', 'K000394', 'Sen. Kim, Andy [D-NJ]'), ('118-hr-3', 'Homes Act', '2023-05-01', 'K000397', 'Rep. Kim, Young [R-CA-40]'),
       ('118-hr-4', 'Vaccines Act', '2023-05-01', 'S001216', 'Rep. Schrier, Kim [D-WA-8]'), ('118-hr-5', 'Housing Act', '2023-05-01', 'W000187', 'Rep. Waters, Maxine [D-CA-43]'), ('118-hr-6', 'Clean Water Act', '2023-05-01', 'V000081', 'Rep. Velázquez, Nydia M. [D-NY-7]'),
       ('118-hr-7', 'Credit Act', '2023-05-01', 'H001072', 'Rep. Hill, J. French [R-AR-2]'), ('118-s-3', 'Medicare for All Act', '2023-05-01', 'S000033', 'Sen. Sanders, Bernard [I-VT]'), ('118-s-4', 'Chips Act', '2023-05-01', 'S000148', 'Sen. Schumer, Charles E. [D-NY]'),
       ('118-hr-8', 'Disaster Act', '2024-02-02', 'G000553', 'Rep. Green, Al [D-TX-9]'), ('118-hr-9', 'Border Act', '2024-02-01', 'G000590', 'Rep. Green, Mark [R-TN-7]'),
+      ('118-s-5', 'Flood Act', '2023-05-01', 'K000393', 'Sen. Kennedy, John [R-LA]'), ('118-s-6', 'Phones Act', '2023-05-01', 'B001319', 'Sen. Britt, Katie Boyd [R-AL]'), ('118-hr-13', 'Bridges Act', '2023-05-01', 'F000466', 'Rep. Fitzpatrick, Brian K. [R-PA-1]'),
+      ('118-hr-14', 'Rice Act', '2023-05-01', 'C001087', 'Rep. Crawford, Eric A. "Rick" [R-AR-1]'), ('118-hr-15', 'Grazing Act', '2023-05-01', 'H001096', 'Rep. Hageman, Harriet M. [R-WY-At Large]'),
       ('118-hr-10', 'Green Buildings Act', '2023-01-12', 'S001216', 'Rep. Schrier, Kim [D-WA-8]'), ('118-hr-11', 'Green Jobs Act', '2023-01-11', 'S001216', 'Rep. Schrier, Kim [D-WA-8]'), ('118-hr-12', 'Greenways Act', '2023-01-10', 'S001216', 'Rep. Schrier, Kim [D-WA-8]');`)
 }, DATABASE_START)
 afterAll(async () => { await pg.close() })
@@ -86,11 +89,13 @@ it('pages through bills of one day without repeating or missing any', async () =
 })
 
 it.each([
-  ['Warren', ['118-s-1']], ['elizabeth warren', ['118-s-1']], ['Warren, Elizabeth (D-MA)', ['118-s-1']], ['Sen. Warren', ['118-s-1']], ['Rep. Warren', []], ['Warren Davidson', ['118-hr-1']],
+  ['Warren', ['118-s-1']], ['elizabeth warren', ['118-s-1']], ['Warren, Elizabeth (D-MA)', ['118-s-1']], ['Rep. Hageman, Harriet M. [R-WY-At Large]', ['118-hr-15']], ['Green (d-tx)', ['118-hr-8']], ['Green [R-TX-9]', []], ['Sen. Warren', ['118-s-1']], ['Rep. Warren', []], ['Warren Davidson', ['118-hr-1']],
   // Andy Kim moved to the Senate. His bills in the House are a representative's.
   ['Kim', ['118-hr-2', '118-hr-3', '118-s-2']], ['Sen. Kim', ['118-s-2']], ['Representative Kim', ['118-hr-2', '118-hr-3']], ['Kim Schrier', ['118-hr-10', '118-hr-11', '118-hr-12', '118-hr-4']],
   // The name we show, a short form of it, the name on the bill, and one without its accent.
-  ['Bernie Sanders', ['118-s-3']], ['Leader Chuck Schumer', ['118-s-4']], ['French Hill', ['118-hr-7']], ['velazquez', ['118-hr-6']], ['Al Green', ['118-hr-8']],
+  ['Bernie Sanders', ['118-s-3']], ['Leader Chuck Schumer', ['118-s-4']], ['French Hill', ['118-hr-7']], ['velazquez', ['118-hr-6']], ['Al Green', ['118-hr-8']], ['Rick Crawford', ['118-hr-14']], ['Rep. Brian K. Fitzpatrick', ['118-hr-13']],
+  // A word is no part of another one, nor of the state.
+  ['Ed Kennedy', []], ['Patrick Fitzpatrick', []], ['Al Britt', []], ['Large Hageman', []],
   // Words of a topic are nobody's name.
   ['water', ['118-hr-6']], ['Waters', ['118-hr-5']], ['kim jong un', []], ['sen', []], ['medicare for all', ['118-s-3']],
 ])('a search for "%s" finds the bills of whoever it names', async (query, ids) => {

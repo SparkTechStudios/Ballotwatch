@@ -148,6 +148,14 @@ describe('saving what the Senate voted on', () => {
     expect(await saveSenateWords(db as never, words)).toEqual({ count: 0, errors: [] })
   })
 
+  it('stores no more of a text than the loader of votes does, once', async () => {
+    const long = new Map([['senate-119-2-246', { question: 'On the Amendment S.Amdt. 6758', description: 'x'.repeat(5000) }]])
+    const db = client(stored().slice(0, 1))
+    expect(await saveSenateWords(db as never, long)).toEqual({ count: 1, errors: [] })
+    expect(db.rows[0].description).toBe('x'.repeat(4000))
+    expect(await saveSenateWords(db as never, long)).toEqual({ count: 0, errors: [] })
+  })
+
   it('reports what it could not read or save, and then leaves the words of the votes being loaded to the next run', async () => {
     const loading = new Map([['senate-119-2-246', { id: 'senate-119-2-246', question: 'On the Amendment', description: 'x' }], ['house-119-2-1', { id: 'house-119-2-1', question: 'On Passage', description: 'y' }]])
     expect((await saveSenateWords(client(stored(), { read: 'down' }) as never, words, loading as never)).errors).toEqual(['Senate votes: reading roll calls: down'])

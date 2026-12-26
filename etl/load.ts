@@ -25,7 +25,7 @@ import type {
   ETLConfig,
   SenateWords,
 } from './types.js';
-import { logger, chunk, preferRealTitle } from './utils.js';
+import { logger, chunk, MAX_VOTE_TEXT, preferRealTitle } from './utils.js';
 import { answerWord } from './clerkBallot.js';
 import { succeeded } from '../api/_lib/rollCallResult.js';
 // @ts-ignore -- untyped JS module
@@ -530,7 +530,7 @@ export async function saveOfficialResults(
  * The list's words, unless they are only the beginning of what is stored: then the
  * list lacks something, such as the number of an amendment.
  */
-const fuller = (listed: string, stored: string | null) => (stored?.startsWith(listed) ? stored : listed || null);
+const fuller = (listed: string, stored: string | null) => (stored?.startsWith(listed.slice(0, MAX_VOTE_TEXT)) ? stored : listed.slice(0, MAX_VOTE_TEXT) || null);
 
 /**
  * Keeps the question and the description of every Senate vote of this Congress
