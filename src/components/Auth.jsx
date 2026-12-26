@@ -8,6 +8,7 @@ import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
 import { claimHeldAddress } from '../services/userService'
 import { countSignIn, countSignUp } from '../utils/measure'
 import SEO from './SEO'
+import AgreeToTerms from './AgreeToTerms'
 import '../styles/Auth.css'
 
 const DEFAULT_NEXT = DEFAULT_SIGNED_IN_PATH
@@ -72,6 +73,7 @@ function Auth() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState('') // 'form' or 'google' while one is on its way
+  const [agreeing, setAgreeing] = useState('') // the way of signing up that waits for "Agree"
 
   const { user, loading: authLoading, signIn, signUp, signInWithGoogle, resetPassword } = useAuth()
   const navigate = useNavigate()
@@ -92,8 +94,22 @@ function Auth() {
     setMessage('')
   }
 
-  const handleSubmit = async (e) => {
+  // An account is made only after its reader has seen the terms and agreed.
+  // "Continue with Google" under Sign in can turn out to be a new account:
+  // AuthCallback.jsx asks then.
+  const handleSubmit = (e) => {
     e.preventDefault()
+    if (mode === 'signup') setAgreeing('form')
+    else send()
+  }
+
+  const agree = () => {
+    setAgreeing('')
+    if (agreeing === 'google') handleGoogleSignIn(true)
+    else send()
+  }
+
+  const send = async () => {
     setError('')
     setMessage('')
     setLoading('form')
@@ -141,13 +157,13 @@ function Auth() {
     }
   }
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (agreed = false) => {
     setError('')
     setMessage('')
     setLoading('google')
 
     try {
-      const { error } = await signInWithGoogle(nextPath)
+      const { error } = await signInWithGoogle(nextPath, { agreed })
       if (error) {
         setError(friendlyAuthError(error))
         setLoading('')
@@ -188,7 +204,12 @@ function Auth() {
 
         {googleEnabled && mode !== 'forgot' && (
           <>
-            <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={!!loading}>
+            <button
+              type="button"
+              className="auth-google"
+              onClick={() => (mode === 'signup' ? setAgreeing('google') : handleGoogleSignIn())}
+              disabled={!!loading}
+            >
               <span className="auth-google-mark" aria-hidden="true">G</span>
               Continue with Google
             </button>
@@ -251,6 +272,7 @@ function Auth() {
           )}
         </div>
       </div>
+      {agreeing && <AgreeToTerms onAgree={agree} onClose={() => setAgreeing('')} />}
     </div>
   )
 }

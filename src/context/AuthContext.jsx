@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import { supabase } from '../lib/supabase'
+import { needsAgreement } from '../utils/agreement'
 import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 
@@ -10,6 +11,10 @@ export const useAuth = () => useContext(AuthContext)
 // How long the gate waits for getSession() before giving up and treating the
 // reader as signed out (so a hung auth call never leaves a spinner forever).
 const SESSION_TIMEOUT_MS = 8000
+
+// An account that Google made and whose owner has not agreed to the terms yet
+// is not signed in as far as the site is concerned (utils/agreement.js).
+const agreed = (session) => (needsAgreement(session?.user) ? null : session)
 
 // supabase-js keeps the session under `sb-<project>-auth-token`. Removing it is
 // the last resort when both sign-out calls fail, so a reload cannot restore it.
@@ -53,7 +58,8 @@ export function AuthProvider({ children }) {
     // `loading` is about the SESSION only. The profile loads in the background
     // and never blocks the account gate.
     supabase.auth.getSession()
-      .then(({ data: { session } }) => {
+      .then(({ data }) => {
+        const session = agreed(data.session)
         setSession(session)
         setUser(session?.user ?? null)
         currentUserIdRef.current = session?.user?.id ?? null
@@ -69,7 +75,8 @@ export function AuthProvider({ children }) {
       })
 
     // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, stored) => {
+      const session = agreed(stored)
       setSession(session)
       setUser(session?.user ?? null)
       currentUserIdRef.current = session?.user?.id ?? null
@@ -120,9 +127,11 @@ export function AuthProvider({ children }) {
     return { data, error }
   }
 
-  const signInWithGoogle = async (nextPath = DEFAULT_SIGNED_IN_PATH) => {
+  // `agreed` says that the reader has just agreed to the terms, so that they
+  // are not asked again when Google sends them back.
+  const signInWithGoogle = async (nextPath = DEFAULT_SIGNED_IN_PATH, { agreed: alreadyAgreed = false } = {}) => {
     const safeNext = safeNextPath(nextPath)
-    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}${alreadyAgreed ? '&agreed=1' : ''}`
 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',

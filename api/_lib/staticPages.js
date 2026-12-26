@@ -86,7 +86,7 @@ export const STATIC_PAGES = {
     title: 'Privacy',
     description: `What ${name} collects, what it doesn't, and why. Tell your rep messages are never sent to or stored by us.`,
     h1: 'Privacy Notice',
-    lede: `You can read the whole congressional record on ${name} without an account. This page explains, in plain language, the small amount of information we do handle and why.`,
+    lede: 'Member profiles, bills, votes, the representative lookup and the iPhone app need no account. This page explains, in plain language, the small amount of information we do handle and why.',
     changefreq: 'yearly',
     priority: 0.3,
   },

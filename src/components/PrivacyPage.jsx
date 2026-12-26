@@ -10,7 +10,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-const LAST_UPDATED = 'December 25, 2026'
+export const PRIVACY_UPDATED = 'December 25, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -20,37 +20,31 @@ function ContactLine() {
   return <>see our <Link to="/contact">contact page</Link></>
 }
 
-function PrivacyPage() {
+export const privacyLede = (
+  <>
+    Member profiles, record cards, bills, roll call votes, this week’s votes, the representative lookup and the
+    iPhone app need no account. The site’s tools (saved representatives, the members list, the bills browser, the district
+    map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page
+    explains, in plain language, the small amount of information we do handle and why.
+  </>
+)
+
+/** The notice itself, for this page and for the sign-up (AgreeToTerms.jsx). */
+export function PrivacyText({ H = 'h2' }) {
   return (
-    <div className="bw info-page ip-compact legal-page">
-      <SEO
-        title="Privacy"
-        description={`What ${BRAND.name} collects, what it doesn't, and why. Tell your rep messages are never sent to or stored by us.`}
-        path="/privacy"
-      />
-
-      <section className="ip-hero sky">
-        <div className="ip-inner">
-          <h1 className="ip-title">Privacy Notice</h1>
-          <p className="ip-lede">
-            Member profiles, record cards, bills, roll call votes, this week’s votes,
-            the members list and the representative lookup need no account. The app’s tools (saved representatives, the bills browser, the district
-            map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page
-            explains, in plain language, the small amount of information we do handle and why.
-          </p>
-          <p className="ip-updated">Last updated: {LAST_UPDATED}</p>
-        </div>
-      </section>
-
+    <>
       <section>
         <div className="ip-inner">
-          <h2>The Short Version</h2>
+          <H>The Short Version</H>
           <ul className="ip-bullets">
             <li>
-              Reading record cards, votes and the members list requires no account. The site sets no tracking or
+              Reading record cards, bills and votes requires no account. The site sets no tracking or
               advertising cookies.
             </li>
-            <li>An account stores only your email address and a hash of your password.</li>
+            <li>
+              An account stores your email address, a hash of your password if you use one, and what you make with it:
+              the members and bills you follow in the iPhone app, and API keys.
+            </li>
             <li>
               <strong>Tell your rep messages are never sent to or stored by us.</strong> You write the text in your
               browser and send it yourself through your representative’s official contact page.
@@ -63,7 +57,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Finding Your Representatives</h2>
+          <H>Finding Your Representatives</H>
           <p>
             When you look up a ZIP code, your browser sends it to the free Zippopotam.us service to find your state.
             When you enter a street address, your browser sends it to the U.S. Census Bureau’s public geocoder to find
@@ -76,7 +70,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Tell Your Rep</h2>
+          <H>Tell Your Rep</H>
           <p>
             The Tell your rep panel prefills a factual outline of a vote or bill. You write the message, copy it, and
             open your representative’s official contact page to send it. The text you write stays in your browser:
@@ -99,13 +93,14 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Accounts</h2>
+          <H>Accounts</H>
           <p>
-            An account is free. You need one for the app’s tools (saved representatives, the bills browser, the district map, the shutdown
-            tracker, campaign-finance comparison and AI Congress) and for an API
-            key. Member profiles, record cards, bills, votes, the members list and the representative lookup don’t need one. Accounts are handled by Supabase
+            An account is free. You need one for the site’s tools (saved representatives, the members list, the bills browser, the
+            district map, the shutdown tracker, campaign-finance comparison and AI Congress) and for an API
+            key. Member profiles, record cards, bills, votes, the representative lookup and the iPhone app don’t need one. Accounts are handled by Supabase
             Auth. It stores your email address and a hash of your password, never the password itself, and we keep a
-            profile record linked to it. If you ask to reset your password, a one-time link is emailed to your
+            profile record linked to it. If you sign up with Google, where it is offered, there is no password: Google
+            gives us your email address, name and profile picture, and we keep the day you agreed to the terms. If you ask to reset your password, a one-time link is emailed to your
             account address. Your signed-in session is kept in your browser’s local storage.
           </p>
           {SHOW_BRIEFINGS && (
@@ -120,7 +115,7 @@ function PrivacyPage() {
       {SHOW_BILL_ALERTS && (
       <section>
         <div className="ip-inner">
-          <h2>Bill Alerts</h2>
+          <H>Bill Alerts</H>
           <p>
             If you watch a bill, we store which bills you follow and your alert settings, linked to your account. If
             you turn on email alerts, we send them to your account email address through Resend, our email delivery
@@ -134,7 +129,7 @@ function PrivacyPage() {
       {SHOW_BRIEFINGS && (
       <section>
         <div className="ip-inner">
-          <h2>Civic Briefings And Gmail</h2>
+          <H>Civic Briefings And Gmail</H>
           <p>
             Civic briefings are an optional paid feature that emails you a summary about a member or district you
             choose. If you connect Gmail to deliver them, we ask Google only for your email address and permission
@@ -148,7 +143,21 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Analytics</h2>
+          <H>The iPhone App</H>
+          <p>
+            In the app, your iPhone sends a ZIP code to Zippopotam.us (older versions send it to the U.S. Census
+            Bureau), and a street address or, when you choose “Use my location” and allow it, your location to the
+            Census Bureau’s public geocoder. None of them goes through{' '}
+            {BRAND.name}’s servers. The address you typed, your state and district, and the members and bills you follow
+            are kept on your iPhone, and deleting the app removes them. If you sign in, the members and bills you follow
+            are also stored with your account, so they appear on your other devices. The app contains no analytics.
+          </p>
+        </div>
+      </section>
+
+      <section>
+        <div className="ip-inner">
+          <H>Analytics</H>
           <p>
             We use Vercel Web Analytics to count page views in aggregate. It is cookieless and does not build a
             profile of you across sites. A page is counted without what follows the question mark in its address,
@@ -194,13 +203,13 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>The API And MCP Server</h2>
+          <H>The API And MCP Server</H>
           <p>
             The public API and MCP server work without a key. To enforce rate limits, we compute a keyed hash of the
             caller’s IP address (a salted HMAC, so the address can’t be recovered from it) and keep short-lived
             counters. For API requests without a key we log the endpoint path, the response status and time, and that
-            hashed IP. For requests with a key we log the same details against the key instead. We store API keys
-            only as a one-way hash.
+            hashed IP. For requests with a key we log the same details against the key instead. We store an
+            API key only as a one-way hash, with its first 12 characters so that you can tell your keys apart.
           </p>
           <p>
             Like any website, our hosting provider (Vercel) and database provider (Supabase) process standard request
@@ -211,7 +220,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Cookies And Local Storage</h2>
+          <H>Cookies And Local Storage</H>
           <p>
             We don’t set advertising or tracking cookies. Everything below stays in your browser; you can remove it
             at any time by clearing this site’s data. The site’s local storage holds:
@@ -255,7 +264,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Who We Share Data With</h2>
+          <H>Who We Share Data With</H>
           <p>
             Only the service providers that run the features above: Supabase (accounts and database), Vercel
             (hosting and analytics), Resend (alert email), Stripe (payments), Google (Gmail delivery and, where it is offered, sign-in, if
@@ -268,7 +277,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Retention And Deletion</h2>
+          <H>Retention And Deletion</H>
           <p>
             Account data is kept while your account exists. Alert delivery records are deleted on the schedule
             above. API usage logs are kept to operate and secure the API. To delete your account and the data linked
@@ -280,7 +289,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Children</h2>
+          <H>Children</H>
           <p>
             {BRAND.name} is a general-audience civic reference and is not directed to children under 13. We don’t
             knowingly collect personal information from children under 13. If you believe a child has created an
@@ -291,7 +300,7 @@ function PrivacyPage() {
 
       <section>
         <div className="ip-inner">
-          <h2>Changes And Contact</h2>
+          <H>Changes And Contact</H>
           <p>
             If we change how we handle information, we’ll update this page and the date at the top. Because the code
             is open source, you can also check what the site does on{' '}
@@ -304,6 +313,28 @@ function PrivacyPage() {
           </div>
         </div>
       </section>
+    </>
+  )
+}
+
+function PrivacyPage() {
+  return (
+    <div className="bw info-page ip-compact legal-page">
+      <SEO
+        title="Privacy"
+        description={`What ${BRAND.name} collects, what it doesn't, and why. Tell your rep messages are never sent to or stored by us.`}
+        path="/privacy"
+      />
+
+      <section className="ip-hero sky">
+        <div className="ip-inner">
+          <h1 className="ip-title">Privacy Notice</h1>
+          <p className="ip-lede">{privacyLede}</p>
+          <p className="ip-updated">Last updated: {PRIVACY_UPDATED}</p>
+        </div>
+      </section>
+
+      <PrivacyText />
     </div>
   )
 }
