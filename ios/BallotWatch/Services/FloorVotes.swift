@@ -17,11 +17,16 @@ struct FloorVote: Identifiable, Hashable, Sendable {
     let description: String?
     let billID: String?
     let billDisplay: String?
+    /// The bill's name, when it has a short one. It says more than the question.
+    var billTitle: String?
     let officialResult: String?
     var yea: Int?
     var nay: Int?
     var result: String?
     let date: Date?
+
+    /// `LONG_TITLE` in shared/voteWords.js: a longer title is a sentence, not a name.
+    static let longTitle = 90
 
     var hasTally: Bool { yea != nil && nay != nil }
     var total: Int? { hasTally ? yea! + nay! : nil }

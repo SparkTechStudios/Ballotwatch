@@ -93,6 +93,33 @@ final class MemberServiceTests: XCTestCase {
         XCTAssertEqual(CongressAPI.putRight(list, congress: 120, isFull: true, services: services).map(\.bioguideID), ["GRAHAM", "BROWN", "OTHER"])
     }
 
+    /// Kevin Hern, a senator since November 30, 2026, still listed in the House.
+    func testEverybodyStandsWithTheSeatTheyHoldNow() throws {
+        func listed(_ id: String, _ chamber: String, _ district: Int?) throws -> CongressAPI.MemberSummary {
+            var json: [String: Any] = ["bioguideId": id, "name": id, "state": "Oklahoma", "terms": ["item": [["chamber": chamber, "startYear": 2025]]]]
+            json["district"] = district
+            return try JSONDecoder().decode(CongressAPI.MemberSummary.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        let services = ["HERN": service("Kevin Hern"), "TITUS": service("Dina Titus")]
+        let list = CongressAPI.putRight([try listed("HERN", "House of Representatives", 1), try listed("TITUS", "House of Representatives", 3), try listed("OTHER", "House of Representatives", 2)],
+                                        congress: 119, isFull: true, services: services)
+        XCTAssertEqual(list.map(\.chamber), [.senate, .house, .house])
+        XCTAssertEqual(list.map(\.district), [nil, 1, 2])
+        // Somebody already listed in their seat stays as Congress.gov has them.
+        let right = try listed("TITUS", "House of Representatives", 1)
+        XCTAssertEqual(CongressAPI.putRight([right], congress: 119, isFull: true, services: services), [right])
+    }
+
+    func testNobodyIsFormerWhoHasVotedSinceTheyLeft() throws {
+        let rows = try XCTUnwrap(Self.cases.first { $0.name.hasPrefix("Lindsey Graham") }).rows
+        let now = date("2026-12-25T15:00:00Z")
+        XCTAssertEqual(MemberService(rows, now: now).status, .left)
+        XCTAssertEqual(MemberService(rows, now: now, lastVote: "2026-07-10").status, .left)
+        XCTAssertEqual(MemberService(rows, now: now, lastVote: "2026-08-11").status, .left)
+        XCTAssertEqual(MemberService(rows, now: now, lastVote: "2026-08-12").status, .unknown)
+        XCTAssertEqual(MemberService(rows, now: now, lastVote: "2026-12-12").sentence, "")
+    }
+
     func testAListThatIsStillBeingFilledGetsTheMembersWeKnowToServe() throws {
         let services = ["GRAHAM": service("Lindsey Graham"), "BROWN": service("Sherrod Brown"),
                         "TITUS": service("Dina Titus"), "GAETZ": service("Matt Gaetz")]
