@@ -12,7 +12,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none. When the Census misses a street in a territory, its ZIP code names the delegate.
 - An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
 - A whole address pasted into a ZIP code field is not taken for a ZIP code. The field kept the first five characters, which can be a house number. A pasted ZIP code with four more digits goes in as before.
-- A letter lookup that ends after the reader has saved or cleared another address, perhaps in another tab, does not replace it.
 - An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
 - In the letter tool, nobody from the place before stays selected after a change of location that found nobody.
 - On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
