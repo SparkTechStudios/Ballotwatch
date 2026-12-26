@@ -86,6 +86,26 @@ describe('VotingRecordSummary and a vote by name', () => {
     expect(figure()).toBe('0%')
   })
 
+  // The votes read go back into the Congress before; the ideology data is from the 119th until it is replaced.
+  it('shows figures of one Congress, and says which one the estimate is from', async () => {
+    const against = { position: 'Nay', voted_at: '2026-12-10', roll_call_id: 'house-119-2-500', roll_call_stats: { dem_yea: 5, dem_nay: 200, rep_yea: 210, rep_nay: 3, ind_yea: 0, ind_nay: 0 } }
+    const speaker = { position: 'Candidate', candidate: 'Johnson (LA)', voted_at: '2027-01-03', roll_call_id: 'house-120-1-2', roll_call_stats: null }
+    const stats = { congress: 120, total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }
+    const show = async (data) => {
+      services.getMemberDashboardData.mockResolvedValue(data)
+      const { container, unmount } = render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
+      await screen.findByText('Recorded votes')
+      const out = [container.querySelector('.pol-record-congress').textContent, ...[...container.querySelectorAll('.pol-record-stats dd')].map((dd) => dd.textContent), container.querySelector('.pol-record-source-line').textContent]
+      unmount()
+      return out
+    }
+    const estimate = 'Official party: RepublicanHigh model confidence'
+    expect(await show({ stats, votes: [speaker, against] })).toEqual(['120th Congress', '1', '100%', 'Not listed', 'Not listed', `${estimate}, from the 119th Congress`])
+    // Without totals the newest vote says which Congress it is.
+    expect(await show({ stats: null, votes: [speaker, against] })).toEqual(['120th Congress', '1', '100%', 'Not listed', 'Not listed', `${estimate}, from the 119th Congress`])
+    expect(await show({ stats: { ...stats, congress: 119, nay_count: 1, party_loyalty_pct: 0 }, votes: [against] })).toEqual(['119th Congress', '1', '100%', '0%', '100%', estimate])
+  })
+
   it('counts it the same from the votes alone, and leaves out a vote whose name is not on record', async () => {
     const votes = [{ position: 'Candidate', candidate: 'Emmer' }, { position: 'Yea' }, { position: 'Nay' }, { position: 'Not Voting' }, { position: null }]
       .map((v, i) => ({ ...v, roll_call_id: `house-119-1-${i + 2}`, voted_at: '2025-01-03' }))

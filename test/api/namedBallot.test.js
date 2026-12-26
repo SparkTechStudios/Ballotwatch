@@ -180,6 +180,8 @@ describe('one member', () => {
       expect(out).not.toMatch(/votes with party/i)
     }
     expect(await api()).toBeNull()
+    db.responses.member_stats = { data: STATS_NOW }
+    expect((await getMember({ bioguide_id: MEMBER.id })).stats.party_loyalty_pct).toBeNull()
 
     // A real 0 is a figure: one vote, against the party.
     STATS_NOW = { ...STATS_NOW, total_votes: 2, nay_count: 1 }
@@ -217,7 +219,7 @@ describe('the home page and This Week', () => {
     seedLatest(rows)
     const votes = await getHomeVotes()
     expect(votes.recent).toEqual([expect.objectContaining({ tally: null, ...outcome })])
-    expect(votes.latest).toBe(votes.recent[0])
+    expect(votes.latest).toBe(outcome.resultKind === 'passed' ? votes.recent[0] : null)
     expect(text(recentVotesHtml(votes.recent))).toContain(`House roll call 2: Election of the Speaker · January 3, 2025 · ${count} · ${outcome.result}`)
 
     const thisWeek = { schedule: { weeks: [] }, votes, updatedAt: null }
@@ -245,25 +247,85 @@ describe('the home page and This Week', () => {
       const data = { votes, schedule: { weeks: [] }, updatedAt: null }
       return { latest: votes.latest, html: text(renderHomePage(shell, data)).match(/The Latest Recorded Vote .*?How each member voted/)[0], md: homeMarkdown(data).match(/## Latest recorded vote[\s\S]*?\n\n## /)[0] }
     }
-    seedTwo(NO_MAJORITY, '2024-12-20')
+    seedTwo(ELECTED, '2024-12-20')
     let home = await pages()
-    expect(home.latest).toMatchObject({ id: ID, tally: null, result: 'No one elected' })
+    expect(home.latest).toMatchObject({ id: ID, tally: null, result: 'Johnson (LA) elected' })
     for (const out of [home.html, home.md]) {
-      expect(out).toContain('Jeffries 3, McCarthy 2, Biggs 1')
-      expect(out).toContain('No one elected')
+      expect(out).toContain('Johnson (LA) 4, Jeffries 2, Emmer 1')
+      expect(out).toContain('Johnson (LA) elected')
       expect(out).not.toMatch(/On Passage|\d+ (yes|yea)/)
     }
     // Nobody is said to have broken with their party on a vote by name.
     expect(home.latest).not.toHaveProperty('partyBreaks')
 
-    // A newer yes and no leads again, and so does one while the names are not in.
-    for (const [rows, passageAt] of [[ELECTED, '2025-01-07'], [UNREPAIRED, '2024-12-20']]) {
-      seedTwo(rows, passageAt)
-      home = await pages()
-      expect(home.latest).toMatchObject({ id: 'house-119-1-9', tally: { yea: 215, nay: 210 } })
-      expect(home.md).toContain('- Tally: 215 yea, 210 nay')
-      expect(home.md).not.toContain('Votes by name')
+    // A newer yes and no leads again.
+    seedTwo(ELECTED, '2025-01-07')
+    home = await pages()
+    expect(home.latest).toMatchObject({ id: 'house-119-1-9', tally: { yea: 215, nay: 210 } })
+    expect(home.md).toContain('- Tally: 215 yea, 210 nay')
+    expect(home.md).not.toContain('Votes by name')
+  })
+
+  // An import saves the roll call first and its votes after it.
+  it('have no latest vote while the names of the newest election are not in', async () => {
+    const calls = [3, 2].map((roll) => ({ id: `house-119-1-${roll}`, bill_id: null, question: QUESTION, description: null, voted_at: '2025-01-03', official_result: OFFICIAL_WORD }))
+    const passage = { ...calls[0], id: 'house-118-2-500', question: 'On Passage', voted_at: '2024-12-20', official_result: 'Passed' }
+    for (const rows of [[], UNREPAIRED]) {
+      seedLatest((c) => ({ data: c.ops.some(([op, k, v]) => op === 'eq' && k === 'roll_call_id' && v === 'house-119-1-3') ? rows.filter((r) => r.position === 'Candidate') : NO_MAJORITY }))
+      db.responses.roll_calls = { data: [...calls, passage] }
+      db.responses.roll_call_stats = { data: [{ roll_call_id: passage.id, rep_yea: 215, dem_nay: 210 }] }
+      const votes = await getHomeVotes()
+      expect(votes.latest).toBeNull()
+      expect(votes.recent.map((r) => [r.roll, r.result])).toEqual([[3, null], [2, 'No one elected'], [500, 'Passed']])
+      const data = { votes, schedule: { weeks: [] }, updatedAt: null }
+      expect(renderHomePage(shell, data) + homeMarkdown(data)).not.toMatch(/Latest Recorded Vote/i)
     }
+  })
+
+  // The House votes again until it has a Speaker, so the ballot that decided it
+  // may be missing here, its roll call too (an import that was cut off).
+  it('have no latest vote after a ballot that elected nobody', async () => {
+    seedLatest(NO_MAJORITY)
+    const [ballot] = db.responses.roll_calls.data
+    db.responses.roll_calls.data.push({ ...ballot, id: 'house-118-2-500', question: 'On Passage', voted_at: '2024-12-20', official_result: 'Passed' })
+    db.responses.roll_call_stats = { data: [{ roll_call_id: 'house-118-2-500', rep_yea: 215, dem_nay: 210 }] }
+    const votes = await getHomeVotes()
+    expect(votes.latest).toBeNull()
+    expect(votes.recent.map((r) => [r.roll, r.result])).toEqual([[2, 'No one elected'], [500, 'Passed']])
+    const data = { votes, schedule: { weeks: [] }, updatedAt: null }
+    for (const page of [renderHomePage(shell, data), homeMarkdown(data)]) {
+      expect(page).not.toMatch(/Latest Recorded Vote/i)
+      expect(text(page)).toContain('No one elected')
+    }
+  })
+
+  // January 2023 had three ballots on its first day, and the database keeps the day only.
+  it('take the last ballot of the day for the latest, whatever order the rows come in', async () => {
+    const ballots = [2, 3, 10].map((roll) => ({ id: `house-119-1-${roll}`, bill_id: null, question: QUESTION, description: null, voted_at: '2025-01-03', official_result: OFFICIAL_WORD }))
+    for (const order of [ballots, [...ballots].reverse(), [ballots[2], ballots[0], ballots[1]]]) {
+      seedLatest((c) => ({ data: c.ops.some(([op, k, v]) => op === 'eq' && k === 'roll_call_id' && v === 'house-119-1-10') ? ELECTED : NO_MAJORITY }))
+      db.responses.roll_calls = { data: order }
+      const votes = await getHomeVotes()
+      expect(votes.latest).toMatchObject({ id: 'house-119-1-10', result: 'Johnson (LA) elected' })
+      expect(votes.recent.map((r) => [r.roll, r.result])).toEqual([[10, 'Johnson (LA) elected'], [3, 'No one elected'], [2, 'No one elected']])
+    }
+  })
+
+  // A House that elected nobody on the first ballot and a Speaker on the second.
+  it('never fall back to the ballot before when the last one cannot be read', async () => {
+    const failing = (c) => (c.ops.some(([op, k, v]) => op === 'eq' && k === 'roll_call_id' && v === 'house-119-1-3') ? { data: null, error: { message: 'connection reset' } } : { data: NO_MAJORITY })
+    seedLatest(failing)
+    db.responses.roll_calls = { data: [2, 3].map((roll) => ({ id: `house-119-1-${roll}`, bill_id: null, question: QUESTION, description: null, voted_at: '2025-01-03', official_result: OFFICIAL_WORD })) }
+    await expect(getHomeVotes()).rejects.toThrow('connection reset') // the page goes out without its votes, and is kept for a short time only
+    expect(await getRecentVotes()).toEqual({ error: 'Vote lookup failed' })
+  })
+
+  it('look past votes without any count for the latest one', async () => {
+    const call = (roll, question) => ({ id: `house-119-1-${roll}`, bill_id: null, question, description: null, voted_at: '2025-01-03', official_result: null })
+    seedLatest(ELECTED)
+    db.responses.roll_calls = { data: [...[9, 8, 7, 6, 5].map((n) => call(n, 'Call of the House')), call(3, 'On Passage'), call(4, QUESTION)] }
+    db.responses.roll_call_stats = { data: [{ roll_call_id: 'house-119-1-3', rep_yea: 215, dem_nay: 210 }] }
+    expect((await getHomeVotes()).latest).toMatchObject({ id: 'house-119-1-4', result: 'Johnson (LA) elected' })
   })
 
   it('say nothing about the result while no name is on record', async () => {

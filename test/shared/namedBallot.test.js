@@ -94,12 +94,19 @@ describe('database reads', () => {
     expect(down).toHaveBeenCalledTimes(1)
   })
 
-  it('counts one ballot, and gives an empty count when it cannot be read', async () => {
+  it('counts one ballot, gives an empty count before the names have a column, and fails when it cannot be read', async () => {
     const db = makeSupabaseMock()
     db.responses.votes = { data: ELECTED }
     expect(candidateLine(await readCandidateCount(db, 'house-119-1-2'))).toBe('Johnson (LA) 4, Jeffries 2, Emmer 1')
     db.responses.votes = MISSING_COLUMN
     expect(await readCandidateCount(db, 'house-119-1-2')).toEqual([])
+    db.responses.votes = { data: null, error: { message: 'TypeError: fetch failed' } }
+    await expect(readCandidateCount(db, 'house-119-1-2')).rejects.toThrow('fetch failed')
+    // An error page can repeat the address that was asked for, and the column stands in it.
+    db.responses.votes = { data: null, error: { message: '502 Bad Gateway: /rest/v1/votes?select=position,candidate&position=eq.Candidate' } }
+    await expect(readCandidateCount(db, 'house-119-1-2')).rejects.toThrow('502')
+    // In a list of a member's votes that ballot has no result then, and the list stays.
+    expect(await withCandidateCounts(db, [{ id: 'house-119-1-2', question: QUESTION }])).toEqual([{ id: 'house-119-1-2', question: QUESTION, candidates: [] }])
   })
 
   it('adds the count to each election in a list of roll calls, and reads nothing for the others', async () => {

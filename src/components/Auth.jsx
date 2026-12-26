@@ -8,6 +8,8 @@ import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
 import { claimHeldAddress } from '../services/userService'
 import { countSignIn, countSignUp } from '../utils/measure'
 import SEO from './SEO'
+import AgreeToTerms from './AgreeToTerms'
+import { TERMS_UPDATED } from './TermsPage'
 import '../styles/Auth.css'
 
 const DEFAULT_NEXT = DEFAULT_SIGNED_IN_PATH
@@ -43,6 +45,14 @@ function useGoogleEnabled() {
   return enabled
 }
 
+// "Continue with Google" makes an account for whoever has none, and Google does
+// not say so before. So the terms come first there too, under Sign in as well,
+// until somebody has agreed to them there in this browser. (Google sign-in is
+// off. Before it goes on, TODOS.md: two people can share a browser.)
+const AGREED_KEY = 'bw-agreed-terms'
+const agreedHere = () => { try { return localStorage.getItem(AGREED_KEY) === TERMS_UPDATED } catch { return false } }
+const rememberAgreed = () => { try { localStorage.setItem(AGREED_KEY, TERMS_UPDATED) } catch { /* asked again next time */ } }
+
 const CONFIRM_EMAIL_MESSAGE = 'Check your email to confirm your account, then sign in.'
 const RESET_SENT_MESSAGE = 'If that email has an account, a reset link is on its way.'
 const GENERIC_ERROR = 'Something went wrong. Please try again.'
@@ -72,6 +82,7 @@ function Auth() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState('') // 'form' or 'google' while one is on its way
+  const [agreeing, setAgreeing] = useState('') // the way of signing up that waits for "Agree"
 
   const { user, loading: authLoading, signIn, signUp, signInWithGoogle, resetPassword } = useAuth()
   const navigate = useNavigate()
@@ -92,8 +103,22 @@ function Auth() {
     setMessage('')
   }
 
-  const handleSubmit = async (e) => {
+  // An account is made only after its reader has seen the terms and agreed.
+  const handleSubmit = (e) => {
     e.preventDefault()
+    if (mode === 'signup') setAgreeing('form')
+    else send()
+  }
+
+  const agree = () => {
+    setAgreeing('')
+    if (agreeing === 'google') {
+      rememberAgreed()
+      handleGoogleSignIn()
+    } else send()
+  }
+
+  const send = async () => {
     setError('')
     setMessage('')
     setLoading('form')
@@ -188,7 +213,12 @@ function Auth() {
 
         {googleEnabled && mode !== 'forgot' && (
           <>
-            <button type="button" className="auth-google" onClick={handleGoogleSignIn} disabled={!!loading}>
+            <button
+              type="button"
+              className="auth-google"
+              onClick={() => (mode === 'signup' || !agreedHere() ? setAgreeing('google') : handleGoogleSignIn())}
+              disabled={!!loading}
+            >
               <span className="auth-google-mark" aria-hidden="true">G</span>
               Continue with Google
             </button>
@@ -251,6 +281,7 @@ function Auth() {
           )}
         </div>
       </div>
+      {agreeing && <AgreeToTerms onAgree={agree} onClose={() => setAgreeing('')} />}
     </div>
   )
 }

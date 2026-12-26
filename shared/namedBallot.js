@@ -87,7 +87,7 @@ export function ballotVotes(ballot, votes) {
 
 /** The error of a read that named `candidate` before migration 20261226110000 added it. */
 export const isMissingCandidate = (error) =>
-  Boolean(error) && (error.code === '42703' || error.code === 'PGRST204' || /candidate/i.test(error.message || ''))
+  Boolean(error) && (error.code === '42703' || error.code === 'PGRST204' || /column\b.*\bcandidate\b.*does not exist|could not find\b.*\bcandidate\b.*column/i.test(error.message || ''))
 
 /**
  * `candidate` arrives with migration 20261226110000. Where it is missing, or
@@ -99,15 +99,20 @@ export async function withCandidate(read) {
   return isMissingCandidate(res?.error) ? read('') : res
 }
 
-/** The count of one ballot, or [] when no name is recorded or the read fails. */
+/**
+ * The count of one ballot, or [] when no name is on record. Throws when that
+ * cannot be read: a page that takes a failed read for "no names" goes on to the
+ * ballot before and calls that one the latest.
+ */
 export async function readCandidateCount(client, rollCallId) {
   const { data, error } = await client.from('votes').select('position, candidate').eq('roll_call_id', rollCallId).eq('position', CANDIDATE).limit(600)
+  if (error && !isMissingCandidate(error)) throw new Error(`votes: ${error.message || 'query failed'}`)
   return error ? [] : countCandidates(data)
 }
 
-/** roll_calls rows, each ballot by name with its count as `candidates` ([] as above). */
+/** roll_calls rows, each ballot by name with its count as `candidates`. One that cannot be read has none, and so no result. */
 export const withCandidateCounts = (client, calls) => Promise.all((calls || []).map(async (call) => (
-  isNamedBallot(call.question) ? { ...call, candidates: await readCandidateCount(client, call.id) } : call)))
+  isNamedBallot(call.question) ? { ...call, candidates: await readCandidateCount(client, call.id).catch(() => []) } : call)))
 
 const rowsOf = ({ data, error }, table) => {
   if (error) throw new Error(`${table}: ${error.message || 'query failed'}`)

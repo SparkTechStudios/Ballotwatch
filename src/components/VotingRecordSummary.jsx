@@ -46,8 +46,14 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
   }
 
   const stats = state.data?.stats
-  const votes = state.data?.votes || []
   const ideology = state.ideology
+  // Every figure here is about one Congress: the one the totals are from, or
+  // that of the newest vote. The votes read can go back into the one before.
+  const congressOf = (vote) => Number(String(vote.roll_call_id || '').split('-')[1]) || 0
+  const read = state.data?.votes || []
+  const congress = stats?.congress || Math.max(0, ...read.map(congressOf))
+  const votes = congress ? read.filter((vote) => congressOf(vote) === congress) : read
+  const shownCongress = congress || ideology?.congress
   const crossover = computePartyCrossover({ bioguideId, partyCode: party, votes })
   // A vote whose position is null is a vote for Speaker whose name is not on
   // record yet: neither cast nor missed, so it is in neither count.
@@ -64,7 +70,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
     <section className="pol-record-summary" aria-labelledby="record-summary-title">
       <div className="pol-record-heading-row">
         <h2 id="record-summary-title" className="pol-section-title">The Record, Up Front</h2>
-        {ideology?.congress && <span className="pol-record-congress">{ideology.congress}th Congress</span>}
+        {shownCongress && <span className="pol-record-congress">{shownCongress}th Congress</span>}
       </div>
 
       <div className="pol-record-grid">
@@ -82,7 +88,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
           </div>
           <div className="pol-record-source-line">
             <span>Official party: {partyName(party)}</span>
-            {ideology?.available && <span>{ideology.confidence} model confidence</span>}
+            {ideology?.available && <span>{ideology.confidence} model confidence{ideology.congress !== shownCongress && `, from the ${ideology.congress}th Congress`}</span>}
           </div>
         </div>
 
