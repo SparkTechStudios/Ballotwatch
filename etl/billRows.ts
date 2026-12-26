@@ -28,6 +28,9 @@ export interface CommitteeItem extends CommitteePart {
   subcommittees?: CommitteePart[];
 }
 
+/** An empty entry (null) is a step without its name and its day. */
+const stepsOf = (part: CommitteePart): CommitteeActivity[] => (part.activities ?? []).map((a) => a ?? {});
+
 /** Whether all of these fields are filled. */
 export const has = <T extends object>(entry: T | null | undefined, ...fields: Array<keyof T>): boolean => fields.every((field) => entry?.[field]);
 
@@ -38,7 +41,7 @@ export const has = <T extends object>(entry: T | null | undefined, ...fields: Ar
  */
 export const isWholeCosponsor = (c: CosponsorItem): boolean => has(c, 'bioguideId', 'sponsorshipDate');
 export const isWholeCommittee = (c: CommitteeItem): boolean => has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every((part) => {
-  const happened = whatHappened(part.activities ?? []);
+  const happened = whatHappened(stepsOf(part));
   return has(part, 'systemCode', 'name') && (!happened || has(happened, 'referred_at', 'activity_type'));
 });
 
@@ -115,15 +118,15 @@ export function committeeRoutings(billId: string, committees: CommitteeItem[]): 
       chamber: c.chamber ?? null,
     };
     const guess = (part: CommitteePart) =>
-      ({ guess: { referred_at: dayOfStep(part.activities?.[0]) ?? dayOfStep(c.activities?.[0]), activity_type: 'referred_to' } });
+      ({ guess: { referred_at: dayOfStep(stepsOf(part)[0]) ?? dayOfStep(stepsOf(c)[0]), activity_type: 'referred_to' } });
     const subcommittees = (c.subcommittees ?? []).flatMap((s) => {
-      const happened = s.systemCode ? whatHappened(s.activities ?? []) : null;
+      const happened = s.systemCode ? whatHappened(stepsOf(s)) : null;
       if (!happened) return [];
       return [{ ...committee, subcommittee_code: s.systemCode!.toUpperCase(), subcommittee_name: s.name ?? null, ...happened, ...(!has(happened, 'referred_at', 'activity_type') && guess(s)) }];
     });
     // Congress names a committee without any step when only a subcommittee of it held a hearing: four in December 2026.
     const onlyNamed = !c.activities?.length && c.subcommittees?.length && !subcommittees.some((s) => s.activity_type);
-    const happened = onlyNamed ? null : whatHappened(c.activities ?? []);
+    const happened = onlyNamed ? null : whatHappened(stepsOf(c));
     if (!happened) return subcommittees;
     return [{ ...committee, ...happened, ...(!c.subcommittees?.length && !has(happened, 'referred_at', 'activity_type') && guess(c)) }, ...subcommittees];
   });
@@ -138,8 +141,9 @@ export interface CosponsorItem {
 /**
  * One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts.
  *
- * A list that is not whole can be an old one, or lack a day. What it does not have says nothing: a row
- * leaves out the day that is not there, and a member who is listed twice gets no row. What is stored stays.
+ * A list that is not whole can be an old one, or end too early, or lack a day. What it does not have says
+ * nothing: a row leaves out the day that is not there. Whoever withdrew in it can have signed on again in what
+ * is missing, as Senator Warnock did on S. 1383, so they get no row, and what is stored stays.
  */
 export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWhole = true): BillCosponsor[] {
   const rows = new Map<string, BillCosponsor>();
@@ -152,5 +156,5 @@ export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWho
     if (before && (sponsorshipDate ?? '') < (before.cosponsored_at ?? '')) continue;
     rows.set(bioguideId, { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? unknown, withdrawn_at: sponsorshipWithdrawnDate ?? unknown });
   }
-  return [...rows.values()].filter((row) => isWhole || !twice.has(row.bioguide_id));
+  return [...rows.values()].filter((row) => isWhole || !(twice.has(row.bioguide_id) || row.withdrawn_at));
 }

@@ -484,7 +484,8 @@ it('takes nothing back for what a list that is not whole does not have', async (
     upsertBillCosponsors(db, cosponsorRows('119-sres-499', items.map(([bioguideId, sponsorshipDate, sponsorshipWithdrawnDate]) => ({ bioguideId, sponsorshipDate, sponsorshipWithdrawnDate })), isWhole))
   const now = async (id = who) => (await cosponsorsOf('119-sres-499')).find(([each]) => each === id)
   await load(false, [who, signed], ['Z000998', '2026-12-01'], ['Z000999', '2026-12-01', '2026-12-20'])
-  expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], ['Z000999', '2026-12-01', '2026-12-20']])
+  // Whoever withdrew can have signed on again in what is missing.
+  expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], undefined])
   await load(false, [who, undefined, withdrawn], ['Z000998'])
   expect([await now(), await now('Z000998')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null]])
   // Who is in it twice signed on again, and can have withdrawn again.
@@ -529,6 +530,22 @@ it('says of a committee what its entry says; the rest stays as it is stored, and
     expect(await now(`HSAA0${i}`)).toEqual([['2026-12-01', 'reported_by']])
   }
   expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: lacking.length }])
+})
+
+// Senator Warnock signed S. 1383 twice and withdrew twice. Here it is a senator of another resolution.
+it('takes no old signature for the last one when a file lacks the day of the last one', async () => {
+  const again = '<item><bioguideId>H000273</bioguideId><sponsorshipDate>2026-08-03</sponsorshipDate><sponsorshipWithdrawnDate>2026-08-05</sponsorshipWithdrawnDate></item>'
+  const twice = bill('withdrawn').replace('</cosponsors>', `${again}</cosponsors>`), damaged = twice.replace('<sponsorshipDate>2026-08-03</sponsorshipDate>', '')
+  // The newest record in a file counts as read in part anyway, so there is a newer one here.
+  const published = (xml: string) => ({ ...PUBLISHED, '119-sres': zipOf(xml, numbered(bill('withdrawn'), 500).replaceAll('2026-08-17', '2026-08-19')) })
+  const now = async () => [(await cosponsorsOf('119-sres-499')).find(([id]) => id === 'H000273'), Number.isInteger((await datesOf())['119-sres-499'])]
+  await fill(published(damaged))
+  expect(await now()).toEqual([['H000273', '2026-07-13', null], false]) // as it was stored
+  await fill(published(twice))
+  expect(await now()).toEqual([['H000273', '2026-08-03', '2026-08-05'], true])
+  const right = await everything()
+  await fill(published(damaged))
+  expect([await everything(), await now()]).toEqual([right, [['H000273', '2026-08-03', '2026-08-05'], true]])
 })
 
 // S. 282 with its newest step without the words "Reported By". Its committee has a subcommittee.

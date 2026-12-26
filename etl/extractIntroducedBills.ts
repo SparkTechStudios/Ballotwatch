@@ -430,7 +430,17 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [])) {
+    // A list in a form we do not know costs this bill its rows for a night, not all bills their night.
+    const rowsOf = <T>(name: string, read: () => T[]): T[] => {
+      try {
+        return read();
+      } catch (err) {
+        if (stats.errors.length < 20) stats.errors.push(`${name} ${id}: ${err instanceof Error ? err.message : String(err)}`);
+        if (dates.has(id)) dates.set(id, partOf(dates.get(id)!));
+        return [];
+      }
+    };
+    for (const routing of rowsOf('committees', () => committeeRoutings(id, billCommittees?.rows ?? []))) {
       const { committee_code, subcommittee_code } = routing;
       // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
@@ -439,7 +449,7 @@ export async function extractIntroducedBills(
       routings.push(routing);
       stats.routingsEmitted++;
     }
-    const billRows = cosponsorRows(id, billCosponsors?.rows ?? [], billCosponsors?.whole);
+    const billRows = rowsOf('cosponsors', () => cosponsorRows(id, billCosponsors?.rows ?? [], billCosponsors?.whole));
     cosponsors.push(...billRows);
     stats.cosponsorsEmitted += billRows.length;
   }

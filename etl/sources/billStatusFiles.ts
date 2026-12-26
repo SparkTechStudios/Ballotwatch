@@ -172,7 +172,7 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
     sponsor_party: sponsor?.party ?? null,
     sponsor_state: sponsor?.state ?? null,
     legislative_stage: deriveLegislativeStage(value(bill, 'latestAction', 'text')),
-    cosponsors: cosponsorRows(id, cosponsors),
+    cosponsors: cosponsorRows(id, cosponsors, cosponsors.every(isWholeCosponsor)),
     routings: committeeRoutings(id, committees),
     whole: isWholeBill({ title, introducedDate, sponsors: [sponsor] }) && cosponsors.every(isWholeCosponsor) && committees.every(isWholeCommittee),
   });

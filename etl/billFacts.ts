@@ -153,7 +153,7 @@ export interface Plan {
   unreadable: string[];
   /** The id of every bill in the files. */
   read: Set<string>;
-  /** Those of them that are left as they are, because our rows come from a newer record. */
+  /** Those of them that are left as they are, because our rows come from a newer record, or from this one read whole. */
   older: Set<string>;
   /** The dates of the others, where they are new to us (rememberDates). */
   dates: Map<string, number>;
@@ -181,8 +181,8 @@ function rowsOf(bill: BillFacts, stored: Stored, list?: ListedBills): Record<Tab
 function compare(table: Table, row: Row, was: Row | null): Change | null {
   const { guess, ...next } = row as Row & { guess?: Row };
   for (const column of FACTS[table]) next[column] = row[column] ?? was?.[column] ?? guess?.[column] ?? null;
-  // Without a day they have not withdrawn, or they signed on again.
-  if (table === 'bill_cosponsors') next.withdrawn_at = row.withdrawn_at;
+  // Without a day they have not withdrawn, or they signed on again. A list that is not whole does not say (undefined).
+  if (table === 'bill_cosponsors' && row.withdrawn_at !== undefined) next.withdrawn_at = row.withdrawn_at;
   return was && FACTS[table].every((column) => next[column] === (was[column] ?? null)) ? null : { row: next, was };
 }
 
@@ -218,8 +218,9 @@ export async function makePlan(
         plan.read.add(bill.id);
         // Every change moves a record's date: it did for all 327 bills that changed between the files of December 25
         // and 26, 2026. So an earlier date is an older record, and would put back what has been corrected since.
+        // One that lacks something says nothing new either, when we have read the record of that date whole.
         const known = stored.dates.get(bill.id) ?? 0;
-        if (bill.updated < known) {
+        if (bill.updated < known || (bill.updated === known && !bill.whole)) {
           plan.older.add(bill.id);
           continue;
         }
