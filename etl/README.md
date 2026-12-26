@@ -328,7 +328,7 @@ puts nothing in the place of a fact, and never touches a summary; a second run
 changes nothing. It deletes one kind of row: a cosponsor or a committee whose day
 is before the day of the bill's record, and who is not in it. Congress corrects its
 record. On December 18, 2025 H.R. 4935 got a cosponsor under another member's
-name.
+name. A record that lacks a name or a code in one of its entries takes nobody out.
 
 Every change moves the date of a bill's record (`updateDate`): it did for all 327
 bills that changed between the files of December 25 and 26, 2026, and no date went

@@ -255,12 +255,19 @@ describe('a night', () => {
     expect((await cosponsorsOf('119-hr-3625')).map(([id]) => id)).toEqual(['G000596', 'G000603', 'H009999'])
   })
 
-  it('takes nobody out for a record without any cosponsor', async () => {
+  // In December 2026 every entry in the files had its name. A damaged record must not cost us a row that is right.
+  it.each([
+    ['has no cosponsors', /<cosponsors>[\s\S]*<\/cosponsors>/],
+    ['does not say who a cosponsor is', '<bioguideId>H001099</bioguideId>'],
+    ['does not say which committee had it', '<systemCode>hssy00</systemCode>'],
+    ['does not say what a committee did', /(?<=Science, Space, and Technology Committee[\s\S]{1,120}<activities>\s*<item>\s*)<name>Referred To<\/name>/],
+  ])('takes nobody out for a record that %s', async (_, lost) => {
     await fill()
-    const none = bill('ordinary').replace(/<cosponsors>[\s\S]*<\/cosponsors>/, '')
-    expect(none).not.toContain('H001099')
-    await night({ ...PUBLISHED, '119-hr': zipOf(none, bill('committees')) })
-    expect((await cosponsorsOf('119-hr-3625')).map(([id]) => id)).toEqual(['G000596', 'G000603', 'H001099'])
+    const before = await everything()
+    const damaged = [bill('ordinary'), bill('committees')].map((xml) => xml.replace(lost, ''))
+    expect(damaged).not.toEqual([bill('ordinary'), bill('committees')])
+    await night({ ...PUBLISHED, '119-hr': zipOf(...damaged) })
+    expect(await everything()).toEqual(before)
   })
 
   // On December 25, 2026 H.R. 5688 had another title in the files, and 36 bills an older stage.

@@ -33,6 +33,8 @@ export interface BillFacts {
   legislative_stage: string;
   cosponsors: BillCosponsor[];
   routings: ReturnType<typeof committeeRoutings>;
+  /** Whether each entry says whom it is about, and each step of a committee what it was. Only such a record shows who is not in it. */
+  named: boolean;
 }
 
 // The largest file, 35 MB, takes a few seconds.
@@ -149,6 +151,13 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
   if (!number || !title || !updated) throw new Error('it has no number, no title or no date of its last change');
   const id = generateBillId(congress, type, number);
   const [sponsor] = items(bill, 'sponsors');
+  const cosponsors = items(bill, 'cosponsors').map((c) => ({
+    bioguideId: value(c, 'bioguideId'),
+    sponsorshipDate: day(value(c, 'sponsorshipDate')),
+    sponsorshipWithdrawnDate: day(value(c, 'sponsorshipWithdrawnDate')),
+  }));
+  const committee = (e: Element) => ({ systemCode: value(e, 'systemCode'), name: value(e, 'name'), activities: activities(e) });
+  const committees = items(bill, 'committees').map((c) => ({ ...committee(c), chamber: value(c, 'chamber'), subcommittees: items(c, 'subcommittees').map(committee) }));
   // A copy: V8 cuts a string out of another by pointing into it, so a title alone
   // would keep the whole XML of its bill in memory.
   return structuredClone({
@@ -162,18 +171,9 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
     sponsor_party: value(sponsor, 'party'),
     sponsor_state: value(sponsor, 'state'),
     legislative_stage: deriveLegislativeStage(value(bill, 'latestAction', 'text')),
-    cosponsors: cosponsorRows(id, items(bill, 'cosponsors').map((c) => ({
-      bioguideId: value(c, 'bioguideId'),
-      sponsorshipDate: day(value(c, 'sponsorshipDate')),
-      sponsorshipWithdrawnDate: day(value(c, 'sponsorshipWithdrawnDate')),
-    }))),
-    routings: committeeRoutings(id, items(bill, 'committees').map((c) => ({
-      systemCode: value(c, 'systemCode'),
-      name: value(c, 'name'),
-      chamber: value(c, 'chamber'),
-      activities: activities(c),
-      subcommittees: items(c, 'subcommittees').map((s) => ({ systemCode: value(s, 'systemCode'), name: value(s, 'name'), activities: activities(s) })),
-    }))),
+    cosponsors: cosponsorRows(id, cosponsors),
+    routings: committeeRoutings(id, committees),
+    named: cosponsors.every((c) => c.bioguideId) && committees.flatMap((c) => [c, ...c.subcommittees]).every((part) => part.systemCode && part.activities.every((a) => a.name)),
   });
 }
 

@@ -29,6 +29,7 @@ describe('one bill', () => {
         bill_id: '119-hr-3625', committee_code: 'HSFA00', committee_name: 'Foreign Affairs Committee', subcommittee_code: null, subcommittee_name: null,
         chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to',
       }],
+      named: true,
     })
   })
 
