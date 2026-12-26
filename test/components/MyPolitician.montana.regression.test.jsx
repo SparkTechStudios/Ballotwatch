@@ -88,6 +88,62 @@ describe('MyPolitician — a lookup that is still running', () => {
     await waitFor(() => expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'delegate' }]]))
   })
 
+  it('looks for no senators where a place has none, also when the Census finds no match', async () => {
+    district.getCongressionalDistrict.mockResolvedValue(null)
+    district.getSenatorsForState.mockResolvedValue([])
+    const { container } = renderWithSaved({ street: '1 Calle Fortaleza', city: 'San Juan', state: 'PR', zip: '00901' })
+    await screen.findByRole('heading', { name: 'Your Representatives' })
+    await waitFor(() => expect(track.mock.calls).toEqual([['lookup_first', { by: 'saved', found: 'delegate' }]]))
+    expect(district.getHouseRepForDistrict).toHaveBeenCalledWith('PR', '0')
+    const select = container.querySelector('select[name="state"]')
+    expect(select.value).toBe('PR')
+    expect(container.textContent).not.toMatch(/No senators found|U\.S\. Senate/)
+    // What is typed for the next lookup changes nothing about this one.
+    fireEvent.change(select, { target: { name: 'state', value: 'OR' } })
+    expect(container.textContent).toContain('Representing 1 Calle Fortaleza, San Juan, PR 00901')
+    expect(container.textContent).not.toMatch(/No senators found|U\.S\. Senate/)
+  })
+
+  it.each([
+    ['DC', '82001'], ['PR', '82001'], ['PR', ''], ['DC', '20001'],
+  ])('names no delegate of %s for a street the Census misses when the ZIP code is "%s"', async (state, zip) => {
+    district.getCongressionalDistrict.mockResolvedValue(null)
+    district.getSenatorsForState.mockResolvedValue([])
+    renderWithSaved({ street: '2001 Capitol Ave', city: 'Cheyenne', state, zip })
+    await screen.findByText(/We couldn't determine your House district from your address/)
+    await waitFor(() => expect(track.mock.calls.map(([name]) => name)).toEqual(['lookup_no_match']))
+    expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
+  })
+
+  it('goes by the state the Census gives, and says so', async () => {
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'DC', district: '0' })
+    district.getSenatorsForState.mockResolvedValue([])
+    const { container } = renderWithSaved({ street: '1 Eastern Ave', city: 'Takoma Park', state: 'MD', zip: '20012' })
+    await screen.findByText('Representing 1 Eastern Ave, Takoma Park, DC 20012')
+    expect(container.textContent).not.toMatch(/No senators found|U\.S\. Senate/)
+  })
+
+  it('says it when nobody is in office, and when the list did not load', async () => {
+    district.getCongressionalDistrict.mockResolvedValue({ state: 'DC', district: '0' })
+    district.getHouseRepForDistrict.mockResolvedValue(null)
+    district.getSenatorsForState.mockResolvedValue([])
+    renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
+    await screen.findByText(/We found nobody in office for this address/)
+    expect(track.mock.calls.map(([name]) => name)).toEqual(['lookup_no_match'])
+    cleanup()
+    track.mockReset()
+    district.getHouseRepForDistrict.mockRejectedValue(new Error('504'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
+    await screen.findByText('We could not load your representatives. Please try again.')
+    expect(track.mock.calls.map(([name]) => name)).toEqual(['lookup_error'])
+    cleanup()
+    // The list is also read before the district is looked up.
+    district.getCongressionalDistrict.mockRejectedValue(new Error('504'))
+    renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
+    await screen.findByText('We could not load your representatives. Please try again.')
+  })
+
   it('shows and counts nothing after the address is cleared', async () => {
     let answer
     district.getCongressionalDistrict.mockReturnValue(new Promise((resolve) => { answer = resolve }))

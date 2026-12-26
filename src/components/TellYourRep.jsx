@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { track } from '@vercel/analytics'
 import { copyTextToClipboard } from '../utils/clipboard'
+import { zipOnly } from '../utils/zipOnly'
 import { resolveContact } from '../utils/contactUrl'
 import {
   buildScaffold,
@@ -336,6 +337,7 @@ export default function TellYourRep({ context, members, offered = true }) {
                 maxLength={5}
                 value={zip}
                 onChange={(e) => setZip(e.target.value.replace(/\D/g, '').slice(0, 5))}
+                {...zipOnly(setZip)}
                 required
               />
             </div>

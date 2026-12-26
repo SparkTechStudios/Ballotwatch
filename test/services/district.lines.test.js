@@ -24,6 +24,7 @@ const congressGov = (count) => async (path) => {
 const LINES = {
   Austin: { ACS2025_Current: { GEOID: '4837', STATE: '48' }, Current_Current: { CD120: '10', GEOID: '4810', STATE: '48' } },
   'Kansas City': { ACS2025_Current: { GEOID: '2905', STATE: '29' }, Current_Current: { CD120: '04', GEOID: '2904', STATE: '29' } },
+  'San Juan': { Current_Current: { CD120: '98', GEOID: '7298', STATE: '72' } },
   // Made up: another state each time.
   Nowhere: { ACS2025_Current: { GEOID: '2003', STATE: '20' }, Current_Current: { GEOID: '2904', STATE: '29' } },
 }
@@ -87,6 +88,11 @@ describe('the lines an address is looked up on', () => {
     get.mockImplementation(congressGov(535))
     expect(await lookUp('Kansas City', 'MO')).toEqual({ state: 'MO', district: '5' })
     expect(asked).toEqual(['Current_Current', 'ACS2025_Current'])
+  })
+
+  it('name the place, whatever state was chosen for the address', async () => {
+    get.mockImplementation(congressGov(535))
+    expect(await lookUp('San Juan', 'MD')).toEqual({ state: 'PR', district: '0' })
   })
 
   it.each(['2026-12-25T15:00:00Z', '2027-06-01T15:00:00Z'])('are not guessed when the member list cannot be read (%s)', async (day) => {

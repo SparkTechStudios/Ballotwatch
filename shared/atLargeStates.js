@@ -47,6 +47,29 @@ export function isDelegateJurisdiction(state) {
   return DELEGATES.has(norm(state))
 }
 
+/** True where one House seat covers the whole place, so that the place alone names who holds it. */
+export function hasOneSeat(state) {
+  return isAtLargeState(state) || isDelegateJurisdiction(state)
+}
+
+// ZIP ranges that lie wholly inside one territory. Each territory is a single
+// at-large seat, so the ZIP settles it even when the Census has no area for it
+// (PO-box ZIPs such as 96932 in Guam) and although the ZIP service the website
+// asks has no territory. The iPhone app has the same table (DistrictLookup.swift).
+const TERRITORY_ZIPS = [
+  [601, 799, 'PR'], [800, 899, 'VI'], [900, 999, 'PR'],
+  [96799, 96799, 'AS'], [96910, 96932, 'GU'], [96950, 96952, 'MP'],
+]
+
+/** "PR" for "00901", null for a ZIP in a state or in the District of Columbia. */
+export function territoryForZip(zip) {
+  const z = String(zip || '').trim().slice(0, 5)
+  if (!/^\d{5}$/.test(z)) return null
+  const n = Number(z)
+  const hit = TERRITORY_ZIPS.find(([from, to]) => n >= from && n <= to)
+  return hit ? hit[2] : null
+}
+
 /**
  * Normalize a Census congressional-district code to the app's district string.
  * Census uses "00" for at-large seats and "98"/"99" for the non-voting

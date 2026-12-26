@@ -11,13 +11,13 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('district lookup logging', () => {
   it('logs only the error message on failure and never prints the ZIP or address', async () => {
-    const err = Object.assign(new Error('Request failed with status code 404'), { config: { url: 'https://api.zippopotam.us/us/90210' } })
+    const err = Object.assign(new Error('Request failed with status code 404'), { config: { url: 'https://api.zippopotam.us/us/90210' }, response: { status: 404 } })
     vi.spyOn(axios, 'get').mockRejectedValue(err)
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await getDistrictFromAddress('1 Main St, Beverly Hills, CA 90210')
+    await getDistrictFromAddress('90210')
     saveUserAddress({ street: '1 Main St', city: 'Beverly Hills', state: 'CA', zip: '90210' })
 
     expect(error).toHaveBeenCalledWith('[District API] Error looking up district:', 'Request failed with status code 404')
