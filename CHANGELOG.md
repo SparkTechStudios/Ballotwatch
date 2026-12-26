@@ -90,41 +90,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
 - A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
 
-## [0.16.1.4] - 2026-12-26
-
-### Fixed
-
-- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
-
-## [0.16.1.4] - 2026-12-26
-
-### Fixed
-
-- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
-
-## [0.16.1.3] - 2026-12-26
-
-### Fixed
-
-- The Bills page opens with the bills where something happened last. It used to sort only the 20 bills whose pages Congress.gov had touched last, so "Latest action" could open with a year-old bill. It now reads 500 before it sorts, and shows 20 at a time.
-- Every list from Congress.gov comes in the order that was asked for. The site sent the order in a form that Congress.gov ignores, without an error: the Bills page, the notable bills and the shutdown tracker's funding bills all read a random part of the list.
-- An answer that comes after the reader has asked for another list is dropped. It used to be added to the new one, so House bills could stand under "Senate bills" or among search results.
-- When Congress.gov does not answer "Load more bills", the list stays as it is and says so. It went on in the database copy, which is in another order, so some bills came twice and others never.
-- Clearing the search box ends "searching...", and a new search no longer shows every loaded bill while it waits.
-- The first 250 bills are asked for once, not twice.
-
-## [0.16.1.2] - 2026-12-25
+## [0.16.1.5] - 2026-12-26
 
 ### Added
 
-- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before a Google sign-up. "Continue with Google" under Sign in can turn out to be a new account: then the same sheet comes when Google returns, the account counts as signed out until its owner agrees, and "Cancel" deletes it.
+- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before "Continue with Google", also under Sign in, because Google makes an account for whoever has none. There it is asked once in each browser.
 - The privacy notice has a section on the iPhone app: what it sends, what it keeps on the phone and what it stores with an account.
 - The plain-text view of both pages (`Accept: text/markdown`) and the served page carry the date of the last change. The iPhone app will show that text before an account is made.
 
 ### Fixed
 
 - Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
-- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, and that we keep the first 12 characters of an API key beside its hash.
+- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, that we keep the first 12 characters of an API key beside its hash, and what we log when a program uses the MCP server's tools or an AI assistant reads the site: the tool with its short inputs, such as a ZIP code, or the web address it asked for.
+
+## [0.16.1.4] - 2026-12-26
+
+### Fixed
+
+- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
 
 ## [0.16.1.1] - 2026-12-25
 

@@ -9,6 +9,7 @@ import { claimHeldAddress } from '../services/userService'
 import { countSignIn, countSignUp } from '../utils/measure'
 import SEO from './SEO'
 import AgreeToTerms from './AgreeToTerms'
+import { TERMS_UPDATED } from './TermsPage'
 import '../styles/Auth.css'
 
 const DEFAULT_NEXT = DEFAULT_SIGNED_IN_PATH
@@ -43,6 +44,14 @@ function useGoogleEnabled() {
   }, [])
   return enabled
 }
+
+// "Continue with Google" makes an account for whoever has none, and Google does
+// not say so before. So the terms come first there too, under Sign in as well,
+// until somebody has agreed to them there in this browser. (Google sign-in is
+// off. Before it goes on, TODOS.md: two people can share a browser.)
+const AGREED_KEY = 'bw-agreed-terms'
+const agreedHere = () => { try { return localStorage.getItem(AGREED_KEY) === TERMS_UPDATED } catch { return false } }
+const rememberAgreed = () => { try { localStorage.setItem(AGREED_KEY, TERMS_UPDATED) } catch { /* asked again next time */ } }
 
 const CONFIRM_EMAIL_MESSAGE = 'Check your email to confirm your account, then sign in.'
 const RESET_SENT_MESSAGE = 'If that email has an account, a reset link is on its way.'
@@ -95,8 +104,6 @@ function Auth() {
   }
 
   // An account is made only after its reader has seen the terms and agreed.
-  // "Continue with Google" under Sign in can turn out to be a new account:
-  // AuthCallback.jsx asks then.
   const handleSubmit = (e) => {
     e.preventDefault()
     if (mode === 'signup') setAgreeing('form')
@@ -105,8 +112,10 @@ function Auth() {
 
   const agree = () => {
     setAgreeing('')
-    if (agreeing === 'google') handleGoogleSignIn(true)
-    else send()
+    if (agreeing === 'google') {
+      rememberAgreed()
+      handleGoogleSignIn()
+    } else send()
   }
 
   const send = async () => {
@@ -157,13 +166,13 @@ function Auth() {
     }
   }
 
-  const handleGoogleSignIn = async (agreed = false) => {
+  const handleGoogleSignIn = async () => {
     setError('')
     setMessage('')
     setLoading('google')
 
     try {
-      const { error } = await signInWithGoogle(nextPath, { agreed })
+      const { error } = await signInWithGoogle(nextPath)
       if (error) {
         setError(friendlyAuthError(error))
         setLoading('')
@@ -207,7 +216,7 @@ function Auth() {
             <button
               type="button"
               className="auth-google"
-              onClick={() => (mode === 'signup' ? setAgreeing('google') : handleGoogleSignIn())}
+              onClick={() => (mode === 'signup' || !agreedHere() ? setAgreeing('google') : handleGoogleSignIn())}
               disabled={!!loading}
             >
               <span className="auth-google-mark" aria-hidden="true">G</span>

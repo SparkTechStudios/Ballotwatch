@@ -9,11 +9,8 @@ vi.mock('@vercel/analytics', () => ({ track }))
 import AuthCallback from '../../src/components/AuthCallback'
 import { getUserAddress, holdAddress } from '../../src/services/userService'
 
-const { authMock, invoke } = vi.hoisted(() => ({
-  invoke: vi.fn(),
+const { authMock } = vi.hoisted(() => ({
   authMock: {
-    updateUser: vi.fn(),
-    signOut: vi.fn(),
     exchangeCodeForSession: vi.fn(),
     setSession: vi.fn(),
     getSession: vi.fn(),
@@ -21,7 +18,7 @@ const { authMock, invoke } = vi.hoisted(() => ({
 }))
 
 vi.mock('../../src/lib/supabase', () => ({
-  supabase: { auth: authMock, functions: { invoke } },
+  supabase: { auth: authMock },
 }))
 
 function AuthPage() {
@@ -202,83 +199,5 @@ describe('AuthCallback', () => {
     expect(await screen.findByText('Open the reset link in the browser where you asked for it, or ask for a new link.')).toBeInTheDocument()
     expect(screen.queryByText(/Your email is confirmed/)).toBeNull()
     expect(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/auth')
-  })
-
-  // Value: protects=nobody has an account without having seen and agreed to the terms, also when Google made it under "Sign in";
-  //   fails_when=a new Google account gets in, is counted or takes an address before "Agree", "Cancel" leaves it there, or somebody who agreed is asked again;
-  //   why_new=Google makes the account before we can ask; seam=the Supabase client
-  describe('an account Google made', () => {
-    const NOW = new Date().toISOString()
-    const session = (agreed_to_terms) => ({ provider_token: 'g', user: { id: 'g1', created_at: NOW, last_sign_in_at: NOW, app_metadata: { provider: 'google' }, user_metadata: agreed_to_terms ? { agreed_to_terms } : {} } })
-    const arrive = (query = '', s = session()) => {
-      authMock.exchangeCodeForSession.mockResolvedValue({ data: { session: s }, error: null })
-      authMock.getSession.mockResolvedValue({ data: { session: s }, error: null })
-      return renderAt(`/auth/callback?next=%2Fmy-representative%3Fkept%3Dmine${query}&code=c`)
-    }
-    const address = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
-    beforeEach(() => {
-      localStorage.clear(); track.mockReset(); holdAddress(address, 'mine')
-      authMock.updateUser.mockReset().mockResolvedValue({ error: null })
-      authMock.signOut.mockReset().mockResolvedValue({ error: null })
-      invoke.mockReset().mockResolvedValue({ data: { deleted: true }, error: null })
-      // jsdom lays nothing out: a scroll arrives where it was sent, and says so.
-      Element.prototype.scrollTo = function scrollTo({ top }) { this.scrollTop = top; fireEvent.scroll(this) }
-    })
-    afterEach(() => localStorage.clear())
-
-    it('waits for its owner to read and agree, then goes on', async () => {
-      arrive()
-      fireEvent.click(await screen.findByRole('button', { name: 'Scroll to bottom' }))
-      expect(screen.queryByText('Representative destination')).toBeNull()
-      expect([getUserAddress(), track.mock.calls, authMock.updateUser.mock.calls]).toEqual([null, [], []])
-      fireEvent.click(screen.getByRole('button', { name: 'Agree' }))
-      expect(await screen.findByText('Representative destination')).toBeInTheDocument()
-      expect(authMock.updateUser).toHaveBeenCalledExactlyOnceWith({ data: { agreed_to_terms: expect.stringMatching(/^20\d\d-/) } })
-      expect(track.mock.calls).toEqual([['signed_up', { method: 'google' }]])
-      expect(getUserAddress()).toEqual(address)
-      expect(invoke).not.toHaveBeenCalled()
-    })
-
-    it('is deleted when its owner does not agree', async () => {
-      arrive()
-      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
-      expect(await screen.findByText(/^Sign in page \/auth/)).toBeInTheDocument()
-      expect(invoke).toHaveBeenCalledExactlyOnceWith('delete-account')
-      expect(authMock.signOut).toHaveBeenCalledWith({ scope: 'local' })
-      expect([getUserAddress(), track.mock.calls, authMock.updateUser.mock.calls]).toEqual([null, [], []])
-    })
-
-    it('says so when it could not be deleted, and is signed out all the same', async () => {
-      invoke.mockResolvedValue({ data: null, error: new Error('down') })
-      arrive()
-      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
-      expect(await screen.findByText(/could not be deleted/)).toBeInTheDocument()
-      expect(authMock.signOut).toHaveBeenCalled()
-    })
-
-    it('does not go on when the answer cannot be saved', async () => {
-      authMock.updateUser.mockResolvedValue({ error: new Error('down') })
-      arrive('&agreed=1')
-      expect(await screen.findByText('down')).toBeInTheDocument()
-      expect([getUserAddress(), track.mock.calls]).toEqual([null, []])
-    })
-
-    it('is not asked again after agreeing on the way to Google, or on an earlier day', async () => {
-      arrive('&agreed=1')
-      expect(await screen.findByText('Representative destination')).toBeInTheDocument()
-      expect(authMock.updateUser).toHaveBeenCalledOnce()
-      cleanup(); authMock.updateUser.mockClear()
-      arrive('', session('2026-12-20T10:00:00Z'))
-      expect(await screen.findByText('Representative destination')).toBeInTheDocument()
-      expect(authMock.updateUser).not.toHaveBeenCalled()
-    })
-
-    it('is asked again after a closed tab or a reload, when the code is used up', async () => {
-      authMock.exchangeCodeForSession.mockResolvedValue({ error: new Error('code verifier missing') })
-      authMock.getSession.mockResolvedValue({ data: { session: session() }, error: null })
-      renderAt('/auth/callback?code=c&next=%2Fbriefings')
-      expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-      expect(screen.queryByText('Briefings destination')).toBeNull()
-    })
   })
 })
