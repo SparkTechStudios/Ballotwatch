@@ -21,25 +21,29 @@ describe('the nightly explanations', () => {
     vi.stubEnv('ETL_EXPLAIN_CONGRESSES', '119')
     db.reset()
     explainBill.mockReset()
-    db.responses.bills = { data: [bill(1, 'Same Act'), bill(2, 'New Name Act'), bill(3, 'Never Explained Act'), bill(4, 'Old Row Act'), bill(5, 'Guessed Act')] }
+    db.responses.bills = { data: [bill(1, 'Same Act'), bill(2, 'New Name Act'), bill(3, 'Never Explained Act'), bill(4, 'Old Row Act'), bill(5, 'Guessed Act'), bill(6, 'Mail Delivery Act')] }
     db.responses.roll_calls = { data: [] }
-    db.responses.bill_explanations = [
-      { data: [
-        { bill_key: '119-hr-1', bill_title: 'Same  act', source_kind: 'bill-text' },
-        { bill_key: '119-hr-2', bill_title: 'Old Name Act', source_kind: 'bill-text' },
-        { bill_key: '119-hr-4', bill_title: null, source_kind: 'crs-summary' },
-        { bill_key: '119-hr-5', bill_title: 'Guessed Act', source_kind: null },
-      ] },
-      { data: null, error: null },
+    const written: Record<string, unknown>[] = [
+      { bill_key: '119-hr-1', bill_title: 'Same  act', source_kind: 'bill-text', explanation: 'Funds roads.' },
+      { bill_key: '119-hr-2', bill_title: 'Old Name Act', source_kind: 'bill-text', explanation: 'Funds roads.' },
+      { bill_key: '119-hr-4', bill_title: null, source_kind: 'crs-summary', explanation: 'Funds roads.' },
+      { bill_key: '119-hr-5', bill_title: 'Guessed Act', source_kind: null, explanation: 'Funds roads.' },
+      { bill_key: '119-hr-6', bill_title: null, source_kind: 'bill-text', explanation: 'The Clean Water Act funds water treatment.' },
     ]
+    // Like the database, it gives only the columns that were asked for.
+    db.responses.bill_explanations = ({ ops }: { ops: [string, string][] }) => {
+      const columns = ops.find(([op]) => op === 'select')?.[1].split(/,\s*/)
+      return { data: columns ? written.map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))) : null, error: null }
+    }
   })
   afterEach(() => vi.unstubAllEnvs())
 
-  it('writes one for a bill without any, and again where the title is another now or no source is named', async () => {
+  it('writes one for a bill without any, and again for every one the site does not show', async () => {
     explainBill.mockImplementation(async ({ title }) => ({ status: 'ok', row: { bill_title: title, explanation: 'x' }, usage: [] }))
     const result = await preWarmBillExplanations(config, 10)
-    expect(explainBill.mock.calls.map(([{ title }]) => title).sort()).toEqual(['Guessed Act', 'Never Explained Act', 'New Name Act'])
-    expect(result).toMatchObject({ stored: 3, errors: [] })
+    // Another title since, no source, or no title noted and an act that is not this bill's.
+    expect(explainBill.mock.calls.map(([{ title }]) => title).sort()).toEqual(['Guessed Act', 'Mail Delivery Act', 'Never Explained Act', 'New Name Act'])
+    expect(result).toMatchObject({ stored: 4, errors: [] })
   })
 
   it('hands on the time its budget ends, and stops at the first bill that is late', async () => {

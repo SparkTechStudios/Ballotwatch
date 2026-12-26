@@ -275,20 +275,28 @@ and August 2026 (`prompt_version` 2). Our own code does not give them out any
 more, whether they are still there or not.
 
 ```bash
-npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries                               # look: how many, and examples
-npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --save <folder> --expect <n>  # the copy, and the SQL that deletes
-supabase db query --linked -f <folder>/title-summaries-<time>.sql                         # delete them
-npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json>          # look at the way back
-npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json> --write  # put them back
+# 1. A look: how many, and examples
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries
+# 2. The copy, and the SQL that deletes
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --save <folder> --expect <n>
+# 3. A second copy, on another disk or in another folder
+cp <folder>/title-summaries-<time>.json <another folder>
+# 4. Delete them, and only when the copy still holds all of them. Never run the SQL without the check.
+npx tsx etl/deleteTitleGuesses.ts summaries --check <folder>/title-summaries-<time>.json && supabase db query --linked -f <folder>/title-summaries-<time>.sql
+
+# The way back: a look, then with --write
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json>
+npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json> --write
 ```
 
 The script itself never deletes. The SQL keeps every other writer out while it
-runs, compares the table with a fingerprint of the copy, and changes nothing
-when one letter differs, so nothing can go that is not in the copy. Deploy
-0.16.4 first, and do not do this while the daily run is going. Keep the copy: it
-is the only one. On December 25, 2026 there were 2,443 summaries, and up to 50
-more for each run of the old step since; there were 9,394 explanations, and
-nothing writes such rows any more.
+runs, compares the table with the fingerprint the copy had when it was saved,
+and changes nothing when one letter differs. It cannot see the copy, though:
+that is what `--check` is for, right before it. Deploy 0.16.4 first, and do not
+do this while the daily run is going. Keep both copies: they are the only way
+back. On December 25, 2026 there were 2,443 summaries, and up to 50 more for
+each run of the old step since; there were 9,394 explanations, and nothing
+writes such rows any more.
 
 `etl/billFacts.ts` keeps the facts of every bill of this Congress right: title,
 day of introduction, policy area, stage, sponsor, cosponsors and committees. They
