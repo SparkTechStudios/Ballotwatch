@@ -3,6 +3,18 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.4] - 2026-12-26
+
+### Fixed
+
+- A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. So did bills whose committee had just filed its report. They say "In progress" now, and a bill its committee has ordered to be reported, but not reported yet, says "In committee".
+- H.R. 3377 and H.R. 7194 became private laws and say "Became law". The nightly import counts a private law as enacted too.
+- The description of a notable bill in the Bills page's data for search engines is its official summary or, without one, its last action in Congress's own words. The sentences written for each kind of action could be untrue, like "A cloture vote has been invoked" when the Senate had voted against it.
+
+### Removed
+
+- Those written sentences. No page showed them.
+
 ## [0.16.5.3] - 2026-12-26
 
 ### Fixed

@@ -20,12 +20,15 @@ import BillDetail from '../../src/components/BillDetail'
 beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
-// What the page says of a bill, and the explanation behind the ⓘ, has to be true of that bill. The first four are real
+// What the page says of a bill, and the explanation behind the ⓘ, has to be true of that bill. The first seven are real
 // last actions of December 2026, the last two are made up.
 it.each([
   ['hr/6644', 'Became Public Law No: 119-101.', 'Became law', 'enacted'],
+  ['hr/3377', 'Became Private Law No: 119-1.', 'Became law', 'enacted'],
   ['hr/5362', 'Presented to President.', 'Passed House and Senate · awaiting President', 'passedBoth'],
   ['hr/4366', 'Rule H. Res. 988 passed House.', 'In progress', null],
+  ['hr/9022', 'Rules Committee Resolution H. Res. 1377 Reported to House. Rule provides for consideration of H.R. 1181 and H.R. 9022.', 'In progress', null],
+  ['hr/3168', 'Ordered to be Reported in the Nature of a Substitute (Amended) by Voice Vote.', 'In committee', 'committee'],
   ['hres/293', 'Pursuant to the provisions of H. Res. 294, H. Res. 293 is considered passed House.', 'Passed House', 'resolution'],
   ['hconres/999', 'Passed House.', 'Passed House · awaiting Senate', 'resolution'],
   ['s/9999', 'Passed Senate without amendment by Unanimous Consent.', 'Passed Senate · awaiting House', 'passed'],

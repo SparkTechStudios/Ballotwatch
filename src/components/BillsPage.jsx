@@ -12,7 +12,7 @@ import {
 } from '../utils/congressUtil'
 import SponsorFilterPill from './SponsorFilterPill'
 import { InfoDot } from './Term'
-import { isAboutItsRule } from '../../shared/legislativeStage'
+import { isAboutItsRule, isInCommittee } from '../../shared/legislativeStage'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillsPage.css'
 
@@ -66,7 +66,7 @@ function getBillStatus(bill) {
   const latest = bill.latestAction?.text || ''
   if (isAboutItsRule(latest)) return STATUS_BY_STAGE.floor
   const text = latest.toLowerCase()
-  if (text.includes('became public law') || text.includes('signed by president')) {
+  if (/became (public|private) law|signed by president/.test(text)) {
     return { key: 'law', label: 'Became law', cls: 'st-law' }
   }
   if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
@@ -74,7 +74,7 @@ function getBillStatus(bill) {
   }
   if (text.includes('passed house')) return { key: 'passed', label: 'Passed House', cls: 'st-passed' }
   if (text.includes('passed senate')) return { key: 'passed', label: 'Passed Senate', cls: 'st-passed' }
-  if (text.includes('committee')) return { key: 'committee', label: 'In committee', cls: 'st-committee' }
+  if (isInCommittee(latest)) return { key: 'committee', label: 'In committee', cls: 'st-committee' }
   if (text.includes('introduced')) return { key: 'introduced', label: 'Introduced', cls: 'st-introduced' }
   return { key: 'progress', label: 'In progress', cls: 'st-progress' }
 }

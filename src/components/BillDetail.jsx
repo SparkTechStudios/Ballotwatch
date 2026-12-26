@@ -16,7 +16,7 @@ import { billRef, congressGovBillUrl, formatDate as formatLongDate } from '../ut
 import { SHOW_BILL_ALERTS } from '../config/features'
 import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
-import { isAboutItsRule } from '../../shared/legislativeStage'
+import { isAboutItsRule, isInCommittee } from '../../shared/legislativeStage'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
@@ -202,7 +202,7 @@ function BillDetail() {
     const type = billType.toLowerCase()
     const isSimple = type === 'hres' || type === 'sres'
     const isResolution = isSimple || type === 'hconres' || type === 'sconres'
-    if (text.includes('became public law') || text.includes('signed by president')) {
+    if (/became (public|private) law|signed by president/.test(text)) {
       return { label: 'Became law', cls: 'status-enacted', term: 'enacted' }
     }
     if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
@@ -211,7 +211,7 @@ function BillDetail() {
     const term = isResolution ? 'resolution' : 'passed'
     if (text.includes('passed house')) return { label: `Passed House${isSimple ? '' : ' · awaiting Senate'}`, cls: 'status-passed', term }
     if (text.includes('passed senate')) return { label: `Passed Senate${isSimple ? '' : ' · awaiting House'}`, cls: 'status-passed', term }
-    if (text.includes('committee')) return { label: 'In committee', cls: 'status-committee', term: 'committee' }
+    if (isInCommittee(text)) return { label: 'In committee', cls: 'status-committee', term: 'committee' }
     if (text.includes('introduced')) return { label: 'Introduced', cls: 'status-introduced', term: 'introduced' }
     return { label: 'In progress', cls: 'status-progress' }
   }

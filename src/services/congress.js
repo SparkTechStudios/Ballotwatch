@@ -5,7 +5,6 @@ import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
 import { senateVotes } from '../../shared/senateVoteList.js'
-import { isAboutItsRule } from '../../shared/legislativeStage'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -933,37 +932,6 @@ function buildHeadline(title) {
   return capped.length > 80 ? capped.slice(0, 77) + '...' : capped
 }
 
-// Template-based "why it matters" from the latest action text
-function buildTemplateBlurb(latestAction, title) {
-  const action = (latestAction || '').toLowerCase()
-  if (isAboutItsRule(action)) return 'The House has agreed on how to debate this bill, and has not voted on it since.'
-  if (action.includes('became public law') || action.includes('signed by president')) {
-    return 'Now a law. Federal agencies put it into effect.'
-  }
-  if (action.includes('passed house') && action.includes('passed senate')) {
-    return 'Passed both chambers of Congress and is heading to the President\'s desk for signature.'
-  }
-  if (action.includes('passed house')) {
-    return 'Passed the House and now moves to the Senate for consideration.'
-  }
-  if (action.includes('passed senate')) {
-    return 'Passed the Senate and now moves to the House for consideration.'
-  }
-  if (action.includes('cloture')) {
-    return 'A cloture vote has been invoked, limiting debate and moving this bill closer to a final vote.'
-  }
-  if (action.includes('reported by') || action.includes('ordered to be reported')) {
-    return 'Advanced out of committee and is now on the legislative calendar for floor action.'
-  }
-  if (action.includes('hearing')) {
-    return 'Committee hearings are underway as lawmakers gather testimony on this legislation.'
-  }
-  if (action.includes('committee')) {
-    return 'Referred to committee for review — this is where most of the detailed work on legislation happens.'
-  }
-  return title ? `This legislation is currently active in the ${action.includes('senate') ? 'Senate' : 'House'}.` : 'This legislation is currently active in Congress.'
-}
-
 async function generateBillEditorial(title, latestAction, type, number, congress) {
   congress ??= getCurrentCongress()
   const cacheKey = `nb_editorial_${congress}_${type}${number}`
@@ -987,11 +955,11 @@ async function generateBillEditorial(title, latestAction, type, number, congress
       }
     }
   } catch {
-    // CRS summary not available — fall through to template
+    // CRS summary not available: the last action it is.
   }
 
-  // Fallback: template-based blurb
-  const result = { headline, whyItMatters: buildTemplateBlurb(latestAction, title) }
+  // Without a summary, the last action in the record's own words.
+  const result = { headline, whyItMatters: latestAction && `Last action: ${latestAction}` }
   nbCacheSet(cacheKey, result)
   return result
 }

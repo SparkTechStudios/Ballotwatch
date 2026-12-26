@@ -33,13 +33,26 @@ export interface StageInfo {
 export const isAboutItsRule = (latestActionText: string | null | undefined): boolean =>
   /^rule h\. ?res\. ?\d+ passed house/i.test(latestActionText ?? '');
 
+/**
+ * Whether a committee has the bill after this step. One that reports a bill or lets it go is done with it, and "Rules
+ * Committee Resolution H. Res. 1377 Reported to House" is about the debate. "Ordered to be reported" comes before that, and
+ * a subcommittee gives a bill back to its committee. The iPhone app has the same rule (BillsStatus in BillsWebData.swift).
+ */
+export const isInCommittee = (latestActionText: string | null | undefined): boolean => {
+  const text = (latestActionText ?? '').toLowerCase();
+  const has = (words: string) => text.includes(words);
+  if (has('to be reported') || (has('referred') && has('committee'))) return true;
+  const isDone = has('reported') || has('report filed') || has('filed written report') || (has('discharged') && !has('subcommittee'));
+  return has('committee') && !isDone;
+};
+
 // Table-driven matcher (per eng-review D6). Ordered most-specific first;
 // the first matching regex wins. Order matters — patterns like
 // "motion to table" must be checked BEFORE the more general
 // "agreed to in (chamber)" pattern, because the text often includes both.
 const STAGE_PATTERNS: Array<{ regex: RegExp; stage: LegislativeStage }> = [
   // Enacted — became law or signed
-  { regex: /\bbecame public law\b/i, stage: 'enacted' },
+  { regex: /\bbecame (public|private) law\b/i, stage: 'enacted' },
   { regex: /\bsigned by president\b/i, stage: 'enacted' },
 
   // Passed both chambers. "Presented to President" is the step between passing

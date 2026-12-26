@@ -3,6 +3,7 @@ import {
   deriveLegislativeStage,
   stageToLabel,
   classifyLatestAction,
+  isInCommittee,
 } from '../../shared/legislativeStage'
 
 describe('deriveLegislativeStage', () => {
@@ -10,6 +11,7 @@ describe('deriveLegislativeStage', () => {
   const cases = [
     // enacted
     ['Became Public Law No: 119-12', 'enacted'],
+    ['Became Private Law No: 119-1.', 'enacted'],
     ['Signed by President.', 'enacted'],
 
     // passed_both
@@ -77,6 +79,26 @@ describe('deriveLegislativeStage', () => {
     // silently regress it.
     expect(deriveLegislativeStage('Passed House and Passed Senate without amendment.')).toBe('passed_both')
   })
+})
+
+// Real last actions of December 2026. The iPhone app has the same list (BillDetailTests.swift).
+describe('isInCommittee', () => {
+  it.each([
+    ['Referred to the House Committee on Appropriations.', true],
+    ['Referred sequentially to the Committee on Commerce, Science, and Transportation, and if not reported by that day, the committee is discharged.', true],
+    ['Ordered to be Reported in the Nature of a Substitute (Amended) by Voice Vote.', true],
+    ['Committee on the Judiciary. Ordered to be reported without amendment favorably.', true],
+    ['Subcommittee on Energy and Mineral Resources Discharged', true],
+    ['Motion to discharge Senate Committee on Foreign Relations rejected by Yea-Nay Vote. 47 - 53.', true],
+    ['Committee on Small Business and Entrepreneurship. Hearings held.', true],
+    ['Rules Committee Resolution H. Res. 1377 Reported to House. Rule provides for consideration of H.R. 1181 and H.R. 9022.', false],
+    ['By Senator Cotton from Select Committee on Intelligence filed written report. Report No. 119-51. Minority views filed.', false],
+    ['Reported by the Committee on Transportation and Infrastructure. H. Rept. 119-320.', false],
+    ['Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.', false],
+    ['Senate Committee on Environment and Public Works discharged by Unanimous Consent.', false],
+    ['Placed on the Union Calendar, Calendar No. 581.', false],
+    [null, false],
+  ])('%s: %s', (text, expected) => expect(isInCommittee(text)).toBe(expected))
 })
 
 describe('stageToLabel', () => {
