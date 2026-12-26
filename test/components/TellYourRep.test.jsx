@@ -9,6 +9,7 @@ vi.mock('@vercel/analytics', () => ({ track: analytics.track }))
 vi.mock('../../src/services/myMembers', () => lookups)
 
 import TellYourRep from '../../src/components/TellYourRep'
+import { holdAddress } from '../../src/services/userService'
 import { BRAND } from '../../src/config/brand'
 
 const voteContext = {
@@ -229,6 +230,24 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     expect(analytics.track).toHaveBeenCalledWith('lookup_first', { by: 'zip', found: 'house' })
     expectAnonymousEvents()
     expectNoSubmissionAnywhere(container)
+  })
+
+  it('saves nothing when a newer address was left for a sign-up while it looked', async () => {
+    let answer
+    lookups.findMembersForAddress.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    render(<TellYourRep context={{ kind: 'bill', ref: 'bill:119-hr-1', label: 'H.R. 1', title: 'A bill', href: '/bill/119/hr/1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Write to your representative/ }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'ZIP code' }), { target: { value: '00901' } })
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
+    now.mockReturnValue(1_002_000)
+    holdAddress({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }, 'mine')
+    now.mockReturnValue(1_004_000)
+    answer({ state: 'PR', district: '0', members: [{ bioguideId: 'H001103', name: 'Hernández, Pablo Jose', chamber: 'house', state: 'PR', district: '0' }] })
+    await screen.findByRole('radio', { name: /Hernández/ })
+    now.mockRestore()
+    expect(JSON.parse(localStorage.getItem('userData') || '{}').address).toBeUndefined()
+    expect(JSON.parse(localStorage.getItem('bw-pending-address')).address.city).toBe('Burlington')
   })
 
   it('offers nobody after a change of place that failed, and keeps the letter', async () => {

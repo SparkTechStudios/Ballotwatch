@@ -39,6 +39,23 @@ describe('an address waiting for an account', () => {
     expect(getUserAddress()).toBeNull()
   })
 
+  it('stays when a lookup that began before it ends after it', () => {
+    vi.useFakeTimers()
+    const asked = Date.now()
+    vi.advanceTimersByTime(3000)
+    holdAddress(address, 'mine')
+    saveUserAddress({ ...address, street: '2 Main St' }, asked)
+    expect(getUserAddress()).toBeNull()
+    claimHeldAddress(mine)
+    expect(getUserAddress()).toEqual(address)
+    // Asked after it, the newer one wins as before.
+    holdAddress(address, 'mine')
+    vi.advanceTimersByTime(3000)
+    saveUserAddress({ ...address, street: '3 Main St' }, Date.now())
+    claimHeldAddress(mine)
+    expect(getUserAddress().street).toBe('3 Main St')
+  })
+
   it('is dropped after 30 minutes, and leaves an address already saved alone', () => {
     vi.useFakeTimers()
     saveUserAddress({ ...address, street: '2 Main St' })

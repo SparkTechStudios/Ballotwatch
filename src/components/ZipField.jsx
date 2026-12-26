@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { CTA_LABEL, lookupHref } from '../config/cta'
 import { recordPilotStart } from '../services/lookupPilot'
 import { rememberZip } from '../services/lookupZip'
+import { pasteZip } from '../utils/pasteZip'
 
 // The ZIP field on the sky. It checks the five digits, keeps them in this
 // browser (never in a URL) and opens the lookup, which reads them back.
@@ -31,7 +32,7 @@ export default function ZipField() {
       <form className="zip-field" onSubmit={submit} noValidate>
         <label className="visually-hidden" htmlFor={id}>ZIP code</label>
         <input id={id} name="zip" inputMode="numeric" autoComplete="postal-code" maxLength={5} placeholder="ZIP code"
-          aria-invalid={Boolean(note)} aria-describedby={`${id}-note`} onChange={() => setNote('')} />
+          aria-invalid={Boolean(note)} aria-describedby={`${id}-note`} onChange={() => setNote('')} onPaste={(event) => pasteZip(event)} />
         <button className="btn-primary" type="submit">{CTA_LABEL}</button>
       </form>
       <p className="zip-field-note" id={`${id}-note`} role="status">{note}</p>
