@@ -8,7 +8,7 @@ import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
-import { isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -36,6 +36,8 @@ export default function GuestRepresentativeLookup() {
   const [form, setForm] = useState({
     street: '', city: prefill?.city || '', state: prefill?.state || '', zip: prefill?.zip || zip,
   })
+  // The city and state a ZIP code filled in, until the reader changes them.
+  const filled = useRef({ ...prefill })
   const [pending, setPending] = useState(Boolean(zip))
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -87,6 +89,7 @@ export default function GuestRepresentativeLookup() {
           return
         }
         const { state, city = '' } = info
+        filled.current = { zip, city, state }
         setForm({ street: '', city, state, zip })
         const delegate = isDelegateJurisdiction(state)
         const district = delegate || isAtLargeState(state) ? '0' : null
@@ -151,10 +154,16 @@ export default function GuestRepresentativeLookup() {
         setRequest({ zip: value })
       }}
       onAddress={value => {
-        // The city, the state and the people found belong to the ZIP code that was looked up.
-        const other = value && value !== form.zip
-        if (other) setResult(null)
-        setForm({ ...form, ...(other ? { city: '', state: '' } : {}), zip: value })
+        // A territory's ZIP code says which place it is. The people, the city and the state that
+        // came from a ZIP code of another place go. What the reader typed stays.
+        const { zip: lookedUp, ...theirs } = filled.current
+        const next = { ...form, zip: value }
+        if (value && lookedUp && territoryForZip(value) !== territoryForZip(lookedUp)) {
+          for (const field of Object.keys(theirs)) next[field] = ''
+          filled.current = {}
+          setResult(null)
+        }
+        setForm(next)
         setError('')
         setAddressMode(true)
       }}
@@ -174,6 +183,7 @@ export default function GuestRepresentativeLookup() {
         error={error && <span role="alert">{error}</span>}
         onChange={event => {
           const { name, value } = event.target
+          if (name !== 'zip') delete filled.current[name]
           setForm(current => ({ ...current, [name]: value }))
         }}
         onSubmit={handleSubmit}

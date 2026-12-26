@@ -75,12 +75,38 @@ describe('guest representative lookup', () => {
     expect(save).toHaveBeenCalledWith({ street: '1 Observer Hwy', city: 'New York', state: 'NJ', zip: '10001' }, expect.any(String))
   })
 
-  it.each([['10001', 'New York', 'NY'], ['', 'New York', 'NY'], ['00802', '', '']])('goes on to the street address with ZIP code "%s" and the city and state that belong to it', async (zip, city, state) => {
-    renderGuest()
+  const goBackWith = (zip) => {
     fireEvent.click(screen.getByRole('button', { name: 'Use a ZIP code' }))
     input('ZIP code', zip)
     fireEvent.click(screen.getByRole('button', { name: 'Use a street address' }))
-    expect(['ZIP code', 'City', 'State'].map(label => screen.getByLabelText(label).value)).toEqual([zip, city, state])
+    return ['Street address', 'City', 'State', 'ZIP code'].map(label => screen.getByLabelText(label).value)
+  }
+
+  it.each([['10001', 'New York', 'NY'], ['10002', 'New York', 'NY'], ['', 'New York', 'NY'], ['00802', '', '']])('goes on to the street address with ZIP code "%s", without a city and state from another place', (zip, city, state) => {
+    renderGuest()
+    expect(goBackWith(zip)).toEqual(['', city, state, zip])
+  })
+
+  it('keeps the city and state the reader typed, whatever ZIP code comes next', () => {
+    renderGuest()
+    input('Street address', '1 Main St')
+    input('City', 'Christiansted')
+    input('State', 'VI')
+    expect(goBackWith('00820')).toEqual(['1 Main St', 'Christiansted', 'VI', '00820'])
+  })
+
+  it('takes the people of a territory away when the ZIP code is corrected to another one', async () => {
+    members.mockResolvedValue([{ bioguideId: 'H001103', name: 'Hernández, Pablo', chamber: 'house' }])
+    renderGuest()
+    fireEvent.click(screen.getByRole('button', { name: 'Use a ZIP code' }))
+    input('ZIP code', '00902')
+    submit()
+    await screen.findByText('Resident Commissioner')
+    expect(members).toHaveBeenCalledWith('PR', '0')
+    input('ZIP code', '00802')
+    fireEvent.click(screen.getByRole('button', { name: 'Use a street address' }))
+    expect(screen.queryByText('Resident Commissioner')).toBeNull()
+    expect(screen.getByLabelText('State').value).toBe('')
   })
 
   it('shows state senators after an unmatched address and explains how to check the district', async () => {
