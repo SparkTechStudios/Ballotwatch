@@ -172,7 +172,13 @@ describe('the run', () => {
     await db.exec(`INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000004', 'house-119-2-8', 'Not Voting', '2026-12-26', 'u'), ('A000001', 'house-119-2-8', 'Yea', '2026-12-26', 'u');
       UPDATE member_stats SET total_votes = total_votes + 1, not_voting_count = not_voting_count + 1 WHERE politician_id = 'A000004' AND congress = 119;
       UPDATE member_stats SET total_votes = total_votes + 1, yea_count = yea_count + 1 WHERE politician_id = 'A000001' AND congress = 119;`)
+    // Somebody else on this ballot by then is none of our business.
+    await db.exec(`INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000009', '${ID}', 'Not Voting', '2025-01-03', 'u')`)
+    const other = async () => query(db, "SELECT * FROM member_stats WHERE politician_id = 'A000009'")
+    const [untouched] = [await other()]
     await apply('undo')
+    expect(await other()).toEqual(untouched)
+    await db.exec(`DELETE FROM votes WHERE politician_id = 'A000009' AND roll_call_id = '${ID}'`)
     const missed = (t: any[]) => Object.fromEntries(t.filter((r) => r.congress === 119).map((r) => [r.politician_id, r.not_voting_count]))
     const then = missed(before.totals)
     expect(missed((await tables()).totals)).toEqual(Object.fromEntries(Object.entries(then).map(([id, n]) => [id, Number(n) + (NAMED.includes(id) ? 1 : 0) + (id === 'A000004' ? 1 : 0)])))

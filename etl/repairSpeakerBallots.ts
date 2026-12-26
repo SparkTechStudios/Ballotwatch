@@ -29,10 +29,11 @@
  *
  * Release order: migration 20261226110000_named_ballots.sql, the deploy, then
  * this. The site works before and after each step. Never while the daily
- * update runs: it reads the votes, works on them for minutes and then writes
- * the totals, so it would put the missed votes back. Look first that no run is
- * waiting or going on (gh run list --workflow etl-daily.yml). Afterwards this
- * script finds nothing to do; if it does, run it once more.
+ * update or a backfill runs: they read the votes, work on them for minutes and
+ * then write the totals, so they would put the missed votes back. Look right
+ * before and right after that no run of any workflow is waiting or going on
+ * (gh run list --status queued, --status in_progress). Afterwards this script
+ * finds nothing to do; if a run did overlap, look again once it is over.
  *
  * Usage:
  *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # a look at house-119-1-2
@@ -214,6 +215,8 @@ export function repairSql(official: OfficialBallot, congress: number, ballot: Ba
   const id = quote(official.id);
   const votes = ballot.updates.map((r) => [r.id, r.politician_id, official.answers.get(r.politician_id)!.candidate!]);
   const missed = totals.updates.map((t) => [t.politician_id, t.not_voting_count]);
+  // Whose totals the undo counts again: the same members, nobody who joined the ballot later.
+  const members = (votes.length ? ballot.updates : totals.updates).map((r) => r.politician_id);
   const setVotes = (set: string, was: string): string[] => (votes.length ? [`  UPDATE public.votes v SET ${set}
   FROM (VALUES
 ${values(votes)}
@@ -249,7 +252,8 @@ ${values([...countAnswers(official.answers.values())])}
     undo: transaction(`${official.id}: takes the repair back. The missed votes are counted again, so votes that came in later stay in.`, [
       ...setVotes("position = 'Not Voting', candidate = NULL", "v.position = 'Candidate' AND v.candidate = a.name"),
       `  UPDATE public.member_stats s SET not_voting_count = ${missedNow}, updated_at = now()
-  WHERE s.congress = ${congress} AND s.politician_id IN (SELECT politician_id FROM public.votes WHERE roll_call_id = ${id});`]),
+  WHERE s.congress = ${congress} AND s.politician_id IN (${members.map(quote).join(', ')});
+${changed(members.length, 'totals')}`]),
   };
 }
 

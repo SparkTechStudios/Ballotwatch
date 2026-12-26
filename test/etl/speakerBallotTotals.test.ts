@@ -3,7 +3,7 @@
 //   why_new=on 5 of the 20 ballots from 2023 to 2025 Congress.gov's list or totals were off; seam=fetchCongressApi and fetch
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ question: 'Election of the Speaker', members: [] as Array<[string, string]>, roll: 2, membersDown: false }))
+const api = vi.hoisted(() => ({ question: 'Election of the Speaker', members: [] as Array<[string, string]>, roll: 2, membersDown: false, detail: true, listDown: '', startDate: '2027-01-03T13:00:00-05:00' }))
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../etl/utils.js')>()),
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
@@ -12,9 +12,11 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
     for (let i = 1; ; i++) try { return await fn() } catch (error) { if (i >= attempts) throw error }
   },
   fetchCongressApi: async (endpoint: string) => {
+    if (endpoint === '/house-vote/120' && api.listDown) throw new Error(api.listDown)
     if (endpoint === '/house-vote/120') return { houseRollCallVotes: [{ congress: 120, rollCallNumber: 2, sessionNumber: 1, startDate: '2027-01-03T13:00:00-05:00' }] }
     if (endpoint === '/house-vote/120/1/2') {
-      return { houseRollCallVote: { congress: 120, sessionNumber: 1, rollCallNumber: api.roll, startDate: '2027-01-03T13:00:00-05:00', voteQuestion: api.question, result: 'Jeffries' } }
+      if (!api.detail) return {}
+      return { houseRollCallVote: { congress: 120, sessionNumber: 1, rollCallNumber: api.roll, startDate: api.startDate, voteQuestion: api.question, result: 'Jeffries' } }
     }
     if (endpoint === '/house-vote/120/1/2/members') {
       if (api.membersDown) throw new Error('Congress API error: 503')
@@ -47,7 +49,7 @@ const run = async (answer: () => Response) => {
 
 const good = () => new Response(clerk(TOTALS, VOTES))
 
-beforeEach(() => { Object.assign(api, { question: 'Election of the Speaker', members: [...VOTES], roll: 2, membersDown: false }) })
+beforeEach(() => { Object.assign(api, { question: 'Election of the Speaker', members: [...VOTES], roll: 2, membersDown: false, detail: true, listDown: '', startDate: '2027-01-03T13:00:00-05:00' }) })
 afterEach(() => { vi.unstubAllGlobals() })
 
 it('is stored when both lists agree, also where Congress.gov lists a member twice', async () => {
@@ -87,6 +89,25 @@ it('is not stored under another number than the one it was asked for by', async 
 it('is reported when its members cannot be read', async () => {
   api.membersDown = true
   expect(await run(good)).toMatchObject({ votes: [], failed: [expect.stringMatching(/^house-120-1-2 could not be read: .*503/)] })
+})
+
+it.each([
+  ['its details are missing', { detail: false }, /^house-120-1-2 could not be read: no details in the answer/],
+  ['the list of votes cannot be read', { listDown: 'Congress API error: 503 Service Unavailable' }, /^House 120: the list of votes could not be read: .*503/],
+])('is reported when %s, so the day is not taken for complete', async (_name, change, message) => {
+  Object.assign(api, change)
+  expect(await run(good)).toMatchObject({ votes: [], refused: [], failed: [expect.stringMatching(message)] })
+})
+
+it('takes a Congress without a list of votes yet for one without votes', async () => {
+  api.listDown = 'Congress API error: 404 Not Found'
+  expect(await run(good)).toMatchObject({ votes: [], refused: [], failed: [] })
+})
+
+it('is not stored with a date outside its session', async () => {
+  // By its year alone it would be stored as house-120-2-2.
+  api.startDate = '2028-01-05T13:00:00-05:00'
+  expect(await run(good)).toMatchObject({ votes: [], refused: [expect.stringContaining('house-120-1-2 was not stored: its date, 2028-01-05, is not in session 1 of Congress 120')] })
 })
 
 it('is not asked of the Clerk on an ordinary vote', async () => {

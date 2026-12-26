@@ -396,6 +396,8 @@ async function extractChamberVotes(
       noteCutShort(report, label, 0);
       logger.warn(`Time ran out before the ${chamber} vote list was read`);
     } else {
+      // Congress.gov has no list yet in the first days of a Congress.
+      if (!/: 404\b/.test(String(error))) (report.failed ??= []).push(`${label}: the list of votes could not be read: ${error instanceof Error ? error.message : String(error)}. The next run tries again.`);
       logger.error(`Failed to extract ${chamber} votes`, error);
     }
   }
@@ -867,8 +869,7 @@ async function extractSingleVote(
 
   const detail = detailResponse.houseRollCallVote || detailResponse.senateRollCallVote;
   if (!detail) {
-    logger.warn(`No vote details found for ${chamber} #${rollNumber}`);
-    return null;
+    throw new Error('no details in the answer');
   }
 
   // Members and official record are asked for by these numbers, and the row is
