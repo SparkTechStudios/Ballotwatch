@@ -344,10 +344,10 @@ final class CurrentCongressTests: XCTestCase {
 }
 
 final class BillDetailPresentationTests: XCTestCase {
-    private func page(_ status: BillsStatus, id: String = "119-hr-9612") -> BillPage {
+    private func page(_ status: BillsStatus, id: String = "119-hr-9612", actions: [BillsCongressGov.Action] = []) -> BillPage {
         BillPage(key: BillKey(id: id)!, title: "American Enrichment Deployment Act", status: status,
                  sponsor: nil, summaryParagraphs: [], summaryPending: false,
-                 actionsPartial: false, cosponsorsPartial: false, actions: [], cosponsors: [], committees: [],
+                 actionsPartial: false, cosponsorsPartial: false, actions: actions, cosponsors: [], committees: [],
                  committeeCount: 0, textVersions: [], congressGovURL: nil, isFallback: false)
     }
 
@@ -365,6 +365,30 @@ final class BillDetailPresentationTests: XCTestCase {
         XCTAssertEqual(page(.passedOne).standing, page(.passedOne).statusWord)
         XCTAssertEqual(page(.passedSenate, id: "119-s-5").stops.map(\.label), ["Introduced", "Senate", "House", "President"])
         XCTAssertEqual(page(.introduced, id: "119-sres-984").stops.map(\.label), ["Introduced", "Senate"])
+    }
+
+    /// Real steps of December 2026. Of some 1,260 bills one chamber had passed, the page said that neither had.
+    func testWhereABillStandsComesFromTheCodesOfItsSteps() {
+        func step(_ text: String, _ code: String? = nil) -> BillsCongressGov.Action { .init(actionDate: nil, text: text, actionCode: code) }
+        let house = step("Passed/agreed to in House: On passage Passed by the Yeas and Nays: 226 - 188 (Roll no. 35).", "8000")
+        let senate = step("Passed/agreed to in Senate: Passed Senate with an amendment by Unanimous Consent.", "17000")
+        let rule = step("Rule H. Res. 988 passed House.", "H1L220")
+
+        // H.R. 26 waits in a committee of the Senate.
+        let inSenate = "Received in the Senate and Read twice and referred to the Committee on Energy and Natural Resources."
+        XCTAssertEqual(BillPage.status(latestAction: inSenate, stage: "referred", actions: [step(inSenate), house, step("Introduced in House", "Intro-H")]), .passedHouse)
+        // H.R. 9600 came back from the Senate with changes. S. 162 passed both chambers in the same words.
+        XCTAssertEqual(BillPage.status(latestAction: "Message on Senate action sent to the House.", stage: "unknown", actions: [senate, house]), .passedSenate)
+        XCTAssertEqual(BillPage.status(latestAction: "Motion to reconsider laid on the table Agreed to without objection.", stage: "unknown", actions: [house, senate], enrolled: true), .both)
+        // The House agreed to the rule for H.R. 4366, not to the bill, and the Senate rejected H. Con. Res. 89.
+        XCTAssertEqual(BillPage.status(latestAction: rule.text, stage: "floor", actions: [rule, step("Placed on the Union Calendar, Calendar No. 385.")]), .floor)
+        XCTAssertEqual(BillPage.status(latestAction: "Failed of passage in Senate by Yea-Nay Vote. 49 - 50.", stage: "dead", actions: [house]), .failed)
+
+        let stops = { (actions: [BillsCongressGov.Action], id: String) in self.page(.committee, id: id, actions: actions).stops.map(\.reached) }
+        XCTAssertEqual(stops([house], "119-hr-26"), [true, true, false, false])
+        XCTAssertEqual(stops([senate, house], "119-hr-9600"), [true, true, true, false])
+        XCTAssertEqual(stops([rule], "119-hr-4366"), [true, false, false, false])
+        XCTAssertEqual(stops([senate], "119-sres-120"), [true, true])
     }
 
     /// The ⓘ has to be true of this very bill. In December 2026, H.R. 5362 had passed both chambers, and 106

@@ -161,6 +161,10 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
   fills it. A Senate vote without it says only what its count proves, and a tie
   says "Tied". A House vote without it uses the real thresholds: two-thirds to
   suspend the rules or override a veto, otherwise a simple majority.
+- **Where a bill stands** comes from the codes the Library of Congress gives its
+  steps: 8000 the House passed it, 17000 the Senate did. A text named "Enrolled
+  Bill" means that both passed the same words. The texts of the steps say it in
+  too many ways, and "Rule H. Res. 988 passed House." is not about the bill.
 - **Placeholder bill titles are hidden.** Titles that merely repeat the bill
   number show as the number alone.
 - **Independence** counts only Yea/Nay votes where a party breakdown exists.
@@ -176,7 +180,7 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 ## Tests
 
-241 unit tests over the domain logic and how the Bills tab and bill pages load,
+242 unit tests over the domain logic and how the Bills tab and bill pages load,
 and 13 UI smoke tests that run against the live backend — the most likely
 failure in this app is a query shape drifting from the schema, and a mocked
 test would never catch that. UI tests assert on structure, not on specific

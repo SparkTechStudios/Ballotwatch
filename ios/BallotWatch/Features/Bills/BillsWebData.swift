@@ -110,6 +110,18 @@ enum BillsCongressGov {
         let actionDate: String?
         let text: String?
         let actionCode: String?
+
+        /// The chamber that passed the bill with this step. The Library of Congress gives such a step a code; its
+        /// texts say it in many ways ("Passed/agreed to in House: On motion to suspend the rules and pass the bill").
+        var passedBy: Chamber? {
+            if actionCode == "8000" { return .house }
+            if actionCode == "17000" { return .senate }
+            switch BillsStatus(latestAction: text) {
+            case .passedHouse: return .house
+            case .passedSenate: return .senate
+            default: return nil
+            }
+        }
     }
 
     struct Committee: Decodable, Hashable {
@@ -394,7 +406,9 @@ enum BillsStatus: Equatable {
 
     init(latestAction: String?) {
         let text = (latestAction ?? "").lowercased()
-        if text.contains("became public law") || text.contains("signed by president") { self = .law }
+        // "Rule H. Res. 988 passed House." is about the debate on H.R. 4366, which was not voted on.
+        if text.hasPrefix("rule h"), text.contains("passed house") { self = .progress }
+        else if text.contains("became public law") || text.contains("became private law") || text.contains("signed by president") { self = .law }
         else if text.contains("passed house") && text.contains("passed senate") { self = .both }
         else if text.contains("passed house") { self = .passedHouse }
         else if text.contains("passed senate") { self = .passedSenate }

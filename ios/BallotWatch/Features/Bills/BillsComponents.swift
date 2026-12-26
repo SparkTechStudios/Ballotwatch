@@ -80,19 +80,20 @@ extension BillPage {
         return readableName(person.displayName)
     }
 
-    static func status(latestAction: String?, stage: String?, actions: [BillsCongressGov.Action]) -> BillsStatus {
+    /// `enrolled`: there is a text called "Enrolled Bill", which is what both chambers passed, word for word. Without
+    /// one, the second chamber passed it with changes, and the first has to vote again.
+    static func status(latestAction: String?, stage: String?, actions: [BillsCongressGov.Action], enrolled: Bool = false) -> BillsStatus {
         let stored = BillsStatus(stage: stage)
         let latest = BillsStatus(latestAction: latestAction)
-        let history = actions.compactMap(\.text).map { BillsStatus(latestAction: $0) }
-        if latest == .law || history.contains(.law) { return .law }
+        if latest == .law || actions.contains(where: { BillsStatus(latestAction: $0.text) == .law }) { return .law }
         // The stored "enacted" stage also covers presentment before a signature.
         if latestAction?.localizedCaseInsensitiveContains("presented to president") == true { return .both }
         if stored == .law { return .law }
         if stored == .failed { return .failed }
-        if stored == .both || latest == .both { return .both }
+        if stored == .both || latest == .both || enrolled { return .both }
         if latest == .passedHouse || latest == .passedSenate { return latest }
-        // Referral to the second chamber does not undo passage in the first.
-        if let passage = history.first(where: { $0 == .passedHouse || $0 == .passedSenate }) { return passage }
+        // Referral to the second chamber does not undo passage in the first. The newest step comes first.
+        if let chamber = actions.lazy.compactMap(\.passedBy).first { return chamber == .house ? .passedHouse : .passedSenate }
         if stored == .passedOne || stored == .floor { return stored }
         return latest == .progress ? stored : latest
     }
@@ -140,8 +141,7 @@ extension BillPage {
         let chambers: [Chamber] = key.chamber == .house ? [.house, .senate] : [.senate, .house]
         for chamber in chambers where !singleChamber || chamber == key.chamber {
             let passed = chamber == .house ? BillsStatus.passedHouse : .passedSenate
-            let reached = status == .law || status == .both || status == passed
-                || actions.contains { BillsStatus(latestAction: $0.text) == passed }
+            let reached = status == .law || status == .both || status == passed || actions.contains { $0.passedBy == chamber }
             result.append(.init(label: chamber.label, reached: reached))
         }
         if needsPresident {

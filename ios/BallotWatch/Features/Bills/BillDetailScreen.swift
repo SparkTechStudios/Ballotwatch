@@ -701,7 +701,8 @@ final class BillDetailModel: ObservableObject {
         return BillPage(
             key: key, title: title,
             // Until Congress.gov answers, the stage the ETL stored.
-            status: BillPage.status(latestAction: latestAction, stage: db?.legislativeStage, actions: parts.actions),
+            status: BillPage.status(latestAction: latestAction, stage: db?.legislativeStage, actions: parts.actions,
+                                    enrolled: parts.texts.contains { $0.type == "Enrolled Bill" }),
             sponsor: sponsor,
             summaryParagraphs: paragraphs,
             summaryPending: paragraphs.isEmpty && parts.pending.contains(.summaries),
