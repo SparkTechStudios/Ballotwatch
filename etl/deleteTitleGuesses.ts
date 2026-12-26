@@ -18,7 +18,8 @@
  *          every other writer out while it runs, compares the table with a fingerprint
  *          of the copy, and stops without a change when one letter or date differs. So
  *          nothing can go that is not in the copy, and either all of them go or none.
- * It writes neither when there are more or fewer than the owner agreed to.
+ * It writes neither when there are more or fewer than the owner agreed to. With --check,
+ * right before the SQL, it reads the copy once more: is it still what the SQL deletes?
  * With --restore --write it puts a copy back. A bill that has another text by then
  * keeps it, and the script says so and fails.
  *
@@ -28,6 +29,7 @@
  * Usage (`summaries` or `explanations`):
  *   npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries                              # a look: how many, and examples
  *   npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --save <folder> --expect <n>  # the copy, and the SQL
+ *   npx tsx etl/deleteTitleGuesses.ts summaries --check <file.json> && supabase db query --linked -f <file.sql>
  *   npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries --restore <file.json> [--write]
  *
  * Environment: SUPABASE_URL (or VITE_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY.
@@ -195,11 +197,23 @@ export async function saveGuesses({ db, name, folder, expect, now = new Date(), 
   }
   const base = join(resolve(folder), `title-${name}-${now.toISOString().replace(/[:.]/g, '-')}`);
   const copy = `${base}.json`;
-  // Never over a file that is there. A copy with a gap would let the gap be deleted.
-  writeFileSync(copy, JSON.stringify({ saved_at: now.toISOString(), rows }), { flag: 'wx' });
+  // Never over a file that is there, and read only. A copy with a gap would let the gap be deleted.
+  writeFileSync(copy, JSON.stringify({ saved_at: now.toISOString(), rows }), { flag: 'wx', mode: 0o444 });
   if (fingerprint(kind, readCopy(kind, copy)) !== fingerprint(kind, rows)) throw new Error(`${copy} does not hold what was read`);
   writeFileSync(`${base}.sql`, deletion(kind, rows, copy), { flag: 'wx' });
-  log(`Saved ${copy}\nTo delete them: supabase db query --linked -f ${base}.sql\nKeep the copy. It is the only one, and the way back.`);
+  log(`Saved ${copy}\nCopy it to a second place, then delete them with:\n  npx tsx etl/deleteTitleGuesses.ts ${name} --check ${copy} && supabase db query --linked -f ${base}.sql\nThe copy is the only way back.`);
+  return 0;
+}
+
+/** Whether a copy still holds, to the letter, what the SQL saved with it deletes. */
+export function checkCopy({ name, file, log = console.log }: { name: string; file: string; log?: (line: string) => void }): number {
+  const kind = KINDS[name];
+  const rows = readCopy(kind, file);
+  if (!readFileSync(file.replace(/\.json$/, '.sql'), 'utf8').includes(`'${fingerprint(kind, rows)}'`)) {
+    log(`STOP: ${file} is not what it was when its SQL was written. Do not run that SQL. Save a new copy.`);
+    return 1;
+  }
+  log(`${file} holds the ${rows.length} rows its SQL deletes.`);
   return 0;
 }
 
@@ -230,7 +244,7 @@ export async function restoreGuesses({ db, name, file, write, log = console.log 
   return other.length || (write && missing.length) ? 1 : 0;
 }
 
-export interface Options { name: string; folder?: string; expect?: number; file?: string; write: boolean }
+export interface Options { name: string; folder?: string; expect?: number; file?: string; check?: string; write: boolean }
 
 /** Reads the command line. Anything unclear is an error, never a guess. */
 export function parseArgs(argv: string[]): Options {
@@ -244,17 +258,19 @@ export function parseArgs(argv: string[]): Options {
     if (!value || value.startsWith('-')) throw new Error(`"${option}" is not something this script knows, or its value is missing. Nothing was written.`);
     if (option === '--save') options.folder = value;
     else if (option === '--restore') options.file = value;
+    else if (option === '--check') options.check = value;
     else if (option === '--expect' && /^\d+$/.test(value)) options.expect = Number(value);
     else throw new Error(`"${option} ${value}" is not something this script knows. Nothing was written.`);
   }
   if (options.folder && options.expect === undefined) throw new Error('--save needs --expect and the number a look gave. Nothing was written.');
   if (options.write && !options.file) throw new Error('--write goes with --restore only. This script never deletes. Nothing was written.');
-  if (options.folder && options.file) throw new Error('--save or --restore, not both. Nothing was written.');
+  if ([options.folder, options.file, options.check].filter(Boolean).length > 1) throw new Error('--save, --check or --restore, one at a time. Nothing was written.');
   return options;
 }
 
 async function main(argv: string[]): Promise<number> {
-  const { name, folder, expect, file, write } = parseArgs(argv);
+  const { name, folder, expect, file, check, write } = parseArgs(argv);
+  if (check) return checkCopy({ name, file: check });
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || (write ? '' : process.env.VITE_SUPABASE_ANON_KEY);
   if (!url || !key) throw new Error(`SUPABASE_URL and ${write ? 'SUPABASE_SERVICE_ROLE_KEY' : 'a key that can read'} are required. Nothing was written.`);

@@ -518,7 +518,7 @@ export function renderBillBody(b) {
     ${b.crs_summary ? `<section class="bill-editorial-section"><div class="bill-section-label">Official CRS summary</div><div class="bill-summary-body">${escapeHtml(b.crs_summary).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('')}</div></section>` : ''}
     <section class="bill-editorial-section"><h2 class="bill-section-title">How The House And Senate Voted</h2>${votes ? `<ul class="bill-tally-grid">${votes}</ul>` : '<p>No recorded floor vote yet.</p>'}</section>
   </div></div>
-  <footer class="rc-colophon">Data from Congress.gov. Plain-English explanations are written by AI from the bill’s official text; summaries are the official CRS text. ${b.updatedAt ? `Updated ${escapeHtml(fmtDate(b.updatedAt))}.` : ''} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
+  <footer class="rc-colophon">Data from Congress.gov. Plain-English explanations are written by AI from the official source they name; summaries are the official CRS text. ${b.updatedAt ? `Updated ${escapeHtml(fmtDate(b.updatedAt))}.` : ''} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)
 }
 

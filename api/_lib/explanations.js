@@ -54,6 +54,7 @@ export function explanationPayload(row) {
 // or every request would pay for a new explanation.
 // Congress can replace a bill's whole text and title. An explanation written
 // for the old title counts as missing, so a new one is written in its place.
+// So does one that names no source, and one of a bill we do not carry.
 export async function readExplanation(billKey) {
   const { data, error } = await supabaseAdmin
     .from('bill_explanations')
@@ -66,7 +67,7 @@ export async function readExplanation(billKey) {
   if (!data) return null
   const { data: bill, error: billError } = await supabaseAdmin.from('bills').select('title').eq('id', billKey).maybeSingle()
   if (billError) throw new Error(`bill title read failed: ${billError.message}`)
-  if (bill && !explanationSentence(bill, data)) return null
+  if (!explanationSentence(bill, data)) return null
   return data
 }
 

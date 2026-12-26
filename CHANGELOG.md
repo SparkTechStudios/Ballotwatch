@@ -51,7 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
-- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts`, which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It writes neither when there are more or fewer than were agreed to. It can put them back.
+- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts`, which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It writes neither when there are more or fewer than were agreed to, and checks the copy once more right before the deletion. It can put them back.
 
 ### Changed
 
@@ -66,7 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Bill pages, their Markdown and share images no longer give a summary guessed from the title. Some contradicted the explanation right above them.
 - When the database fails for a moment, a bill page no longer asks search engines to drop it. Share pages, one bill and the search in the API, and the answers of `/api/explain` say that they could not load it. They used to say there was nothing, and caches kept that for up to an hour.
-- An explanation is only used when it names what it was written from: the bill's text or the official summary. One from the official summary is never given out as a summary of the bill's text.
+- An explanation is only used when it names what it was written from: the bill's text or the official summary. One from the official summary is never given out as a summary of the bill's text. The nightly import writes the others again.
 - The API description says which fields can be `null` in the way OpenAPI 3.1 has for it. A strict client took the old way for "never null".
 - On a bill's share image a long title no longer runs into the lines at the bottom.
 - The nightly import starts no more explanations once its time for them is up, also when reading a bill's text took long.

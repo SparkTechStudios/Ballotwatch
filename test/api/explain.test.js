@@ -26,6 +26,7 @@ describe('GET /api/explain', () => {
 
   it('serves a stored explanation without calling the model', async () => {
     db.responses.bill_explanations = { data: row }
+    db.responses.bills = { data: { id: '119-hr-12', title: row.bill_title } }
     const res = await get('bill=119-HR-12')
     expect(res.status).toBe(200)
     expect(res.headers.get('cache-control')).toMatch(/s-maxage=86400/)
@@ -75,6 +76,13 @@ describe('GET /api/explain', () => {
     explainBill.mockResolvedValue({ status: 'ok', row, usage: [] })
     expect((await (await get('bill=119-hr-12', '9.9.9.12')).json()).explanation).toMatchObject({ written_by: 'AI, from the official text', source: { kind: 'bill-text' } })
     expect(explainBill).toHaveBeenCalledTimes(1)
+  })
+
+  it('serves none for a bill we do not carry, whatever is stored', async () => {
+    db.responses.bill_explanations = { data: row }
+    db.responses.bills = { data: null }
+    expect((await get('bill=119-hr-12', '9.9.9.14')).status).toBe(404)
+    expect(explainBill).not.toHaveBeenCalled()
   })
 
   it('stops writing new ones at the site-wide daily cap', async () => {

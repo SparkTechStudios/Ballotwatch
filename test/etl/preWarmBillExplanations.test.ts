@@ -21,20 +21,25 @@ describe('the nightly explanations', () => {
     vi.stubEnv('ETL_EXPLAIN_CONGRESSES', '119')
     db.reset()
     explainBill.mockReset()
-    db.responses.bills = { data: [bill(1, 'Same Act'), bill(2, 'New Name Act'), bill(3, 'Never Explained Act'), bill(4, 'Old Row Act')] }
+    db.responses.bills = { data: [bill(1, 'Same Act'), bill(2, 'New Name Act'), bill(3, 'Never Explained Act'), bill(4, 'Old Row Act'), bill(5, 'Guessed Act')] }
     db.responses.roll_calls = { data: [] }
     db.responses.bill_explanations = [
-      { data: [{ bill_key: '119-hr-1', bill_title: 'Same  act' }, { bill_key: '119-hr-2', bill_title: 'Old Name Act' }, { bill_key: '119-hr-4', bill_title: null }] },
+      { data: [
+        { bill_key: '119-hr-1', bill_title: 'Same  act', source_kind: 'bill-text' },
+        { bill_key: '119-hr-2', bill_title: 'Old Name Act', source_kind: 'bill-text' },
+        { bill_key: '119-hr-4', bill_title: null, source_kind: 'crs-summary' },
+        { bill_key: '119-hr-5', bill_title: 'Guessed Act', source_kind: null },
+      ] },
       { data: null, error: null },
     ]
   })
   afterEach(() => vi.unstubAllEnvs())
 
-  it('writes one for a bill without any, and again for a bill that has another title now', async () => {
+  it('writes one for a bill without any, and again where the title is another now or no source is named', async () => {
     explainBill.mockImplementation(async ({ title }) => ({ status: 'ok', row: { bill_title: title, explanation: 'x' }, usage: [] }))
     const result = await preWarmBillExplanations(config, 10)
-    expect(explainBill.mock.calls.map(([{ title }]) => title).sort()).toEqual(['Never Explained Act', 'New Name Act'])
-    expect(result).toMatchObject({ stored: 2, errors: [] })
+    expect(explainBill.mock.calls.map(([{ title }]) => title).sort()).toEqual(['Guessed Act', 'Never Explained Act', 'New Name Act'])
+    expect(result).toMatchObject({ stored: 3, errors: [] })
   })
 
   it('hands on the time its budget ends, and stops at the first bill that is late', async () => {

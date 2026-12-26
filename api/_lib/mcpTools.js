@@ -1069,7 +1069,7 @@ export async function explainBill({ id }) {
     explained_from: e ? { ...e.source, note: explanationSourceLine(e.source) } : null,
     official_summary: b.crs_summary || null,
     note: e
-      ? 'plain_english was written by AI from the official text named in explained_from. Cite source_url (Congress.gov) for anything legally precise.'
+      ? 'plain_english was written by AI from the official source named in explained_from. Cite source_url (Congress.gov) for anything legally precise.'
       : out?.status === 'no_source'
         ? 'Congress.gov has published no text or summary for this bill yet, so there is no explanation. Nothing is inferred from the title.'
         : 'No plain-English explanation has been written for this bill yet. Use official_summary when present, otherwise the source_url.',
