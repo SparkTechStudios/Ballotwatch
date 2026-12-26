@@ -3,7 +3,7 @@ import { billStanding, lastActionStatus } from '../../shared/billStanding'
 
 const step = (text, actionCode = null) => ({ text, actionCode })
 const standing = (type, actions, given = {}) =>
-  billStanding({ type, lastAction: actions[0]?.text, countInBill: actions.length, actions, count: actions.length, isEnrolled: false, isOver: false, ...given })
+  billStanding({ type, title: 'Any Act', lastAction: actions[0]?.text, countInBill: actions.length, actions, count: actions.length, isEnrolled: false, isOver: false, ...given })
 const says = (status, next = null) => ({ status, next })
 
 const house = step('Passed/agreed to in House: On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote.', '8000')
@@ -30,6 +30,8 @@ describe('where a bill stands, by its official steps', () => {
     expect(standing('s', [step('On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 264 - 133 (Roll no. 72).', 'H37300'), no, senate])).toEqual(says('passedSenate')) // S. 2503
     expect(standing('hconres', [step('Failed of passage in Senate by Yea-Nay Vote. 49 - 50.'), house])).toEqual(says('failed')) // H. Con. Res. 89
     expect(standing('sjres', [step('Message received in Senate: Returned to the Senate pursuant to the provisions of H.Res. 212.'), senate])).toEqual(says('passedSenate')) // S.J. Res. 3
+    expect(standing('sjres', [step('Papers returned to Senate pursuant to H. Res. 212', 'H1B000'), senate])).toEqual(says('passedSenate')) // the day before
+    expect(standing('hr', [step('Senate returned papers to the House.', 'H1B000'), house])).toEqual(says('passedHouse', 'Senate')) // H.R. 3426: the House had asked for them
   })
 
   it('knows a law by any of its steps, and a veto until then', () => {
@@ -47,6 +49,12 @@ describe('where a bill stands, by its official steps', () => {
     // The record had this step at H.R. 2280 for some days, by mistake. The bill never left its committee.
     const [presented, referred] = [step('Presented to President.', '28000'), step('Referred to the Committee on Science, Space, and Technology.', 'H11100')]
     expect(standing('hr', [presented, referred])).toEqual(says('both'))
+    // The states vote on an amendment to the Constitution, not the President. No proposal of the 119th Congress has passed a chamber.
+    for (const title of ['A joint resolution proposing amendments to the Constitution of the United States relative to the line item veto.', '.Proposing a balanced budget amendment to the Constitution requiring that each agency and department\'s funding is justified.']) {
+      expect(standing('hjres', [senate, house], { title, isEnrolled: true })).toEqual(says('both'))
+      expect(standing('hjres', [house], { title })).toEqual(says('passedHouse', 'Senate'))
+      expect(standing('hr', [senate, house], { title, isEnrolled: true })).toEqual(says('both', 'President')) // a bill can only ask for one, as H.R. 37
+    }
   })
 
   // Real bills. The page asks for the bill and for its steps, and one answer can be missing, cut off or from days before.

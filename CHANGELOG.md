@@ -3,6 +3,13 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.5] - 2026-12-26
+
+### Fixed
+
+- The page of an amendment to the Constitution will not say "awaiting President" once both chambers have passed it: the states vote on it, and the President has no part. None of the proposals of the 119th Congress has passed a chamber.
+- Nobody is awaited from the day a chamber sends a bill back, not only from the day the other one has received it. S.J. Res. 3 is the one case of the 119th Congress.
+
 ## [0.16.5.4] - 2026-12-26
 
 ### Changed
