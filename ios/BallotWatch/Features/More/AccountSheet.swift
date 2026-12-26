@@ -186,7 +186,7 @@ private struct FollowedMembersList: View {
             for id in ids {
                 if let member = try? await BallotWatchAPI.politician(id: id) { loaded.append(member) }
             }
-            services = await servicesTask
+            services = await servicesTask ?? [:]
             members = loaded.sorted { $0.name < $1.name }
         }
     }

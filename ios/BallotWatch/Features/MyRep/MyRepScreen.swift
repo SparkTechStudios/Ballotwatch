@@ -542,11 +542,14 @@ final class MyRepModel: ObservableObject {
             let roster = try await rosterTask
             // Without it no House member can be named, so a failure says so.
             let (congress, listed, isFull) = try await congressTask
-            let members = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: await servicesTask)
+            let services = await servicesTask
+            let members = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: services ?? [:])
             guard mine == load else { return nil }
+            // Noon on January 3 went by meanwhile: these members are not in office any more.
+            guard congress == CongressAPI.currentCongress else { return await loadReps(for: saved, force: true) }
             // Never a district on other lines than the members were elected on.
             (house, senate) = Self.reps(in: roster, listed: members, district: saved.on(congress: congress).district)
-            note = isFull ? nil : MemberService.newCongressNote(congress)
+            note = isFull ? (services == nil ? MemberService.datesUnreadNote : nil) : MemberService.newCongressNote(congress)
             return congress
         } catch {
             guard mine == load else { return nil }
@@ -585,7 +588,7 @@ final class MyRepModel: ObservableObject {
             }
             for await member in group { if let member { found.append(member) } }
         }
-        services = await servicesTask
+        services = await servicesTask ?? [:]
         favorites = found.sorted { $0.name < $1.name }
     }
 }

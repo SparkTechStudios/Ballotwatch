@@ -169,9 +169,14 @@ struct MembersCongressTerm: Decodable, Hashable {
 
     /// Who serves, by bioguide id: of the members in `ids`, or of everybody
     /// with a term in the Congress that sits now or the one before it, in one
-    /// state or in all. Empty when the table cannot be read: then nobody can
-    /// say who left. Same as `getServices` in src/services/memberTerms.js.
-    static func services(ids: [String]? = nil, state: String? = nil) async -> [String: MemberService] {
+    /// state or in all. Asked twice, then nil: nobody can say who left. Same as
+    /// `getServices` in src/services/memberTerms.js.
+    static func services(ids: [String]? = nil, state: String? = nil) async -> [String: MemberService]? {
+        if let found = await readServices(ids: ids, state: state) { return found }
+        return await readServices(ids: ids, state: state)
+    }
+
+    private static func readServices(ids: [String]?, state: String?) async -> [String: MemberService]? {
         let seated = CongressAPI.currentCongress
         let reads = ids.map { [[Filter.inList("bioguide_id", $0)]] } ?? [seated - 1, seated].map { congress in
             [.eq("congress", String(congress))] + (state.map { [.eq("state", $0)] } ?? [])
@@ -183,7 +188,7 @@ struct MembersCongressTerm: Decodable, Hashable {
             }
             return Dictionary(grouping: rows, by: \.bioguideID).mapValues { MemberService($0) }
         } catch {
-            return [:]
+            return nil
         }
     }
 }

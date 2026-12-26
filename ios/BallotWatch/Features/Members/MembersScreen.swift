@@ -189,8 +189,10 @@ final class MembersModel: ObservableObject {
 
     /// What to say while a new Congress is still being filled in.
     var note: String? {
-        CongressAPI.isNew() && all.count < CongressAPI.fullList ? MemberService.newCongressNote(CongressAPI.currentCongress) : nil
+        if CongressAPI.isNew() && all.count < CongressAPI.fullList { return MemberService.newCongressNote(CongressAPI.currentCongress) }
+        return datesUnread ? MemberService.datesUnreadNote : nil
     }
+    @Published private var datesUnread = false
 
     var states: [String] { Array(Set(all.map(\.state))).sorted() }
 
@@ -275,12 +277,19 @@ final class MembersModel: ObservableObject {
         async let servicesTask = MembersCongressTerm.services()
         do {
             let people = try await BallotWatchAPI.allPoliticians()
-            let services = await servicesTask
+            let dates = await servicesTask
+            let services = dates ?? [:]
             // Who serves by our own dates shows at once, Congress.gov's list
             // when it is in.
             if enrichment.isEmpty { list([], congress: congress, services: services) }
             roster = people
             let listed = await listTask
+            // Noon on January 3 went by meanwhile: these members are not in office any more.
+            guard congress == CongressAPI.currentCongress else {
+                enrichment = [:]
+                return await load()
+            }
+            datesUnread = dates == nil
             guard listed.count >= CongressAPI.fullList || !services.isEmpty else {
                 state = .failed("The list of current members did not load.")
                 return

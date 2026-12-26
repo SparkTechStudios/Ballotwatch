@@ -233,6 +233,7 @@ final class PoliticianDetailModel: ObservableObject {
     @Published private(set) var profile: MembersCongressProfile?
     /// Who serves, by the rule the website uses too.
     @Published private(set) var service = MemberService([])
+    private var terms: [MembersCongressTerm] = []
     @Published private(set) var described = false
     @Published private(set) var stats: MemberStats?
     @Published private(set) var votes: [ProfileVote] = []
@@ -384,6 +385,7 @@ final class PoliticianDetailModel: ObservableObject {
         async let money: Void = loadFinance()
         ideology = try? await VoteviewIdeology.estimate(for: politician.id)
         _ = await (voting, bio, money)
+        if service.status == .left { service = MemberService(terms, lastVote: votes.compactMap(\.vote.votedAt).max()) }
         loaded = !Task.isCancelled
     }
     private func loadBio() async {
@@ -392,6 +394,7 @@ final class PoliticianDetailModel: ObservableObject {
         // Together, so that no office shows up before it is known who left.
         let (found, terms) = (await p, await t ?? [])
         profile = found
+        self.terms = terms
         service = MemberService(terms)
         withAnimation(Motion.short) { described = true }
     }

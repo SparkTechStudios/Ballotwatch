@@ -98,15 +98,19 @@ enum CongressAPI {
     }
 
     /// Congress.gov's list can be days late. The dates we keep ourselves put it
-    /// right: nobody who has left this Congress stays on it, and until it is
-    /// full, members it does not have yet are added. Same as `putRight` in
-    /// src/services/memberList.js.
+    /// right: nobody who has left this Congress stays on it, everybody stands
+    /// with the seat they hold now, and until it is full, members it does not
+    /// have yet are added. Same as `putRight` in src/services/memberList.js.
     static func putRight(
         _ listed: [MemberSummary], congress: Int, isFull: Bool, services: [String: MemberService]
     ) -> [MemberSummary] {
-        let here = listed.filter { member in
-            guard let service = services[member.bioguideID], service.status == .left else { return true }
-            return service.seat?.congress != congress
+        let here = listed.compactMap { member -> MemberSummary? in
+            guard let service = services[member.bioguideID], let seat = service.seat else { return member }
+            switch service.status {
+            case .left: return seat.congress == congress ? nil : member
+            case .serving: return hasOldSeat(member, seat) ? moved(member, to: seat) : member
+            case .unknown: return member
+            }
         }
         guard !isFull else { return here }
         let known = Set(here.map(\.bioguideID))
@@ -114,6 +118,20 @@ enum CongressAPI {
             MemberSummary(bioguideID: id, name: "", partyName: nil, state: service.seat?.state,
                           district: service.seat?.district.flatMap(Int.init), depiction: nil, terms: nil)
         }
+    }
+
+    /// Kevin Hern stood on the list in the House after he had moved to the Senate.
+    private static func hasOldSeat(_ member: MemberSummary, _ seat: MembersCongressTerm) -> Bool {
+        guard let listed = member.terms?.item?.last?.chamber, let held = seat.chamber else { return false }
+        if Chamber(raw: listed) != Chamber(raw: held) { return true }
+        guard held == "house", let old = member.district, let new = seat.district.flatMap(Int.init) else { return false }
+        return old != new
+    }
+
+    private static func moved(_ member: MemberSummary, to seat: MembersCongressTerm) -> MemberSummary {
+        MemberSummary(bioguideID: member.bioguideID, name: member.name, partyName: member.partyName, state: member.state,
+                      district: seat.chamber == "house" ? seat.district.flatMap(Int.init) : nil, depiction: member.depiction,
+                      terms: .init(item: [.init(chamber: seat.chamber, startYear: nil, endYear: nil)]))
     }
 
     static func memberList(

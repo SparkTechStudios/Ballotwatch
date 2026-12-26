@@ -46,8 +46,12 @@ struct MemberService {
         let isChecked: Bool
     }
 
-    /// - Parameter rows: one member's rows in `member_congress_terms`.
-    init(_ rows: [MembersCongressTerm], now: Date = Date()) {
+    /// - Parameters:
+    ///   - rows: one member's rows in `member_congress_terms`.
+    ///   - lastVote: the day of the newest roll call that lists them. More than
+    ///     a month after the last day we know, it says that they are back and
+    ///     the list does not have it yet: then nobody can say "former".
+    init(_ rows: [MembersCongressTerm], now: Date = Date(), lastVote: String? = nil) {
         let seated = CongressAPI.sitting(at: now)
         let today = Self.washingtonDay(now)
         let terms = rows.compactMap { row -> Term? in
@@ -74,8 +78,10 @@ struct MemberService {
             }
         }
 
+        let isBack = lastEnded?.end.flatMap { end in lastVote.map { Self.days(from: end, to: String($0.prefix(10))) > Self.sameServiceDays } } ?? false
+
         self.seated = seated
-        if let seat = holding ?? (open == nil ? lastEnded : nil) {
+        if let seat = holding ?? (open == nil && !isBack ? lastEnded : nil) {
             status = holding == nil ? .left : .serving
             since = stretches.last?.start
             until = holding == nil ? stretches.last?.end : nil
@@ -120,6 +126,9 @@ struct MemberService {
     static func newCongressNote(_ congress: Int) -> String {
         "The \(MembersCongress.ordinal(congress)) Congress began \(longDate(firstDay(of: congress))). We are still updating who serves in it."
     }
+
+    /// When our own dates could not be read.
+    static let datesUnreadNote = "We could not check just now whether anybody here has left office in the last few days."
 
     /// The day one Congress ends and the next begins needs no more than its year.
     private static func say(_ day: String) -> String {
