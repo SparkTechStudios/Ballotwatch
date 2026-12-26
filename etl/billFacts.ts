@@ -182,12 +182,10 @@ function rowsOf(bill: BillFacts, stored: Stored, list?: ListedBills): Record<Tab
 }
 
 function compare(table: Table, row: Row, was: Row | null): Change | null {
-  const next = { ...row };
-  for (const column of FACTS[table]) next[column] = row[column] ?? was?.[column] ?? null;
+  const { guess, ...next } = row as Row & { guess?: Row };
+  for (const column of FACTS[table]) next[column] = row[column] ?? was?.[column] ?? guess?.[column] ?? null;
   // Without a day they have not withdrawn, or they signed on again.
   if (table === 'bill_cosponsors') next.withdrawn_at = row.withdrawn_at;
-  // Congress lists the committee with the bill and says no more.
-  if (table === 'bill_committee_routings') next.activity_type ??= 'referred_to';
   return was && FACTS[table].every((column) => next[column] === (was[column] ?? null)) ? null : { row: next, was };
 }
 

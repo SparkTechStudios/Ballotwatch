@@ -724,13 +724,13 @@ export async function upsertBillCommitteeRoutings(
   if (routings.length === 0) return result;
 
   // What a row does not know (null) stays as it is stored (see groupByColumns). Only the code says something with null: no subcommittee.
-  const rows = routings.map((r) => ({
-    ...Object.fromEntries(Object.entries(r).filter(([, value]) => value !== null)),
+  const batchesOf = (rows: BillCommitteeRouting[], onlyNew: boolean) => groupByColumns(rows.map(({ guess, ...r }) => ({
+    ...Object.fromEntries(Object.entries({ ...r, ...(onlyNew ? guess : {}) }).filter(([, value]) => value !== null)),
     subcommittee_code: r.subcommittee_code,
     updated_at: new Date().toISOString(),
-  }));
-  const batches = groupByColumns(rows).flatMap((group) => chunk(group, 100));
-  for (const batch of batches) {
+  }))).flatMap((group) => chunk(group, 100).map((batch) => ({ batch, onlyNew })));
+  // First the guesses, for the rows we do not have. Then what we know, for all.
+  for (const { batch, onlyNew } of [...batchesOf(routings.filter((r) => r.guess), true), ...batchesOf(routings, false)]) {
     try {
       const { data, error } = await supabase
         .from('bill_committee_routings')
@@ -742,7 +742,7 @@ export async function upsertBillCommitteeRoutings(
             // onConflict; the COALESCE expression in the migration handles the null
             // case at the DB level. We pass the three columns directly.
             onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates: false,
+            ignoreDuplicates: onlyNew,
           }
         )
         .select();
@@ -756,7 +756,7 @@ export async function upsertBillCommitteeRoutings(
           logger.error('Routings upsert error', error);
         }
       } else {
-        result.count += data?.length || batch.length;
+        if (!onlyNew) result.count += data?.length || batch.length;
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
