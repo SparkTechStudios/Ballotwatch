@@ -303,7 +303,7 @@ final class BillsStageStatusTests: XCTestCase {
         // passing an amended House bill is "passed_one" too.
         XCTAssertEqual(BillsListItem(bill: bill("119-hr-5", stage: "passed_one")).status.listLabel, "Passed One Chamber")
         XCTAssertEqual(BillsListItem(bill: bill("119-s-12", stage: "passed_one")).status, .passedOne)
-        XCTAssertEqual(BillsListItem(bill: bill("119-hr-5", stage: "floor")).status.listLabel, "Awaiting Floor Vote")
+        XCTAssertEqual(BillsListItem(bill: bill("119-hr-5", stage: "floor")).status.listLabel, "In Progress")
         XCTAssertEqual(BillsListItem(bill: bill("119-hr-5", stage: "dead")).status.listLabel, "Failed / Vetoed")
         XCTAssertEqual(BillsListItem(bill: bill("119-hr-5", stage: "unknown")).status, .progress)
         XCTAssertEqual(BillsListItem(bill: bill("119-hr-5", stage: nil)).status, .progress)
@@ -381,7 +381,7 @@ final class BillDetailPresentationTests: XCTestCase {
         XCTAssertEqual(BillPage.status(latestAction: "Message on Senate action sent to the House.", stage: "unknown", actions: [senate, house]), .passedSenate)
         XCTAssertEqual(BillPage.status(latestAction: "Motion to reconsider laid on the table Agreed to without objection.", stage: "unknown", actions: [house, senate], enrolled: true), .both)
         // The House agreed to the rule for H.R. 4366, not to the bill, and the Senate rejected H. Con. Res. 89.
-        XCTAssertEqual(BillPage.status(latestAction: rule.text, stage: "floor", actions: [rule, step("Placed on the Union Calendar, Calendar No. 385.")]), .floor)
+        XCTAssertEqual(BillPage.status(latestAction: rule.text, stage: "floor", actions: [rule, step("Placed on the Union Calendar, Calendar No. 385.")]), .progress)
         XCTAssertEqual(BillPage.status(latestAction: "Failed of passage in Senate by Yea-Nay Vote. 49 - 50.", stage: "dead", actions: [house]), .failed)
 
         let stops = { (actions: [BillsCongressGov.Action], id: String) in self.page(.committee, id: id, actions: actions).stops.map(\.reached) }
@@ -402,7 +402,7 @@ final class BillDetailPresentationTests: XCTestCase {
             }
         }
         XCTAssertEqual(page(.passedOne, id: "119-sjres-98").standingTerm, "passed")
-        for status in [BillsStatus.law, .both, .passedHouse, .passedSenate, .passedOne, .committee, .introduced, .floor, .progress, .failed] {
+        for status in [BillsStatus.law, .both, .passedHouse, .passedSenate, .passedOne, .committee, .introduced, .progress, .failed] {
             XCTAssertNotNil(Glossary.entry(page(status).standingTerm), "\(status)")
         }
     }

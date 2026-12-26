@@ -399,10 +399,10 @@ enum BillsFormat {
 
 enum BillsStatus: Equatable {
     case law, both, passedHouse, passedSenate, committee, introduced, progress
-    /// Only the database copy's stage gives these three: it says a bill
-    /// passed one chamber without saying which, and keeps the floor and
-    /// failed stages Congress.gov's latest-action text leaves to "In Progress".
-    case passedOne, floor, failed
+    /// Only the database copy's stage gives these two: it says a bill
+    /// passed one chamber without saying which, and keeps the failed stage
+    /// Congress.gov's latest-action text leaves to "In Progress".
+    case passedOne, failed
 
     init(latestAction: String?) {
         let text = (latestAction ?? "").lowercased()
@@ -426,11 +426,11 @@ enum BillsStatus: Equatable {
         case "enacted": self = .law
         case "passed_both": self = .both
         case "passed_one": self = .passedOne
-        case "floor": self = .floor
         case "dead": self = .failed
         case "referred", "subcommittee", "committee": self = .committee
         case "introduced": self = .introduced
-        default: self = .progress // unknown, or none recorded
+        // unknown, none recorded, or "floor": somebody asked to take it up, and most of the time the Senate said no.
+        default: self = .progress
         }
     }
 
@@ -442,7 +442,6 @@ enum BillsStatus: Equatable {
         case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "referred"
         case .introduced: return "introduced"
-        case .floor: return "floor"
         case .progress, .failed: return "latestAction"
         }
     }
@@ -455,7 +454,7 @@ enum BillsStatus: Equatable {
         case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "committee"
         case .introduced: return "introduced"
-        case .progress, .floor, .failed: return "progress"
+        case .progress, .failed: return "progress"
         }
     }
 
@@ -469,7 +468,6 @@ enum BillsStatus: Equatable {
         case .passedOne: return "Passed One Chamber"
         case .committee: return "In Committee"
         case .introduced: return "Introduced"
-        case .floor: return "Awaiting Floor Vote"
         case .failed: return "Failed / Vetoed"
         case .progress: return "In Progress"
         }
@@ -485,7 +483,6 @@ enum BillsStatus: Equatable {
         case .passedOne: return "Passed One Chamber"
         case .committee: return "In Committee"
         case .introduced: return "Introduced"
-        case .floor: return "Awaiting Floor Vote"
         case .failed: return "Failed / Vetoed"
         case .progress: return "In Progress"
         }

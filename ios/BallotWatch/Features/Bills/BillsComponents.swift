@@ -94,7 +94,7 @@ extension BillPage {
         if latest == .passedHouse || latest == .passedSenate { return latest }
         // Referral to the second chamber does not undo passage in the first. The newest step comes first.
         if let chamber = actions.lazy.compactMap(\.passedBy).first { return chamber == .house ? .passedHouse : .passedSenate }
-        if stored == .passedOne || stored == .floor { return stored }
+        if stored == .passedOne { return stored }
         return latest == .progress ? stored : latest
     }
 
@@ -107,7 +107,6 @@ extension BillPage {
         case .passedOne: "Passed one chamber"
         case .committee: "In committee"
         case .introduced: "Introduced"
-        case .floor: "Awaiting a floor vote"
         case .failed: "Failed"
         case .progress: "In progress"
         }
