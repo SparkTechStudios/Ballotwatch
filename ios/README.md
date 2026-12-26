@@ -79,7 +79,7 @@ writes `Secrets.plist` from them and refuses to archive without them.
 
 | Tab | What it does |
 |---|---|
-| **My Reps** | Opens on one question under the sky, "Who Speaks For You?". A ZIP names your two senators, your House member where the state has one seat, and the delegate of a territory or the District of Columbia; a street address or your location names the exact district (Census geocoder). Then it is your three people, and the members you follow. |
+| **My Reps** | Opens on one question under the sky, "Who Speaks For You?". A ZIP names your two senators, your House member where the state has one seat, and the delegate of a territory or the District of Columbia; a street address or your location names the exact district (Census geocoder). Then it is the people who represent you, and the members you follow. |
 | **Floor** | The latest recorded votes of the House and the Senate, day by day, with sanity-checked tallies and the official result, then what the House has scheduled. Opens the vote with every member's answer, or the bill. |
 | **Bills** | Search and browse 180,000+ bills, narrowed by Congress and kind. A bill page carries the plain-English explanation, the official CRS summary, where the bill stands, its votes with the party split, committees, cosponsors and the sponsor. |
 | **Members** | Everyone in Congress, by chamber, leadership, party and state, searchable by name. A member's page has three figures (votes with their party, attendance, votes this Congress), every vote with their Yes or No, close votes, where they stand, and campaign money. |

@@ -75,7 +75,7 @@ enum Glossary {
          "It has two halves. The House has 435 members, each elected by one district. The Senate has 100, two from every state.",
          "congress"),
         ("You have three people there.",
-         "One representative for your district, and two senators for your whole state. Your address is enough to find all three.",
+         "One representative for your district, and two senators for your whole state. Your address is enough to find all three. The District of Columbia and each territory have one delegate, and no senators.",
          "district"),
         ("A bill is a proposed law.",
          "A member writes it, a small committee studies it, and then the whole House or Senate may vote. Most bills never get that far.",
@@ -84,7 +84,7 @@ enum Glossary {
          "In a roll call vote each member\u{2019}s yes (yea) or no (nay) is written down by name. That record is what you see here.",
          "rollCall"),
         ("It becomes law in three steps.",
-         "The House passes it, the Senate passes the same text, and the President signs it. A veto can be overridden by two-thirds of both.",
+         "The House passes it, the Senate passes the same text, and the President signs it or lets it become law without signing. A veto can be overridden by two-thirds of both.",
          "enacted"),
     ]
 }

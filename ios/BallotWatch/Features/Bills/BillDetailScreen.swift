@@ -83,7 +83,7 @@ struct BillDetailScreen: View {
         VStack(spacing: 12) {
             Text(page.title).plainType(.title(for: page.title)).accessibilityAddTraits(.isHeader)
             InfoPhrase("\(page.key.display) · \(FloorWeb.ordinal(page.key.congress)) Congress", term: "billNumber").font(Typo.label(17))
-            InfoPhrase(page.standing, term: page.status.glossaryTerm).plainType(.body)
+            InfoPhrase(page.standing, term: page.standingTerm).plainType(.body)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions(page) }
                 VStack(spacing: 12) { actions(page) }

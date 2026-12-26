@@ -424,7 +424,8 @@ enum BillsStatus: Equatable {
     var glossaryTerm: String {
         switch self {
         case .law: return "enacted"
-        case .both, .passedHouse, .passedSenate, .passedOne: return "passed"
+        case .both: return "passedBoth"
+        case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "referred"
         case .introduced: return "introduced"
         case .floor: return "floor"

@@ -367,6 +367,22 @@ final class BillDetailPresentationTests: XCTestCase {
         XCTAssertEqual(page(.introduced, id: "119-sres-984").stops.map(\.label), ["Introduced", "Senate"])
     }
 
+    /// The ⓘ has to be true of this very bill. In December 2026, H.R. 5362 had passed both chambers, and 106
+    /// resolutions were agreed to by the one chamber they need, or by one of the two without the President.
+    func testTheStatusIsExplainedByTheKindOfMeasure() {
+        XCTAssertEqual(page(.passedHouse).standingTerm, "passed")
+        XCTAssertEqual(page(.both, id: "119-hr-5362").standingTerm, "passedBoth")
+        for id in ["119-sres-120", "119-hres-293", "119-sconres-7"] {
+            for status in [BillsStatus.passedHouse, .passedSenate, .passedOne, .both] {
+                XCTAssertEqual(page(status, id: id).standingTerm, "resolution", id)
+            }
+        }
+        XCTAssertEqual(page(.passedOne, id: "119-sjres-98").standingTerm, "passed")
+        for status in [BillsStatus.law, .both, .passedHouse, .passedSenate, .passedOne, .committee, .introduced, .floor, .progress, .failed] {
+            XCTAssertNotNil(Glossary.entry(page(status).standingTerm), "\(status)")
+        }
+    }
+
     func testTimelineDeduplicatesDateAndTextAndRetainsSeparateActions() {
         let items: [BillsCongressGov.Action] = [
             .init(actionDate: "2026-11-09", text: "Passed House.", actionCode: "1"),

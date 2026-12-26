@@ -129,6 +129,12 @@ extension BillPage {
         }
     }
 
+    /// The ⓘ beside it. A resolution the President never gets is done once it is agreed to, and is no law.
+    var standingTerm: String {
+        let passed: [BillsStatus] = [.both, .passedHouse, .passedSenate, .passedOne]
+        return passed.contains(status) && !needsPresident ? "resolution" : status.glossaryTerm
+    }
+
     var stops: [BillProgressStop] {
         var result = [BillProgressStop(label: "Introduced", reached: true)]
         let chambers: [Chamber] = key.chamber == .house ? [.house, .senate] : [.senate, .house]
