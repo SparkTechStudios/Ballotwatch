@@ -3,6 +3,13 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.3.1] - 2026-12-26
+
+### Fixed
+
+- A ZIP code in Puerto Rico, Guam, the Virgin Islands, American Samoa or the Northern Mariana Islands names the delegate. The service that knows ZIP codes has none of these places, so the lookup said to check the ZIP code. The MCP server already had the rule.
+- The letter tool names the delegate of the District of Columbia from a ZIP code alone.
+
 ## [0.16.3.0] - 2026-12-26
 
 ### Added

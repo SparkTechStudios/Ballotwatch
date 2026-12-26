@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
-import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
+import { DELEGATE_JURISDICTIONS, hasOneSeat, normalizeCensusDistrict, territoryForZip } from '../../shared/atLargeStates.js'
 import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
 import { isOver, listNote, openMemberList, putRight } from './memberList'
 
@@ -96,6 +96,9 @@ export const getDistrictFromAddress = async (address) => {
     }
 
     const zipCode = zipMatch[1]
+    // The service below has no Puerto Rico and no territories.
+    const territory = territoryForZip(zipCode)
+    if (territory) return { state: territory, district: '0', fullAddress: address }
 
     // Use Zippopotam.us API (free, CORS-enabled)
     const response = await axios.get(`https://api.zippopotam.us/us/${zipCode}`)
@@ -107,13 +110,14 @@ export const getDistrictFromAddress = async (address) => {
 
       if (stateAbbr) {
         // We have the state, but need to determine district
-        // For at-large states (1 district), we can auto-select. The list
+        // Where one seat covers the whole place, we can auto-select. The list
         // lives in shared/atLargeStates.js (Montana is not on it).
-        if (isAtLargeState(stateAbbr)) {
+        if (hasOneSeat(stateAbbr)) {
           return {
             state: stateAbbr,
             district: '0', // At-large
-            fullAddress: address
+            fullAddress: address,
+            city: place?.['place name']
           }
         }
 

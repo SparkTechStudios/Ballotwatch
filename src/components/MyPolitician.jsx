@@ -3,7 +3,7 @@ import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
-import { isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { hasOneSeat, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
   getSenatorsForState,
@@ -118,7 +118,7 @@ function MyPolitician() {
         resolvedDistrict = districtInfo.district
       } else {
         // Montana has two districts since 2023; see shared/atLargeStates.js.
-        if (isAtLargeState(stateAbbr)) {
+        if (hasOneSeat(stateAbbr)) {
           resolvedDistrict = '0'
         } else {
           // Can't determine district: just load senators

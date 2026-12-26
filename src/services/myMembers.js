@@ -9,7 +9,7 @@ import {
   getSenatorsForState,
 } from './district'
 import { getMemberDetails } from './congress'
-import { isAtLargeState } from '../../shared/atLargeStates.js'
+import { hasOneSeat } from '../../shared/atLargeStates.js'
 
 /**
  * @param {{ street?: string, city?: string, state?: string, zip?: string }} address
@@ -27,9 +27,9 @@ export async function findMembersForAddress(address) {
     // Without a state there is nothing to go on when the ZIP service is down.
     const info = await getDistrictFromAddress(zip).catch((error) => { if (!state) throw error; return null })
     if (info?.state) state = info.state
-    // A ZIP fixes the House district only in an at-large state; Montana and the
-    // other multi-district states need the street address below.
-    if (info?.district != null && isAtLargeState(state)) district = String(info.district)
+    // A ZIP fixes the House district only where one seat covers the whole place;
+    // Montana and the other multi-district states need the street address below.
+    if (info?.district != null && hasOneSeat(state)) district = String(info.district)
   }
 
   if (street && state && district == null) {
