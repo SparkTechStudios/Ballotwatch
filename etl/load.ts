@@ -724,10 +724,9 @@ export async function upsertBillCommitteeRoutings(
   if (routings.length === 0) return result;
 
   // What a row does not know (null) stays as it is stored (see groupByColumns). Only the code says something with null: no subcommittee.
+  const known = (row: object = {}) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
   const batchesOf = (rows: BillCommitteeRouting[], onlyNew: boolean) => groupByColumns(rows.map(({ guess, ...r }) => ({
-    ...Object.fromEntries(Object.entries({ ...r, ...(onlyNew ? guess : {}) }).filter(([, value]) => value !== null)),
-    subcommittee_code: r.subcommittee_code,
-    updated_at: new Date().toISOString(),
+    ...(onlyNew && known(guess)), ...known(r), subcommittee_code: r.subcommittee_code, updated_at: new Date().toISOString(),
   }))).flatMap((group) => chunk(group, 100).map((batch) => ({ batch, onlyNew })));
   // First the guesses, for the rows we do not have. Then what we know, for all.
   for (const { batch, onlyNew } of [...batchesOf(routings.filter((r) => r.guess), true), ...batchesOf(routings, false)]) {

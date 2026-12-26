@@ -13,7 +13,7 @@
 
 import { crc32, inflateRawSync } from 'node:zlib';
 import { deriveLegislativeStage } from '../../shared/legislativeStage.js';
-import { committeeRoutings, cosponsorRows, lastChange } from '../billRows.js';
+import { committeeRoutings, cosponsorRows, isWholeBill, isWholeCommittee, isWholeCosponsor, lastChange } from '../billRows.js';
 import { xmlText } from '../clerkBallot.js';
 import type { BillCosponsor } from '../types.js';
 import { generateBillId, retry, type BillType } from '../utils.js';
@@ -33,6 +33,8 @@ export interface BillFacts {
   legislative_stage: string;
   cosponsors: BillCosponsor[];
   routings: ReturnType<typeof committeeRoutings>;
+  /** Whether the record leaves nothing open that we take from it. If it does, the API is asked for the bill too. */
+  whole: boolean;
 }
 
 // The largest file, 35 MB, takes a few seconds.
@@ -148,32 +150,31 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
   const updated = lastChange(value(bill, 'updateDate'), value(bill, 'updateDateIncludingText'));
   if (!number || !title || !updated) throw new Error('it has no number, no title or no date of its last change');
   const id = generateBillId(congress, type, number);
-  const [sponsor] = items(bill, 'sponsors');
+  const introducedDate = day(value(bill, 'introducedDate'));
+  const [sponsor] = items(bill, 'sponsors').map((s) => ({ bioguideId: value(s, 'bioguideId'), fullName: value(s, 'fullName'), party: value(s, 'party'), state: value(s, 'state') }));
+  const cosponsors = items(bill, 'cosponsors').map((c) => ({
+    bioguideId: value(c, 'bioguideId'),
+    sponsorshipDate: day(value(c, 'sponsorshipDate')),
+    sponsorshipWithdrawnDate: day(value(c, 'sponsorshipWithdrawnDate')),
+  }));
+  const committee = (e: Element) => ({ systemCode: value(e, 'systemCode'), name: value(e, 'name'), activities: activities(e) });
+  const committees = items(bill, 'committees').map((c) => ({ ...committee(c), chamber: value(c, 'chamber'), subcommittees: items(c, 'subcommittees').map(committee) }));
   // A copy: V8 cuts a string out of another by pointing into it, so a title alone
   // would keep the whole XML of its bill in memory.
   return structuredClone({
     id,
     updated,
     title,
-    introduced_at: day(value(bill, 'introducedDate')),
+    introduced_at: introducedDate,
     policy_area: value(bill, 'policyArea', 'name'),
-    sponsor_bioguide_id: value(sponsor, 'bioguideId'),
-    sponsor_name: value(sponsor, 'fullName'),
-    sponsor_party: value(sponsor, 'party'),
-    sponsor_state: value(sponsor, 'state'),
+    sponsor_bioguide_id: sponsor?.bioguideId ?? null,
+    sponsor_name: sponsor?.fullName ?? null,
+    sponsor_party: sponsor?.party ?? null,
+    sponsor_state: sponsor?.state ?? null,
     legislative_stage: deriveLegislativeStage(value(bill, 'latestAction', 'text')),
-    cosponsors: cosponsorRows(id, items(bill, 'cosponsors').map((c) => ({
-      bioguideId: value(c, 'bioguideId'),
-      sponsorshipDate: day(value(c, 'sponsorshipDate')),
-      sponsorshipWithdrawnDate: day(value(c, 'sponsorshipWithdrawnDate')),
-    }))),
-    routings: committeeRoutings(id, items(bill, 'committees').map((c) => ({
-      systemCode: value(c, 'systemCode'),
-      name: value(c, 'name'),
-      chamber: value(c, 'chamber'),
-      activities: activities(c),
-      subcommittees: items(c, 'subcommittees').map((s) => ({ systemCode: value(s, 'systemCode'), name: value(s, 'name'), activities: activities(s) })),
-    }))),
+    cosponsors: cosponsorRows(id, cosponsors),
+    routings: committeeRoutings(id, committees),
+    whole: isWholeBill({ title, introducedDate, sponsors: [sponsor] }) && cosponsors.every(isWholeCosponsor) && committees.every(isWholeCommittee),
   });
 }
 

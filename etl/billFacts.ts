@@ -165,7 +165,7 @@ function rowsOf(bill: BillFacts, stored: Stored, list?: ListedBills): Record<Tab
   // Without the list nobody can tell whether the file or our row is newer. So ours stays.
   const listed = list?.get(bill.id);
   const stage = listed ? deriveLegislativeStage(listed.latestAction?.text) : was?.legislative_stage ?? bill.legislative_stage;
-  const { cosponsors, routings, updated: _, ...facts } = bill;
+  const { cosponsors, routings, updated: _, whole: __, ...facts } = bill;
   return {
     bills: [{
       ...facts,
@@ -223,7 +223,8 @@ export async function makePlan(
           plan.older.add(bill.id);
           continue;
         }
-        if (bill.updated > known) dates.set(bill.id, bill.updated);
+        const date = bill.whole ? bill.updated : partOf(bill.updated);
+        if (date > known) dates.set(bill.id, date);
         const rows = rowsOf(bill, stored, list);
         for (const table of TABLES) {
           for (const row of rows[table]) {

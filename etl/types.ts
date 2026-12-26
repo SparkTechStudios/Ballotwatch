@@ -48,7 +48,7 @@ export interface BillCommitteeRouting {
   chamber: string | null;
   referred_at: string | null;        // ISO date
   activity_type: string | null;      // referred_to | reported_by | discharged_from | committee_consideration | markup
-  /** No column: what fits best where the list leaves the day or the step open. Only for a row we do not have yet. */
+  /** No column: what a row that we do not have yet gets where the list leaves the day or the step open (billRows.ts). */
   guess?: { referred_at: string | null; activity_type: string };
 }
 

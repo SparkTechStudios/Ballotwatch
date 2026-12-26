@@ -500,7 +500,7 @@ it('takes nothing back for what a list that is not whole does not have', async (
 })
 
 // Congress lists the steps newest first. S.Con.Res. 22 went to a committee and was discharged eleven seconds later.
-it('says of a committee what its entry says; the rest stays as it is stored, and is our best guess where nothing is', async () => {
+it('says of a committee what its entry says; the rest stays as it is stored, and is as the old import had it where nothing is', async () => {
   await fill()
   const sent = { name: 'Referred To', date: '2026-12-01T14:05:00Z' }, markup = { name: 'Markup By', date: '2026-12-08T15:00:00Z' }, reported = { name: 'Reported By', date: '2026-12-10T15:00:00Z' }
   const load = (code: string, entry: CommitteeItem) => upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', [{ systemCode: code, name: 'Agriculture', chamber: 'House', ...entry }]))
@@ -508,11 +508,12 @@ it('says of a committee what its entry says; the rest stays as it is stored, and
   /** What the entry makes of a stored [2026-12-01, markup], and what of nothing. */
   const lacking: Array<[entry: CommitteeItem, stored: [string, string], fresh: [string | null, string]]> = [
     [{ activities: [{ name: 'Reported By' }, markup, sent] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
-    [{ activities: [reported, markup, { name: 'Referred To' }] }, ['2026-12-01', 'reported_by'], ['2026-12-08', 'reported_by']],
+    [{ activities: [reported, markup, { name: 'Referred To' }] }, ['2026-12-01', 'reported_by'], ['2026-12-10', 'reported_by']],
     [{ activities: [{ date: reported.date }, sent] }, ['2026-12-01', 'markup'], ['2026-12-01', 'referred_to']],
     [{ activities: [reported, markup, { date: sent.date }] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
     [{ activities: [{ ...sent, date: '2026-12-12T15:00:00Z' }, reported, { date: sent.date }] }, ['2026-12-01', 'referred_to'], ['2026-12-12', 'referred_to']],
     [{ activities: [{ date: '2026-12-02T15:00:00Z' }] }, ['2026-12-02', 'markup'], ['2026-12-02', 'referred_to']],
+    [{ activities: [{ date: '2026-12-05T15:00:00Z' }, { name: 'Hearings By', date: '2026-11-20T15:00:00Z' }] }, ['2026-12-01', 'markup'], ['2026-12-05', 'referred_to']],
     [{ activities: undefined }, ['2026-12-01', 'markup'], [null, 'referred_to']],
     [{ activities: null as any }, ['2026-12-01', 'markup'], [null, 'referred_to']],
     [{ activities: [reported, markup, sent], chamber: undefined, name: undefined }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
@@ -530,16 +531,24 @@ it('says of a committee what its entry says; the rest stays as it is stored, and
   expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: lacking.length }])
 })
 
-it('does the same with a file whose record lacks the steps of a committee', async () => {
-  const damaged = bill('committees').replace(/(<systemCode>hssy00<\/systemCode>[\s\S]*?)<activities>[\s\S]*?<\/activities>/, '$1')
-  const published = { ...PUBLISHED, '119-hr': zipOf(bill('ordinary'), damaged) }
+// S. 282 with its newest step without the words "Reported By". Its committee has a subcommittee.
+it('does the same with a damaged record in a file, and leaves the bill to the API', async () => {
+  const damaged = (which: 'committees' | 'ordinary', lost: RegExp) => bill(which).replace(lost, '$1')
+  const published = { ...PUBLISHED, '119-hr': zipOf(
+    damaged('ordinary', /(<systemCode>hsfa00[^]*?)<activities>[^]*?<\/activities>/),
+    damaged('committees', /(<systemCode>hsii00[^]*?<\/subcommittees>\s*<activities>\s*<item>\s*)<name>Markup By<\/name>/),
+  ) }
+  const now = async () => [await committeesOf('119-hr-3625'), (await committeesOf('119-hr-3924')).filter(([code, sub]) => code === 'HSII00' && !sub)]
+  const right = [[['HSFA00', null, '2025-05-29', 'referred_to']], [['HSII00', null, '2025-06-11', 'markup']]]
   await fill(published)
-  const scienceOf = async () => (await committeesOf('119-hr-3924')).filter(([code]) => code === 'HSSY00')
-  expect(await scienceOf()).toEqual([['HSSY00', null, null, 'referred_to']])
+  expect(await now()).toEqual([[['HSFA00', null, null, 'referred_to']], [['HSII00', null, '2025-06-11', null]]])
+  // The newest record in a file counts as read in part anyway. That is the other one.
+  const isRead = async () => Number.isInteger((await datesOf())['119-hr-3625'])
+  expect(await isRead()).toBe(false)
   await fill()
-  expect(await scienceOf()).toEqual([['HSSY00', null, '2025-06-11', 'referred_to']])
+  expect([await now(), await isRead()]).toEqual([right, true])
   await fill(published)
-  expect(await scienceOf()).toEqual([['HSSY00', null, '2025-06-11', 'referred_to']])
+  expect([await now(), await isRead()]).toEqual([right, true])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,
