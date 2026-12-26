@@ -29,6 +29,10 @@ export interface StageInfo {
   label: string;
 }
 
+/** "Rule H. Res. 988 passed House." is about the debate on H.R. 4366. The bill itself was not voted on. */
+export const isAboutItsRule = (latestActionText: string | null | undefined): boolean =>
+  /^rule h\. ?res\. ?\d+ passed house/i.test(latestActionText ?? '');
+
 // Table-driven matcher (per eng-review D6). Ordered most-specific first;
 // the first matching regex wins. Order matters — patterns like
 // "motion to table" must be checked BEFORE the more general
@@ -60,6 +64,8 @@ const STAGE_PATTERNS: Array<{ regex: RegExp; stage: LegislativeStage }> = [
   { regex: /\bmotion to recommit\b/i, stage: 'floor' },
   { regex: /\bplaced on (the )?calendar\b/i, stage: 'floor' },
   { regex: /\bcloture\b/i, stage: 'floor' },
+  // The Senate agreed to a point of order against S.J. Res. 98, not to the resolution.
+  { regex: /^point of order\b/i, stage: 'floor' },
 
   // Passed one chamber
   { regex: /\bpassed (the )?house\b/i, stage: 'passed_one' },
@@ -110,6 +116,7 @@ export function deriveLegislativeStage(latestActionText: string | null | undefin
   if (!latestActionText || typeof latestActionText !== 'string') {
     return 'unknown';
   }
+  if (isAboutItsRule(latestActionText)) return 'floor';
   for (const { regex, stage } of STAGE_PATTERNS) {
     if (regex.test(latestActionText)) {
       return stage;

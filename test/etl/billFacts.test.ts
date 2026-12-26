@@ -439,7 +439,7 @@ describe('what Congress has taken off a bill', () => {
     await answer(missing)
     expect(await stored()).toEqual(before.filter((row) => !['Z000001', 'SSEG00', 'SSEG00 SSEG03'].includes(row as string)))
     expect(before).toHaveLength((await stored()).length + 3)
-    const taken = vi.mocked(logger.info).mock.calls.flat().map((line) => /^Taken out of (\w+), because Congress's record does not have it any more: (.*)$/.exec(line)).filter(Boolean)
+    const taken = vi.mocked(logger.info).mock.calls.flat().map((line) => /^Taking out of (\w+), because Congress's record does not have it any more: (.*)$/.exec(line)).filter(Boolean)
     expect(taken.map((match) => ({ table: match![1], row: JSON.parse(match![2]) }))).toEqual(GONE)
     expect((await night()).missing).toEqual([])
   })
@@ -462,6 +462,14 @@ describe('what Congress has taken off a bill', () => {
   it('is not asked about when our rows come from a newer record than the files', async () => {
     await rememberDates(db, 119, new Map([['119-sres-499', Date.parse('2026-12-24T10:00:00Z')], ['119-hr-3924', Date.parse('2026-12-24T10:00:00Z')]]))
     expect((await night()).missing).toEqual([])
+  })
+
+  // Congress.gov has a bill before the files do, most of all in the first days of a Congress.
+  it('is not asked about when the files do not have the bill, or not in a form we can read', async () => {
+    expect((await night({ ...PUBLISHED, '119-hr': zipOf(bill('ordinary')), '119-sres': zipOf() })).missing).toEqual([])
+    const broken = bill('committees').replace('</committees>', '')
+    expect((await night({ ...PUBLISHED, '119-hr': zipOf(bill('ordinary'), broken) })).missing).toEqual([GONE[0]])
+    expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain('cannot be read')
   })
 
   it('stays when the files lack more than fifty at once: then they are wrong', async () => {

@@ -105,6 +105,14 @@ describe('BillsPage when Congress.gov is unavailable', () => {
     expect(shown).toEqual(stages.map(([, label]) => label))
   })
 
+  it('does not take the rule for the debate on a bill for the bill', async () => {
+    const live = (number, text) => ({ congress: 119, type: 'HR', number, title: `Live Bill ${number}`, latestAction: { text } })
+    services.searchBills.mockResolvedValue({ bills: [live(4366, 'Rule H. Res. 988 passed House.'), live(26, 'Passed House.')] })
+    renderPage()
+    await screen.findByText('Live Bill 4366')
+    expect([...document.querySelectorAll('.bill-status')].map((el) => el.textContent)).toEqual(['Reached the floor', 'Passed House'])
+  })
+
   it('keeps paging through the database after falling back', async () => {
     services.searchBills.mockRejectedValue(timeout504())
     services.searchBillsInDb

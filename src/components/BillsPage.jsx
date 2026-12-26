@@ -12,6 +12,7 @@ import {
 } from '../utils/congressUtil'
 import SponsorFilterPill from './SponsorFilterPill'
 import { InfoDot } from './Term'
+import { isAboutItsRule } from '../../shared/legislativeStage'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillsPage.css'
 
@@ -61,7 +62,9 @@ function getBillStatus(bill) {
   if (!bill.latestAction?.text && STATUS_BY_STAGE[bill.legislative_stage]) {
     return STATUS_BY_STAGE[bill.legislative_stage]
   }
-  const text = (bill.latestAction?.text || '').toLowerCase()
+  const latest = bill.latestAction?.text || ''
+  if (isAboutItsRule(latest)) return STATUS_BY_STAGE.floor
+  const text = latest.toLowerCase()
   if (text.includes('became public law') || text.includes('signed by president')) {
     return { key: 'law', label: 'Became law', cls: 'st-law' }
   }
