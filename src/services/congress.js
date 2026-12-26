@@ -747,12 +747,13 @@ export const getBillCommittees = async (congress, billType, billNumber) => {
 
 export const getBillActions = async (congress, billType, billNumber) => {
   try {
-    // All of them: no bill of the 119th Congress has more than 114, and 20 come without a limit.
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: 250 } })
-    return response.data.actions || []
+    // Congress.gov gives 20 unless asked for more. No bill of the 119th Congress has more than 114.
+    const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: PER_REQUEST } })
+    const actions = data.actions || []
+    return { actions, complete: actions.length === data.pagination?.count }
   } catch (error) {
     console.error('Error fetching bill actions:', error)
-    return []
+    return { actions: [], complete: false }
   }
 }
 
@@ -935,7 +936,8 @@ function buildHeadline(title) {
 
 async function generateBillEditorial(title, type, number, congress) {
   congress ??= getCurrentCongress()
-  const cacheKey = `nb_editorial_${congress}_${type}${number}`
+  // The 2: an entry without it can hold a guessed sentence.
+  const cacheKey = `nb_editorial_2_${congress}_${type}${number}`
   const cached = nbCacheGet(cacheKey)
   if (cached) return cached
 

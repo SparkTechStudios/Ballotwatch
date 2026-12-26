@@ -7,12 +7,12 @@
  * They come from Congress's own bulk files (sources/billStatusFiles.ts), but for
  * two that change and that the files can have wrong for months: the title and the
  * stage come from Congress.gov's own list of the day (listBills in
- * extractIntroducedBills.ts). Only a law is known by its number in the files. This
- * step reads the eight files one after another,
- * compares them with the database and writes only what differs. It fills gaps and
- * corrects, and it never puts nothing in the place of a fact: what the files do not
- * have stays as it is. A cosponsor or a committee is taken out when Congress.gov,
- * asked in the same night, has the same record of the bill, without it too (takeOut).
+ * extractIntroducedBills.ts). Only a law is known by its steps in the files. This
+ * step reads the eight files one after another, compares them with the database and
+ * writes only what differs. It fills gaps and corrects, and it never puts nothing in
+ * the place of a fact: what the files do not have stays as it is. A cosponsor or a
+ * committee is taken out when Congress.gov, asked in the same night, has the same
+ * record of the bill, without it too (takeOut).
  *
  * The nightly run (etl/run.ts) does this by itself, for the Congress that sits.
  * What changed since the files saw it comes from the Congress.gov API right after

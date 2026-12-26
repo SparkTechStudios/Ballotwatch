@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { billStanding, lastActionStatus } from '../../shared/billStanding'
 
 const step = (text, actionCode = null) => ({ text, actionCode })
-const standing = (type, actions, { isEnrolled = false, lastAction = actions[0]?.text } = {}) => billStanding({ type, lastAction, actions, isEnrolled })
+const standing = (type, actions, given = {}) =>
+  billStanding({ type, lastAction: actions[0]?.text, actions, hasAllActions: true, isEnrolled: false, isOver: false, ...given })
 const says = (status, next = null) => ({ status, next })
 
 const house = step('Passed/agreed to in House: On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote.', '8000')
@@ -40,9 +41,26 @@ describe('where a bill stands, by its official steps', () => {
     expect(standing('hr', vetoed.slice(1), { isEnrolled: true })).toEqual(says('both', 'President'))
   })
 
-  it('names nobody when a request failed, or when its answer is older than the last action', () => {
-    expect(standing('hr', [], { lastAction: 'Presented to President.' })).toEqual(says('both'))
+  it('names nobody when a step can be missing, or when the Congress is over', () => {
+    expect(standing('hr', [], { hasAllActions: false, lastAction: 'Presented to President.' })).toEqual(says('both'))
+    expect(standing('hr', [senate, house], { hasAllActions: false, isEnrolled: true })).toEqual(says('both'))
+    // The steps are older than the last action.
     expect(standing('hr', [house], { lastAction: 'Message on Senate action sent to the House.' })).toEqual(says('passedHouse'))
+    expect(standing('hr', [house], { isOver: true })).toEqual(says('passedHouse')) // H.R. 2 of the 118th Congress
+  })
+
+  // H.R. 706. The House passed it a day after somebody had asked for a quorum.
+  it('goes by the steps when the last action is the older of the two', () => {
+    const objected = step('At the conclusion of debate, the chair put the question on the motion to suspend the rules. Mr. Green (TN) objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed.', 'H37210')
+    expect(standing('hr', [house, objected], { lastAction: objected.text })).toEqual(says('passedHouse', 'Senate'))
+    expect(standing('hr', [objected])).toEqual(says('progress'))
+  })
+
+  it('says no more than that a report was filed, until it knows the steps before', () => {
+    const report = step('By Senator Cotton from Select Committee on Intelligence filed written report. Report No. 119-51. Minority views filed.')
+    expect(standing('s', [], { hasAllActions: false, lastAction: report.text })).toEqual(says('reportFiled'))
+    expect(standing('s', [report], { hasAllActions: false })).toEqual(says('reportFiled'))
+    expect(standing('s', [report, step('Introduced in Senate', '10000')])).toEqual(says('progress')) // S. 2342
   })
 
   it('lets a committee have a bill until it is done with it', () => {
@@ -72,9 +90,9 @@ describe('lastActionStatus', () => {
     ['Subcommittee on Energy and Mineral Resources Discharged', 'committee'],
     ['Motion to discharge Senate Committee on Foreign Relations rejected by Yea-Nay Vote. 47 - 53.', 'committee'],
     ['Rules Committee Resolution H. Res. 1377 Reported to House. Rule provides for consideration of H.R. 1181 and H.R. 9022.', 'progress'],
-    ['By Senator Cotton from Select Committee on Intelligence filed written report. Report No. 119-51. Minority views filed.', 'progress'],
+    ['By Senator Cotton from Select Committee on Intelligence filed written report. Report No. 119-51. Minority views filed.', 'reportFiled'],
     ['Reported by the Committee on Transportation and Infrastructure. H. Rept. 119-320.', 'progress'],
-    ['Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.', 'progress'],
+    ['Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.', 'reportFiled'],
     ['Senate Committee on Environment and Public Works discharged by Unanimous Consent.', 'progress'],
     ['Introduced in House', 'introduced'],
     ['Placed on the Union Calendar, Calendar No. 581.', 'progress'],

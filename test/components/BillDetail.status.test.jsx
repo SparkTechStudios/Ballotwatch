@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { GLOSSARY } from '../../shared/glossary'
 
-const record = vi.hoisted(() => ({ latest: {}, actions: [], texts: [] }))
+const record = vi.hoisted(() => ({}))
 vi.mock('../../src/services/congress', () => ({
   getBillDetails: async () => ({ title: 'Any Act', introducedDate: '2025-03-14', latestAction: record.latest, summaries: [], sponsors: [] }),
-  getBillText: async () => record.texts, getBillActions: async () => record.actions, getBillCommittees: async () => [], getVoteTalliesFromActions: async () => [],
+  getBillText: async () => record.texts, getBillActions: async () => ({ actions: record.actions, complete: record.complete }), getBillCommittees: async () => [], getVoteTalliesFromActions: async () => [],
   explainBillFromOfficialSummary: async () => null, officialSummaryParagraphs: () => [], getBillCosponsors: async () => ({ cosponsors: [], complete: true }),
 }))
 vi.mock('../../src/services/explanations', () => ({ getPlainEnglishExplanation: async () => ({ status: 'unavailable' }) }))
@@ -17,12 +17,24 @@ vi.mock('../../src/components/YouWrote', () => ({ YouWroteNotes: () => null }))
 
 import BillDetail from '../../src/components/BillDetail'
 
-beforeEach(() => vi.spyOn(console, 'error').mockImplementation(() => {}))
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+beforeEach(() => {
+  vi.setSystemTime(new Date('2026-12-26T17:00:00Z'))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 const step = (text, actionCode) => ({ text, actionCode })
 const house = step('Passed/agreed to in House: On passage Passed by the Yeas and Nays: 226 - 188 (Roll no. 35).', '8000')
 const senate = step('Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.', '17000')
+
+function open(bill, { actions, latest = actions[0], complete = true, text }) {
+  Object.assign(record, { latest, actions, complete, texts: text ? [{ type: text }] : [] })
+  return render(
+    <HelmetProvider>
+      <MemoryRouter initialEntries={[`/bill/${bill}`]}><Routes><Route path="/bill/:congress/:billType/:number" element={<BillDetail />} /></Routes></MemoryRouter>
+    </HelmetProvider>,
+  )
+}
 
 // What the page says of a bill, and the explanation behind the ⓘ, has to be true of that bill. Real bills of December 2026,
 // with the steps that decide, but for the last two.
@@ -41,15 +53,31 @@ it.each([
   ['hconres/999', [house], 'Passed House · awaiting Senate', 'resolution'],
   ['s/9999', [senate], 'Passed Senate · awaiting House', 'passed'],
 ])('%s', async (bill, actions, label, term, text) => {
-  Object.assign(record, { latest: actions[0], actions, texts: text ? [{ type: text }] : [] })
-  const { container } = render(
-    <HelmetProvider>
-      <MemoryRouter initialEntries={[`/bill/119/${bill}`]}><Routes><Route path="/bill/:congress/:billType/:number" element={<BillDetail />} /></Routes></MemoryRouter>
-    </HelmetProvider>,
-  )
+  const { container } = open(`119/${bill}`, { actions, text })
   await screen.findByText(label)
   const explain = container.querySelector('.bill-status-wrap button')
   if (!term) return expect(explain).toBeNull()
   fireEvent.click(explain)
   expect(document.body.textContent).toContain(GLOSSARY[term].def)
+})
+
+it('waits for nobody when Congress.gov did not send every step', async () => {
+  open('119/hr/5362', { actions: [step('Presented to President.', '28000'), senate, house], complete: false })
+  await screen.findByText('Passed House and Senate')
+  cleanup()
+  // H.R. 1043 is a law, and neither its steps nor its texts came.
+  open('119/hr/1043', { actions: [], latest: step('By Senator Lee from Committee on Energy and Natural Resources filed written report. Report No. 119-109.'), complete: false })
+  await screen.findByText('Report filed')
+})
+
+it('waits for nobody once the Congress of the bill is over, also on a page that is open at that moment', async () => {
+  open('118/hr/2', { actions: [house] })
+  await screen.findByText('Passed House')
+  cleanup()
+  vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+  open('119/hr/26', { actions: [house] })
+  await screen.findByText('Passed House · awaiting Senate')
+  vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+  act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  expect(screen.getByText('Passed House')).toBeInTheDocument()
 })

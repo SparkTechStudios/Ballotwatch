@@ -56,11 +56,12 @@ const STAGE_PATTERNS: Array<{ regex: RegExp; stage: LegislativeStage }> = [
   { regex: /\bvetoed\b/i, stage: 'dead' },
   { regex: /\bfailed of passage\b/i, stage: 'dead' },
   { regex: /\bmotion to table agreed to\b/i, stage: 'dead' },
-  { regex: /\bobjected to\b/i, stage: 'dead' },
 
   // Floor consideration — also must precede generic "agreed to" so that
   // "Motion to proceed agreed to in Senate" classifies as floor.
   { regex: /\bmotion to proceed\b/i, stage: 'floor' },
+  // "Mr. Green (TN) objected to the vote on the grounds that a quorum was not present." The vote on H.R. 706 came a day later.
+  { regex: /\bobjected to\b/i, stage: 'floor' },
   { regex: /\bmotion to recommit\b/i, stage: 'floor' },
   { regex: /\bplaced on (the )?calendar\b/i, stage: 'floor' },
   { regex: /\bcloture\b/i, stage: 'floor' },
@@ -73,8 +74,10 @@ const STAGE_PATTERNS: Array<{ regex: RegExp; stage: LegislativeStage }> = [
   { regex: /\bagreed to in (the )?house\b/i, stage: 'passed_one' },
   { regex: /\bagreed to in (the )?senate\b/i, stage: 'passed_one' },
 
-  // Committee — markup, ordered reported. Once it has reported the bill or let it go, the floor is next.
+  // Committee — markup, ordered reported. Once it has reported the bill or let it go, the floor is next, unless the report
+  // is only "Part I": then another committee has the bill too.
   { regex: /\bordered to be reported\b/i, stage: 'committee' },
+  { regex: /\breported by\b.*\bpart [ivx]+\b/i, stage: 'committee' },
   { regex: /\breported by\b/i, stage: 'floor' },
   { regex: /\bcommittee on .* discharged\b/i, stage: 'floor' },
   { regex: /\bcommittee consideration\b/i, stage: 'committee' },

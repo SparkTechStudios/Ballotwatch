@@ -138,6 +138,8 @@ const activities = (e: Element) => items(e, 'activities').map((a) => {
   return { name: value(a, 'name'), date };
 });
 
+const stageAfter = (step: Element | undefined) => deriveLegislativeStage(value(step, 'text'));
+
 /** The facts of one bill. Throws when it is not a bill of this Congress and type. */
 export function factsOf(xml: string, congress: number, type: BillType): BillFacts {
   const bill = child(readXml(xml), 'billStatus', 'bill');
@@ -171,8 +173,9 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
     sponsor_name: sponsor?.fullName ?? null,
     sponsor_party: sponsor?.party ?? null,
     sponsor_state: sponsor?.state ?? null,
-    // A law stays one, whatever is filed about it later (H.R. 1043).
-    legislative_stage: items(bill, 'laws').length > 0 ? 'enacted' : deriveLegislativeStage(value(bill, 'latestAction', 'text')),
+    // A law stays one, whatever is filed about it later (H.R. 1043). <laws> does not say it: Public Law 119-120 stands at
+    // S. 766, which became it, and at H.R. 766, which never left its committee.
+    legislative_stage: items(bill, 'actions').some((a) => stageAfter(a) === 'enacted') ? 'enacted' : stageAfter(child(bill, 'latestAction')),
     cosponsors: cosponsorRows(id, cosponsors, cosponsors.every(isWholeCosponsor)),
     routings: committeeRoutings(id, committees),
     whole: isWholeBill({ title, introducedDate, sponsors: [sponsor] }) && cosponsors.every(isWholeCosponsor) && committees.every(isWholeCommittee),

@@ -4,7 +4,8 @@
  */
 import { deriveLegislativeStage, isAboutItsRule } from './legislativeStage.js';
 
-export type BillStatus = 'law' | 'vetoed' | 'failed' | 'both' | 'passedHouse' | 'passedSenate' | 'committee' | 'introduced' | 'progress';
+export type BillStatus =
+  | 'law' | 'vetoed' | 'failed' | 'both' | 'passedHouse' | 'passedSenate' | 'reportFiled' | 'committee' | 'introduced' | 'progress';
 
 /** One official step, as Congress.gov lists them, newest first. The Library of Congress gives the decisions a number. */
 export interface BillAction {
@@ -41,6 +42,8 @@ export function lastActionStatus(lastAction: Text): BillStatus {
   if (has('presented to president') || (has('passed house') && has('passed senate'))) return 'both';
   if (has('passed house')) return 'passedHouse';
   if (has('passed senate')) return 'passedSenate';
+  // A committee can file its report after the bill has become a law (H.R. 1043), so this says no more than it says.
+  if (has('report filed', 'filed written report')) return 'reportFiled';
   if (has('committee', 'to be reported')) return isInCommittee({ text: lastAction }) === false ? 'progress' : 'committee';
   return has('introduced') ? 'introduced' : 'progress';
 }
@@ -83,22 +86,25 @@ function statusOf(lastAction: Text, actions: BillAction[], isEnrolled: boolean):
 /**
  * A bill's status, and who has to act now: a chamber that has not voted yet, or has to vote again because the second one has
  * changed the bill, or the President. That takes every step, because one that is missing can be the very step that comes
- * next. `type` is hr, s, hjres, sres and so on.
+ * next, and a Congress that is not over (`isOver`). `type` is hr, s, hjres, sres and so on.
  */
-export function billStanding({ type, lastAction, actions, isEnrolled }: {
-  type: string; lastAction: Text; actions: BillAction[]; isEnrolled: boolean;
+export function billStanding({ type, lastAction, actions, hasAllActions, isEnrolled, isOver }: {
+  type: string; lastAction: Text; actions: BillAction[]; hasAllActions: boolean; isEnrolled: boolean; isOver: boolean;
 }): { status: BillStatus; next: Chamber | 'President' | null } {
-  const status = statusOf(lastAction, actions, isEnrolled);
-  const said = (status: BillStatus, next: Chamber | 'President' | null = null) => ({ status, next });
-  const hasAllActions = actions.length > 0 && (!lastAction || actions.some(({ text }) => text?.trim() === lastAction.trim()));
-  if (!hasAllActions || ['hres', 'sres'].includes(type)) return said(status);
-  if (status === 'both') return said(status, ['hconres', 'sconres'].includes(type) ? null : 'President');
-  if (status !== 'passedHouse' && status !== 'passedSenate') return said(status);
+  // The two come in answers of their own, and one can be older. The steps are not when they know the last action.
+  const areNewer = !lastAction || actions.some(({ text }) => text?.trim() === lastAction.trim());
+  const known = statusOf((areNewer && actions[0]?.text) || lastAction, actions, isEnrolled);
+  const hasEveryStep = hasAllActions && areNewer;
+  const status = known === 'reportFiled' && hasEveryStep ? 'progress' : known;
+  const said = (next: Chamber | 'President' | null) => ({ status, next });
+  if (!hasEveryStep || isOver || ['hres', 'sres'].includes(type)) return said(null);
+  if (status === 'both') return said(['hconres', 'sconres'].includes(type) ? null : 'President');
+  if (status !== 'passedHouse' && status !== 'passedSenate') return said(null);
 
   const last = actions.find(votedBy);
   const chamber = last && passedBy(last);
-  if (!chamber) return said(status);
+  if (!chamber) return said(null);
   const isSentBack = chamber !== (type.startsWith('h') ? 'House' : 'Senate') && /\b(as amended|with (an )?amendments?)\b/i.test(last.text ?? '');
-  if (!isSentBack && actions.some((action) => votedBy(action) && votedBy(action) !== chamber)) return said(status);
-  return said(status, chamber === 'House' ? 'Senate' : 'House');
+  if (!isSentBack && actions.some((action) => votedBy(action) && votedBy(action) !== chamber)) return said(null);
+  return said(chamber === 'House' ? 'Senate' : 'House');
 }

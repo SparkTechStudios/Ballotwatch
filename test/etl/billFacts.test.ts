@@ -242,12 +242,16 @@ describe('a night', () => {
     ])
   })
 
-  // H.R. 1043 is Public Law 119-68. A committee filed its report five days after that, and the list says so.
-  it('knows a law by its number, whatever the last action says', async () => {
-    const law = bill('ordinary').replace('<introducedDate>', '<laws><item><type>Public Law</type><number>119-68</number></item></laws><introducedDate>')
-    expect(law).not.toBe(bill('ordinary'))
-    await night(files({ hr: [law] }), { list: listOf({ '119-hr-3625': ['NED Act', 'By Senator Lee from Committee on Energy and Natural Resources filed written report.'] }) })
-    expect((await billRow('119-hr-3625')).legislative_stage).toBe('enacted')
+  // H.R. 1043 is Public Law 119-68. A committee filed its report 44 days after that, and the list says so. H.R. 766 is none:
+  // <laws> has the number of S. 766 there.
+  it('knows a law by its steps, whatever the last action says', async () => {
+    const list = listOf({ '119-hr-3625': ['NED Act', 'By Senator Lee from Committee on Energy and Natural Resources filed written report.'], '119-hr-3924': ['Any Act', 'Referred to the House Committee on Energy and Commerce.'] })
+    const signed = bill('ordinary').replace('<actions>', '<actions><item><text>Became Public Law No: 119-68.</text></item>')
+    const mixedUp = bill('committees').replace('<introducedDate>', '<laws><item><type>Public Law</type><number>119-120</number></item></laws><introducedDate>')
+    expect(signed).toContain('119-68')
+    expect(mixedUp).toContain('119-120')
+    await night(files({ hr: [signed, mixedUp] }), { list })
+    expect([await billRow('119-hr-3625'), await billRow('119-hr-3924')].map((row) => row.legislative_stage)).toEqual(['enacted', 'referred'])
   })
 
   // On December 25, 2026 H.R. 5688 had another title in the files, and 36 bills an older stage.

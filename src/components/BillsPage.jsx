@@ -64,6 +64,7 @@ const STATUS_BY_LAST_ACTION = {
   both: STATUS_BY_STAGE.passed_both,
   passedHouse: { key: 'passed', label: 'Passed House', cls: 'st-passed' },
   passedSenate: { key: 'passed', label: 'Passed Senate', cls: 'st-passed' },
+  reportFiled: { key: 'progress', label: 'Report filed', cls: 'st-progress' },
   committee: STATUS_BY_STAGE.committee,
   introduced: STATUS_BY_STAGE.introduced,
   progress: STATUS_BY_STAGE.floor,

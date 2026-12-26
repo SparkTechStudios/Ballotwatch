@@ -18,6 +18,7 @@ import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
 import { billStanding } from '../../shared/billStanding'
 import { recordDate } from '../utils/recordDate.js'
+import { useSeatedCongress } from '../utils/useSeatedCongress'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
 import { congressImageUrl, congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -37,6 +38,7 @@ const STATUS = {
   both: { label: 'Passed House and Senate', cls: 'status-passed-both', term: 'passedBoth' },
   passedHouse: { label: 'Passed House', cls: 'status-passed', term: 'passed' },
   passedSenate: { label: 'Passed Senate', cls: 'status-passed', term: 'passed' },
+  reportFiled: { label: 'Report filed', cls: 'status-progress' },
   committee: { label: 'In committee', cls: 'status-committee', term: 'committee' },
   introduced: { label: 'Introduced', cls: 'status-introduced', term: 'introduced' },
   progress: { label: 'In progress', cls: 'status-progress' },
@@ -94,11 +96,12 @@ export function clampProse(paragraphs, { clamp }) {
 function BillDetail() {
   const [summaryOpen, setSummaryOpen] = useState(false)
   const { congress, billType, number } = useParams()
+  const seatedCongress = useSeatedCongress()
   const navigate = useNavigate()
 
   const [bill, setBill] = useState(null)
   const [textVersions, setTextVersions] = useState([])
-  const [actions, setActions] = useState([])
+  const [{ actions, complete: haveAllActions }, setActions] = useState({ actions: [], complete: false })
   const [{ cosponsors, complete: haveAllCosponsors }, setCosponsors] = useState({ cosponsors: [], complete: true })
   const [committees, setCommittees] = useState([])
   const [loading, setLoading] = useState(true)
@@ -190,7 +193,7 @@ function BillDetail() {
       setError(null)
 
       setTalliesLoading(true)
-      getVoteTalliesFromActions(actionsData.slice(0, 20))
+      getVoteTalliesFromActions(actionsData.actions.slice(0, 20))
         .then(tallies => setVoteTallies(tallies))
         .catch(err => console.error('Error loading vote tallies:', err))
         .finally(() => setTalliesLoading(false))
@@ -210,7 +213,8 @@ function BillDetail() {
     if (!bill) return { label: 'Loading', cls: 'status-progress' }
     const type = billType.toLowerCase()
     const { status, next } = billStanding({
-      type, lastAction: bill.latestAction?.text, actions, isEnrolled: textVersions.some((text) => text.type === 'Enrolled Bill'),
+      type, lastAction: bill.latestAction?.text, actions, hasAllActions: haveAllActions,
+      isEnrolled: textVersions.some((text) => text.type === 'Enrolled Bill'), isOver: Number(congress) < seatedCongress,
     })
     const { label, cls, term } = STATUS[status]
     // H.Res. and S.Res. need one chamber, H.Con.Res. and S.Con.Res. need both, and none of them goes to the President.

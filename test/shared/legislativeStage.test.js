@@ -31,6 +31,7 @@ describe('deriveLegislativeStage', () => {
     ['Cloture motion presented in Senate.', 'floor'],
     ['Reported by the Committee on Transportation and Infrastructure. H. Rept. 119-320.', 'floor'],
     ['Senate Committee on Finance discharged by Unanimous Consent.', 'floor'],
+    ['Mr. Green (TN) objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed.', 'floor'],
     // H.R. 4366 and S.J. Res. 98 in December 2026: something passed, but not the bill.
     ['Rule H. Res. 988 passed House.', 'floor'],
     ['Point of order that the measure is not entitled to expedited procedures under 50 U.S.C. 1546(a) raised against the measure agreed to in Senate by Yea-Nay Vote. 50 - 50. Record Vote Number: 9.', 'floor'],
@@ -39,6 +40,8 @@ describe('deriveLegislativeStage', () => {
     ['Ordered to be Reported in the nature of a substitute', 'committee'],
     ['Ordered to be Reported by the Yeas and Nays: 50 - 0.', 'committee'],
     ['Markup held by Committee on Judiciary.', 'committee'],
+    // H.R. 1588. Another committee has it too.
+    ['Reported by the Committee on Energy and Commerce. H. Rept. 119-486, Part I.', 'committee'],
     ['Committee consideration began.', 'committee'],
 
     // subcommittee
@@ -55,7 +58,6 @@ describe('deriveLegislativeStage', () => {
     ['Vetoed by President. Veto message sent to House.', 'dead'],
     ['Failed of passage in the House.', 'dead'],
     ['Motion to table agreed to in House.', 'dead'],
-    ['Objected to.', 'dead'],
 
     // introduced
     ['Introduced in House.', 'introduced'],
