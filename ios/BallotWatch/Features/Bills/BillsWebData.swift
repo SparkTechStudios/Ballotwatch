@@ -26,6 +26,8 @@ enum BillsCongressGov {
         let party: String?
         let state: String?
         let district: Int?
+        /// The day a cosponsor took their name back.
+        let sponsorshipWithdrawnDate: String?
 
         var displayName: String {
             if let fullName, !fullName.isEmpty { return fullName }
@@ -33,7 +35,7 @@ enum BillsCongressGov {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case bioguideId, fullName, firstName, lastName, party, state, district
+            case bioguideId, fullName, firstName, lastName, party, state, district, sponsorshipWithdrawnDate
         }
 
         init(from decoder: Decoder) throws {
@@ -44,6 +46,7 @@ enum BillsCongressGov {
             lastName = try? c.decodeIfPresent(String.self, forKey: .lastName)
             party = try? c.decodeIfPresent(String.self, forKey: .party)
             state = try? c.decodeIfPresent(String.self, forKey: .state)
+            sponsorshipWithdrawnDate = try? c.decodeIfPresent(String.self, forKey: .sponsorshipWithdrawnDate)
             if let n = try? c.decodeIfPresent(Int.self, forKey: .district) {
                 district = n
             } else if let s = try? c.decodeIfPresent(String.self, forKey: .district) {
@@ -154,15 +157,22 @@ enum BillsCongressGov {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    /// Congress.gov puts a bill at the front whenever it updates it, which moves
+    /// the others, and two answers can be of different ages. So a part, or a
+    /// page, begins this many bills before the end of the one before it.
+    static let overlap = 20
+
     /// The web's `searchBills`: the live list for one Congress, newest update
     /// first, optionally one bill type.
-    /// One request gives 250 bills at most, so a longer list comes in parts.
+    /// One request gives 250 bills at most, so a longer list comes in parts. A
+    /// bill in two of them is in the answer twice.
     static func list(congress: Int, type: String?, limit: Int, offset: Int) async throws -> [ListBill] {
         let timeout = offset == 0 ? listTimeout : requestTimeout
         return try await withThrowingTaskGroup(of: (Int, [ListBill]).self) { group in
             for start in stride(from: 0, to: limit, by: 250) {
+                let back = start / 250 * overlap
                 group.addTask {
-                    (start, try await part(congress: congress, type: type, limit: min(250, limit - start), offset: offset + start, timeout: timeout))
+                    (start, try await part(congress: congress, type: type, limit: min(250, limit - start), offset: offset + start - back, timeout: timeout))
                 }
             }
             var parts: [Int: [ListBill]] = [:]
@@ -172,7 +182,7 @@ enum BillsCongressGov {
     }
 
     private static func part(congress: Int, type: String?, limit: Int, offset: Int, timeout: TimeInterval) async throws -> [ListBill] {
-        struct Response: Decodable { let bills: [ListBill]? }
+        struct Response: Decodable { let bills: [ListBill] }
         var path = "bill/\(congress)"
         if let type { path += "/\(type.lowercased())" }
         let response = try await get(path, query: [
@@ -180,7 +190,7 @@ enum BillsCongressGov {
             .init(name: "offset", value: String(offset)),
             .init(name: "sort", value: "updateDate+desc"),
         ], timeout: timeout, as: Response.self)
-        return response.bills ?? []
+        return response.bills
     }
 
     static func detail(_ key: BillKey) async throws -> Detail? {
@@ -237,13 +247,14 @@ enum BillsCongressGov {
         }
     }
 
+    /// Those who still stand behind the bill.
     static func cosponsors(_ key: BillKey) async throws -> Records<Person> {
         struct Response: Decodable { let cosponsors: [Person]; let pagination: Pagination? }
         return try await collectPages { offset in
             let page = try await get("bill/\(key.congress)/\(key.type)/\(key.number)/cosponsors",
                                      query: [.init(name: "limit", value: "250"), .init(name: "offset", value: String(offset))],
                                      as: Response.self)
-            return (page.cosponsors, page.pagination?.next)
+            return (page.cosponsors.filter { $0.sponsorshipWithdrawnDate == nil }, page.pagination?.next)
         }
     }
 

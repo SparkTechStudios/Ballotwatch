@@ -224,7 +224,7 @@ enum DistrictLookup {
     /// gives each of them its own numbers.
     static func territory(zip: String) -> String? {
         switch Int(zip) ?? 0 {
-        case 600...799, 900...999: "PR"
+        case 601...799, 900...999: "PR"
         case 800...899: "VI"
         case 96799: "AS"
         case 96910...96932: "GU"

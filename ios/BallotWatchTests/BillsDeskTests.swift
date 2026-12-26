@@ -142,6 +142,76 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertEqual(model.items.map(\.id), ["119-hr-3"])
     }
 
+    /// The new Congress has no bill yet, and the reader leaves the tab while
+    /// the one before it is being read.
+    func testLeavingDuringTheCongressBeforeLoadsAgainOnReturn() async {
+        let calls = Calls()
+        let previous = BillsFormat.congressMax - 1
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in [] },
+            sponsors: { _ in [] },
+            archive: { congress, _, _, _ in
+                guard congress == previous else { return [] }
+                calls.archive += 1
+                if calls.archive == 1 {
+                    do { try await Task.sleep(for: .seconds(30)) } catch { throw PostgRESTError.transport(URLError(.cancelled)) }
+                }
+                return [self.dbBill("118-hr-7")]
+            }
+        ))
+        let tab = Task { await model.loadIfNeeded() }
+        for _ in 0..<1000 where calls.archive == 0 { await Task.yield() }
+        XCTAssertEqual(calls.archive, 1)
+        tab.cancel()
+        await tab.value
+
+        await model.loadIfNeeded()
+        XCTAssertEqual(calls.archive, 2)
+        XCTAssertEqual(model.items.map(\.id), ["118-hr-7"])
+        XCTAssertFalse(model.isLoading)
+    }
+
+    /// The first list is slow, and the reader pulls to refresh. It comes in last.
+    func testAnOlderListDoesNotReplaceTheNewerOne() async throws {
+        let gate = Gate(), old = try liveBill(5), new = try liveBill(6)
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in
+                guard gate.asked == 0 else { return [new] }
+                await gate.wait()
+                return [old]
+            },
+            sponsors: { _ in [] }, archive: { _, _, _, _ in [] }
+        ))
+        let tab = Task { await model.loadIfNeeded() }
+        while gate.asked == 0 { await Task.yield() }
+        await model.refresh()
+        XCTAssertEqual(model.items.map(\.id), ["119-hr-6"])
+        gate.open()
+        await tab.value
+        XCTAssertEqual(model.items.map(\.id), ["119-hr-6"])
+        XCTAssertFalse(model.isLoading)
+    }
+
+    /// The list is still on its way when a search has its answer, and then fails.
+    func testAnOldFailureDoesNotCoverASearch() async {
+        let gate = Gate()
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in await gate.wait(); throw URLError(.timedOut) },
+            sponsors: { _ in [] },
+            archive: { _, _, _, _ in throw URLError(.notConnectedToInternet) },
+            search: { _, _, _, _, _ in [self.dbBill("119-hr-1")] }
+        ))
+        let tab = Task { await model.loadIfNeeded() }
+        while gate.asked == 0 { await Task.yield() }
+        model.query = "H.R. 1"
+        await settled(model)
+        XCTAssertFalse(model.isLoading, "the list that is on its way hides the answer")
+        gate.open()
+        await tab.value
+        XCTAssertNil(model.error)
+        XCTAssertEqual(model.items.map(\.id), ["119-hr-1"])
+    }
+
     /// Leaving the tab while the sponsor bylines load is a cancel too: the
     /// list is not kept without bylines, and the tab loads again on return.
     func testCancelDuringSponsorReadLoadsAgainOnReturn() async throws {
@@ -313,8 +383,31 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertTrue(model.hasMore)
 
         await model.fetchBills(reset: false)
-        XCTAssertEqual(asked, [[500, 0], [500, 500]])
+        // The next page begins a little before the end of the last one.
+        XCTAssertEqual(asked, [[500, 0], [500, 480]])
         XCTAssertFalse(model.hasMore)
+    }
+
+    /// Congress.gov puts a bill at the front whenever it updates it, and the
+    /// rest moves by one. The answers for two pages can be of different ages.
+    func testNoBillIsLostOrDoubledWhenTheListMoves() async throws {
+        let old = try (1...900).map(liveBill), new = [old[889]] + old[..<889] + old[890...]
+        for (first, then) in [(new, old), (old, new)] {
+            let model = BillsDeskModel(sources: .init(
+                liveList: { _, _, limit, offset in Array((offset == 0 ? first : then).dropFirst(offset).prefix(limit)) },
+                sponsors: { _ in [] }, archive: { _, _, _, _ in [] }
+            ))
+            await model.loadIfNeeded()
+            for _ in 0..<5 where model.hasMore { await model.loadMore() }
+            XCTAssertFalse(model.hasMore)
+            // A bill from further down that moved to the front after the first page stands there at the next refresh.
+            XCTAssertGreaterThanOrEqual(Set(model.items.map(\.id)).count, first[0].id == new[0].id ? 900 : 899)
+            XCTAssertEqual(model.items.count, Set(model.items.map(\.id)).count)
+        }
+        // Two parts of the first page that overlap.
+        let model = BillsDeskModel(sources: .init(liveList: { _, _, _, _ in [old[0], old[1], old[0]] }, sponsors: { _ in [] }, archive: { _, _, _, _ in [] }))
+        await model.loadIfNeeded()
+        XCTAssertEqual(model.items.map(\.id), ["119-hr-1", "119-hr-2"])
     }
 
     private func dated(_ number: Int, _ introduced: String?) -> Bill {
@@ -429,6 +522,67 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertEqual(model.displayedItems.map(\.id), ["119-hr-1", "119-hr-9", "119-hr-12"])
         model.sort = .introduced
         XCTAssertEqual(model.displayedItems.first?.id, "119-hr-1")
+    }
+
+    /// More than a hundred newer titles name that number.
+    func testTheBillThatWasAskedForIsReadOnItsOwn() async {
+        let now = BillsFormat.congressMax
+        func bill(_ number: Int) -> Bill {
+            Bill(id: "\(now)-hr-\(number)", title: "Bill \(number) Act", introducedAt: "2027-01-0\(number == 1 ? 3 : 4)", summary: nil, crsSummary: nil, policyArea: nil,
+                 sourceURL: nil, sponsorBioguideID: nil, sponsorName: nil, sponsorParty: nil, sponsorState: nil, legislativeStage: nil)
+        }
+        let matches = (1...130).reversed().map(bill)
+        var asked: [[String]] = []
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, _, _, _ in [] }, sponsors: { ids in asked.append(ids); return ids.contains("\(now)-hr-1") ? [bill(1)] : [] }, archive: { _, _, _, _ in [] },
+            search: { _, _, _, limit, offset in Array(matches.dropFirst(offset).prefix(limit)) }
+        ))
+        model.query = "H.R. 1"
+        await settled(model)
+        XCTAssertEqual(model.displayedItems.first?.id, "\(now)-hr-1")
+        XCTAssertEqual(asked, [["\(now)-hr-1"]])
+        while model.hasMore { await model.loadMore() }
+        XCTAssertEqual(model.items.count, 130)
+        XCTAssertEqual(Set(model.items.map(\.id)).count, 130)
+        XCTAssertEqual(asked.count, 1)
+
+        // Only in the kind of bill that was chosen, and in every Congress when all were.
+        asked = []
+        model.billType = "s"
+        await settled(model)
+        XCTAssertTrue(asked.isEmpty)
+        model.billType = nil
+        model.congress = nil
+        await settled(model)
+        XCTAssertEqual(asked.last?.count, now - BillsFormat.congressMin + 1)
+        XCTAssertEqual(model.displayedItems.first?.id, "\(now)-hr-1")
+    }
+
+    /// The table has a sponsor as "Sen. Warren, Elizabeth [D-MA]". The words of a
+    /// search are looked up one by one there, as on the website.
+    func testASearchFindsASponsorToo() {
+        func filter(_ query: String) -> String { BallotWatchAPI.searchFilter(query).query }
+        let warren = "and(sponsor_name.ilike.*Elizabeth*,sponsor_name.ilike.*Warren*)"
+        XCTAssertEqual(filter("Elizabeth Warren"), "or=(title.ilike.*Elizabeth Warren*,\(warren))")
+        for title in ["Sen.", "sen", "Senator", "Rep.", "REPRESENTATIVE"] {
+            XCTAssertEqual(filter("\(title) Elizabeth Warren"), "or=(title.ilike.*\(title) Elizabeth Warren*,\(warren))")
+        }
+        XCTAssertEqual(filter("water"), "or=(title.ilike.*water*,and(sponsor_name.ilike.*water*))")
+        XCTAssertEqual(filter("Representative"), "title=ilike.*Representative*")
+        // Signs with a meaning in a filter are taken out, as before.
+        XCTAssertEqual(filter("Elizabeth, (Warren*)%"), "or=(title.ilike.*Elizabeth   Warren*,\(warren))")
+        // A bill number is looked up as before.
+        XCTAssertEqual(filter("S. 4214"), "or=(title.ilike.*S. 4214*,id.ilike.*-s-4214)")
+        XCTAssertEqual(filter("4214"), "or=(title.ilike.*4214*,id.ilike.*-4214*)")
+    }
+
+    func testEachDateSaysWhatItIs() throws {
+        XCTAssertEqual(BillsListItem(live: try liveBill(5), sponsor: nil)?.dates, "Last action Dec 4, 2026 · Introduced Dec 3, 2026")
+        XCTAssertEqual(BillsListItem(bill: dbBill("119-hr-5")).dates, "Introduced Dec 3, 2026")
+        XCTAssertEqual(BillsListItem(bill: dated(5, nil)).dates, "")
+        let sameDay = #"{"congress": 119, "type": "HR", "number": "5", "title": "An Act", "introducedDate": "2026-12-03", "latestAction": {"actionDate": "2026-12-03", "text": "x"}}"#
+        let bill = try JSONDecoder().decode(BillsCongressGov.ListBill.self, from: Data(sameDay.utf8))
+        XCTAssertEqual(BillsListItem(live: bill, sponsor: nil)?.dates, "Introduced Dec 3, 2026")
     }
 
     private func settled(_ model: BillsDeskModel) async {
@@ -624,6 +778,28 @@ final class BillsCongressGovTimeoutTests: XCTestCase {
     func testALongFirstPageComesInParts() async throws {
         _ = try await BillsCongressGov.list(congress: 118, type: nil, limit: BillsDeskModel.liveLimit, offset: 0)
 
-        XCTAssertEqual(RecordingProtocol.timeouts, ["bill/118?offset=0": BillsCongressGov.listTimeout, "bill/118?offset=250": BillsCongressGov.listTimeout])
+        XCTAssertEqual(RecordingProtocol.timeouts, ["bill/118?offset=0": BillsCongressGov.listTimeout, "bill/118?offset=230": BillsCongressGov.listTimeout])
+    }
+
+    /// The first part is newer than the second: a bill has moved to the front,
+    /// and everything before its old place stands one further down.
+    func testNoBillIsLostBetweenTheParts() async throws {
+        let old = Array(1...600), new = [590] + old.filter { $0 != 590 }
+        let bills = try await Stub.serving({ request in
+            guard request.url?.path.hasSuffix("/bill/119") == true, let offset = Stub.number("offset", in: request), let limit = Stub.number("limit", in: request) else { return nil }
+            let rows = (offset == 0 ? new : old).dropFirst(offset).prefix(limit).map { #"{"congress":119,"type":"HR","number":"\#($0)"}"# }
+            return .init(body: #"{"bills":[\#(rows.joined(separator: ","))]}"#)
+        }) { try await BillsCongressGov.list(congress: 119, type: nil, limit: 500, offset: 0) }
+        XCTAssertEqual((1...480).filter { n in !bills.contains { $0.number == String(n) } }, [])
+    }
+
+    /// Something else than a list of bills is no end of the list.
+    func testAnAnswerWithoutBillsIsAnError() async {
+        await Stub.serving({ $0.url?.path.hasSuffix("/bill/119") == true ? .init(body: "{}") : nil }) {
+            do {
+                _ = try await BillsCongressGov.list(congress: 119, type: nil, limit: 20, offset: 0)
+                XCTFail("read as an empty list")
+            } catch {}
+        }
     }
 }

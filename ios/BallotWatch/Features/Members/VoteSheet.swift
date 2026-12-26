@@ -101,13 +101,13 @@ struct ProfileVote: Identifiable {
         let pieces = [definition, subjectParts.dropFirst().first].compactMap { $0 }.filter { !$0.isEmpty }
         return pieces.isEmpty ? nil : pieces.joined(separator: " ")
     }
-    func gist(cached: [String: String]) -> String? {
-        billID.flatMap { cached[$0] } ?? motionExplanation
+    func gist(cached: [String: BillGist]) -> BillGist? {
+        billID.flatMap { cached[$0] } ?? motionExplanation.map { BillGist(text: $0) }
     }
     /// In a list: what this one vote was about. What a nomination is would stand
     /// there again under every nomination; the sheet explains it once.
-    func rowGist(cached: [String: String]) -> String? {
-        if let billID { return cached[billID] }
+    func rowGist(cached: [String: BillGist]) -> String? {
+        if let billID { return cached[billID]?.text }
         return subjectParts.dropFirst().first
     }
     private enum Question {
@@ -226,16 +226,16 @@ struct ProfileVote: Identifiable {
 
 @MainActor
 final class VoteGists: ObservableObject {
-    @Published private(set) var summaries: [String: String] = [:]
+    @Published private(set) var summaries: [String: BillGist] = [:]
     @Published private(set) var checked = Set<String>()
     @Published private(set) var failed = Set<String>()
     @Published private(set) var sheetResults: [String: BallotWatchAPI.PlainEnglishResult] = [:]
-    private let batch: ([String]) async throws -> [String: String]
+    private let batch: ([String]) async throws -> [String: BillGist]
     private let explain: (String) async -> BallotWatchAPI.PlainEnglishResult
-    private var pending: [String: Task<[String: String], Error>] = [:]
+    private var pending: [String: Task<[String: BillGist], Error>] = [:]
     private var sheetRequests = Set<String>()
 
-    init(batch: @escaping ([String]) async throws -> [String: String] = BallotWatchAPI.cachedVoteExplanations,
+    init(batch: @escaping ([String]) async throws -> [String: BillGist] = BallotWatchAPI.cachedVoteExplanations,
          explain: @escaping (String) async -> BallotWatchAPI.PlainEnglishResult = BallotWatchAPI.plainEnglishResult) {
         self.batch = batch
         self.explain = explain
@@ -264,12 +264,16 @@ final class VoteGists: ObservableObject {
         if let request = pending[id], let cached = try? await request.value, cached[id] != nil { return }
         guard summaries[id] == nil, sheetRequests.insert(id).inserted else { return }
         let request = Task { await explain(id) }
-        let result = await request.value
-        sheetResults[id] = result
+        var result = await request.value
         if case .ready(let plain) = result {
-            summaries[id] = plain.summary
-            checked.insert(id)
+            if PlainEnglishExplanation.isFromText(plain.source?.kind) {
+                summaries[id] = BillGist(text: plain.summary, byAI: true)
+                checked.insert(id)
+            } else {
+                result = .unavailable
+            }
         }
+        sheetResults[id] = result
     }
 }
 
@@ -315,13 +319,15 @@ struct VoteSheet: View {
     }
 
     @ViewBuilder private var explanation: some View {
-        if let text = item.gist(cached: gists.summaries) {
-            Text(text).plainType(.body)
+        if let gist = item.gist(cached: gists.summaries) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(gist.text).plainType(.body)
+                if item.billID != nil { AILine(text: gist.byAI ? "Written by AI from the bill’s official text." : "From the official summary.") }
+            }
         } else if let id = item.billID {
             switch gists.sheetResults[id] {
-            case .ready(let plain): Text(plain.summary).plainType(.body)
             case .noSource: Text("Congress has not published this bill’s text yet.").plainType(.body)
-            case .unavailable, .failed: Text("The bill description is unavailable.").plainType(.body)
+            case .ready, .unavailable, .failed: Text("The bill description is unavailable.").plainType(.body)
             case nil: Skeleton { Text("Reading the bill’s text, one moment.").plainType(.body) }
             }
         }

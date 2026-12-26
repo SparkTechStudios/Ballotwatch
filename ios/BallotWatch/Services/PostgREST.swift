@@ -9,6 +9,8 @@ enum PostgRESTError: LocalizedError {
     case http(status: Int, body: String)
     case transport(Error)
     case decoding(Error, raw: String)
+    /// Fewer rows came than there are.
+    case incomplete
 
     var errorDescription: String? {
         switch self {
@@ -34,6 +36,8 @@ enum PostgRESTError: LocalizedError {
             return error.localizedDescription
         case .decoding:
             return "The server sent data in an unexpected format."
+        case .incomplete:
+            return "Only a part of the record came. Please try again."
         }
     }
 
@@ -111,8 +115,10 @@ actor PostgREST {
     /// bills, profiles) resolve to the signed-in user rather than anon.
     private var accessToken: String?
 
-    init() {
+    /// - Parameter protocolClasses: what answers in place of the network, in tests.
+    init(protocolClasses: [AnyClass]? = nil) {
         let config = URLSessionConfiguration.default
+        if let protocolClasses { config.protocolClasses = protocolClasses }
         config.timeoutIntervalForRequest = 20
         config.requestCachePolicy = .reloadRevalidatingCacheData
         config.urlCache = URLCache(memoryCapacity: 8 << 20, diskCapacity: 64 << 20)
@@ -124,6 +130,10 @@ actor PostgREST {
 
     // MARK: - Select
 
+    /// - Parameter whole: for a page that counts its rows. PostgREST gives 1,000
+    ///   at most, and no sign that there are more. So it is asked how many there
+    ///   are, reading goes on until all of them came, and fewer are an error.
+    ///   The order must be the same on every page.
     func select<T: Decodable>(
         _ table: String,
         columns: String = "*",
@@ -131,6 +141,7 @@ actor PostgREST {
         order: [Order] = [],
         limit: Int? = nil,
         offset: Int? = nil,
+        whole: Bool = false,
         as type: T.Type = T.self
     ) async throws -> [T] {
         var items = [URLQueryItem(name: "select", value: columns)]
@@ -147,12 +158,31 @@ actor PostgREST {
         if let limit { items.append(URLQueryItem(name: "limit", value: String(limit))) }
         if let offset, offset > 0 { items.append(URLQueryItem(name: "offset", value: String(offset))) }
 
-        let data = try await perform(table: table, queryItems: items, method: "GET", headers: [:])
+        guard whole else { return try decode(try await perform(table: table, queryItems: items, method: "GET", headers: [:])) }
+        var rows: [T] = []
+        while true {
+            let (data, response) = try await performRaw(
+                table: table, queryItems: items + [URLQueryItem(name: "offset", value: String(rows.count))], method: "GET",
+                headers: ["Prefer": "count=exact"], body: nil
+            )
+            let page: [T] = try decode(data)
+            rows += page
+            guard let total = Self.total(response), rows.count >= total || !page.isEmpty else { throw PostgRESTError.incomplete }
+            if rows.count >= total { return rows }
+        }
+    }
+
+    private func decode<T: Decodable>(_ data: Data) throws -> [T] {
         do {
             return try decoder.decode([T].self, from: data)
         } catch {
             throw PostgRESTError.decoding(error, raw: String(data: data, encoding: .utf8) ?? "")
         }
+    }
+
+    /// 1744 in "Content-Range: 0-999/1744".
+    private static func total(_ response: URLResponse) -> Int? {
+        (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "content-range")?.split(separator: "/").last.flatMap { Int($0) }
     }
 
     /// First row or nil — the equivalent of supabase-js `.maybeSingle()`.
@@ -183,9 +213,7 @@ actor PostgREST {
             headers: ["Prefer": "count=exact", "Range": "0-0"],
             body: nil
         )
-        guard let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "content-range"),
-              let total = range.split(separator: "/").last, let n = Int(total) else { return 0 }
-        return n
+        return Self.total(response) ?? 0
     }
 
     // MARK: - Write

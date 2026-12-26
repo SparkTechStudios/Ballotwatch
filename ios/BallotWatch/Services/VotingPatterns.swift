@@ -25,9 +25,8 @@ enum VotingPatterns {
         caucusOverrides[bioguideID] ?? party
     }
 
-    /// Which way a party's majority went on a roll call.
-    /// Returns nil when we hold no breakdown for that party.
-    static func partyMajorityDirection(stats: RollCallStats?, party: Party) -> VotePosition? {
+    /// A party's own yes and no on a roll call, or nil when none are on record.
+    static func counts(stats: RollCallStats?, party: Party) -> (yea: Int, nay: Int)? {
         guard let stats else { return nil }
         let yea: Int?
         let nay: Int?
@@ -38,8 +37,14 @@ enum VotingPatterns {
         case .unknown:     return nil
         }
         let y = yea ?? 0, n = nay ?? 0
-        guard y != n else { return nil }
-        return y > n ? .yea : .nay
+        return y + n > 0 ? (y, n) : nil
+    }
+
+    /// Which way a party's majority went on a roll call.
+    /// Returns nil when we hold no breakdown for that party.
+    static func partyMajorityDirection(stats: RollCallStats?, party: Party) -> VotePosition? {
+        guard let (yea, nay) = counts(stats: stats, party: party), yea != nay else { return nil }
+        return yea > nay ? .yea : .nay
     }
 
     /// Only Yea/Nay count as taking a position; Present and Not Voting are

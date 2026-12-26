@@ -69,7 +69,7 @@ struct InfoPhrase: View {
 
 private extension View {
     func definition(_ entry: Glossary.Entry, isPresented: Binding<Bool>) -> some View {
-        popover(isPresented: isPresented, arrowEdge: .bottom) { Definition(entry: entry) }
+        popover(isPresented: isPresented) { Definition(entry: entry) }
     }
 }
 

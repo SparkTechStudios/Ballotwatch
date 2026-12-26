@@ -325,12 +325,12 @@ final class CurrentCongressTests: XCTestCase {
         ISO8601DateFormatter().date(from: iso)!
     }
 
-    func testTheCongressNumberTurnsOverOnJanuaryThird() {
-        XCTAssertEqual(FloorWeb.currentCongress(date("2026-12-06T12:00:00Z")), 119)
-        XCTAssertEqual(FloorWeb.currentCongress(date("2027-01-02T23:00:00Z")), 119)
-        XCTAssertEqual(FloorWeb.currentCongress(date("2027-01-03T12:00:00Z")), 120)
-        XCTAssertEqual(FloorWeb.currentCongress(date("2028-06-01T12:00:00Z")), 120)
-        XCTAssertEqual(FloorWeb.currentCongress(date("2029-01-03T12:00:00Z")), 121)
+    func testTheCongressNumberTurnsOverAtNoonOnJanuaryThird() {
+        for (moment, congress) in [("2026-12-06T12:00:00Z", 119), ("2027-01-03T16:59:59Z", 119), ("2027-01-03T17:00:00Z", 120),
+                                   ("2028-01-03T18:00:00Z", 120), ("2029-01-03T16:59:59Z", 120), ("2029-01-03T17:00:00Z", 121)] {
+            XCTAssertEqual(FloorWeb.currentCongress(date(moment)), congress, moment)
+            XCTAssertEqual(CongressAPI.sitting(at: date(moment)), congress, moment)
+        }
     }
 
     /// The Bills tab's default and the House lookup follow the date, not a
@@ -338,6 +338,7 @@ final class CurrentCongressTests: XCTestCase {
     func testBillsAndMemberLookupUseTodaysCongress() {
         let today = FloorWeb.currentCongress()
         XCTAssertEqual(BillsFormat.congressMax, today)
+        XCTAssertEqual(MembersCongress.current, today)
         XCTAssertEqual(CongressAPI.currentCongress, CongressAPI.sitting(at: Date()))
     }
 }
@@ -377,6 +378,25 @@ final class BillDetailPresentationTests: XCTestCase {
         XCTAssertEqual(BillPage.timeline(items), [items[0], items[2], items[3]])
         XCTAssertEqual(BillPage.status(latestAction: "Referred to Senate committee.", stage: "passed_one", actions: items), .passedHouse)
         XCTAssertEqual(BillPage.readableName("Rep. Bishop, Sanford D., Jr. [D-GA-2]"), "Sanford D. Bishop Jr.")
+    }
+
+    /// Somebody who took their name back is no cosponsor.
+    func testWithdrawnCosponsorsAreLeftOut() async throws {
+        let key = try XCTUnwrap(BillKey(id: "119-hr-9612"))
+        let found = try await Stub.serving({ request in
+            guard request.url?.path.hasSuffix("/bill/119/hr/9612/cosponsors") == true else { return nil }
+            return .init(body: """
+            {"cosponsors": [{"bioguideId": "A1", "party": "D", "firstName": "Ann", "lastName": "One"},
+                            {"bioguideId": "A2", "party": "R", "firstName": "Bob", "lastName": "Two", "sponsorshipWithdrawnDate": "2026-05-01"}],
+             "pagination": {"count": 2}}
+            """)
+        }) { try await BillsCongressGov.cosponsors(key) }
+        XCTAssertEqual(found.rows.map(\.bioguideId), ["A1"])
+        let page = BillPage(key: key, title: "American Enrichment Deployment Act", status: .introduced,
+                            sponsor: nil, summaryParagraphs: [], summaryPending: false,
+                            actionsPartial: false, cosponsorsPartial: found.hasMore, actions: [], cosponsors: found.rows, committees: [],
+                            committeeCount: 0, textVersions: [], congressGovURL: nil, isFallback: false)
+        XCTAssertEqual(page.cosponsorSummary, "1 cosponsor: 1 Democrat")
     }
 
     func testBillTextVersionNamesAndSourceDates() throws {

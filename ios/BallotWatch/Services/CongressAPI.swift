@@ -14,7 +14,7 @@ enum CongressAPI {
     /// The Congress in session today, so the delegation lookup follows a new
     /// Congress on January 3 of odd years, at noon in Washington.
     static var currentCongress: Int { sitting(at: Date()) }
-    static func sitting(at now: Date) -> Int { FloorWeb.currentCongress(now.addingTimeInterval(-17 * 3600)) }
+    static func sitting(at now: Date) -> Int { FloorWeb.currentCongress(now) }
     /// The moment the Congress after that begins.
     static func nextNoon(after now: Date) -> Date {
         let year = MembersCongress.startYear(sitting(at: now) + 1)
@@ -118,20 +118,21 @@ enum CongressAPI {
         let known = Set(here.map(\.bioguideID))
         return here + services.compactMap { id, service in
             guard service.status == .serving, !known.contains(id), let seat = service.seat else { return nil }
-            return moved(MemberSummary(bioguideID: id, name: "", partyName: nil, state: seat.state, district: nil, depiction: nil, terms: nil), to: seat)
+            return moved(MemberSummary(bioguideID: id, name: "", partyName: nil, state: nil, district: nil, depiction: nil, terms: nil), to: seat)
         }
     }
 
-    /// Kevin Hern stood on the list in the House after he had moved to the Senate.
+    /// Kevin Hern stood on the list in the House after he had moved to the
+    /// Senate. A seat the list does not name is not the one they hold either.
     private static func hasOldSeat(_ member: MemberSummary, _ seat: MembersCongressTerm) -> Bool {
-        guard let listed = member.terms?.item?.last?.chamber, let held = seat.chamber else { return false }
-        if Chamber(raw: listed) != Chamber(raw: held) { return true }
-        guard held == "house", let old = member.district, let new = seat.district.flatMap(Int.init) else { return false }
-        return old != new
+        guard let held = Chamber(raw: seat.chamber) else { return false }
+        if member.chamber != held { return true }
+        guard held == .house, let district = seat.district.flatMap(Int.init) else { return false }
+        return member.district != district
     }
 
     private static func moved(_ member: MemberSummary, to seat: MembersCongressTerm) -> MemberSummary {
-        MemberSummary(bioguideID: member.bioguideID, name: member.name, partyName: member.partyName, state: member.state,
+        MemberSummary(bioguideID: member.bioguideID, name: member.name, partyName: member.partyName, state: seat.state ?? member.state,
                       district: seat.chamber == "house" ? seat.district.flatMap(Int.init) : nil, depiction: member.depiction,
                       terms: .init(item: [.init(chamber: seat.chamber, startYear: nil, endYear: nil)]))
     }

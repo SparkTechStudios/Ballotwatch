@@ -18,6 +18,10 @@ final class FloorTests: SmokeTestCase {
         let heading = app.staticTexts["How Each Member Voted"]
         XCTAssertTrue(heading.waitForExistence(timeout: 25), "The vote never loaded")
         capture("05-floor-detail")
+        // An election of the Speaker has no yes and no no.
+        if !app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' elected'")).firstMatch.exists {
+            XCTAssertTrue(app.buttons["info-partySplit"].exists, "Nothing explains how the parties split")
+        }
         let filter = app.textFields["rollCallFilter"]
         scrollTo(filter)
         capture("05b-floor-detail-members")

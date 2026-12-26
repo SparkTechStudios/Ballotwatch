@@ -23,7 +23,7 @@ struct FeedScreen: View {
                 .padding(.bottom, Space.section)
             }
             .pageGround()
-            .refreshable { await model.load() }
+            .refreshable { await model.refresh() }
             .tabRoot("The Floor")
             .accountButton()
             .task { await model.loadIfNeeded() }
@@ -51,6 +51,12 @@ struct FeedScreen: View {
     private var latest: some View {
         VStack(alignment: .leading, spacing: 28) {
             SectionTitle("Latest Votes", term: "rollCall")
+            if model.votesFailed {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("The latest votes could not be loaded. Check your connection.").plainType(.body).foregroundStyle(theme.ink2)
+                    Button("Try again") { Task { await model.load() } }.buttonStyle(SecondaryButtonStyle())
+                }
+            }
             if let votes = model.votes {
                 if votes.isEmpty { Text("No recorded votes to show right now.").plainType(.body).foregroundStyle(theme.ink2) }
                 ForEach(days(votes)) { day in
@@ -60,7 +66,7 @@ struct FeedScreen: View {
                         ForEach(day.votes) { FloorRecordedRow(vote: $0) }
                     }
                 }
-            } else {
+            } else if !model.votesFailed {
                 SkeletonRows(count: 4)
             }
         }
@@ -263,14 +269,26 @@ private struct FloorScheduledRow: View {
 
 // MARK: - Model
 
+/// Where the Floor tab comes from. Tests swap in stubs.
+struct FloorSources {
+    var votes: () async throws -> [FloorVote] = { try await FeedModel.recordedVotes() }
+    var schedule: () async -> FloorSchedule? = { await FloorSchedule.load() }
+}
+
 @MainActor
 final class FeedModel: ObservableObject {
-    /// nil while loading; empty when nothing usable came back or the read failed.
+    /// nil until they have been read once. A refresh that fails leaves them.
     @Published private(set) var votes: [FloorVote]?
+    @Published private(set) var votesFailed = false
     /// .none while loading, .some(nil) when the schedule couldn't be loaded.
     @Published private(set) var schedule: FloorSchedule??
 
+    private let sources: FloorSources
     private var started = false
+    /// Counts the loads. An older one changes nothing.
+    private var reads = 0
+
+    init(sources: FloorSources = FloorSources()) { self.sources = sources }
 
     func loadIfNeeded() async {
         guard !started else { return }
@@ -278,18 +296,29 @@ final class FeedModel: ObservableObject {
         await load()
     }
 
+    /// In its own task: SwiftUI cancels a refresh when the page changes under it.
+    func refresh() async { await Task { await load() }.value }
+
     func load() async {
-        async let scheduleTask = FloorSchedule.load()
-        async let votesTask = Self.recordedVotes()
+        reads += 1
+        let mine = reads
+        votesFailed = false
+        async let scheduleTask = sources.schedule()
+        async let votesTask = try? sources.votes()
         let (s, v) = await (scheduleTask, votesTask)
+        guard mine == reads else { return }
+        // What failed, or was cut short by leaving the tab, loads when it is opened again.
+        started = s != nil && v != nil && !Task.isCancelled
+        guard !Task.isCancelled else { return }
         schedule = .some(s)
-        votes = v
+        votes = v ?? votes
+        votesFailed = v == nil
     }
 
     /// The web asks for max(16, limit * 2) = 40, keeps rows with something to
     /// say, and shows 20. Results use the website's rule (FloorWeb).
-    private static func recordedVotes() async -> [FloorVote] {
-        guard let feed = try? await FloorVotes.recent(fetchCount: 40) else { return [] }
+    static func recordedVotes() async throws -> [FloorVote] {
+        let feed = try await FloorVotes.recent(fetchCount: 40)
         let votes = Array(newestFirst(feed.votes.filter { $0.description != nil || $0.question != nil || $0.billID != nil }).prefix(20))
         let bills = (try? await BallotWatchAPI.bills(ids: Array(Set(votes.compactMap(\.billID))))) ?? []
         let titles = Dictionary(bills.filter { $0.hasRealTitle && $0.title.count <= FloorVote.longTitle }.map { ($0.id, $0.title) },

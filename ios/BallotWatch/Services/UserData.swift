@@ -26,7 +26,6 @@ final class UserData: ObservableObject {
             // lines. After it, an earlier version could have saved either
             // Congress's, and in Missouri the map that voters rejected.
             let lines = congress ?? (sitting < 120 ? 119 : nil)
-            guard lines != listed || congress == nil else { return self }
             let moved = lines != listed && (DistrictLookup.redrawnFor120.contains(state) || (lines == nil && state == "MO"))
             // A place with one seat needs no district. The first versions saved DC without one.
             let known = district ?? (DistrictLookup.hasOneSeat(state) ? "0" : nil)

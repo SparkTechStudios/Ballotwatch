@@ -80,9 +80,8 @@ struct BillDetailScreen: View {
     // MARK: Header
 
     private func header(_ page: BillPage) -> some View {
-        let title = BillsFormat.displayTitle(page.title, key: page.key)
-        return VStack(spacing: 12) {
-            Text(title).plainType(.title(for: title)).accessibilityAddTraits(.isHeader)
+        VStack(spacing: 12) {
+            Text(page.title).plainType(.title(for: page.title)).accessibilityAddTraits(.isHeader)
             InfoPhrase("\(page.key.display) · \(FloorWeb.ordinal(page.key.congress)) Congress", term: "billNumber").font(Typo.label(17))
             InfoPhrase(page.standing, term: page.status.glossaryTerm).plainType(.body)
             ViewThatFits(in: .horizontal) {

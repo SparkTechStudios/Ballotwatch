@@ -160,9 +160,9 @@ struct Politician: Codable, Identifiable, Hashable, Sendable {
 
     /// The same person in another seat. The roster has the seat of a member's
     /// last recorded vote, and no district.
-    func inSeat(_ chamber: Chamber, state: String? = nil, district: Int?) -> Politician {
+    func inSeat(_ chamber: Chamber, state: String? = nil, district: Int?, party: String? = nil) -> Politician {
         Politician(id: id, name: name, chamberRaw: chamber.rawValue, state: state ?? self.state,
-                   district: chamber == .house ? district.map(String.init) : nil, partyRaw: partyRaw, photoURL: photoURL)
+                   district: chamber == .house ? district.map(String.init) : nil, partyRaw: party ?? partyRaw, photoURL: photoURL)
     }
 
     /// In the seat they hold, or held last, by our own dates.
@@ -171,9 +171,9 @@ struct Politician: Codable, Identifiable, Hashable, Sendable {
         return inSeat(Chamber(raw: seat.chamber) ?? chamber, state: seat.state, district: seat.district.flatMap(Int.init))
     }
 
-    /// In the seat a list of members gives them.
+    /// In the seat a list of members gives them, for the state and the party it names.
     func inSeat(of listed: CongressAPI.MemberSummary) -> Politician {
-        inSeat(listed.chamber ?? chamber, district: listed.district)
+        inSeat(listed.chamber ?? chamber, state: USStates.abbreviation(for: listed.state), district: listed.district, party: listed.partyName)
     }
 }
 
@@ -184,6 +184,18 @@ extension Politician {
         self.init(id: listed.bioguideID, name: listed.displayName, chamberRaw: chamber.rawValue, state: state,
                   district: chamber == .house ? listed.district.map(String.init) : nil,
                   partyRaw: listed.partyName ?? "", photoURL: listed.depiction?.imageUrl)
+    }
+}
+
+extension Politician {
+    /// The same from their own page on Congress.gov.
+    init?(profile: MembersCongressProfile) {
+        let term = profile.currentTerm
+        guard let name = profile.directOrderName, let chamber = Chamber(raw: term?.chamber),
+              let state = USStates.abbreviation(for: term?.stateCode ?? profile.state) else { return nil }
+        self.init(id: profile.bioguideID, name: name, chamberRaw: chamber.rawValue, state: state,
+                  district: chamber == .house ? term?.district.map(String.init) : nil,
+                  partyRaw: profile.partyName ?? "", photoURL: profile.depiction?.imageUrl)
     }
 }
 
@@ -475,6 +487,9 @@ struct PlainEnglishExplanation: Decodable, Hashable, Sendable {
         source = try? c.decode(Source.self, forKey: .source)
     }
 
+    /// The bill's own text, whole, or the outline and opening of a long one.
+    static func isFromText(_ kind: String?) -> Bool { kind == "bill-text" || kind == "bill-text-partial" }
+
     /// Web `explanationSourceLine` (shared/billExplainer.js): what the model read.
     var sourceLine: String {
         guard let kind = source?.kind else {
@@ -513,6 +528,12 @@ struct PlainEnglishExplanation: Decodable, Hashable, Sendable {
         plain.dateFormat = "yyyy-MM-dd'T'HH:mm:ssXXXXX"
         return plain.date(from: raw)
     }
+}
+
+/// What a bill does, in a sentence or two, and whether AI wrote it.
+struct BillGist: Equatable, Sendable {
+    let text: String
+    var byAI = false
 }
 
 // MARK: - Committee routing

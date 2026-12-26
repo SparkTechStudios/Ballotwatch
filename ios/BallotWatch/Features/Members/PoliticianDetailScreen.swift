@@ -91,7 +91,7 @@ struct PoliticianDetailScreen: View {
             }
         }
         .task { await model.load() }
-        .onNewCongress { await model.loadBio() }
+        .onNewCongress { await model.reload() }
         .task(id: model.visibleBillIDs) { await gists.loadVisible(model.visibleBillIDs) }
     }
 
@@ -167,7 +167,7 @@ struct PoliticianDetailScreen: View {
             if model.visible.count < model.filtered.count {
                 Button("Show more") { model.limit += 10 }.buttonStyle(OutlineButtonStyle(fullWidth: true))
             }
-            AILine(text: "Bill descriptions are written by AI from each bill’s official text.")
+            AILine(text: "A bill’s description is its official summary or, where there is none, written by AI from the bill’s text.")
         }
     }
 
@@ -251,13 +251,17 @@ final class PoliticianDetailModel: ObservableObject {
     @Published private(set) var financeMessage: String?
     @Published private(set) var loading = true
     @Published private(set) var voteError: String?
-    /// How the parties split could not be read for some of the votes.
+    /// How the member's own party voted could not be read for some of the votes.
     @Published private(set) var splitsUnread = false
     @Published private(set) var notable: (typical: [ProfileVote], atypical: [ProfileVote])?
     @Published var againstOnly = false { didSet { limit = 10 } }
     @Published var limit = 10
     private var loaded = false
     private var bioRead = false
+    /// Count the reads of the votes, and of the biography. An answer to an older
+    /// one changes nothing.
+    private var voteReads = 0
+    private var bioReads = 0
     private let sources: MemberPageSources
     init(politician: Politician, sources: MemberPageSources = MemberPageSources()) {
         self.politician = politician
@@ -388,11 +392,16 @@ final class PoliticianDetailModel: ObservableObject {
         // one before, so the votes only answer while there are no totals.
         if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }
         let substantive = votes.filter { [.yea, .nay].contains($0.vote.position) }
-        guard !substantive.isEmpty, substantive.allSatisfy({ $0.stats != nil }) else { return nil }
+        guard !substantive.isEmpty, !substantive.contains(where: isUnchecked) else { return nil }
         let matches = substantive.filter { vote in
             vote.vote.position == VotingPatterns.partyMajorityDirection(stats: vote.stats, party: effectiveParty)
         }
         return Self.percent(matches.count, of: substantive.count)
+    }
+    /// How their own party voted is not on record, so nobody can compare. They
+    /// voted themselves, so a party without a vote is a count that is missing.
+    private func isUnchecked(_ item: ProfileVote) -> Bool {
+        [.yea, .nay].contains(item.vote.position) && VotingPatterns.counts(stats: item.stats, party: effectiveParty) == nil
     }
     private static func percent(_ n: Int, of total: Int) -> Int {
         Int((Double(n) / Double(total) * 100).rounded())
@@ -411,19 +420,26 @@ final class PoliticianDetailModel: ObservableObject {
     }
     func load() async {
         guard !loaded else { return }
-        async let voting: Void = loadVotes()
-        async let bio: Void = loadBio()
+        async let own: Void = reload()
         async let money: Void = loadFinance()
         ideology = try? await sources.ideology(politician.id)
-        _ = await (voting, bio, money)
+        _ = await (own, money)
         loaded = !Task.isCancelled
     }
+    /// What a new Congress changes: the votes, the totals, and maybe the seat.
+    func reload() async {
+        async let voting: Void = loadVotes()
+        async let bio: Void = loadBio()
+        _ = await (voting, bio)
+    }
     func loadBio() async {
+        bioReads += 1
+        let mine = bioReads
         async let p = sources.profile(politician.id)
         async let t = sources.terms(politician.id)
         // Together, so that no office shows up before it is known who left.
         let (found, terms) = await (p, t)
-        guard !Task.isCancelled else { return }
+        guard mine == bioReads, !Task.isCancelled else { return }
         profile = found ?? profile
         self.terms = terms
         bioRead = true
@@ -438,7 +454,7 @@ final class PoliticianDetailModel: ObservableObject {
         let isLeaving = found.status == .left
         serviceUnread = terms == nil || (isLeaving && voteError != nil)
         service = serviceUnread ? MemberService([], now: sources.now()) : found
-        if !(isLeaving && loading) { withAnimation(Motion.short) { described = true } }
+        withAnimation(Motion.short) { described = !(isLeaving && loading) }
     }
     func financeSource(_ f: FECService.CampaignFinance) -> String {
         let raised = "Raised in the \(f.cycle) cycle"
@@ -456,14 +472,20 @@ final class PoliticianDetailModel: ObservableObject {
         catch { financeMessage = "Campaign finance could not be loaded." }
     }
     func loadVotes() async {
+        voteReads += 1
+        let mine = voteReads
         loading = true
         voteError = nil
         defer {
-            loading = false
-            reckonService()
+            if mine == voteReads {
+                loading = false
+                reckonService()
+            }
         }
         do {
-            stats = try? await sources.stats(politician.id)
+            let totals = try? await sources.stats(politician.id)
+            guard mine == voteReads else { return }
+            stats = totals
             let records = try await sources.votes(politician.id, congress)
             let ids = Array(Set(records.compactMap(\.rollCallID)))
             var calls: [String: RollCall] = [:]
@@ -492,13 +514,14 @@ final class PoliticianDetailModel: ObservableObject {
             }
             let shown = await sources.withoutFalseAbsences(records, calls)
             try Task.checkCancellation()
+            guard mine == voteReads else { return }
             var seen = Set<String>()
             votes = shown.filter { seen.insert($0.id).inserted }.map { vote in
                 let call = vote.rollCallID.flatMap { calls[$0] }
                 return ProfileVote(vote: vote, call: call, stats: vote.rollCallID.flatMap { counts[$0] },
                                    fallbackTitle: (vote.billID ?? call?.billID).flatMap { titles[$0] })
             }
-            splitsUnread = votes.contains { $0.stats == nil && $0.vote.rollCallID != nil && [.yea, .nay].contains($0.vote.position) }
+            splitsUnread = votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
             if votes.count >= 50 {
                 let ranked = VotingPatterns.rankNotableVotes(bioguideID: politician.id, party: politician.party,
                                                             votes: votes.map(\.vote), statsByRollCall: counts,
@@ -506,7 +529,7 @@ final class PoliticianDetailModel: ObservableObject {
                 let byID = Dictionary(uniqueKeysWithValues: votes.map { ($0.id, $0) })
                 notable = (ranked.typical.compactMap { byID[$0.id] }, ranked.atypical.compactMap { byID[$0.id] })
             } else { notable = nil }
-        } catch { if !Task.isCancelled { voteError = "The voting record could not be loaded." } }
+        } catch { if mine == voteReads, !Task.isCancelled { voteError = "The voting record could not be loaded." } }
     }
 }
 

@@ -116,13 +116,14 @@ struct LegalText: Identifiable {
 
     /// The whole of one page, or nil. Anything else, a sign-in page of a hotel,
     /// another page, a text cut short, is no text to agree to. Every page of the
-    /// website names itself near its head and ends with the line for programs.
+    /// website names itself near its head, and ends with the line for programs.
+    /// The title of a legal page begins with its name too.
     init?(page: String, answer: String) {
         let lines = answer.components(separatedBy: .newlines).map(\.trimmed).filter { !$0.isEmpty }
         let own = "\(Self.forMachines[0]) \(Config.siteURL.appendingPathComponent(page).absoluteString)"
         guard lines.contains(own), lines.last?.hasPrefix(Self.forMachines[1]) == true else { return nil }
         self.init(id: page, markdown: answer)
-        guard case .title? = blocks.first, blocks.count > 10 else { return nil }
+        guard case .title(let title)? = blocks.first, String(title.characters).lowercased().hasPrefix(page), blocks.count > 10 else { return nil }
     }
 
     /// What the plain-text form adds for programs that read it.

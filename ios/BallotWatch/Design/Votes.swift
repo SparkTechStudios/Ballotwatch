@@ -57,6 +57,8 @@ struct VoteCount: View {
     let term: String
     let who: String
     let size: CGFloat
+    /// One of the two counts explains what a party split is.
+    var explainsSplit = false
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -73,10 +75,16 @@ struct VoteCount: View {
                 }
             }
             .foregroundStyle(theme.ink)
-            if !who.isEmpty { Text(who).plainType(.body).foregroundStyle(theme.ink2) }
+            .accessibilityElement(children: .combine)
+            if !who.isEmpty {
+                Group {
+                    if explainsSplit { InfoPhrase(who, term: "partySplit") } else { Text(who) }
+                }
+                .plainType(.body)
+                .foregroundStyle(theme.ink2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 

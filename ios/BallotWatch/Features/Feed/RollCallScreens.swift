@@ -3,7 +3,7 @@ import SwiftUI
 /// The website's vote page, /vote/:congress/:chamber/:session/:roll: what was
 /// decided under the sky, the two counts as large as the page allows, who stood
 /// on each side, how it ended, then every member. Data is read the way
-/// src/services/rollCall.js reads it.
+/// src/services/rollCall.js reads it, but for the count (`RollCallData.tally`).
 ///
 /// The web's "Write to your representative" is left out: the app cannot write
 /// a letter yet, and a dead link would be worse than no link.
@@ -192,11 +192,11 @@ private struct RollCallPage: View {
         let size = crowd ? min(width * (max(tally.yea, tally.nay) >= 100 ? 0.46 : 0.6), 250) : min(width * 0.44, 200)
         return VStack(alignment: .leading, spacing: 48) {
             VStack(alignment: .leading, spacing: 30) {
-                VoteCount(count: tally.yea, word: "Yes", term: "yea", who: PartySplit.line(split, \.yes), size: size)
+                VoteCount(count: tally.yea, word: "Yes", term: "yea", who: PartySplit.line(split, \.yes), size: size, explainsSplit: tally.yea > 0)
                 if crowd { VoteCrowd(members: yes) { member = $0 } }
             }
             VStack(alignment: .leading, spacing: 30) {
-                VoteCount(count: tally.nay, word: "No", term: "nay", who: PartySplit.line(split, \.no), size: size)
+                VoteCount(count: tally.nay, word: "No", term: "nay", who: PartySplit.line(split, \.no), size: size, explainsSplit: tally.yea == 0)
                 if crowd { VoteCrowd(members: no, rows: no.count > 35 ? (7, 6) : (5, 4)) { member = $0 } }
             }
             if !crowd { VoteBar(yes: tally.yea, no: tally.nay) }
@@ -392,17 +392,24 @@ struct RollCallData: Sendable {
     }
 
     /// How many answered what. Everybody on record counts, also somebody who is
-    /// not in our roster. Same rule as src/services/rollCall.js: the stored
-    /// count when it has any votes, else a count of the members' own; shown only
-    /// when it can be true. An election of the Speaker has a count per person
-    /// instead.
+    /// not in our roster. The stored count and the members' own votes can each be
+    /// a part of it, so the one with more yes and no speaks, of those that can be
+    /// true. An election of the Speaker has a count per person instead.
     static func tally(_ votes: [Vote], stored: RollCallStats?, isBallot: Bool, chamber: Chamber) -> Tally? {
         guard !isBallot else { return nil }
         func count(_ position: VotePosition) -> Int { votes.reduce(0) { $0 + ($1.position == position ? 1 : 0) } }
-        let isStored = stored.map { $0.totalYea + $0.totalNay > 0 } ?? false
-        let yea = isStored ? stored?.totalYea ?? 0 : count(.yea), nay = isStored ? stored?.totalNay ?? 0 : count(.nay)
-        guard FloorVotes.isSane(yea: yea, nay: nay, chamber: chamber) else { return nil }
-        return Tally(yea: yea, nay: nay, present: count(.present), notVoting: count(.notVoting))
+        let counts = [(yea: stored?.totalYea ?? 0, nay: stored?.totalNay ?? 0), (yea: count(.yea), nay: count(.nay))]
+            .filter { FloorVotes.isSane(yea: $0.yea, nay: $0.nay, chamber: chamber) }
+        // The first of two equals: the stored one.
+        guard let most = counts.max(by: { $0.yea + $0.nay < $1.yea + $1.nay }) else { return nil }
+        return Tally(yea: most.yea, nay: most.nay, present: count(.present), notVoting: count(.notVoting))
+    }
+
+    /// The stored split between the parties, when it adds up to the count that is shown.
+    static func party(_ stored: RollCallStats?, for tally: Tally?) -> PartySplit? {
+        guard let stored, let tally, stored.totalYea == tally.yea, stored.totalNay == tally.nay else { return nil }
+        return PartySplit(demYea: stored.demYea ?? 0, demNay: stored.demNay ?? 0, repYea: stored.repYea ?? 0, repNay: stored.repNay ?? 0,
+                          indYea: stored.indYea ?? 0, indNay: stored.indNay ?? 0)
     }
 
     /// The filters under the table's heading.
@@ -469,13 +476,7 @@ final class RollCallModel: ObservableObject {
                                         officialResult: call.officialResult)
             }
 
-            let party = stats.map {
-                RollCallData.PartySplit(
-                    demYea: $0.demYea ?? 0, demNay: $0.demNay ?? 0,
-                    repYea: $0.repYea ?? 0, repNay: $0.repNay ?? 0,
-                    indYea: $0.indYea ?? 0, indNay: $0.indNay ?? 0
-                )
-            }
+            let party = RollCallData.party(stats, for: tally)
 
             let votedAt = call.date ?? votes.first?.date
             let source = FloorWeb.officialRollCallURL(id) ?? votes.first?.sourceURL.flatMap(URL.init(string:))

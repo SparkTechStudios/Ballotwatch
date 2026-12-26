@@ -8,6 +8,8 @@ final class FollowedMembers: ObservableObject {
     struct Sources {
         var people: (_ ids: [String]) async throws -> [Politician] = { try await BallotWatchAPI.politicians(ids: $0) }
         var services: (_ ids: [String]) async -> MemberServices = { await MembersCongressTerm.services(ids: $0) }
+        /// Somebody the roster does not have yet: new, and without a recorded vote.
+        var newcomer: (_ id: String) async throws -> Politician? = { Politician(profile: try await MembersCongressProfile.fetch(bioguideID: $0)) }
     }
 
     /// By name, each in the seat they hold now, or held last.
@@ -18,25 +20,32 @@ final class FollowedMembers: ObservableObject {
     private let sources: Sources
     /// Counts the reads. An answer to an older one changes nothing.
     private var reads = 0
+    /// A new Congress has begun since these seats were read.
+    private var isStale = false
 
     init(sources: Sources = Sources()) { self.sources = sources }
 
     func load(_ ids: Set<String>, again: Bool = false) async {
         reads += 1
         let mine = reads
+        if again { isStale = true }
         members.removeAll { !ids.contains($0.id) }
         // Somebody was unfollowed: there is nothing to read.
-        if members.count == ids.count, !again { state = .loaded; return }
+        if members.count == ids.count, !isStale { state = .loaded; return }
         state = .loading
         let asked = ids.sorted()
         async let servicesTask = sources.services(asked)
         do {
-            let found = try await sources.people(asked)
+            var found = try await sources.people(asked)
+            for id in asked where !found.contains(where: { $0.id == id }) {
+                if let new = await twice({ try await sources.newcomer(id) }) ?? nil { found.append(new) }
+            }
             let services = await servicesTask
             guard mine == reads, !Task.isCancelled else { return }
             self.services = services
             members = found.map { $0.inSeat(of: services[$0.id]) }.sorted { $0.name < $1.name }
-            state = .loaded
+            isStale = false
+            state = members.count == asked.count ? .loaded : .failed
         } catch {
             guard mine == reads, !Task.isCancelled else { return }
             state = .failed
@@ -64,12 +73,17 @@ struct FollowedList<Link: View>: View {
             switch followed.state {
             case .loading where followed.members.isEmpty: SkeletonRows(count: min(ids.count, 3), faces: true)
             case .failed:
-                Text("The members you follow could not be loaded. Check your connection.").plainType(.body).foregroundStyle(theme.ink2)
+                Text("\(problem) Check your connection.").plainType(.body).foregroundStyle(theme.ink2)
                 Button("Try again") { Task { await followed.load(ids) } }.buttonStyle(SecondaryButtonStyle())
             default: EmptyView()
             }
         }
         .task(id: ids) { await followed.load(ids) }
         .onNewCongress { await followed.load(ids, again: true) }
+    }
+
+    private var problem: String {
+        if followed.members.isEmpty { return "The members you follow could not be loaded." }
+        return followed.members.count < ids.count ? "Some of the members you follow could not be loaded." : "This list could not be brought up to date."
     }
 }

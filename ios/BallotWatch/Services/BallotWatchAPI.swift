@@ -12,12 +12,12 @@ enum BallotWatchAPI {
 
     static let politicianColumns = "id, name, chamber, state, district, party, photo_url"
 
-    static func allPoliticians() async throws -> [Politician] {
-        try await PostgREST.shared.select(
+    static func allPoliticians(from database: PostgREST = .shared) async throws -> [Politician] {
+        try await database.select(
             "politicians",
             columns: politicianColumns,
-            order: [Order("name", ascending: true)],
-            limit: 1000,
+            order: [Order("name", ascending: true), Order("id")],
+            whole: true,
             as: Politician.self
         )
     }
@@ -157,13 +157,14 @@ enum BallotWatchAPI {
 
     /// Every recorded vote on one roll call, used for the member-by-member
     /// breakdown on a bill.
-    static func votesForRollCall(_ rollCallID: String) async throws -> [Vote] {
+    static func votesForRollCall(_ rollCallID: String, from database: PostgREST = .shared) async throws -> [Vote] {
         try await withCandidate { candidate in
-            try await PostgREST.shared.select(
+            try await database.select(
                 "votes",
                 columns: "politician_id, bill_id, roll_call_id, position\(candidate), voted_at, source_url",
                 filters: [.eq("roll_call_id", rollCallID)],
-                limit: 600,
+                order: [Order("politician_id")],
+                whole: true,
                 as: Vote.self
             )
         }
@@ -265,9 +266,7 @@ enum BallotWatchAPI {
         )
     }
 
-    /// Search that mirrors `searchBillsInDb` on the web, including its
-    /// bill-number handling: "S 4214" and "hr-1234" match the id, free text
-    /// matches the title.
+    /// Search that mirrors `searchBillsInDb` on the web.
     static func searchBills(
         query: String?,
         congress: Int? = nil,
@@ -282,17 +281,7 @@ enum BallotWatchAPI {
             filters.append(.eq("sponsor_bioguide_id", sponsorBioguideID))
         }
 
-        if let query, !query.trimmed.isEmpty {
-            let safe = PostgREST.sanitizeForOr(query)
-            if let idFragment = billNumber(safe) {
-                // The bill itself ("S 4214", not S. 42140 or H.Res. 4214), and titles that name it.
-                filters.append(.or(["title.ilike.*\(safe)*", "id.ilike.*-\(idFragment)"]))
-            } else if safe.allSatisfy(\.isNumber) {
-                filters.append(.or(["title.ilike.*\(safe)*", "id.ilike.*-\(safe)*"]))
-            } else {
-                filters.append(.ilike("title", "*\(safe)*"))
-            }
-        }
+        if let query, !query.trimmed.isEmpty { filters.append(searchFilter(query)) }
 
         if let congress {
             if let billType, !billType.isEmpty {
@@ -311,6 +300,19 @@ enum BallotWatchAPI {
             order: [Order("introduced_at", ascending: false, nullsFirst: false), Order("id", ascending: true)],
             limit: limit, offset: offset, counted: true
         )
+    }
+
+    /// "S 4214" and "hr-1234" match the id, or a title that names them. Other
+    /// words stand in the title, or each of them in the name of the sponsor,
+    /// which the table has as "Sen. Warren, Elizabeth [D-MA]".
+    static func searchFilter(_ query: String) -> Filter {
+        let safe = PostgREST.sanitizeForOr(query), title = "title.ilike.*\(safe)*"
+        // The bill itself ("S 4214", not S. 42140 or H.Res. 4214), and titles that name it.
+        if let number = billNumber(safe) { return .or([title, "id.ilike.*-\(number)"]) }
+        if safe.allSatisfy(\.isNumber) { return .or([title, "id.ilike.*-\(safe)*"]) }
+        let names = safe.split(whereSeparator: \.isWhitespace).filter { $0.wholeMatch(of: #/(rep|sen|representative|senator)\.?/#.ignoresCase()) == nil }
+        if names.isEmpty { return .ilike("title", "*\(safe)*") }
+        return .or([title, "and(\(names.map { "sponsor_name.ilike.*\($0)*" }.joined(separator: ",")))"])
     }
 
     /// How many members signed on, beside a bill. Those who withdrew do not count.
@@ -418,16 +420,39 @@ enum BallotWatchAPI {
         return PlainEnglishResult(data: data)
     }
 
-    /// Current text-grounded cache version (shared/billExplainer.js).
-    static func cachedVoteExplanations(ids: [String]) async throws -> [String: String] {
-        struct Row: Decodable { let bill_key: String; let explanation: String }
+    /// What each of these bills does, as far as it is written down already.
+    static func cachedVoteExplanations(ids: [String]) async throws -> [String: BillGist] {
+        struct Titled: Decodable { let id: String; let title: String; let crs_summary: String? }
         guard !ids.isEmpty else { return [:] }
+        async let bills = PostgREST.shared.select("bills", columns: "id,title,crs_summary", filters: [.inList("id", ids)], as: Titled.self)
+        // The current version of what AI wrote (shared/billExplainer.js).
         let rows = try await PostgREST.shared.select(
-            "bill_explanations", columns: "bill_key,explanation",
+            "bill_explanations", columns: "bill_key,bill_title,explanation,source_kind",
             filters: [.inList("bill_key", ids), .eq("model", "gpt-5.4-mini"), .eq("prompt_version", "3")],
-            as: Row.self
+            as: StoredExplanation.self
         )
-        return Dictionary(uniqueKeysWithValues: rows.filter { !$0.explanation.trimmed.isEmpty }.map { ($0.bill_key, $0.explanation) })
+        let written = Dictionary(rows.map { ($0.bill_key, $0) }, uniquingKeysWith: { a, _ in a })
+        return try await bills.reduce(into: [:]) { gists, bill in
+            gists[bill.id] = gist(title: bill.title, official: bill.crs_summary, explanation: written[bill.id])
+        }
+    }
+
+    struct StoredExplanation: Decodable {
+        let bill_key: String
+        var bill_title: String?
+        let explanation: String
+        var source_kind: String?
+    }
+
+    /// The website's rule (api/_lib/billSummary.js): the official summary,
+    /// otherwise the sentence AI wrote from the bill's own text under the title
+    /// the bill has now, otherwise nothing.
+    static func gist(title: String, official: String?, explanation: StoredExplanation?) -> BillGist? {
+        if let first = BillsFormat.summaryParagraphs(official, title: title).first { return BillGist(text: first) }
+        func bare(_ text: String) -> String { text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        guard let explanation, !explanation.explanation.trimmed.isEmpty, PlainEnglishExplanation.isFromText(explanation.source_kind),
+              let written = explanation.bill_title, bare(written) == bare(title) else { return nil }
+        return BillGist(text: explanation.explanation, byAI: true)
     }
 
     // MARK: - Committee routing

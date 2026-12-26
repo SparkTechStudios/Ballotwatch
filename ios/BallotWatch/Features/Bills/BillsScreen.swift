@@ -105,6 +105,13 @@ struct BillsListItem: Identifiable, Hashable {
         return BillsStatus(latestAction: latestActionText)
     }
     var chamber: Chamber? { key?.chamber }
+    /// "Last action Dec 4, 2026 · Introduced Dec 3, 2026". The database copy
+    /// does not know the first, and on a bill's first day they are the same.
+    var dates: String {
+        let acted = BillsFormat.date(latestActionDate), introduced = BillsFormat.date(introducedAt)
+        return [acted.isEmpty || acted == introduced ? nil : "Last action \(acted)", introduced.isEmpty ? nil : "Introduced \(introduced)"]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
 
     init(bill: Bill) {
         id = bill.id
@@ -155,12 +162,20 @@ struct BillsDeskRow: View {
     }
 
     var body: some View {
-        let date = BillsFormat.date(item.latestActionDate ?? item.introducedAt)
         VStack(alignment: .leading, spacing: 6) {
             Text(item.title).plainType(.row).foregroundStyle(theme.ink).lineLimit(4)
-            Text("\(item.key?.display ?? item.id) · \(status)\(date.isEmpty ? "" : " · \(date)")")
+            Text("\(item.key?.display ?? item.id) · \(status)")
                 .plainType(.secondary).foregroundStyle(theme.ink2)
             if let sponsor { Text(sponsor).plainType(.secondary).foregroundStyle(theme.ink3) }
+            if !item.dates.isEmpty {
+                // One under the other where a line is too short for both.
+                ViewThatFits(in: .horizontal) {
+                    Text(item.dates)
+                    Text(item.dates.replacingOccurrences(of: " · ", with: "\n"))
+                }
+                .plainType(.meta)
+                .foregroundStyle(theme.ink3)
+            }
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,11 +188,12 @@ struct BillsDeskRow: View {
 struct BillsDeskSources {
     /// Congress.gov's live list for the current Congress (through the proxy).
     var liveList: (_ congress: Int, _ type: String?, _ limit: Int, _ offset: Int) async throws -> [BillsCongressGov.ListBill]
-    /// Database rows for the live list's sponsors and the number of cosponsors.
+    /// These bills as the database has them, with their sponsors and the number
+    /// of cosponsors, which the live list leaves out.
     var sponsors: (_ ids: [String]) async throws -> [Bill]
     /// The database copy: past Congresses, and the fallback for the current one.
     var archive: (_ congress: Int?, _ type: String?, _ limit: Int, _ offset: Int) async throws -> [Bill]
-    /// Title and bill-number search over the database.
+    /// Search over the database: titles, bill numbers and sponsors.
     var search: (_ query: String, _ congress: Int?, _ type: String?, _ limit: Int, _ offset: Int) async throws -> [Bill] = { _, _, _, _, _ in [] }
 
     static let live = BillsDeskSources(
@@ -251,9 +267,7 @@ final class BillsDeskModel: ObservableObject {
             if isSearchMode { scheduleSearch() }
             else if wasSearch {
                 searchTask?.cancel()
-                searchID += 1
-                isSearching = false
-                Task { await fetchBills(reset: true) }
+                browse()
             }
         }
     }
@@ -276,10 +290,10 @@ final class BillsDeskModel: ObservableObject {
     /// The first load is moving the default Congress itself; it fetches.
     private var settingDefault = false
     private var searchTask: Task<Void, Never>?
-    /// The newest search. A pull to refresh runs its search outside
-    /// `searchTask`, so typing does not cancel it; only the search with
-    /// this number may publish results, an error or the spinner.
-    private var searchID = 0
+    /// Counts the lists that were started, by browsing or by searching. Only the
+    /// newest may publish bills, an error or a spinner: a pull to refresh runs in
+    /// its own task, and nothing cancels a list that is overtaken.
+    private var turn = 0
 
     var isSearchMode: Bool { Self.isSearch(query) }
     private static func isSearch(_ q: String) -> Bool { q.trimmed.count >= 2 }
@@ -323,18 +337,17 @@ final class BillsDeskModel: ObservableObject {
         guard !started else { return }
         started = true
         await fetchBills(reset: true)
-        // Switching tabs cancels the tab's `.task`. A cancelled first load
-        // leaves its spinner up (see fetchBills); load again when the tab
-        // next appears.
-        if Task.isCancelled && isLoading { started = false; return }
         // In the first hours of a new Congress (from January 3) nothing is
         // listed yet: open on the previous Congress rather than an empty tab.
-        if items.isEmpty, error == nil, !isSearchMode, congress == BillsFormat.congressMax {
+        if !isLoading, items.isEmpty, error == nil, !isSearchMode, congress == BillsFormat.congressMax {
             settingDefault = true
             congress = BillsFormat.congressMax - 1
             settingDefault = false
             await fetchBills(reset: true)
         }
+        // Switching tabs cancels the tab's `.task`. A load cut short leaves its
+        // spinner up (see fetchBills); load again when the tab next appears.
+        if Task.isCancelled && isLoading { started = false }
     }
 
     func refresh() async {
@@ -355,7 +368,20 @@ final class BillsDeskModel: ObservableObject {
     }
 
     private func filtersChanged() {
-        if isSearchMode { scheduleSearch() } else { Task { await fetchBills(reset: true) } }
+        if isSearchMode { scheduleSearch() } else { browse() }
+    }
+
+    private func browse() {
+        start(searching: false)
+        Task { await fetchBills(reset: true) }
+    }
+
+    /// A new list takes the page, and the spinner, from whatever was on its way.
+    private func start(searching: Bool) {
+        turn += 1
+        isSearching = searching
+        isLoading = !searching
+        isLoadingMore = false
     }
 
     func loadMore() async {
@@ -367,29 +393,25 @@ final class BillsDeskModel: ObservableObject {
     // MARK: Browse
 
     func fetchBills(reset: Bool) async {
-        if reset {
-            isLoading = true
-            offset = 0
-            archiveOffset = 0
-        } else {
-            isLoadingMore = true
-        }
+        if reset { start(searching: false) } else { isLoadingMore = true }
+        let mine = turn
         var cancelled = false
         defer {
-            // A first load cut short keeps its spinner: the tab loads again
-            // when it reappears, rather than flashing "No bills found".
-            if !(cancelled && items.isEmpty) { isLoading = false }
-            isLoadingMore = false
+            if mine == turn {
+                // A first load cut short keeps its spinner: the tab loads again
+                // when it reappears, rather than flashing "No bills found".
+                if !(cancelled && items.isEmpty) { isLoading = false }
+                isLoadingMore = false
+            }
         }
 
-        let currentOffset = reset ? 0 : offset
         let congress = self.congress
         let billType = self.billType
 
         // After bills of the live list, the copy is read from its start: it has
         // another order. Those that are on the page already are passed over.
         let there = reset ? [] : Set(items.map(\.id))
-        var liveEnd = currentOffset, archiveEnd = reset ? 0 : archiveOffset
+        var liveEnd = reset ? 0 : offset, archiveEnd = reset ? 0 : archiveOffset
         var isAtEnd = false
         func browseDB() async throws -> [BillsListItem] {
             let step = archiveEnd < there.count ? 200 : Self.limit
@@ -403,17 +425,15 @@ final class BillsDeskModel: ObservableObject {
         }
 
         do {
-            var newItems: [BillsListItem]
+            var newItems: [BillsListItem] = []
             let coolingDown = liveFailedAt.map { Date().timeIntervalSince($0) < Self.liveRetryCooldown } ?? false
-            if usesArchiveBrowse || (!reset && liveListFailed) || (reset && coolingDown) {
-                newItems = try await browseDB()
-            } else {
+            var fromCopy = usesArchiveBrowse || (reset ? coolingDown : liveListFailed)
+            if !fromCopy {
                 do {
-                    let live = try await sources.liveList(
-                        congress ?? BillsFormat.congressMax, billType, Self.liveLimit, currentOffset
-                    )
+                    let from = max(0, liveEnd - BillsCongressGov.overlap)
+                    let live = try await sources.liveList(congress ?? BillsFormat.congressMax, billType, Self.liveLimit, from)
                     isAtEnd = live.count < Self.liveLimit
-                    liveEnd += live.count
+                    liveEnd = from + Set(live.compactMap(\.id)).count
                     // The list endpoint omits sponsors; one database read fills
                     // the bylines, as the web's enrichBillsWithSponsorsFromDb.
                     let ids = live.compactMap(\.id)
@@ -423,7 +443,6 @@ final class BillsDeskModel: ObservableObject {
                     newItems = live.compactMap { bill in
                         BillsListItem(live: bill, sponsor: bill.id.flatMap { byID[$0] })
                     }
-                    liveListFailed = false
                 } catch {
                     // Leaving the tab is not Congress.gov failing.
                     if Self.isCancellation(error) { throw error }
@@ -431,26 +450,23 @@ final class BillsDeskModel: ObservableObject {
                     // the ETL keeps the current Congress in the database too,
                     // so show that copy.
                     liveFailedAt = Date()
-                    newItems = try await browseDB()
-                    liveListFailed = true
+                    fromCopy = true
                 }
             }
-
-            // A stale response for filters that have since changed is dropped.
-            guard congress == self.congress, billType == self.billType, !isSearchMode else { return }
+            if fromCopy { newItems = try await browseDB() }
+            guard mine == turn else { return }
 
             asked = nil
-            if reset {
-                items = newItems
-            } else {
-                let existing = Set(items.map(\.id))
-                items.append(contentsOf: newItems.filter { !existing.contains($0.id) })
-            }
+            liveListFailed = fromCopy
+            // The live list gives some bills twice (see `BillsCongressGov.overlap`).
+            var seen = reset ? [] : Set(items.map(\.id))
+            items = (reset ? [] : items) + newItems.filter { seen.insert($0.id).inserted }
             hasMore = !isAtEnd
             offset = liveEnd
             archiveOffset = archiveEnd
             error = nil
         } catch {
+            guard mine == turn else { return }
             if Self.isCancellation(error) {
                 // The tab went away mid-load: not an error to show.
                 // loadIfNeeded loads again when the tab reappears.
@@ -472,8 +488,7 @@ final class BillsDeskModel: ObservableObject {
 
     private func scheduleSearch() {
         searchTask?.cancel()
-        searchID += 1
-        isSearching = true
+        start(searching: true)
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -482,31 +497,39 @@ final class BillsDeskModel: ObservableObject {
     }
 
     private func runSearch(more: Bool = false) async {
-        if !more { searchID += 1 }
-        let mine = searchID
+        if more { isLoadingMore = true } else { start(searching: true); error = nil }
+        let mine = turn
         let term = query.trimmed
-        let congress = self.congress
-        let billType = self.billType
-        let start = more ? offset : 0
-        if more { isLoadingMore = true } else { isSearching = true; error = nil }
-        defer { if more { isLoadingMore = false } }
+        let number = BallotWatchAPI.billNumber(term)
+        let first = more ? offset : 0
         do {
-            let results = try await sources.search(term, congress, billType, Self.searchLimit, start)
-            guard mine == searchID, term == query.trimmed, congress == self.congress, billType == self.billType else { return }
-            let found = results.map(BillsListItem.init(bill:))
-            let existing = more ? Set(items.map(\.id)) : []
-            asked = BallotWatchAPI.billNumber(term).map { "-\($0)" }
-            items = (more ? items : []) + found.filter { !existing.contains($0.id) }
+            // The bill itself can stand behind a hundred newer titles that name it.
+            async let itself = more ? [] : bill(number)
+            let results = try await sources.search(term, congress, billType, Self.searchLimit, first)
+            let found = (try await itself + results).map(BillsListItem.init(bill:))
+            guard mine == turn else { return }
+            asked = number.map { "-\($0)" }
+            var seen = more ? Set(items.map(\.id)) : []
+            items = (more ? items : []) + found.filter { seen.insert($0.id).inserted }
             hasMore = results.count >= Self.searchLimit
-            offset = start + results.count
+            offset = first + results.count
         } catch {
-            // A newer search owns the results. A keystroke also cancels this
-            // one, which PostgREST reports as a transport error, so the
+            // A newer list owns the page. A keystroke also cancels this
+            // search, which PostgREST reports as a transport error, so the
             // task's state decides, as in fetchBills.
-            guard mine == searchID, !Self.isCancellation(error) else { return }
+            guard mine == turn, !Self.isCancellation(error) else { return }
             self.error = "Search failed: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
         }
-        if !more { isSearching = false }
+        isSearching = false
+        isLoadingMore = false
+    }
+
+    /// The bill with this number ("hr-1"), in the Congress and of the kind that
+    /// were chosen, or one from each Congress.
+    private func bill(_ number: String?) async throws -> [Bill] {
+        guard let number, billType.map({ number.hasPrefix("\($0)-") }) ?? true else { return [] }
+        let congresses = congress.map { [$0] } ?? Array(BillsFormat.congressMin...BillsFormat.congressMax)
+        return try await sources.sponsors(congresses.map { "\($0)-\(number)" })
     }
 
     /// What the list shows now, in one line.

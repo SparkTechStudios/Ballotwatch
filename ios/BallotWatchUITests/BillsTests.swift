@@ -31,6 +31,26 @@ final class BillsTests: SmokeTestCase {
         capture("08-bill-detail")
     }
 
+    /// The official title of this resolution names thirteen people.
+    func test08_aLongTitleIsWhole() throws {
+        tapTab("Bills")
+        let menu = app.buttons["Choose which bills to list"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        menu.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Congress'")).firstMatch.tap()
+        app.buttons["119th Congress (2025-2027)"].tap()
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("S.J.Res. 79")
+        let found = app.buttons.matching(NSPredicate(format: "label CONTAINS 'S.J.Res. 79 · ' AND label CONTAINS 'David L. Espinoza'")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 25), "The bill itself is missing")
+        capture("19-bill-by-number")
+        found.tap()
+        let title = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'Maxton W. Soviak.'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "The title is cut short")
+        capture("20-long-title")
+    }
+
     func test07_plainEnglishTerms() throws {
         // A reader with no political background: the Bills tab says bills are
         // explained in plain English, and an ⓘ opens a definition.

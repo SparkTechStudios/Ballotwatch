@@ -23,6 +23,12 @@ final class LegalTextTests: XCTestCase {
         XCTAssertNil(LegalText(page: "terms", answer: ""))
     }
 
+    /// The right address over another text: its title says so.
+    func testTheTitleNamesThePage() {
+        XCTAssertNil(LegalText(page: "privacy", answer: answer("privacy")), "the terms under the address of the privacy notice")
+        XCTAssertNotNil(LegalText(page: "privacy", answer: answer("privacy").replacingOccurrences(of: "# Terms Of Use", with: "# Privacy Notice")))
+    }
+
     func testReadsTheWebsitesPlainText() {
         let text = LegalText(id: "terms", markdown: """
         # Terms Of Use
@@ -71,6 +77,26 @@ final class FloorVoteRulesTests: XCTestCase {
         XCTAssertEqual([official?.yea, official?.nay, official?.notVoting], [51, 49, 1])
         XCTAssertNil(RollCallData.tally(all, stored: stored, isBallot: true, chamber: .house))
         XCTAssertNil(RollCallData.tally([], stored: nil, isBallot: false, chamber: .house))
+    }
+
+    /// The stored count can be a part of it: one yes, where one yes and two no
+    /// are on record, turned a failed vote into a passed one.
+    func testTheFullerCountSpeaks() throws {
+        let own = try votes(["Yea", "Nay", "Nay"])
+        func stored(_ yes: Int, _ no: Int) -> RollCallStats {
+            RollCallStats(rollCallID: "senate-119-2-1", demYea: yes, demNay: no, repYea: 0, repNay: 0, indYea: 0, indNay: 0)
+        }
+        func tally(_ votes: [Vote], _ stored: RollCallStats) -> RollCallData.Tally? {
+            RollCallData.tally(votes, stored: stored, isBallot: false, chamber: .senate)
+        }
+        func count(_ tally: RollCallData.Tally?) -> [Int?] { [tally?.yea, tally?.nay] }
+        XCTAssertEqual(count(tally(own, stored(1, 0))), [1, 2])
+        XCTAssertEqual(count(tally(own, stored(2, 1))), [2, 1], "as many in both: the stored one")
+        XCTAssertEqual(count(tally([], stored(51, 49))), [51, 49])
+        XCTAssertEqual(count(tally(own, stored(102, 98))), [1, 2], "counted twice, more votes than senators")
+        // How the parties split belongs to the count it adds up to.
+        XCTAssertNil(RollCallData.party(stored(1, 0), for: tally(own, stored(1, 0))))
+        XCTAssertEqual(RollCallData.party(stored(51, 49), for: tally([], stored(51, 49)))?.demYea, 51)
     }
 
     /// Sorted once, by surname, without a "Jr." for one.
@@ -605,6 +631,138 @@ final class VotingPatternsTests: XCTestCase {
     }
 }
 
+// MARK: - Whole reads
+
+/// What is counted needs every row. PostgREST gives 1,000 at most, and by itself
+/// no sign that there are more.
+final class WholeReadsTests: XCTestCase {
+    private let database = PostgREST(protocolClasses: [Stub.self])
+
+    override func tearDown() {
+        Stub.answer = nil
+        super.tearDown()
+    }
+
+    /// A table with these rows, at most `most` in one answer, and none after `last`.
+    private func table(_ rows: [[String: Any]], most: Int = 1000, last: Int = .max) {
+        Stub.answer = { request in
+            let start = Stub.number("offset", in: request) ?? 0
+            let part = Array(rows.prefix(last).dropFirst(start).prefix(min(most, Stub.number("limit", in: request) ?? most)))
+            let total = request.value(forHTTPHeaderField: "Prefer") == "count=exact" ? String(rows.count) : "*"
+            return Stub.Answer(body: String(decoding: try! JSONSerialization.data(withJSONObject: part), as: UTF8.self),
+                               headers: ["Content-Range": "\(part.isEmpty ? "*" : "\(start)-\(start + part.count - 1)")/\(total)"])
+        }
+    }
+
+    /// One vote of three must not elect anybody.
+    func testABallotIsReadToItsLastVote() async throws {
+        let rows = ["A", "B", "B"].enumerated().map { n, name in
+            ["politician_id": "P\(n)", "roll_call_id": "house-120-1-2", "position": "Candidate", "candidate": name, "voted_at": "2027-01-03"]
+        }
+        table(rows, most: 1)
+        let votes = try await BallotWatchAPI.votesForRollCall("house-120-1-2", from: database)
+        XCTAssertEqual(NamedBallot.ballot(question: "Election of the Speaker", votes: votes)?.result, "B elected")
+
+        table(rows, last: 1)
+        do {
+            let votes = try await BallotWatchAPI.votesForRollCall("house-120-1-2", from: database)
+            XCTFail("\(votes.count) of 3 votes passed for all of them")
+        } catch {}
+
+        table([])
+        let none = try await BallotWatchAPI.votesForRollCall("house-120-1-2", from: database)
+        XCTAssertTrue(none.isEmpty)
+    }
+
+    func testMoreThanAThousandPeopleAreAllRead() async throws {
+        table((0..<1744).map { ["id": "M\($0)", "name": "M", "chamber": "house", "state": "TX", "party": "R"] })
+        let people = try await BallotWatchAPI.allPoliticians(from: database)
+        XCTAssertEqual(Set(people.map(\.id)).count, 1744)
+    }
+}
+
+// MARK: - The Floor tab
+
+/// The Floor tab, offline or left too early.
+@MainActor
+final class FeedModelTests: XCTestCase {
+    private let vote = FloorVote(id: "house-119-2-1", chamber: .house, number: 1, question: "On Passage", description: nil, billID: nil,
+                                 billDisplay: nil, officialResult: nil, yea: 1, nay: 0, result: nil, date: nil)
+
+    func testAFailedLoadIsNoEmptyFloor() async {
+        var isOnline = false
+        let model = FeedModel(sources: .init(votes: {
+            if !isOnline { throw URLError(.notConnectedToInternet) }
+            return [self.vote]
+        }, schedule: { FloorSchedule(weeks: []) }))
+        await model.loadIfNeeded()
+        XCTAssertNil(model.votes)
+        XCTAssertTrue(model.votesFailed)
+
+        // The tab is opened again.
+        isOnline = true
+        await model.loadIfNeeded()
+        XCTAssertEqual(model.votes?.map(\.id), [vote.id])
+        XCTAssertFalse(model.votesFailed)
+
+        // A pull to refresh fails: what is on the page stays there.
+        isOnline = false
+        await model.load()
+        XCTAssertEqual(model.votes?.map(\.id), [vote.id])
+        XCTAssertTrue(model.votesFailed)
+    }
+
+    func testLeavingTheTabIsNoEmptyFloor() async {
+        var reads = 0
+        let model = FeedModel(sources: .init(votes: {
+            reads += 1
+            if reads == 1 { try await Task.sleep(for: .seconds(30)) }
+            return [self.vote]
+        }, schedule: { FloorSchedule(weeks: []) }))
+        let tab = Task { await model.loadIfNeeded() }
+        while reads == 0 { await Task.yield() }
+        tab.cancel()
+        await tab.value
+        XCTAssertNil(model.votes)
+        XCTAssertFalse(model.votesFailed)
+        await model.loadIfNeeded()
+        XCTAssertEqual(model.votes?.map(\.id), [vote.id])
+    }
+
+    /// SwiftUI cancels a pull to refresh when the page changes under it.
+    func testAPullToRefreshIsNotCutShort() async {
+        let gate = Gate()
+        let model = FeedModel(sources: .init(votes: {
+            await gate.wait()
+            try Task.checkCancellation()
+            return [self.vote]
+        }, schedule: { FloorSchedule(weeks: []) }))
+        let pull = Task { await model.refresh() }
+        while gate.asked == 0 { await Task.yield() }
+        pull.cancel()
+        gate.open()
+        await pull.value
+        XCTAssertEqual(model.votes?.map(\.id), [vote.id])
+    }
+
+    /// The first load hangs, a pull to refresh works, and then the first one fails.
+    func testAnOldFailureDoesNotCoverNewerVotes() async {
+        let gate = Gate()
+        let model = FeedModel(sources: .init(votes: {
+            guard gate.asked == 0 else { return [self.vote] }
+            await gate.wait()
+            throw URLError(.timedOut)
+        }, schedule: { FloorSchedule(weeks: []) }))
+        let tab = Task { await model.loadIfNeeded() }
+        while gate.asked == 0 { await Task.yield() }
+        await model.refresh()
+        gate.open()
+        await tab.value
+        XCTAssertFalse(model.votesFailed)
+        XCTAssertEqual(model.votes?.map(\.id), [vote.id])
+    }
+}
+
 // MARK: - District lookup
 
 final class DistrictLookupTests: XCTestCase {
@@ -633,7 +791,7 @@ final class DistrictLookupTests: XCTestCase {
         XCTAssertEqual(["00601", "00725", "00901", "00802", "96799", "96910", "96950"].map { DistrictLookup.territory(zip: $0) },
                        ["PR", "PR", "PR", "VI", "AS", "GU", "MP"])
         // Armed forces abroad, Palau, Hawaii and Washington are none of them.
-        for zip in ["09012", "96940", "96813", "20001", "01001"] { XCTAssertNil(DistrictLookup.territory(zip: zip), zip) }
+        for zip in ["09012", "96940", "96813", "20001", "01001", "00600"] { XCTAssertNil(DistrictLookup.territory(zip: zip), zip) }
         XCTAssertEqual(USStates.name(for: "PR"), "Puerto Rico")
         XCTAssertEqual(USStates.abbreviation(for: "Northern Mariana Islands"), "MP")
         XCTAssertEqual(USStates.abbreviation(for: "TX"), "TX")
@@ -642,6 +800,8 @@ final class DistrictLookupTests: XCTestCase {
         // An earlier version saved DC without a district, and then found nobody.
         XCTAssertEqual(UserData.SavedPlace(state: "DC", district: nil, label: "Washington").on(congress: 119, sitting: 119).district, "0")
         XCTAssertNil(UserData.SavedPlace(state: "TX", district: nil, label: "Austin").on(congress: 119, sitting: 119).district)
+        // Also when it had saved the Congress with it.
+        XCTAssertEqual(UserData.SavedPlace(state: "DC", district: nil, label: "Washington", congress: 119).on(congress: 119, sitting: 119).district, "0")
     }
 
     func testFIPSMapping() {

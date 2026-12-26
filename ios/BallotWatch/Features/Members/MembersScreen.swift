@@ -70,6 +70,7 @@ struct MembersScreen: View {
                 if let note = model.note {
                     Text(note).plainType(.body).foregroundStyle(theme.ink2)
                 } else if model.seatsKnown {
+                    Text(model.total).plainType(.secondary).foregroundStyle(theme.ink3)
                     seats.padding(.bottom, 22)
                 } else {
                     Skeleton { seats }.padding(.bottom, 22)
@@ -123,6 +124,7 @@ private struct SeatsBar: View {
         [(counts.r, counts.r == 1 ? "Republican" : "Republicans", theme.party(.republican)),
          (counts.d, counts.d == 1 ? "Democrat" : "Democrats", theme.party(.democrat)),
          (counts.i, counts.i == 1 ? "independent" : "independents", theme.party(.independent)),
+         (counts.unlisted, "with no party listed", theme.party(.unknown)),
          (counts.vacant, "vacant", theme.ink3.opacity(0.4))].filter { $0.0 > 0 }
     }
 
@@ -183,7 +185,10 @@ final class MembersModel: ObservableObject {
         }
     }
 
-    struct Counts: Equatable { var r = 0, d = 0, i = 0, vacant = 0 }
+    struct Counts: Equatable {
+        var r = 0, d = 0, i = 0, unlisted = 0, vacant = 0
+        var held: Int { r + d + i + unlisted }
+    }
     struct Composition: Equatable {
         var house = Counts()
         var senate = Counts()
@@ -235,6 +240,9 @@ final class MembersModel: ObservableObject {
         return datesUnread ? MemberService.datesUnreadNote : nil
     }
 
+    /// "538 members and delegates in the 119th Congress."
+    var total: String { "\(people.count) members and delegates in the \(MembersCongress.ordinal(congress ?? MembersCongress.current)) Congress." }
+
     var states: [String] { Array(Set(people.map(\.state))).sorted() }
 
     /// The filters of the menu, in words.
@@ -254,15 +262,14 @@ final class MembersModel: ObservableObject {
     var composition: Composition {
         var c = Composition()
         for m in people {
-            switch (m.chamber, MembersSeats.isDelegate(m), m.party) {
-            case (_, _, .unknown): continue
-            case (.senate, _, let p): Self.add(p, to: &c.senate)
-            case (.house, true, _): c.delegates += 1
-            case (.house, false, let p): Self.add(p, to: &c.house)
+            switch (m.chamber, MembersSeats.isDelegate(m)) {
+            case (.senate, _): Self.add(m.party, to: &c.senate)
+            case (.house, true): c.delegates += 1
+            case (.house, false): Self.add(m.party, to: &c.house)
             }
         }
-        c.house.vacant = max(0, 435 - (c.house.r + c.house.d + c.house.i))
-        c.senate.vacant = max(0, 100 - (c.senate.r + c.senate.d + c.senate.i))
+        c.house.vacant = max(0, 435 - c.house.held)
+        c.senate.vacant = max(0, 100 - c.senate.held)
         return c
     }
 
@@ -271,7 +278,7 @@ final class MembersModel: ObservableObject {
         case .democrat: counts.d += 1
         case .republican: counts.r += 1
         case .independent: counts.i += 1
-        case .unknown: break
+        case .unknown: counts.unlisted += 1
         }
     }
 

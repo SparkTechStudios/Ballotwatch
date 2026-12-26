@@ -49,11 +49,13 @@ enum FloorWeb {
         return "\(n)th"
     }
 
-    /// The Congress in session today (a new one convenes January 3 of odd years).
+    /// The Congress that sits at `date`. A new one is sworn in on January 3 of
+    /// odd years at noon in Washington, 17:00 UTC. The one calendar of the app,
+    /// and the same as `getSeatedCongress` in shared/congressCalendar.js.
     static func currentCongress(_ date: Date = Date()) -> Int {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "UTC")!
-        let c = cal.dateComponents([.year, .month, .day], from: date)
+        let c = cal.dateComponents([.year, .month, .day], from: date.addingTimeInterval(-17 * 3600))
         var year = c.year ?? 2026
         if c.month == 1 && (c.day ?? 1) < 3 { year -= 1 }
         return (year - 1789) / 2 + 1

@@ -3,6 +3,7 @@ import XCTest
 
 @MainActor
 final class VoteGistTests: XCTestCase {
+    private let reporting = BillGist(text: "Changes supply chain reporting.", byAI: true)
     private func row(_ billID: String?) -> ProfileVote {
         let vote = BallotWatchAPI.VoteWithBill(politicianID: "B000490", billID: billID, rollCallID: "house-119-2-339",
                                                positionRaw: "Nay", votedAt: "2026-12-03", sourceURL: nil, bill: nil)
@@ -13,7 +14,7 @@ final class VoteGistTests: XCTestCase {
     func testBillAndGistFollowTheRollCallWhenVoteHasNoBill() {
         XCTAssertEqual(row(nil).billID, "119-hr-3495")
         XCTAssertEqual(row(nil).title, "Supply Chain Act")
-        XCTAssertEqual(row(nil).gist(cached: ["119-hr-3495": "Changes supply chain reporting."]), "Changes supply chain reporting.")
+        XCTAssertEqual(row(nil).gist(cached: ["119-hr-3495": reporting]), reporting)
         XCTAssertEqual(row("119-hr-2").billID, "119-hr-2")
     }
     func testMissingExplanationLeavesGistEmpty() {
@@ -26,7 +27,7 @@ final class VoteGistTests: XCTestCase {
         let vote = ProfileVote(vote: row(nil).vote, call: call, stats: nil, fallbackTitle: nil)
         XCTAssertNil(vote.billID)
         XCTAssertEqual(vote.title, "Motion to Invoke Cloture: S. Res. 979")
-        XCTAssertEqual(vote.gist(cached: [:]), Glossary.entry("cloture")!.def + " An executive resolution on nominations.")
+        XCTAssertEqual(vote.gist(cached: [:]), BillGist(text: Glossary.entry("cloture")!.def + " An executive resolution on nominations."))
         XCTAssertEqual(vote.rowGist(cached: [:]), "An executive resolution on nominations.", "a list says only what is special about this vote")
     }
 
@@ -186,7 +187,7 @@ final class VoteGistTests: XCTestCase {
         var requests: [[String]] = []
         let gists = VoteGists(batch: { ids in
             requests.append(ids)
-            return ["119-hr-3495": "Changes supply chain reporting."]
+            return ["119-hr-3495": self.reporting]
         })
         await gists.loadVisible(["119-hr-3495", "119-hr-2", "119-hr-3495"])
         await gists.loadVisible(["119-hr-3495", "119-hr-2"])
@@ -194,7 +195,7 @@ final class VoteGistTests: XCTestCase {
         XCTAssertNil(gists.summaries["119-hr-2"])
     }
     func testSheetWaitsForTheVisibleBatchBeforeCallingExplain() async {
-        var finish: CheckedContinuation<[String: String], Never>?
+        var finish: CheckedContinuation<[String: BillGist], Never>?
         var singles = 0
         let started = expectation(description: "Visible cache read started")
         let gists = VoteGists(batch: { _ in
@@ -205,17 +206,48 @@ final class VoteGistTests: XCTestCase {
         await fulfillment(of: [started], timeout: 5)
         let tap = Task { await gists.opened(billID: "119-hr-3495") }
         await Task.yield()
-        finish?.resume(returning: ["119-hr-3495": "Changes supply chain reporting."])
+        finish?.resume(returning: ["119-hr-3495": reporting])
         await rows.value
         await tap.value
         XCTAssertEqual(singles, 0)
         XCTAssertNotNil(gists.summaries["119-hr-3495"])
     }
 
+    /// The website's rule (api/_lib/billSummary.js).
+    func testTheOfficialSummaryLeadsAndAIOnlySpeaksFromTheText() {
+        func row(_ kind: String?, title: String? = "Supply Chain Act") -> BallotWatchAPI.StoredExplanation {
+            .init(bill_key: "119-hr-3495", bill_title: title, explanation: reporting.text, source_kind: kind)
+        }
+        func gist(_ official: String?, _ row: BallotWatchAPI.StoredExplanation?) -> BillGist? {
+            BallotWatchAPI.gist(title: "Supply  Chain ACT", official: official, explanation: row)
+        }
+        XCTAssertEqual(gist("<p>Supply Chain Act</p><p>Requires a <b>yearly</b> report.</p><p>More.</p>", row("bill-text")), BillGist(text: "Requires a yearly report."))
+        XCTAssertEqual(gist(nil, row("bill-text")), reporting)
+        XCTAssertEqual(gist(" ", row("bill-text-partial")), reporting)
+        // Written from a title, or for another one.
+        for guess in [row(nil), row("title"), row("crs-summary"), row("bill-text", title: "Another Act"), row("bill-text", title: nil), nil] {
+            XCTAssertNil(gist(nil, guess), guess?.source_kind ?? "none")
+        }
+    }
+
+    func testTheSheetTakesNoOtherWordsFromAIEither() async throws {
+        func open(_ kind: String) async throws -> VoteGists {
+            let plain = try JSONDecoder().decode(PlainEnglishExplanation.self, from: Data(#"{"summary":"\#(reporting.text)","source":{"kind":"\#(kind)"}}"#.utf8))
+            let gists = VoteGists(batch: { _ in [:] }, explain: { _ in .ready(plain) })
+            await gists.opened(billID: "119-hr-3495")
+            return gists
+        }
+        let text = try await open("bill-text")
+        XCTAssertEqual(text.summaries, ["119-hr-3495": reporting])
+        let other = try await open("title")
+        XCTAssertEqual(other.summaries, [:])
+        XCTAssertEqual(other.sheetResults, ["119-hr-3495": .unavailable])
+    }
+
     func testOnlyOpeningAnUncachedBillSheetCanRequestOneExplanation() async {
         var calls = 0
         func fetch(_ id: String) async -> BallotWatchAPI.PlainEnglishResult { calls += 1; return .noSource }
-        let gists = VoteGists(batch: { _ in ["119-hr-2": "A description."] }, explain: fetch)
+        let gists = VoteGists(batch: { _ in ["119-hr-2": BillGist(text: "A description.")] }, explain: fetch)
         await gists.loadVisible(["119-hr-3495", "119-hr-2"])
         XCTAssertEqual(calls, 0)
         await gists.opened(billID: nil)

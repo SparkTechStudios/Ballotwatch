@@ -124,7 +124,7 @@ BallotWatch/
   timeline, cosponsors, committees and text as they arrive. A visit cut short
   (the sponsor opened over the page) keeps what arrived, and the next one asks
   only for the rest. Both follow the Congress in session
-  (`FloorWeb.currentCongress`), the 120th from 2027-01-03.
+  (`FloorWeb.currentCongress`), the 120th from noon in Washington on 2027-01-03.
 - **OpenFEC** (via the site proxy) — campaign-finance totals and receipts.
 - **US Census Geocoder** — address and coordinate → congressional district.
   (Google's Civic Information Representatives endpoint shut down 2025-04-30.)
@@ -151,8 +151,9 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 - **A tally is shown only if it's plausible.** Yea + Nay must be greater than
   zero and no larger than the chamber (435 / 100). Some ingested
-  `roll_call_stats` rows double-count party columns; those are suppressed. Where
-  the batch job lags, counts are recomputed from individual votes instead.
+  `roll_call_stats` rows double-count party columns; those are suppressed. The
+  page of one vote counts the members' own votes too, and shows the fuller of
+  the two counts that can be true.
 - **Results are the official ones.** `roll_calls.official_result` holds how each
   vote ended, in the words of the House Clerk and the Senate; the nightly import
   fills it. A Senate vote without it says only what its count proves, and a tie
@@ -173,8 +174,8 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 ## Tests
 
-151 unit tests over the domain logic and how the Bills tab and bill pages load,
-and 11 UI smoke tests that run against the live backend — the most likely
+224 unit tests over the domain logic and how the Bills tab and bill pages load,
+and 12 UI smoke tests that run against the live backend — the most likely
 failure in this app is a query shape drifting from the schema, and a mocked
 test would never catch that. UI tests assert on structure, not on specific
 names or counts, so they don't fail whenever Congress votes.

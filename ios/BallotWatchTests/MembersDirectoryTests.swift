@@ -6,13 +6,15 @@ private let december = date("2026-12-26T15:00:00Z")
 /// One second before the 120th Congress, and the moment it begins.
 private let before = date("2027-01-03T16:59:59Z"), noon = date("2027-01-03T17:00:00Z")
 
-private func person(_ id: String, _ chamber: String = "house", state: String = "TX", district: String? = nil) -> Politician {
-    Politician(id: id, name: "First \(id)", chamberRaw: chamber, state: state, district: district, partyRaw: "Republican", photoURL: nil)
+private func person(_ id: String, _ chamber: String = "house", state: String = "TX", district: String? = nil, party: String = "Republican") -> Politician {
+    Politician(id: id, name: "First \(id)", chamberRaw: chamber, state: state, district: district, partyRaw: party, photoURL: nil)
 }
 
-private func listed(_ id: String, _ chamber: String = "House of Representatives", district: Int? = nil, state: String = "Texas") -> CongressAPI.MemberSummary {
-    var json: [String: Any] = ["bioguideId": id, "name": "\(id), First", "partyName": "Republican", "state": state,
-                               "terms": ["item": [["chamber": chamber, "startYear": 2025]]]]
+private func listed(_ id: String, _ chamber: String? = "House of Representatives", district: Int? = nil, state: String = "Texas",
+                    party: String? = "Republican") -> CongressAPI.MemberSummary {
+    var json: [String: Any] = ["bioguideId": id, "name": "\(id), First", "state": state]
+    json["partyName"] = party
+    json["terms"] = chamber.map { ["item": [["chamber": $0, "startYear": 2025]]] }
     json["district"] = district
     return try! JSONDecoder().decode(CongressAPI.MemberSummary.self, from: JSONSerialization.data(withJSONObject: json))
 }
@@ -24,15 +26,6 @@ private func term(_ id: String, _ congress: Int = 119, _ chamber: String = "hous
 
 private func services(_ rows: [MembersCongressTerm], now: Date = december) -> MemberServices {
     MemberServices(byID: Dictionary(grouping: rows, by: \.bioguideID).mapValues { MemberService($0, now: now) })
-}
-
-/// Holds an answer back until the test lets it go.
-@MainActor
-private final class Gate {
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-    private(set) var asked = 0
-    func wait() async { asked += 1; await withCheckedContinuation { waiting.append($0) } }
-    func open() { waiting.forEach { $0.resume() }; waiting = [] }
 }
 
 /// The Members tab, when a part of the answer is late, missing or older than the rest.
@@ -55,6 +48,33 @@ final class MembersDirectoryTests: XCTestCase {
         XCTAssertTrue(model.seatsKnown)
         XCTAssertEqual([model.composition.house.vacant, model.composition.senate.vacant], [5, 0])
         XCTAssertEqual(model.people.first { $0.id == "H12" }?.partyAndSeat(), "Republican, Texas 12")
+        XCTAssertEqual(model.total, "530 members and delegates in the 119th Congress.")
+    }
+
+    /// Every page came, and together they hold fewer people than Congress.gov counts.
+    func testAShortPageIsNoWholeList() async {
+        func isWhole(_ sizes: [Int], count: Int) async -> Bool {
+            await Stub.serving({ request in
+                guard request.url?.path.hasSuffix("/member/congress/119") == true, let offset = Stub.number("offset", in: request) else { return nil }
+                let members = (0..<sizes[offset / 250]).map { #"{"bioguideId":"M\#(offset + $0)","name":"A, B"}"# }
+                return .init(body: #"{"members":[\#(members.joined(separator: ","))],"pagination":{"count":\#(count)}}"#)
+            }) { await MembersList.fetch(congress: 119).isComplete }
+        }
+        let whole = await isWhole([250, 250, 38], count: 538)
+        XCTAssertTrue(whole)
+        let short = await isWhole([250, 250, 0], count: 535)
+        XCTAssertFalse(short, "35 people would be empty seats")
+    }
+
+    /// Somebody whose party nobody has on file yet still holds the seat.
+    func testASeatWithoutAPartyIsNotEmpty() async {
+        let list = whole.dropLast() + [listed("S100", "Senate", party: nil), listed("DC", district: 0, state: "District of Columbia", party: nil)]
+        let people = roster.dropLast() + [person("S100", "senate", party: "")]
+        let model = MembersModel(sources: .init(listed: { _ in (Array(list), true) }, roster: { Array(people) }, services: { services(self.terms) }, now: { december }))
+        await model.load()
+        XCTAssertEqual(model.composition.senate, .init(r: 99, unlisted: 1))
+        XCTAssertEqual(model.composition.house, .init(r: 430, vacant: 5))
+        XCTAssertEqual(model.composition.delegates, 1)
     }
 
     /// A page of the list fails twice. Whoever stood on it is no empty seat.
@@ -102,6 +122,29 @@ final class MembersDirectoryTests: XCTestCase {
         let found = MyRepModel.reps(in: people, listed: right, district: "1")
         XCTAssertTrue(found.house.isEmpty)
         XCTAssertEqual(found.senate.map(\.politician.chamber), [.senate])
+    }
+
+    /// The list has an old House district and no chamber at all. Our dates say Senate.
+    func testAMemberListedWithoutAChamberStandsInTheSeatOfOurDates() {
+        let hern = MembersCongressTerm(bioguideID: "HERN", congress: 119, termStart: "2026-11-30", termEnd: nil, chamber: "senate", state: "OK", district: nil,
+                                       party: "R", caucus: nil, source: "congress_legislators")
+        for member in [listed("HERN", nil, district: 1, state: "Oklahoma"), listed("HERN", nil, state: "Oklahoma")] {
+            let right = CongressAPI.putRight([member], congress: 119, isFull: true, services: services([hern]).byID)
+            let found = MyRepModel.reps(in: [person("HERN", state: "OK")], listed: right, district: "1")
+            XCTAssertTrue(found.house.isEmpty)
+            XCTAssertEqual(found.senate.map(\.politician.id), ["HERN"])
+        }
+        // A list that names no district for a House member gets ours.
+        let right = CongressAPI.putRight([listed("REP")], congress: 119, isFull: true, services: services([term("REP", district: "7")]).byID)
+        XCTAssertEqual(right.map(\.district), [7])
+    }
+
+    /// The roster has the seat, the state and the party of the last recorded vote.
+    func testStateAndPartyComeFromTheListToo() {
+        let old = person("NEW", state: "TX", district: "30")
+        XCTAssertEqual(old.inSeat(of: listed("NEW", district: 12, state: "California", party: "Democratic")).partyAndSeat(), "Democrat, California 12")
+        // What the list does not say, the roster does.
+        XCTAssertEqual(old.inSeat(of: listed("NEW", district: 12, party: nil)).partyAndSeat(), "Republican, Texas 12")
     }
 
     /// The roster has nobody before their first recorded vote.
@@ -240,6 +283,62 @@ final class FollowedMembersTests: XCTestCase {
         XCTAssertEqual(followed.members.map(\.id), ["A", "B"])
     }
 
+    /// The refresh for a new Congress fails. "Try again" asks again, and does
+    /// not pass the old seat for the new one.
+    func testTryAgainAfterAFailedRefreshAsksAgain() async {
+        var isOnline = true, seat = "7"
+        let followed = FollowedMembers(sources: .init(people: { ids in
+            guard isOnline else { throw URLError(.notConnectedToInternet) }
+            return ids.map { person($0) }
+        }, services: { _ in services([term("A", district: seat)]) }))
+        await followed.load(["A"])
+        XCTAssertEqual(followed.members.map { $0.partyAndSeat() }, ["Republican, Texas 7"])
+        isOnline = false
+        seat = "9"
+        await followed.load(["A"], again: true)
+        XCTAssertEqual(followed.state, .failed)
+        await followed.load(["A"])
+        XCTAssertEqual(followed.state, .failed)
+        isOnline = true
+        await followed.load(["A"])
+        XCTAssertEqual(followed.state, .loaded)
+        XCTAssertEqual(followed.members.map { $0.partyAndSeat() }, ["Republican, Texas 9"])
+    }
+
+    /// The roster has nobody before their first recorded vote.
+    func testSomebodyWhoIsNotInTheRosterIsNotLost() async {
+        var isOnline = false
+        let followed = FollowedMembers(sources: .init(people: { ids in ids.filter { $0 != "NEW" }.map { person($0) } }, services: { _ in MemberServices() }, newcomer: { id in
+            guard isOnline else { throw URLError(.notConnectedToInternet) }
+            return person(id, "senate")
+        }))
+        await followed.load(["A", "NEW"])
+        XCTAssertEqual(followed.state, .failed, "nobody says that one is missing")
+        XCTAssertEqual(followed.members.map(\.id), ["A"])
+        isOnline = true
+        await followed.load(["A", "NEW"])
+        XCTAssertEqual(followed.state, .loaded)
+        XCTAssertEqual(followed.members.map(\.id), ["A", "NEW"])
+    }
+
+    /// Congress.gov puts the newest party first for some people, and last for others.
+    func testAMemberFromTheirOwnPageOnCongressGov() throws {
+        func read(_ history: String) throws -> Politician? {
+            let json = """
+            {"bioguideId": "K000401", "directOrderName": "Kevin Kiley", "state": "California", "partyHistory": [\(history)],
+             "terms": [{"chamber": "House of Representatives", "congress": 118, "startYear": 2023, "stateCode": "CA", "district": 3},
+                       {"chamber": "House of Representatives", "congress": 119, "startYear": 2025, "stateCode": "CA", "district": 6}]}
+            """
+            return Politician(profile: try JSONDecoder().decode(MembersCongressProfile.self, from: Data(json.utf8)))
+        }
+        let old = #"{"partyName": "Republican", "startYear": 2023}"#, new = #"{"partyName": "Independent", "startYear": 2026}"#
+        for history in ["\(old), \(new)", "\(new), \(old)"] {
+            let member = try XCTUnwrap(read(history))
+            XCTAssertEqual(member.name, "Kevin Kiley")
+            XCTAssertEqual(member.partyAndSeat(), "Independent, California 6")
+        }
+    }
+
     /// Somebody is unfollowed while an older answer is still on its way.
     func testAnOlderAnswerBringsNobodyBack() async {
         let gate = Gate()
@@ -315,6 +414,71 @@ final class MemberPageTests: XCTestCase {
         XCTAssertFalse(model.splitsUnread)
         XCTAssertEqual(model.visible.map(\.vote.rollCallID), ["b"])
         XCTAssertEqual(model.loyalty, 50)
+    }
+
+    /// The split is there, without the counts of the member's own party.
+    func testASplitWithoutTheirOwnPartyWasNotChecked() async {
+        for (yes, no) in [(nil, nil), (0, 0)] as [(Int?, Int?)] {
+            var from = sources([term("HERN", district: "1")])
+            from.votes = { _, _ in [self.vote("Nay", "a", "2026-12-10")] }
+            from.splits = { ids in ids.map { .init(rollCallID: $0, demYea: 200, demNay: 5, repYea: yes, repNay: no, indYea: 0, indNay: 0) } }
+            let model = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
+            await model.load()
+            XCTAssertTrue(model.splitsUnread)
+            XCTAssertNil(model.loyalty, "nobody can say how often")
+        }
+    }
+
+    /// Somebody who had left is back at noon on January 3. Their votes and
+    /// totals say so, not only their dates.
+    func testANewCongressReadsTheWholePageAgain() async {
+        var now = before
+        var from = sources([term("HERN", 118, "senate", end: "2025-01-03", state: "OK")])
+        from.now = { now }
+        from.stats = { _ in
+            MemberStats(politicianID: "HERN", congress: now == noon ? 120 : 118, totalVotes: now == noon ? 1 : 500, yeaCount: 1, nayCount: 0,
+                        presentCount: 0, notVotingCount: 0, partyLoyaltyPct: 100)
+        }
+        from.votes = { _, congress in [congress == 120 ? self.vote("Yea", "new", "2027-01-03") : self.vote("Yea", "old", "2024-12-17")] }
+        let model = PoliticianDetailModel(politician: person("HERN", "senate", state: "OK"), sources: from)
+        await model.load()
+        XCTAssertEqual(model.standing, "Former U.S. Senator for Oklahoma")
+        now = noon
+        await model.reload()
+        XCTAssertEqual(model.votes.map(\.vote.rollCallID), ["new"])
+        XCTAssertEqual(model.count, 1)
+        XCTAssertEqual(model.standing, "U.S. Senate, Oklahoma")
+        XCTAssertTrue(model.described)
+    }
+
+    /// The page asks again while an answer is still on its way.
+    func testAnOlderAnswerNeverReplacesANewerOne() async {
+        let gate = Gate()
+        var profiles = 0, records = 0
+        var from = sources([term("HERN", 118, "senate", end: "2025-01-03", state: "OK")])
+        from.profile = { _ in
+            profiles += 1
+            guard profiles == 1 else { return self.profile("Senate", 120, district: nil) }
+            await gate.wait()
+            return self.profile("House of Representatives", 119, district: 1)
+        }
+        from.votes = { _, _ in
+            records += 1
+            guard records == 1 else { return [self.vote("Yea", "new", "2026-12-20")] }
+            await gate.wait()
+            throw URLError(.timedOut)
+        }
+        let model = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
+        let first = Task { await model.load() }
+        while gate.asked < 2 { await Task.yield() }
+        await model.loadBio()
+        await model.loadVotes()
+        gate.open()
+        await first.value
+        XCTAssertEqual(model.profile?.currentTerm?.congress, 120)
+        XCTAssertEqual(model.votes.map(\.vote.rollCallID), ["new"])
+        XCTAssertNil(model.voteError)
+        XCTAssertFalse(model.loading)
     }
 
     /// The dates say "left", the first read of the votes fails, and the second shows a new vote.

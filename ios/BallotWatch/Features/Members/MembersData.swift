@@ -87,7 +87,8 @@ struct MembersCongressProfile: Decodable {
     /// Web `getCurrentTerm`: the term with the latest start year.
     var currentTerm: Term? { terms.max { ($0.startYear ?? 0) < ($1.startYear ?? 0) } }
 
-    var partyName: String? { partyHistory?.first?.partyName }
+    /// The party of today. For some people it stands first, for others last.
+    var partyName: String? { partyHistory?.max { ($0.startYear ?? 0) < ($1.startYear ?? 0) }?.partyName }
 
     private struct Response: Decodable { let member: MembersCongressProfile }
 
@@ -111,20 +112,24 @@ struct MembersCongressProfile: Decodable {
 /// Congress that sits now, and so does the app.
 enum MembersList {
     /// The list of one Congress. `isComplete` is false when a part of it did not
-    /// come, also not the second time: then a missing member is no empty seat.
+    /// come, also not the second time, or when it has fewer people than
+    /// Congress.gov counts: then a missing member is no empty seat.
     static func fetch(congress: Int) async -> (members: [CongressAPI.MemberSummary], isComplete: Bool) {
         // While nobody is listed yet, Congress.gov takes long to say so.
         let wait: TimeInterval = CongressAPI.isNew() ? 8 : 60
-        return await withTaskGroup(of: [CongressAPI.MemberSummary]?.self) { group in
+        return await withTaskGroup(of: CongressAPI.MemberListResponse?.self) { group in
             for offset in [0, 250, 500] {
                 group.addTask {
-                    await twice { try await CongressAPI.memberList("member/congress/\(congress)", limit: 250, offset: offset, wait: wait).members }
+                    await twice { try await CongressAPI.memberList("member/congress/\(congress)", limit: 250, offset: offset, wait: wait) }
                 }
             }
-            return await group.reduce(into: (members: [], isComplete: true)) { list, page in
-                list.members += page ?? []
-                if page == nil { list.isComplete = false }
+            var members: [CongressAPI.MemberSummary] = [], counts: [Int?] = []
+            for await page in group {
+                members += page?.members ?? []
+                counts.append(page?.pagination?.count)
             }
+            let listed = Set(members.map(\.id)).count
+            return (members, counts.allSatisfy { $0 == listed })
         }
     }
 }
@@ -244,9 +249,7 @@ struct MemberServices {
 // MARK: - Congress numbering
 
 enum MembersCongress {
-    /// The Congress in session, from January 3 (UTC) of odd years: the
-    /// same rule as `FloorWeb.currentCongress` and the web's
-    /// `getCurrentCongress` (shared/congressCalendar.js).
+    /// The Congress in session.
     static var current: Int { FloorWeb.currentCongress() }
     /// Web `BILL_CONGRESS_MIN` (src/utils/congressUtil.ts).
     static let historyFloor = 107
