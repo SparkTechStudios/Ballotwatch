@@ -331,9 +331,10 @@ export function groupByColumns(rows: Record<string, unknown>[]): Record<string, 
  *
  * Uses the bill ID as the primary key for conflict resolution. Preserves an
  * existing real title, introduced date, and official summary when the incoming
- * record lacks them (see mergeBillRow).
+ * record lacks them (see mergeBillRow). The one way bills are written, here and
+ * in backfillBills.ts.
  */
-async function upsertBills(
+export async function upsertBills(
   supabase: SupabaseClient,
   bills: Bill[]
 ): Promise<LoadOperationResult> {

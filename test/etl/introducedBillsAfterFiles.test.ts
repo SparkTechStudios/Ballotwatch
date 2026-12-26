@@ -7,7 +7,7 @@ import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, 
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, broken: '', slow: 0 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, broken: '', slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -18,7 +18,7 @@ const DETAILS: Record<string, any> = {
   '/bill/119/hr/3': { title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25T05:01:00Z', sponsors: [{ bioguideId: 'A000375', fullName: 'Rep. Arrington, Jodey C. [R-TX-19]', party: 'R', state: 'TX' }], committees: { count: 1 }, cosponsors: { count: 2 } },
   '/bill/119/hr/4': { title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25T04:00:00Z', sponsors: [{ bioguideId: 'B000944', fullName: 'Rep. Brown', party: 'D', state: 'OH' }] },
 }
-const member = (_: unknown, i: number) => ({ bioguideId: `M${String(i).padStart(6, '0')}`, sponsorshipDate: '2026-12-24' })
+const member = (_: unknown, i: number) => ({ bioguideId: `M${String(i).padStart(6, '0')}`, sponsorshipDate: '2026-12-24', ...(i < api.withdrew ? { sponsorshipWithdrawnDate: '2026-12-25' } : {}) })
 
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../etl/utils.js')>()),
@@ -35,7 +35,7 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
     // As Congress.gov does: 20 unless asked for more, and never more than 250.
     if (endpoint.endsWith('/cosponsors')) {
       const all = Array.from({ length: api.cosponsors }, member)
-      return { cosponsors: all.slice(api.lost).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)), pagination: { count: all.length } }
+      return { cosponsors: all.slice(api.lost).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)), pagination: { count: all.length - api.withdrew, countIncludingWithdrawnCosponsors: all.length } }
     }
     return { bill: { ...(DETAILS[endpoint] ?? { title: 'Any Act' }), ...api.detail } }
   },
@@ -63,7 +63,7 @@ const night = async (day: string, list: Map<string, ListedBill>, options: Extrac
 const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
   new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
 
-beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, lost: 0, list: LIST, detail: {}, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -170,7 +170,7 @@ it('asks first for a bill of which a part could not be read, until it could', as
 it('asks again for a bill that changed after it was read, also on the same day', async () => {
   // Number 3 changed at 05:01 on December 25. The list has the day only.
   await night('2026-12-25', listOf(['HR', 3, '2026-12-25']))
-  api.cosponsors = 5
+  Object.assign(api, { cosponsors: 5, detail: { cosponsors: { count: 5 } } })
   expect((await night('2026-12-26', listOf(['HR', 3, '2026-12-25']))).cosponsors).toHaveLength(5)
   const { stats } = await night('2026-12-27', listOf(['HR', 3, '2026-12-25']))
   expect([stats.unchanged, asked()]).toEqual([1, []])
@@ -208,15 +208,19 @@ it('uses nothing of an answer that is older than what is here, and asks again', 
   expect((await night('2026-12-28', list)).cosponsors).toHaveLength(2)
 })
 
+// Congress.gov counts 18 active cosponsors of H.R. 3321 and 19 with the one who withdrew, and lists 19.
+const ONE_WITHDREW = { cosponsors: { count: 1, countIncludingWithdrawnCosponsors: 2 } }
 it.each([
-  ['the list itself', { lost: 1, detail: { cosponsors: { count: 1 } } }, 1],
-  ['the details', { detail: { cosponsors: { count: 5 } } }, 2],
-])('asks again when fewer cosponsors came than %s says', async (_who, answer, came) => {
+  ['a row is missing, says the list itself', { lost: 1, detail: { cosponsors: { count: 1 } } }, { lost: 0, detail: {} }, [null, null]],
+  ['rows are missing, say the details', { detail: { cosponsors: { count: 5 } } }, { detail: {} }, [null, null]],
+  ['the one who withdrew is missing', { cosponsors: 1, detail: ONE_WITHDREW }, { cosponsors: 2, withdrew: 1 }, ['2026-12-25', null]],
+  ['it is the one from before the withdrawal', { detail: ONE_WITHDREW }, { withdrew: 1 }, ['2026-12-25', null]],
+])('asks again when the cosponsors that came are not the ones Congress.gov counts: %s', async (_what, answer, later, withdrawn) => {
   const list = listOf(['HR', 3, '2026-12-25'])
   Object.assign(api, answer)
-  expect((await night('2026-12-26', list)).cosponsors).toHaveLength(came)
-  Object.assign(api, { lost: 0, detail: {} })
-  expect((await night('2026-12-27', list)).cosponsors).toHaveLength(2)
+  await night('2026-12-26', list)
+  Object.assign(api, later)
+  expect((await night('2026-12-27', list)).cosponsors.map((c) => c.withdrawn_at)).toEqual(withdrawn)
   await night('2026-12-28', list)
   expect(asked()).toEqual([])
 })
