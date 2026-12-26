@@ -6,8 +6,8 @@ import { GLOSSARY } from '../../shared/glossary'
 
 const record = vi.hoisted(() => ({}))
 vi.mock('../../src/services/congress', () => ({
-  getBillDetails: async () => ({ title: 'Any Act', introducedDate: '2025-03-14', latestAction: record.latest, summaries: [], sponsors: [] }),
-  getBillText: async () => record.texts, getBillActions: async () => ({ actions: record.actions, complete: record.complete }), getBillCommittees: async () => [], getVoteTalliesFromActions: async () => [],
+  getBillDetails: async () => ({ title: 'Any Act', introducedDate: '2025-03-14', latestAction: record.latest, actions: { count: record.count }, summaries: [], sponsors: [] }),
+  getBillText: async () => record.texts, getBillActions: async () => ({ actions: record.actions, count: record.count }), getBillCommittees: async () => [], getVoteTalliesFromActions: async () => [],
   explainBillFromOfficialSummary: async () => null, officialSummaryParagraphs: () => [], getBillCosponsors: async () => ({ cosponsors: [], complete: true }),
 }))
 vi.mock('../../src/services/explanations', () => ({ getPlainEnglishExplanation: async () => ({ status: 'unavailable' }) }))
@@ -27,8 +27,8 @@ const step = (text, actionCode) => ({ text, actionCode })
 const house = step('Passed/agreed to in House: On passage Passed by the Yeas and Nays: 226 - 188 (Roll no. 35).', '8000')
 const senate = step('Passed/agreed to in Senate: Passed Senate without amendment by Unanimous Consent.', '17000')
 
-function open(bill, { actions, latest = actions[0], complete = true, text }) {
-  Object.assign(record, { latest, actions, complete, texts: text ? [{ type: text }] : [] })
+function open(bill, { actions, latest = actions[0], count = actions.length, text }) {
+  Object.assign(record, { latest, actions, count, texts: text ? [{ type: text }] : [] })
   return render(
     <HelmetProvider>
       <MemoryRouter initialEntries={[`/bill/${bill}`]}><Routes><Route path="/bill/:congress/:billType/:number" element={<BillDetail />} /></Routes></MemoryRouter>
@@ -62,11 +62,11 @@ it.each([
 })
 
 it('waits for nobody when Congress.gov did not send every step', async () => {
-  open('119/hr/5362', { actions: [step('Presented to President.', '28000'), senate, house], complete: false })
+  open('119/hr/5362', { actions: [step('Presented to President.', '28000'), senate, house], count: 9 })
   await screen.findByText('Passed House and Senate')
   cleanup()
   // H.R. 1043 is a law, and neither its steps nor its texts came.
-  open('119/hr/1043', { actions: [], latest: step('By Senator Lee from Committee on Energy and Natural Resources filed written report. Report No. 119-109.'), complete: false })
+  open('119/hr/1043', { actions: [], latest: step('By Senator Lee from Committee on Energy and Natural Resources filed written report. Report No. 119-109.'), count: 29 })
   await screen.findByText('Report filed')
 })
 

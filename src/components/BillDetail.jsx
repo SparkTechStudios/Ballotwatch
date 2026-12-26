@@ -101,7 +101,7 @@ function BillDetail() {
 
   const [bill, setBill] = useState(null)
   const [textVersions, setTextVersions] = useState([])
-  const [{ actions, complete: haveAllActions }, setActions] = useState({ actions: [], complete: false })
+  const [{ actions, count }, setActions] = useState({ actions: [], count: 0 })
   const [{ cosponsors, complete: haveAllCosponsors }, setCosponsors] = useState({ cosponsors: [], complete: true })
   const [committees, setCommittees] = useState([])
   const [loading, setLoading] = useState(true)
@@ -213,7 +213,7 @@ function BillDetail() {
     if (!bill) return { label: 'Loading', cls: 'status-progress' }
     const type = billType.toLowerCase()
     const { status, next } = billStanding({
-      type, lastAction: bill.latestAction, actions, hasAllActions: haveAllActions,
+      type, lastAction: bill.latestAction?.text, countInBill: bill.actions?.count, actions, count,
       isEnrolled: textVersions.some((text) => text.type === 'Enrolled Bill'), isOver: Number(congress) < seatedCongress,
     })
     const { label, cls, term } = STATUS[status]

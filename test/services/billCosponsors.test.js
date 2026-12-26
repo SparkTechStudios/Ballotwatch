@@ -45,16 +45,13 @@ describe('getBillCosponsors', () => {
   })
 })
 
-// "Awaiting President" is only true when no later step is missing.
 describe('getBillActions', () => {
-  it('says whether these are all the steps', async () => {
+  it('says how many steps there are, also when not all of them came', async () => {
     const actions = [{ text: 'Presented to President.' }, { text: 'Introduced in House' }]
-    get.mockResolvedValueOnce({ data: { actions, pagination: { count: 2 } } })
-    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions, complete: true })
-    expect(get).toHaveBeenCalledWith('/bill/119/hr/1/actions', { params: { limit: 250 } })
     get.mockResolvedValueOnce({ data: { actions, pagination: { count: 3 } } })
-    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions, complete: false })
+    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions, count: 3 })
+    expect(get).toHaveBeenCalledWith('/bill/119/hr/1/actions', { params: { limit: 250 } })
     get.mockRejectedValueOnce(new Error('504'))
-    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions: [], complete: false })
+    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions: [], count: 0 })
   })
 })

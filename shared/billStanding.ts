@@ -10,7 +10,6 @@ export type BillStatus =
 /** One official step, as Congress.gov lists them, newest first. The Library of Congress gives the decisions a number. */
 export interface BillAction {
   text?: string | null;
-  actionDate?: string | null;
   actionCode?: string | null;
 }
 
@@ -68,37 +67,38 @@ function votedBy(action: BillAction): Chamber | null {
  * `isEnrolled`: there is a text called "Enrolled Bill", which is what both chambers passed, word for word. Without one, the
  * second chamber has changed the bill, or that text is still to come.
  */
-function statusOf(lastAction: Text, actions: BillAction[], isEnrolled: boolean): BillStatus {
-  const last = lastActionStatus(lastAction);
-  if (last === 'law' || actions.some(({ text }) => lastActionStatus(text) === 'law')) return 'law';
+function statusOf(latest: Text, actions: BillAction[], isEnrolled: boolean): BillStatus {
+  const last = lastActionStatus(latest);
+  const steps = [{ text: latest }, ...actions];
+  if (steps.some(({ text }) => lastActionStatus(text) === 'law')) return 'law';
   // It stays vetoed until both chambers have passed it again. The record calls it a law on that day.
-  if (actions.some(({ text, actionCode }) => actionCode === '31000' || words(text)('vetoed by president'))) return 'vetoed';
-  if (words(lastAction)('presented to president')) return 'both';
-  if (deriveLegislativeStage(lastAction) === 'dead') return 'failed';
+  if (steps.some(({ text }) => words(text)('vetoed by president'))) return 'vetoed';
+  if (words(latest)('presented to president')) return 'both';
+  if (deriveLegislativeStage(latest) === 'dead') return 'failed';
   if (last === 'both' || isEnrolled) return 'both';
   if (last === 'passedHouse' || last === 'passedSenate') return last;
   // Referral to the second chamber does not undo passage in the first.
   const chamber = actions.map(passedBy).find(Boolean);
   if (chamber) return chamber === 'House' ? 'passedHouse' : 'passedSenate';
   // The last step can be a hearing on a bill that has left the committee.
-  return last === 'committee' && actions.map(isInCommittee).find((is) => is !== null) === false ? 'progress' : last;
+  return last === 'committee' && steps.map(isInCommittee).find((is) => is !== null) === false ? 'progress' : last;
 }
 
 /**
  * A bill's status, and who has to act now: a chamber that has not voted yet, or has to vote again because the second one has
  * changed the bill, or the President. That takes every step, because one that is missing can be the very step that comes
  * next, and a Congress that is not over (`isOver`). `type` is hr, s, hjres, sres and so on.
+ *
+ * The bill, with its last action, and its steps come in answers of their own, and one can be older. Congress.gov says in both
+ * how many steps there were: `countInBill` and `count`. After a vote the last action can also be ahead of the steps, as with
+ * H.R. 3164 in the files of December 26, 2026.
  */
-export function billStanding({ type, lastAction, actions, hasAllActions, isEnrolled, isOver }: {
-  type: string; lastAction: BillAction | null | undefined; actions: BillAction[]; hasAllActions: boolean; isEnrolled: boolean; isOver: boolean;
+export function billStanding({ type, lastAction, countInBill, actions, count, isEnrolled, isOver }: {
+  type: string; lastAction: Text; countInBill?: number; actions: BillAction[]; count: number; isEnrolled: boolean; isOver: boolean;
 }): { status: BillStatus; next: Chamber | 'President' | null } {
-  // The two come in answers of their own, and one can be older. The steps are not when they know the last action, by its words
-  // and its day: S. 4668 has the same words on October 5 and on December 21, and the votes that decided are between them.
-  const areNewer = !lastAction?.text
-    || actions.some(({ text, actionDate }) => text?.trim() === lastAction.text?.trim() && actionDate === lastAction.actionDate);
-  const latest = (areNewer && actions[0]?.text) || lastAction?.text;
+  const latest = (count > (countInBill ?? 0) && actions[0]?.text) || lastAction;
+  const hasEveryStep = actions.length === count && count === countInBill && actions.some(({ text }) => text?.trim() === lastAction?.trim());
   const known = statusOf(latest, actions, isEnrolled);
-  const hasEveryStep = hasAllActions && areNewer;
   const status = known === 'reportFiled' && hasEveryStep ? 'progress' : known;
   const said = (next: Chamber | 'President' | null) => ({ status, next });
   if (!hasEveryStep || isOver || ['hres', 'sres'].includes(type)) return said(null);

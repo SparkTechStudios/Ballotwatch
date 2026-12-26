@@ -749,11 +749,10 @@ export const getBillActions = async (congress, billType, billNumber) => {
   try {
     // Congress.gov gives 20 unless asked for more. No bill of the 119th Congress has more than 114.
     const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: PER_REQUEST } })
-    const actions = data.actions || []
-    return { actions, complete: actions.length === data.pagination?.count }
+    return { actions: data.actions || [], count: data.pagination?.count ?? 0 }
   } catch (error) {
     console.error('Error fetching bill actions:', error)
-    return { actions: [], complete: false }
+    return { actions: [], count: 0 }
   }
 }
 
