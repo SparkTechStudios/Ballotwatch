@@ -42,8 +42,8 @@ export function PrivacyText({ H = 'h2' }) {
               advertising cookies.
             </li>
             <li>
-              An account stores your email address, a hash of your password, and what you make with it: the members and
-              bills you follow in the iPhone app, and API keys.
+              An account stores your email address, a hash of your password if you use one, and what you make with it:
+              the members and bills you follow in the iPhone app, and API keys.
             </li>
             <li>
               <strong>Tell your rep messages are never sent to or stored by us.</strong> You write the text in your
@@ -99,7 +99,8 @@ export function PrivacyText({ H = 'h2' }) {
             district map, the shutdown tracker, campaign-finance comparison and AI Congress) and for an API
             key. Member profiles, record cards, bills, votes, the representative lookup and the iPhone app don’t need one. Accounts are handled by Supabase
             Auth. It stores your email address and a hash of your password, never the password itself, and we keep a
-            profile record linked to it. If you ask to reset your password, a one-time link is emailed to your
+            profile record linked to it. If you sign up with Google, where it is offered, there is no password: Google
+            gives us your email address, name and profile picture, and we keep the day you agreed to the terms. If you ask to reset your password, a one-time link is emailed to your
             account address. Your signed-in session is kept in your browser’s local storage.
           </p>
           {SHOW_BRIEFINGS && (
@@ -144,8 +145,9 @@ export function PrivacyText({ H = 'h2' }) {
         <div className="ip-inner">
           <H>The iPhone App</H>
           <p>
-            In the app, your iPhone sends a ZIP code to Zippopotam.us, and a street address or, when you choose “Use my
-            location” and allow it, your location to the U.S. Census Bureau’s public geocoder. None of them goes through{' '}
+            In the app, your iPhone sends a ZIP code to Zippopotam.us (older versions send it to the U.S. Census
+            Bureau), and a street address or, when you choose “Use my location” and allow it, your location to the
+            Census Bureau’s public geocoder. None of them goes through{' '}
             {BRAND.name}’s servers. The address you typed, your state and district, and the members and bills you follow
             are kept on your iPhone, and deleting the app removes them. If you sign in, the members and bills you follow
             are also stored with your account, so they appear on your other devices. The app contains no analytics.
@@ -206,8 +208,8 @@ export function PrivacyText({ H = 'h2' }) {
             The public API and MCP server work without a key. To enforce rate limits, we compute a keyed hash of the
             caller’s IP address (a salted HMAC, so the address can’t be recovered from it) and keep short-lived
             counters. For API requests without a key we log the endpoint path, the response status and time, and that
-            hashed IP. For requests with a key we log the same details against the key instead. We store API keys
-            only as a one-way hash.
+            hashed IP. For requests with a key we log the same details against the key instead. We store an
+            API key only as a one-way hash, with its first 12 characters so that you can tell your keys apart.
           </p>
           <p>
             Like any website, our hosting provider (Vercel) and database provider (Supabase) process standard request

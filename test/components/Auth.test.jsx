@@ -354,7 +354,7 @@ describe('Auth: agreeing to the terms', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
     expect(auth.signInWithGoogle).not.toHaveBeenCalled()
     agree()
-    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledExactlyOnceWith('/my-representative', { agreed: true }))
     expect(auth.signUp).not.toHaveBeenCalled()
   })
 })
@@ -384,7 +384,7 @@ describe('Auth: Google provider gating', () => {
     expect(fetch).toHaveBeenCalledWith('https://proj.supabase.co/auth/v1/settings', { headers: { apikey: 'anon-key' } })
     fireEvent.click(btn)
     expect((await screen.findByRole('alert')).textContent).toBe('Provider is not enabled')
-    expect(auth.signInWithGoogle).toHaveBeenCalledWith('/map')
+    expect(auth.signInWithGoogle).toHaveBeenCalledWith('/map', { agreed: false })
   })
 
   it('never calls the settings endpoint without Supabase config', async () => {

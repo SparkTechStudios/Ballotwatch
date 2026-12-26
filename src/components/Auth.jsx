@@ -95,6 +95,8 @@ function Auth() {
   }
 
   // An account is made only after its reader has seen the terms and agreed.
+  // "Continue with Google" under Sign in can turn out to be a new account:
+  // AuthCallback.jsx asks then.
   const handleSubmit = (e) => {
     e.preventDefault()
     if (mode === 'signup') setAgreeing('form')
@@ -103,7 +105,7 @@ function Auth() {
 
   const agree = () => {
     setAgreeing('')
-    if (agreeing === 'google') handleGoogleSignIn()
+    if (agreeing === 'google') handleGoogleSignIn(true)
     else send()
   }
 
@@ -155,13 +157,13 @@ function Auth() {
     }
   }
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (agreed = false) => {
     setError('')
     setMessage('')
     setLoading('google')
 
     try {
-      const { error } = await signInWithGoogle(nextPath)
+      const { error } = await signInWithGoogle(nextPath, { agreed })
       if (error) {
         setError(friendlyAuthError(error))
         setLoading('')

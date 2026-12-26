@@ -7,13 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before a Google sign-up.
+- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before a Google sign-up. "Continue with Google" under Sign in can turn out to be a new account: then the same sheet comes when Google returns, the account counts as signed out until its owner agrees, and "Cancel" deletes it.
 - The privacy notice has a section on the iPhone app: what it sends, what it keeps on the phone and what it stores with an account.
 - The plain-text view of both pages (`Accept: text/markdown`) and the served page carry the date of the last change. The iPhone app will show that text before an account is made.
 
 ### Fixed
 
 - Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
+- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, and that we keep the first 12 characters of an API key beside its hash.
 
 ## [0.16.1.1] - 2026-12-25
 

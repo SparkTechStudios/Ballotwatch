@@ -10,6 +10,7 @@ const sb = vi.hoisted(() => ({
   getSession: null,
   signOut: null,
   signUp: null,
+  signInWithOAuth: null,
   resetPasswordForEmail: null,
   updateUser: null,
   profile: null,
@@ -26,6 +27,7 @@ vi.mock('../../src/lib/supabase', () => ({
       },
       signOut: (...a) => sb.signOut(...a),
       signUp: (...a) => sb.signUp(...a),
+      signInWithOAuth: (...a) => sb.signInWithOAuth(...a),
       resetPasswordForEmail: (...a) => sb.resetPasswordForEmail(...a),
       updateUser: (...a) => sb.updateUser(...a),
     },
@@ -62,6 +64,20 @@ afterEach(() => {
 })
 
 describe('AuthProvider', () => {
+  // Value: protects=an account that Google made being of use only to somebody who agreed to the terms;
+  //   fails_when=closing the tab instead of agreeing leaves the reader signed in; why_new=Google makes the account first; seam=the Supabase client
+  it('takes a Google account for signed in only once its owner has agreed to the terms', async () => {
+    const google = (user_metadata) => ({ user: { id: 'g1', app_metadata: { provider: 'google' }, user_metadata } })
+    sb.getSession.mockResolvedValue({ data: { session: google({}) } })
+    renderProvider()
+    await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('signed-out'))
+    expect(api.session).toBeNull()
+    act(() => sb.listener('TOKEN_REFRESHED', google({})))
+    expect(screen.getByTestId('state').textContent).toBe('signed-out')
+    act(() => sb.listener('USER_UPDATED', google({ agreed_to_terms: '2026-12-26T10:00:00Z' })))
+    expect(screen.getByTestId('state').textContent).toBe('user:g1')
+  })
+
   it('stops loading once the session resolves, without waiting for the profile', async () => {
     sb.getSession.mockResolvedValue({ data: { session: { user: { id: 'u1' } } } })
     renderProvider()
@@ -174,5 +190,15 @@ describe('AuthProvider', () => {
     await act(async () => { saved = await api.updatePassword('better-secret') })
     expect(sb.updateUser).toHaveBeenCalledWith({ password: 'better-secret' })
     expect(saved.error).toEqual({ message: 'Auth session missing!' })
+  })
+
+  it('tells the page Google returns to whether the terms were agreed to on the way out', async () => {
+    sb.getSession.mockResolvedValue({ data: { session: null } })
+    sb.signInWithOAuth = vi.fn().mockResolvedValue({ data: {}, error: null })
+    renderProvider()
+    await waitFor(() => expect(screen.getByTestId('state').textContent).toBe('signed-out'))
+    await api.signInWithGoogle('/map')
+    await api.signInWithGoogle('/map', { agreed: true })
+    expect(sb.signInWithOAuth.mock.calls.map(([o]) => o.options.redirectTo.split('/auth/callback')[1])).toEqual(['?next=%2Fmap', '?next=%2Fmap&agreed=1'])
   })
 })
