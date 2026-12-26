@@ -118,7 +118,7 @@ interface Counted {
   countIncludingWithdrawnCosponsors?: number;
 }
 
-/** Whether that is the list we got. A server that is behind can still have the one from before, without a member, or without the day one withdrew. For 78 lists in December 2026 both numbers were exact. */
+/** Whether that is the list we got. A server that is behind can still have the one from before, without a member, or without the day one withdrew. For all 77 lists looked at in December 2026 both numbers were exact. */
 function addsUp(rows: Array<CommitteeItem | CosponsorItem>, says: Counted = {}): boolean {
   const active = rows.filter((row) => !(row as CosponsorItem).sponsorshipWithdrawnDate).length;
   return (says.count ?? active) === active && (says.countIncludingWithdrawnCosponsors ?? rows.length) === rows.length;
