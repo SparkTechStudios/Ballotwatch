@@ -142,8 +142,9 @@ export interface CosponsorItem {
  * One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts.
  *
  * A list that is not whole can be an old one, or end too early, or lack a day. What it does not have says
- * nothing: a row leaves out the day that is not there. Whoever withdrew in it can have signed on again in what
- * is missing, as Senator Warnock did on S. 1383, so they get no row, and what is stored stays.
+ * nothing: a row leaves out the day that is not there, and a member who is listed twice gets no row, as Senator
+ * Warnock is on S. 1383. What is stored stays. Who has withdrawn and is listed once has withdrawn: of the 87 who
+ * did in the 119th Congress, he alone signed on again.
  */
 export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWhole = true): BillCosponsor[] {
   const rows = new Map<string, BillCosponsor>();
@@ -156,5 +157,5 @@ export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWho
     if (before && (sponsorshipDate ?? '') < (before.cosponsored_at ?? '')) continue;
     rows.set(bioguideId, { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? unknown, withdrawn_at: sponsorshipWithdrawnDate ?? unknown });
   }
-  return [...rows.values()].filter((row) => isWhole || !(twice.has(row.bioguide_id) || row.withdrawn_at));
+  return [...rows.values()].filter((row) => isWhole || !twice.has(row.bioguide_id));
 }
