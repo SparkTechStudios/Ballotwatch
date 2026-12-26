@@ -14,7 +14,7 @@ function query(table) {
     lte() { return q },
     order() { return q },
     range() { return q },
-    single() { return Promise.resolve(db.tables[table]?.single ?? { data: null, error: null }) },
+    maybeSingle() { return Promise.resolve(db.tables[table]?.single ?? { data: null, error: null }) },
     maybeSingle() { return Promise.resolve({ data: { value: '2026-12-06T11:14:21.207Z' }, error: null }) },
     insert() { return { then: (r) => { r({ error: null }); return { catch() {} } } } },
     then(resolve, reject) {

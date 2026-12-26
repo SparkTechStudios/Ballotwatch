@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Votes on amendments in the Senate say what was asked: "On the Amendment S.Amdt. 6758". The Senate puts the number in a tag of its own, and the import lost the whole question with it, on 173 votes. The next nightly import fills them in, and from then on follows every correction in the Senate's list.
 - Descriptions of Senate votes have "&" where they had "&amp;".
+- In the API, a member, their totals and their votes answer 500 when the database fails for a moment. They said that there was no such member.
 
 ## [0.16.5.0] - 2026-12-26
 
