@@ -65,6 +65,18 @@ describe('GET /api/explain', () => {
     expect(await getOrCreateExplanation('119-hr-12', { allowGenerate: false })).toEqual({ status: 'unavailable', reason: 'not_cached' })
   })
 
+  it('says when it was written from the official summary, and replaces one written from anything else', async () => {
+    db.responses.bill_explanations = { data: { ...row, source_kind: 'crs-summary' } }
+    db.responses.bills = { data: { id: '119-hr-12', title: row.bill_title, crs_summary: null } }
+    expect((await (await get('bill=119-hr-12', '9.9.9.12')).json()).explanation).toMatchObject({ written_by: 'AI, from the official summary', source: { kind: 'crs-summary' } })
+    db.reset()
+    db.responses.bill_explanations = [{ data: { ...row, source_kind: 'title' } }, { data: { ...row, source_kind: 'title' } }, { count: 3 }, { data: null, error: null }]
+    db.responses.bills = { data: { id: '119-hr-12', title: row.bill_title, crs_summary: null } }
+    explainBill.mockResolvedValue({ status: 'ok', row, usage: [] })
+    expect((await (await get('bill=119-hr-12', '9.9.9.12')).json()).explanation).toMatchObject({ written_by: 'AI, from the official text', source: { kind: 'bill-text' } })
+    expect(explainBill).toHaveBeenCalledTimes(1)
+  })
+
   it('stops writing new ones at the site-wide daily cap', async () => {
     db.responses.bill_explanations = [{ data: null }, { data: null }, { count: 500 }]
     db.responses.bills = { data: { id: '119-hr-15', title: 'T', crs_summary: null } }
@@ -81,6 +93,20 @@ describe('GET /api/explain', () => {
     expect(res.headers.get('cache-control')).toBe('no-store')
     expect(await res.json()).toEqual({ status: 'unavailable', bill: '119-hr-16' })
     expect(explainBill).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the second look at the cache', [{ data: null }, { data: null, error: { message: 'timeout' } }]],
+    ['the count of the day', [{ data: null }, { data: null }, { count: null, error: { message: 'timeout' } }]],
+  ])('answers, and lets nobody keep it, when %s fails', async (_, answers) => {
+    db.responses.bill_explanations = answers
+    db.responses.bills = { data: { id: '119-hr-19', title: 'T', crs_summary: null } }
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await get('bill=119-hr-19', '9.9.9.13')
+    expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
+    expect(await res.json()).toEqual({ status: 'unavailable', bill: '119-hr-19' })
+    expect(explainBill).not.toHaveBeenCalled()
+    quiet.mockRestore()
   })
 
   it('never says that a bill does not exist because it could not be read', async () => {

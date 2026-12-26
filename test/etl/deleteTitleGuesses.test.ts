@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import type { PGlite } from '@electric-sql/pglite'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { parseArgs, restoreGuesses, saveGuesses } from '../../etl/deleteTitleGuesses'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { KINDS, parseArgs, restoreGuesses, saveGuesses } from '../../etl/deleteTitleGuesses'
 import { EXPLAINER_MODEL, EXPLAINER_PROMPT_VERSION } from '../../shared/billExplainer.js'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
 
@@ -48,8 +48,9 @@ describe.each([
   let sent: Sent[]
   beforeAll(async () => { db = await openDatabase(); await db.exec(TABLES) }, DATABASE_START)
   afterAll(() => db.close())
-  beforeEach(async () => { folder = mkdtempSync(join(tmpdir(), 'title-guesses-')); await db.exec(FILL) })
-  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+  // The real numbers are in the test below this one. Two pages are enough to see what goes and what stays.
+  beforeEach(async () => { folder = mkdtempSync(join(tmpdir(), 'title-guesses-')); vi.spyOn(KINDS[name], 'agreed').mockReturnValue([N, N]); await db.exec(FILL) })
+  afterEach(() => { rmSync(folder, { recursive: true, force: true }); vi.restoreAllMocks() })
 
   /** Everything but the time of the last change, which the trigger moves. */
   const rows = async () => (await query(db, `SELECT * FROM ${table} ORDER BY 1, 2`)).map(({ updated_at, ...row }) => row)
@@ -62,10 +63,15 @@ describe.each([
   const sql = () => readFileSync(file('.sql'), 'utf8')
   const restore = (write: boolean, copy = file('.json')) => said((log) => restoreGuesses({ db: client(), name, file: copy, write, log }))
 
-  it('only looks unless a folder is named, and saves no number that was not expected', async () => {
+  /** One guess less, in the way the deletion itself takes it. */
+  const without = (id: string) => (name === 'summaries' ? `UPDATE bills SET summary = NULL WHERE id = '${id}'` : `DELETE FROM bill_explanations WHERE bill_key = '${id}' AND model = 'gpt-4o-mini'`)
+
+  it('only looks unless a folder is named, and saves no number that was not expected or not agreed to', async () => {
     const look = await said((log) => saveGuesses({ db: client(), name, log }))
     expect(look).toMatchObject({ code: 0, text: expect.stringContaining(`${N} ${name} guessed from a title.`) })
-    expect(await save(N - 1)).toMatchObject({ code: 1, text: expect.stringContaining(`REFUSED: ${N - 1} were expected. Find out why there are ${N}`) })
+    expect(await save(N - 1)).toMatchObject({ code: 1, text: expect.stringContaining(`REFUSED: ${N - 1} were expected, and the owner agreed to ${N}. Find out why there are ${N}`) })
+    await db.exec(without('119-hr-7'))
+    expect(await save(N - 1)).toMatchObject({ code: 1, text: expect.stringContaining(`the owner agreed to ${N}. Find out why there are ${N - 1}`) })
     expect(readdirSync(folder)).toEqual([])
   })
 
@@ -92,14 +98,34 @@ describe.each([
   it.each([
     ['a text was changed', () => `UPDATE ${table} SET ${text} = ${text} || '!' WHERE ${key} = '119-hr-7'${name === 'explanations' ? " AND model = 'gpt-4o-mini'" : ''}`],
     ['one was added', () => (name === 'summaries' ? `UPDATE bills SET summary = 'New.' WHERE id = '119-hr-${N + 2}'` : `INSERT INTO bill_explanations (bill_key, model, prompt_version, explanation, paragraphs) VALUES ('119-hr-9999', 'gpt-4o-mini', 2, 'New.', '[]')`)],
-    ['one went away', () => (name === 'summaries' ? `UPDATE bills SET summary = NULL WHERE id = '119-hr-7'` : `DELETE FROM bill_explanations WHERE bill_key = '119-hr-7' AND model = 'gpt-4o-mini'`)],
+    ['one went away', () => without('119-hr-7')],
     ['a paragraph or a second text changed', () => (name === 'summaries' ? `UPDATE bills SET summary = upper(summary) WHERE id = '107-hr-8'` : `UPDATE bill_explanations SET paragraphs = '["Other."]' WHERE bill_key = '119-hr-8' AND model = 'gpt-4o-mini'`)],
     ['a source was added', () => (name === 'summaries' ? `UPDATE bills SET summary = '' WHERE id = '119-hr-9'` : `UPDATE bill_explanations SET source_kind = 'bill-text' WHERE bill_key = '119-hr-9' AND model = 'gpt-4o-mini'`)],
-  ])('deletes nothing when %s after the copy', async (_what, change) => {
+    // What reads the same when the values are only strung together.
+    ...(name === 'summaries' ? [
+      ['a text moved into the key', () => `UPDATE bills SET id = id || E'\\n' || split_part(summary, E'\\n', 1), summary = split_part(summary, E'\\n', 2) WHERE id = '119-hr-7'`],
+    ] : [
+      ['a missing title became an empty one', () => `UPDATE bill_explanations SET bill_title = '' WHERE bill_key = '119-hr-50' AND model = 'gpt-4o-mini'`],
+      ['two paragraphs became one', () => `UPDATE bill_explanations SET paragraphs = jsonb_build_array(paragraphs->>0 || E'\\n' || (paragraphs->>1)) WHERE bill_key = '119-hr-8' AND model = 'gpt-4o-mini'`],
+      ['a date moved by a microsecond', () => `UPDATE bill_explanations SET created_at = created_at + interval '1 microsecond' WHERE bill_key = '119-hr-8' AND model = 'gpt-4o-mini'`],
+      ['a column was added', () => `ALTER TABLE bill_explanations ADD COLUMN note TEXT`, () => `ALTER TABLE bill_explanations DROP COLUMN note`],
+    ] as [string, () => string, (() => string)?][]),
+  ] as [string, () => string, (() => string)?][])('deletes nothing when %s after the copy', async (_what, change, undo) => {
     await save(N)
     await db.exec(change())
     const was = await rows()
     await expect(db.exec(sql())).rejects.toThrow('The table does not hold what the copy holds. Nothing was deleted.')
+    expect(await rows()).toEqual(was)
+    if (undo) await db.exec(undo())
+  })
+
+  it('knows every row again, whatever its key and the time zone of the session', async () => {
+    await db.exec(`UPDATE ${table} SET ${key} = ${key} || ' \u{1F3DB}' WHERE ${key} = '119-hr-7'; UPDATE ${table} SET ${key} = ${key} || ' \uFF21' WHERE ${key} = '119-hr-9'`)
+    const was = await rows()
+    await save(N)
+    await db.exec(`SET TIME ZONE 'America/New_York'; ${sql()}; RESET TIME ZONE`)
+    expect(await guesses()).toEqual([])
+    expect((await restore(true)).code).toBe(0)
     expect(await rows()).toEqual(was)
   })
 
@@ -121,6 +147,16 @@ describe.each([
       writeFileSync(file('.json'), content)
       await expect(restore(true)).rejects.toThrow('is not a copy of these that this script saved')
     }
+  })
+})
+
+describe('how many the owner agreed to', () => {
+  it('is what was counted, and what two imports a day can have added', () => {
+    const summaries = (at: string) => KINDS.summaries.agreed(new Date(at))
+    expect(summaries('2026-12-25T20:00:00Z')).toEqual([2443, 2443])
+    expect(summaries('2026-12-26T16:00:00Z')).toEqual([2443, 2543])
+    expect(summaries('2027-01-03T16:00:00Z')).toEqual([2443, 3343])
+    expect(KINDS.explanations.agreed(new Date('2027-01-03T16:00:00Z'))).toEqual([9394, 9394])
   })
 })
 

@@ -458,8 +458,8 @@ export function billMeta(b) {
 
 // Text by AI says so here too: a machine reads this field on its own.
 function billAbstract(b) {
-  if (b.crs_summary) return clampText(b.crs_summary, 500)
-  return b.explanation ? `${b.explanation.summary} ${explanationSourceLine(b.explanation.source)}` : undefined
+  if (!b.summary) return undefined
+  return b.summary_source === 'crs' ? clampText(b.summary, 500) : `${b.summary} ${explanationSourceLine(b.explanation.source)}`
 }
 
 export function billJsonLd(b) {

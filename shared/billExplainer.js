@@ -15,8 +15,10 @@
 //
 // So a new model or version takes every explanation off the site at once, with
 // the `summary` in the API and the place in search engines of the bill pages
-// that have nothing else (billGate). Write the new rows before it goes live:
-// run etl-backfill-explanations.yml from the branch that changes it.
+// that have nothing else (billGate). Write the new rows before it goes live,
+// for every Congress that has rows now: etl-backfill-explanations.yml, run from
+// the branch that changes it, writes only those in ETL_EXPLAIN_CONGRESSES, which
+// is the current Congress unless that is set.
 
 export const EXPLAINER_MODEL = 'gpt-5.4-mini'
 export const EXPLAINER_PROMPT_VERSION = 3

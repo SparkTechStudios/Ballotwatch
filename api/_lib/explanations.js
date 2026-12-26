@@ -44,7 +44,7 @@ export function explanationPayload(row) {
       date: row.source_date,
       url: row.source_url,
     },
-    written_by: 'AI, from the official text',
+    written_by: `AI, from the official ${row.source_kind === 'crs-summary' ? 'summary' : 'text'}`,
     model: EXPLAINER_MODEL,
     generated_at: row.created_at || null,
   }

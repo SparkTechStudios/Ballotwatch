@@ -329,8 +329,8 @@ export async function getBillPage(billId) {
   }
 
   const oneLiner = explanationSentence(bill, explanation)
-  const hasSummary = Boolean(bill.crs_summary || oneLiner)
-  const gate = billGate({ title: bill.title, hasVote: rollCalls.length > 0, hasSummary })
+  const summary = billSummary(bill, explanation)
+  const gate = billGate({ title: bill.title, hasVote: rollCalls.length > 0, hasSummary: Boolean(summary.summary) })
 
   return {
     kind: 'bill',
@@ -343,9 +343,9 @@ export async function getBillPage(billId) {
     legislative_stage: bill.legislative_stage,
     sponsor: bill.sponsor_bioguide_id ? { id: bill.sponsor_bioguide_id, name: bill.sponsor_name, party: bill.sponsor_party, state: bill.sponsor_state } : null,
     crs_summary: bill.crs_summary,
-    ...billSummary(bill, explanation),
+    ...summary,
     oneLiner,
-    // Written by AI from the bill's own text (shared/billExplainer.js).
+    // Written by AI from the source it names (shared/billExplainer.js).
     explanation: oneLiner
       ? { summary: oneLiner, paragraphs: (explanation.paragraphs || []).slice(1), keyPoints: explanation.key_points || [], source: { kind: explanation.source_kind, label: explanation.source_label, date: explanation.source_date, url: explanation.source_url } }
       : null,

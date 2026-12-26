@@ -16,8 +16,9 @@
  *   .json  every one of them, read back after it was written
  *   .sql   deletes exactly those, for `supabase db query --linked -f <file>`. It keeps
  *          every other writer out while it runs, compares the table with a fingerprint
- *          of the copy, and stops without a change when one letter differs. So nothing
- *          can go that is not in the copy, and either all of them go or none.
+ *          of the copy, and stops without a change when one letter or date differs. So
+ *          nothing can go that is not in the copy, and either all of them go or none.
+ * It writes neither when there are more or fewer than the owner agreed to.
  * With --restore --write it puts a copy back. A bill that has another text by then
  * keeps it, and the script says so and fails.
  *
@@ -45,12 +46,14 @@ interface Kind {
   table: string;
   key: string;
   columns: string;
+  /** How many the owner agreed to, from and to. Any other number is something else. */
+  agreed: (now: Date) => [number, number];
   /** Which rows are meant: for the API, and the same in SQL. */
   only: (query: any) => any;
   where: string;
-  /** Everything a row holds, as one text, in JavaScript and in SQL. */
-  text: (row: Row) => string;
-  textSql: string;
+  /** What goes: the key and every value that is lost, in JavaScript and in SQL. */
+  held: (row: Row) => Row;
+  heldSql: string;
   remove: string;
   /** What may be put back, and how. A text that is there is never written over. */
   isOne: (row: Row) => boolean;
@@ -62,15 +65,20 @@ const EMPTY = ['key_points', 'source_kind', 'source_label', 'source_date', 'sour
 const OLD = { model: 'gpt-4o-mini', prompt_version: 2 };
 const OLD_SQL = `model = '${OLD.model}' and prompt_version = ${OLD.prompt_version} and num_nonnulls(${EMPTY.join(', ')}) = 0`;
 
+/** Counted when December 25, 2026 ended (UTC). Until 0.16.4 is live an import adds up to 50, and there are at most two a day. */
+const COUNTED = { at: Date.UTC(2026, 11, 26), summaries: 2443, explanations: 9394 };
+const DAY = 24 * 60 * 60 * 1000;
+
 export const KINDS: Record<string, Kind> = {
   summaries: {
     table: 'bills',
     key: 'id',
     columns: 'id, title, summary',
+    agreed: (now) => [COUNTED.summaries, COUNTED.summaries + 100 * Math.max(0, Math.ceil((now.getTime() - COUNTED.at) / DAY))],
     only: (query) => query.not('summary', 'is', null),
     where: 'summary is not null',
-    text: (row) => `${row.id}\n${row.summary}`,
-    textSql: 'id || chr(10) || summary',
+    held: ({ id, summary }) => ({ id, summary }),
+    heldSql: "jsonb_build_object('id', id, 'summary', summary)",
     remove: 'update bills set summary = null where summary is not null',
     isOne: (row) => Boolean(row?.id && typeof row.summary === 'string'),
     async putBack(db, rows) {
@@ -86,10 +94,12 @@ export const KINDS: Record<string, Kind> = {
     table: 'bill_explanations',
     key: 'bill_key',
     columns: '*',
+    agreed: () => [COUNTED.explanations, COUNTED.explanations],
     only: (query) => EMPTY.reduce((q, column) => q.is(column, null), query.eq('model', OLD.model).eq('prompt_version', OLD.prompt_version)),
     where: OLD_SQL,
-    text: (row) => [row.bill_key, row.bill_title ?? '', row.explanation, ...row.paragraphs].join('\n'),
-    textSql: "concat_ws(chr(10), bill_key, coalesce(bill_title, ''), explanation, (select string_agg(p, chr(10) order by n) from jsonb_array_elements_text(paragraphs) with ordinality as part(p, n)))",
+    // The whole row goes, so the whole row counts, also a column added since.
+    held: (row) => row,
+    heldSql: 'to_jsonb(bill_explanations)',
     remove: `delete from bill_explanations where ${OLD_SQL}`,
     isOne: (row) => row?.model === OLD.model && row.prompt_version === OLD.prompt_version && EMPTY.every((c) => row[c] === null) && Boolean(row.bill_key && row.explanation) && Array.isArray(row.paragraphs),
     async putBack(db, rows) {
@@ -116,12 +126,24 @@ async function read(db: SupabaseClient, kind: Kind): Promise<Row[]> {
   }
 }
 
-const md5 = (text: string) => createHash('md5').update(text).digest('hex');
+/**
+ * A value as Postgres prints it in `jsonb`: short names first, a space after each comma
+ * and colon. JSON reads in one way only: nothing is not an empty text, and two
+ * paragraphs are not one with a line break in it.
+ */
+export function jsonb(value: any): string {
+  if (Array.isArray(value)) return `[${value.map(jsonb).join(', ')}]`;
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  const names = Object.keys(value).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  return `{${names.map((name) => `${JSON.stringify(name)}: ${jsonb(value[name])}`).join(', ')}}`;
+}
 
-/** "2443 9f86d0…": how many rows, and a hash of the hash of every row, in the order of their keys. */
+const md5 = (text: string) => createHash('md5').update(text).digest('hex');
+const text = (kind: Kind, row: Row) => jsonb(kind.held(row));
+
+/** "2443 9f86d0…": how many rows, and a hash of the hashes of all of them, sorted, so no order of keys matters. */
 export function fingerprint(kind: Kind, rows: Row[]): string {
-  const sorted = [...rows].sort((a, b) => (a[kind.key] < b[kind.key] ? -1 : 1));
-  return `${rows.length} ${md5(sorted.map((row) => md5(kind.text(row))).join(''))}`;
+  return `${rows.length} ${md5(rows.map((row) => md5(text(kind, row))).sort().join(''))}`;
 }
 
 /** One block, so one transaction. A write that has begun is waited for, at most ten seconds. */
@@ -131,9 +153,10 @@ do $$
 declare found text;
 begin
   set local lock_timeout = '10s';
+  set local timezone = 'UTC'; -- dates as the copy has them
   lock table ${kind.table} in share row exclusive mode;
-  select count(*) || ' ' || md5(string_agg(md5(${kind.textSql}), '' order by ${kind.key} collate "C"))
-    into found from ${kind.table} where ${kind.where};
+  select count(*) || ' ' || md5(string_agg(row_hash, '' order by row_hash collate "C"))
+    into found from (select md5(${kind.heldSql}::text) as row_hash from ${kind.table} where ${kind.where}) as rows_there;
   if found is distinct from '${fingerprint(kind, rows)}' then
     raise exception 'The table does not hold what the copy holds. Nothing was deleted. In the table: %', coalesce(found, 'none');
   end if;
@@ -165,8 +188,9 @@ export async function saveGuesses({ db, name, folder, expect, now = new Date(), 
     log('This was a look. No file was written.');
     return 0;
   }
-  if (rows.length !== expect) {
-    log(`REFUSED: ${expect} were expected. Find out why there are ${rows.length} before anything is deleted. No file was written.`);
+  const [least, most] = kind.agreed(now);
+  if (rows.length !== expect || rows.length < least || rows.length > most) {
+    log(`REFUSED: ${expect} were expected, and the owner agreed to ${least === most ? least : `${least} to ${most}`}. Find out why there are ${rows.length} before anything is deleted. No file was written.`);
     return 1;
   }
   const base = join(resolve(folder), `title-${name}-${now.toISOString().replace(/[:.]/g, '-')}`);
@@ -185,7 +209,11 @@ export async function restoreGuesses({ db, name, file, write, log = console.log 
   const saved = readCopy(kind, file);
   const compare = async () => {
     const there = new Map((await read(db, kind)).map((row) => [row[kind.key], row]));
-    const same = (row: Row) => kind.text(row) === kind.text(there.get(row[kind.key])!);
+    // The columns the copy has: one that was added to the table since says nothing about them.
+    const same = (row: Row) => {
+      const now = there.get(row[kind.key])!;
+      return text(kind, row) === text(kind, Object.fromEntries(Object.keys(row).map((column) => [column, now[column]])));
+    };
     return {
       missing: saved.filter((row) => !there.has(row[kind.key])),
       other: saved.filter((row) => there.has(row[kind.key]) && !same(row)).map((row) => row[kind.key]),

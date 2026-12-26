@@ -12,6 +12,14 @@ describe('OpenAPI spec is served unchanged', () => {
     expect(served).toBe(src)
   })
 
+  // The file says OpenAPI 3.1, which has no `nullable`: a client would refuse every null.
+  it('says "null" in the type where a value can be missing', () => {
+    const src = readFileSync(resolve(root, 'docs/api/openapi.yaml'), 'utf8')
+    expect(src).toMatch(/^openapi: 3\.1/)
+    expect(src).not.toContain('nullable')
+    for (const field of ['crs_summary', 'summary', 'bill_summary']) expect(src).toMatch(new RegExp(`^ +${field}:\\n +type: \\[string, "null"\\]`, 'm'))
+  })
+
   it('names every value of summary_source, and so does llms.txt', () => {
     const explained = (source_kind) => billSummary({ title: 'T' }, { explanation: 'It does this.', bill_title: 'T', source_kind }).summary_source
     const values = ['crs', ...['bill-text', 'bill-text-partial'].map(explained)]

@@ -46,7 +46,11 @@ const BILLS = [
   bill(5, { title: 'Example Act 5 of 2026' }), // renamed since it was explained
   bill(6),                                   // only an old explanation, written from the title
   bill(7),                                   // an explanation that names no source
+  bill(8),                                   // explained from the official summary: its text is not out yet
+  bill(9),                                   // a guess, stored next to the real ones
 ]
+// Every bill whose page explains it: 1 to 3 from the text, 8 from the official summary.
+const EXPLAINED = ['119-hr-1', '119-hr-2', '119-hr-3', '119-hr-8']
 const EXPLANATIONS = [
   explained(1),
   explained(2),
@@ -54,13 +58,15 @@ const EXPLANATIONS = [
   explained(5),
   explained(6, { model: 'gpt-4o-mini', prompt_version: 2, explanation: OLD_EXPLANATION, paragraphs: [OLD_EXPLANATION], source_kind: null }),
   explained(7, { source_kind: null, explanation: OLD_EXPLANATION, paragraphs: [OLD_EXPLANATION] }),
+  explained(8, { source_kind: 'crs-summary', source_label: 'Congressional Research Service summary', source_date: null, source_url: null }),
+  explained(9, { source_kind: 'title', explanation: OLD_EXPLANATION, paragraphs: [OLD_EXPLANATION] }),
 ]
 const NONE = { summary: null, summary_source: null }
 const EXPECTED = {
   '119-hr-1': { summary: 'What the official summary says.', summary_source: 'crs' },
   '119-hr-2': { summary: says(2), summary_source: 'ai-bill-text' },
   '119-hr-3': { summary: says(3), summary_source: 'ai-bill-text-partial' },
-  '119-hr-4': NONE, '119-hr-5': NONE, '119-hr-6': NONE, '119-hr-7': NONE,
+  '119-hr-4': NONE, '119-hr-5': NONE, '119-hr-6': NONE, '119-hr-7': NONE, '119-hr-8': NONE, '119-hr-9': NONE,
 }
 const IDS = Object.keys(EXPECTED)
 
@@ -164,7 +170,8 @@ describe.each(BOTH)('what a bill does, %s', (_, guess) => {
         expect(text).not.toContain(OLD_EXPLANATION)
         expect(text.includes('Official CRS summary')).toBe(id === '119-hr-1')
         // An explanation is headed as one, and says who wrote it from what.
-        expect(/written by ai from the/i.test(text.replace(/Plain-English explanations are written by AI from the/, ''))).toBe(['119-hr-1', '119-hr-2', '119-hr-3'].includes(id))
+        expect(/written by ai from the/i.test(text.replace(/Plain-English explanations are written by AI from the/, ''))).toBe(EXPLAINED.includes(id))
+        expect(text.includes('Written by AI from the official Congressional Research Service summary')).toBe(id === '119-hr-8')
       }
       const abstract = {
         '119-hr-1': 'What the official summary says.',
@@ -181,7 +188,7 @@ describe.each(BOTH)('what a bill does, %s', (_, guess) => {
     const indexable = {}
     for (const id of IDS) indexable[id] = (await getBillPage(id)).indexable
     // 5 was explained under its earlier title: that text is not shown, so it does not count.
-    expect(indexable).toEqual({ '119-hr-1': true, '119-hr-2': true, '119-hr-3': true, '119-hr-4': false, '119-hr-5': false, '119-hr-6': false, '119-hr-7': false })
+    expect(Object.keys(indexable).filter((id) => indexable[id])).toEqual(['119-hr-1', '119-hr-2', '119-hr-3'])
   })
 
   it('the share image, the share page and the description of the bill page, which name AI as the author', async () => {
@@ -208,10 +215,11 @@ describe.each(BOTH)('what a bill does, %s', (_, guess) => {
   it('MCP get_bill, explain_bill and fetch', async () => {
     for (const id of IDS) {
       const official = id === '119-hr-1' ? 'What the official summary says.' : null
-      const plain = EXPECTED[id].summary && says(id.split('-')[2])
+      const plain = EXPLAINED.includes(id) ? says(id.split('-')[2]) : null
       const answers = [await getBill({ id }), await explainBill({ id }), await fetchDocument({ id: `bill:${id}` })]
       expect(answers[0].official_summary).toBe(official)
       expect(answers[1]).toMatchObject({ official_summary: official, plain_english: plain ? { summary: plain } : null })
+      expect(answers[1].explained_from?.note.includes('Congressional Research Service summary') ?? false).toBe(id === '119-hr-8')
       expect(answers[2].text.includes('## In plain English')).toBe(Boolean(plain))
       expect(JSON.stringify(answers)).not.toContain(GUESS)
       expect(JSON.stringify(answers)).not.toContain(OLD_EXPLANATION)
@@ -234,6 +242,13 @@ describe('when the explanations cannot be read', () => {
     const { status, body } = await get(handler, url)
     expect(status).toBe(500)
     expect(body.error.code).toMatch(/_ERROR$/)
+  })
+
+  it('the API says that a bill does not exist only when it was looked for', async () => {
+    fill(null)
+    expect(await get(billHandler, '/api/v1/bills/119-hr-99999')).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } })
+    db.responses.bills = failed
+    expect(await get(billHandler, '/api/v1/bills/119-hr-2')).toMatchObject({ status: 500, body: { error: { code: 'QUERY_ERROR' } } })
   })
 
   it('a share page is not kept that says a bill has no summary, or does not exist', async () => {

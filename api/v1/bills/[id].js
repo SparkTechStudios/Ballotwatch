@@ -20,9 +20,13 @@ async function route(req) {
     .from('bills')
     .select('*')
     .eq('id', billId)
-    .single()
+    .maybeSingle()
 
-  if (error || !bill) {
+  if (error) {
+    logUsage(auth.key, `/v1/bills/${billId}`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch bill', 500, 'QUERY_ERROR')
+  }
+  if (!bill) {
     logUsage(auth.key, `/v1/bills/${billId}`, 'GET', 404, Date.now() - start)
     return errorResponse(`Bill not found: ${billId}`, 404, 'NOT_FOUND')
   }

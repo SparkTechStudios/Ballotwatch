@@ -8,22 +8,26 @@
 
 import { explanationMatchesBill } from './indexGate.js'
 
+// What AI read, in the words of source_kind (shared/billExplainer.js): the bill's
+// own text, whole, or the outline and opening of a long one. Or the official
+// summary, for a bill whose text is not out yet.
+const FROM_TEXT = new Set(['bill-text', 'bill-text-partial'])
+const SOURCES = new Set([...FROM_TEXT, 'crs-summary'])
+
 /**
  * The sentence a stored explanation opens with. Null when it was written for
- * another title than the bill has now, or names no source: then it is a guess.
+ * another title than the bill has now, or from anything else: then it is a guess.
  */
 export function explanationSentence(bill, row) {
-  if (!row?.explanation || !row.source_kind) return null
+  if (!row?.explanation || !SOURCES.has(row.source_kind)) return null
   return explanationMatchesBill({ explanationTitle: row.bill_title, oneLiner: row.explanation }, bill) ? row.explanation : null
 }
 
-// The bill's own text, whole, or the outline and opening of a long one.
-const FROM_TEXT = new Set(['bill-text', 'bill-text-partial'])
-
 /**
  * `summary` and who wrote it. `summary_source` is "crs" for the official
- * summary. AI text always starts with "ai-", then what the AI read, in the
- * words of source_kind (shared/billExplainer.js): "ai-bill-text".
+ * summary. AI text always starts with "ai-", then what the AI read:
+ * "ai-bill-text". What AI wrote from the official summary is an explanation
+ * on the bill's page, with that said next to it, and no summary of the bill.
  */
 export function billSummary(bill, row) {
   if (bill?.crs_summary) return { summary: bill.crs_summary, summary_source: 'crs' }
