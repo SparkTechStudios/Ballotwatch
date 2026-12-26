@@ -91,7 +91,7 @@ async function fetchCandidates(supabase: SupabaseClient, maxBills: number): Prom
       (from, to) =>
         supabase
           .from('bill_explanations')
-          .select('bill_key, bill_title, source_kind')
+          .select('bill_key, bill_title, source_kind, explanation')
           .eq('model', EXPLAINER_MODEL)
           .eq('prompt_version', EXPLAINER_PROMPT_VERSION)
           .order('bill_key', { ascending: true })
