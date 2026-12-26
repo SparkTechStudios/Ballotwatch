@@ -135,6 +135,13 @@ it('asks again for a bill that did not change, when it is told to, and says whet
   expect(Number.isInteger((await night()).dates.get('119-hr-1'))).toBe(false)
 })
 
+it('does not take an answer for whole that is older than the list: its server is behind', async () => {
+  for (const [day, whole] of [['2026-12-24', true], ['2026-12-25', false]] as const) {
+    expect(Number.isInteger((await night('2026-12-27', listOf(['HR', 1, day]))).dates.get('119-hr-1'))).toBe(whole)
+    memory.value = '{}'
+  }
+})
+
 // For the next night: a file with an older record of the bill must not take its place.
 it('says how new each record is, and which ones were not read whole', async () => {
   const read = async (day = '2026-12-26') => {
@@ -209,7 +216,7 @@ it.each([
   ['steps in another form', 'committees', (entry: any) => { entry.activities = { item: 'Referred To' } }, 0],
   ['an empty subcommittee', 'committees', (entry: any) => { entry.subcommittees = [null] }, 0],
 ])('loads the other bills when an answer has %s', async (_what, name, damage, left) => {
-  const list = listOf(['HR', 3, '2026-12-25'], ['HR', 5, '2026-12-25'])
+  const list = listOf(['HR', 3, '2026-12-25'], ['HR', 5, '2026-12-24'])
   api.damage = ['/bill/119/hr/3/' + name, damage]
   const { bills, routings, cosponsors, dates } = await night('2026-12-26', list)
   expect([bills.length, cosponsors.length]).toEqual([2, 4])

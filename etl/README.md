@@ -330,12 +330,13 @@ changes nothing. It never deletes a row either.
 Congress does correct its record: on December 18, 2025 H.R. 4935 got a cosponsor under
 another member's name. So at night a stored cosponsor or committee that is not in the
 bill's record in the files is a question to Congress.gov: step 7 below asks for that
-bill again, and when all of it was read and does not have the row either, `takeOut`
-logs the row whole and deletes it. One source alone can be a day late or lack
-something, so it is never enough. A bill the files do not have yet, or whose record
-cannot be read, is no question. If the files lack more than 50 rows at once, they are wrong and nothing
-is asked or deleted. A bill row is never deleted, and in the first days of a Congress
-the one before keeps what it has.
+bill again. When that is the same record (`updateDate`), read whole both times, and
+does not have the row either, `takeOut` logs the row whole and deletes it. If Congress
+changed the bill since the files were made, the row waits until they have caught up:
+it can be what is new. A bill the files do not have yet, or whose record there is not
+whole, is no question. If the files lack more than 50 rows at once, they are wrong and
+nothing is asked or deleted. A bill row is never deleted, and in the first days of a
+Congress the one before keeps what it has.
 
 Every change moves the date of a bill's record (`updateDate`): it did for all 327
 bills that changed between the files of December 25 and 26, 2026, and no date went

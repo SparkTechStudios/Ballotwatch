@@ -49,7 +49,8 @@ both and writes what differs. It fills gaps and corrects. It remembers how new t
 record of each bill was and never goes back to an older one. What changed since the
 files saw it comes from the Congress.gov API the same night
 (`etl/extractIntroducedBills.ts`). A cosponsor or a committee that Congress has taken
-off a bill goes when both the files and the API no longer have it.
+off a bill goes when the files and the API have the same record of the bill, and
+neither has it any more.
 
 Caveat: the day a committee got a bill is the day in Washington. A committee that
 only held a hearing on a bill is not listed. Bills of earlier Congresses have a
