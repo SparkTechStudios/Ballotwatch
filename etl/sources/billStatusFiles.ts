@@ -14,7 +14,7 @@ import { crc32, inflateRawSync } from 'node:zlib';
 import { deriveLegislativeStage } from '../../shared/legislativeStage.js';
 import { committeeRoutings, cosponsorRows } from '../billRows.js';
 import { xmlText } from '../clerkBallot.js';
-import type { BillCommitteeRouting, BillCosponsor } from '../types.js';
+import type { BillCosponsor } from '../types.js';
 import { generateBillId, retry, type BillType } from '../utils.js';
 
 /** What the files say about one bill. Null where they say nothing. */
@@ -29,7 +29,7 @@ export interface BillFacts {
   sponsor_state: string | null;
   legislative_stage: string;
   cosponsors: BillCosponsor[];
-  routings: BillCommitteeRouting[];
+  routings: ReturnType<typeof committeeRoutings>;
 }
 
 // The largest file, 35 MB, takes a few seconds.
@@ -174,7 +174,7 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
 
 class WrongFile extends Error {}
 
-/** A bill that cannot be read is left out. More than this, and it is the file, or its form is a new one. */
+/** A bill that cannot be read is left out. More than this in one file, and it is the file, or its form is a new one. */
 const MOST_UNREADABLE = 10;
 
 /**
@@ -182,6 +182,7 @@ const MOST_UNREADABLE = 10;
  * of those that cannot be read. Throws when the file cannot be the right one.
  */
 export function* billsIn(zip: Buffer, congress: number, type: BillType, unreadable: string[] = []): Generator<BillFacts> {
+  const before = unreadable.length;
   let read = 0;
   let bare = 0;
   for (const { name, xml } of unzip(zip)) {
@@ -191,7 +192,7 @@ export function* billsIn(zip: Buffer, congress: number, type: BillType, unreadab
     } catch (error) {
       const why = `${name}: ${(error as Error).message}`;
       if (error instanceof WrongFile) throw new Error(why);
-      if (unreadable.push(why) > MOST_UNREADABLE) throw new Error(`more than ${MOST_UNREADABLE} bills cannot be read, such as ${unreadable[0]}`);
+      if (unreadable.push(why) - before > MOST_UNREADABLE) throw new Error(`more than ${MOST_UNREADABLE} bills cannot be read, such as ${unreadable[before]}`);
       continue;
     }
     read += 1;

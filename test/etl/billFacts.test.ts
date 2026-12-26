@@ -260,6 +260,21 @@ describe('a night', () => {
     expect(await billRow('119-hr-3625')).toMatchObject(corrected)
   })
 
+  // H.R. 8875, 3164 and 4993 went from "Markup By" to "Reported By" between two days of files.
+  it('never takes a committee back a step because a file is older than our row', async () => {
+    const marked = bill('committees')
+    const step = (name: string, day: string) => (xml: string) => xml.replace('<name>Markup By</name>', `<name>${name}</name><date>${day}T15:00:00Z</date></item><item><name>Markup By</name>`)
+    const reported = step('Reported By', '2026-06-01')(marked)
+    const sentAgain = reported.replace('<name>Reported By</name>', '<name>Referred To</name><date>2026-07-01T15:00:00Z</date></item><item><name>Reported By</name>')
+    const last = async () => (await committeesOf('119-hr-3924')).find(([code, sub]) => code === 'HSII00' && !sub)
+    await fill(files({ hr: [marked] }))
+    expect(await last()).toEqual(['HSII00', null, '2025-06-11', 'markup'])
+    for (const [file, activity] of [[reported, 'reported_by'], [marked, 'reported_by'], [sentAgain, 'referred_to']] as const) {
+      await night(files({ hr: [file] }))
+      expect(await last()).toEqual(['HSII00', null, '2025-06-11', activity])
+    }
+  })
+
   it('writes nothing when nothing changed, and nothing in a dry run', async () => {
     await night(PUBLISHED, { dryRun: true })
     expect(writes()).toEqual([])

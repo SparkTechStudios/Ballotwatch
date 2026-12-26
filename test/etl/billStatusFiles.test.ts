@@ -26,7 +26,7 @@ describe('one bill', () => {
       ],
       routings: [{
         bill_id: '119-hr-3625', committee_code: 'HSFA00', committee_name: 'Foreign Affairs Committee', subcommittee_code: null, subcommittee_name: null,
-        chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to',
+        chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to', steps: ['referred_to'],
       }],
     })
   })
@@ -127,6 +127,11 @@ describe('a file', () => {
     expect(read(zipOf(cut, bill('ordinary')), unreadable)).toEqual(['119-hr-3625'])
     expect(unreadable).toEqual(['BILLSTATUS-1.xml: <bill> is never closed'])
     expect(() => read(zipOf(...Array(11).fill(cut)))).toThrow('more than 10 bills cannot be read, such as BILLSTATUS-1.xml')
+    // Six in one file and five in the next are few in each.
+    const both: string[] = []
+    read(zipOf(...Array(6).fill(cut)), both)
+    read(zipOf(...Array(5).fill(cut)), both)
+    expect(both).toHaveLength(11)
   })
 
   it.each([['a cosponsor', '<sponsorshipDate>2025-06-03<', '<sponsorshipDate>2026-02-31<'], ['a committee', /<activities>(\s*)<item>(\s*)<name>Referred To<\/name>(\s*)<date>[^<]*/, '<activities>$1<item>$2<name>Referred To</name>$3<date>2026-02-31T10:00:00Z'], ['the bill', '<introducedDate>2025-05-29<', '<introducedDate>soon<']])('leaves out a bill whose date for %s does not exist', (_, was, is) => {

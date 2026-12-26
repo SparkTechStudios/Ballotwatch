@@ -27,14 +27,14 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { extractRecentVotes, type VoteExtractReport } from './extractHouseVotes.js';
-import { extractIntroducedBills, listBills } from './extractIntroducedBills.js';
+import { extractIntroducedBills, listBills, type ListedBills } from './extractIntroducedBills.js';
 import { transformVoteData, validateTransformedData, getTransformStats } from './transform.js';
 import { loadToSupabase, checkTablesExist, getExistingCounts, mergeIntroducedBill } from './load.js';
 import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
 import { syncMemberTerms } from './memberTerms.js';
-import { syncBillFacts } from './billFacts.js';
+import { isNewCongress, syncBillFacts } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -378,42 +378,31 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     }
 
     // ===========================================
-    // BILL LIST PHASE
-    // ===========================================
-    // Congress.gov's own list of every bill, for the two phases after it. They
-    // are about the Congress that sits: the run in the night before noon on
-    // January 3 is the last one of the old Congress.
-    logger.info('=== BILL LIST PHASE ===');
-    const billCongress = getSeatedCongress(startTime);
-    const { bills: list, errors: listErrors } = await listBills(config, {
-      congress: billCongress,
-      deadline: timeLimitsOn() ? Math.min(Date.now() + BILL_LIST_BUDGET_MINUTES * 60_000, jobDeadline) : undefined,
-    });
-    result.errors.push(...listErrors.slice(0, 5));
-
-    // ===========================================
     // BILL FILES PHASE
     // ===========================================
-    // The facts of every bill of this Congress, from Congress's own bulk files
-    // (billFacts.ts). A failure is a warning: the next phase then asks
-    // Congress.gov as if there were no files, and the next run tries again.
-    logger.info('=== BILL FILES PHASE ===');
-    let inFiles: Set<string> | undefined;
-    try {
-      const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
-        auth: { autoRefreshToken: false, persistSession: false },
-      });
-      inFiles = await syncBillFacts(db, {
-        congress: billCongress,
-        list,
-        dryRun: config.dryRun,
-        deadline: timeLimitsOn() ? Math.min(Date.now() + BILL_FILES_BUDGET_MINUTES * 60_000, jobDeadline) : undefined,
-      });
-    } catch (filesError) {
-      const message = filesError instanceof Error ? filesError.message : String(filesError);
-      result.errors.push(`Bill files: ${message}`);
-      logger.warn(`Bill files not used: ${message}`);
-    }
+    // The facts of every bill of one Congress: Congress.gov's own list, and then
+    // Congress's bulk files (billFacts.ts). A failure is a warning: the next phase
+    // then asks Congress.gov as if there were no files, and the next run tries again.
+    const within = (minutes: number) => (timeLimitsOn() ? Math.min(Date.now() + minutes * 60_000, jobDeadline) : undefined);
+    const updateBills = async (congress: number): Promise<{ list: ListedBills; inFiles?: Set<string> }> => {
+      logger.info(`=== BILL FILES PHASE (Congress ${congress}) ===`);
+      const { bills: list, errors } = await listBills(config, { congress, deadline: within(BILL_LIST_BUDGET_MINUTES) });
+      result.errors.push(...errors.slice(0, 5));
+      try {
+        const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+        return { list, inFiles: await syncBillFacts(db, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) }) };
+      } catch (filesError) {
+        const message = filesError instanceof Error ? filesError.message : String(filesError);
+        result.errors.push(`Bill files: ${message}`);
+        logger.warn(`Bill files not used: ${message}`);
+        return { list };
+      }
+    };
+    // The Congress that sits: the run in the night before noon on January 3 is the last one of the old Congress.
+    const billCongress = getSeatedCongress(startTime);
+    const { list, inFiles } = await updateBills(billCongress);
 
     // ===========================================
     // INTRODUCED BILLS PHASE
@@ -493,6 +482,9 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         logger.error('Bills load failed, continuing', billsLoadError);
       }
     }
+
+    // The last bills of a Congress are signed in the weeks after it.
+    if (isNewCongress(billCongress, startTime)) await updateBills(billCongress - 1);
 
     // ===========================================
     // CRS SUMMARY PHASE

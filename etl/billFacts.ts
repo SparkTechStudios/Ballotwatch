@@ -25,8 +25,8 @@
  * would change far more than usual (reasonToStop).
  *
  * A new Congress starts without files, and the first ones hold few bills. That is
- * no error, and the old Congress is left alone. Its last bills become law in the
- * weeks after; `--congress 119` brings that one up to date, by hand.
+ * no error. In those weeks the last bills of the old Congress become law, so the
+ * nightly run goes on with that one too.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -135,7 +135,12 @@ function rowsOf(bill: BillFacts, stored: Stored, list?: ListedBills): Record<Tab
       legislative_stage: stage === 'unknown' && was ? null : stage,
     }],
     bill_cosponsors: cosponsors as unknown as Row[],
-    bill_committee_routings: routings as unknown as Row[],
+    bill_committee_routings: routings.map(({ steps, ...fields }) => {
+      const row = fields as unknown as Row;
+      // A file that does not know the last step we have is older than our row. Every row begins with a referral.
+      const had = stored.bill_committee_routings.get(keyOf('bill_committee_routings', row))?.activity_type;
+      return had && had !== 'referred_to' && !steps.includes(had) ? { ...row, activity_type: had } : row;
+    }),
   };
 }
 
@@ -214,6 +219,8 @@ export const leftToDo = (plan: Plan, stored: Stored) =>
 const DAY_MS = 86_400_000;
 // In January 2023 the files of the new Congress were there within eight days.
 const NEW_CONGRESS_DAYS = 60;
+/** The first weeks: its own files are missing or small, and the last bills of the Congress before become law. */
+export const isNewCongress = (congress: number, now: Date) => now.getTime() - Date.parse(congressFirstDay(congress)) <= NEW_CONGRESS_DAYS * DAY_MS;
 // A bill is in the files a day or two after it is introduced, at the latest.
 const SURELY_LISTED_DAYS = 14;
 /**
@@ -229,8 +236,7 @@ const MOST_GONE = 10;
 
 /** Why this plan cannot be right, or null. A plan with a reason is never written. */
 export function reasonToStop(plan: Plan, stored: Stored, { nightly, now }: { nightly: boolean; now: Date }): string | null {
-  const age = (now.getTime() - Date.parse(congressFirstDay(plan.congress))) / DAY_MS;
-  const newCongress = age <= NEW_CONGRESS_DAYS;
+  const newCongress = isNewCongress(plan.congress, now);
   if (!newCongress) {
     const longAgo = washingtonDate(new Date(now.getTime() - SURELY_LISTED_DAYS * DAY_MS));
     for (const type of BILL_TYPES) {
@@ -334,7 +340,7 @@ export async function syncBillFacts(
     `Bill files${dryRun ? ' (dry run)' : ''}: ${plan.read.size} bills read. Bills: ${counts(plan, 'bills')}. ` +
     `Cosponsors: ${counts(plan, 'bill_cosponsors')}. Committees: ${counts(plan, 'bill_committee_routings')}`,
   );
-  if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${some(plan.unreadable)}`);
+  if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${plan.unreadable.join('; ')}`);
   for (const table of ['bill_cosponsors', 'bill_committee_routings'] as const) {
     if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table])}`);
   }
@@ -368,7 +374,7 @@ export function reportPlan(plan: Plan, stored: Stored): string {
   }
   lines.push('');
   line(unknownCodes(plan).length, 'committees for the list of those without a line in our glossary (unknown_committee_codes)');
-  if (plan.unreadable.length) line(plan.unreadable.length, `bills that cannot be read, left as they are: ${some(plan.unreadable)}`);
+  if (plan.unreadable.length) line(plan.unreadable.length, `bills that cannot be read, left as they are: ${plan.unreadable.join('; ')}`);
   return lines.join('\n');
 }
 
