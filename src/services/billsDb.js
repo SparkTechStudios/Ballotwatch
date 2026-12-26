@@ -64,10 +64,11 @@ function mapRow(row) {
   }
 }
 
-// Detects bill-ID style queries like "S4214", "S. 4214", "hr-1234", or "h.r. 1"
-// and returns the canonical "${type}-${number}" fragment used in bills.id.
+// Detects bill-ID style queries like "S4214", "S. 4214", "hr-1234", "H.R. 1" or
+// "H. J. Res. 5" and returns the canonical "${type}-${number}" fragment used in
+// bills.id.
 function billIdPattern(query) {
-  const m = /^\s*([a-z]+)[\s.\-]*(\d+)\s*$/i.exec(query)
+  const m = /^(hr|s|hjres|sjres|hconres|sconres|hres|sres)(\d+)$/i.exec(query.replace(/[\s.-]/g, ''))
   if (!m) return null
   return `${m[1].toLowerCase()}-${m[2]}`
 }
@@ -128,10 +129,10 @@ export async function searchBillsInDb({
     const idMatch = billIdPattern(safe)
 
     if (idMatch) {
-      // Structured bill-ID search ("S 4214" → match %s-4214% in id) plus title
-      // fallback so a query like "S 1" still surfaces bills whose title
-      // happens to contain that string.
-      q = q.or(`title.ilike.%${safe}%,id.ilike.%${idMatch}%`)
+      // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
+      // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
+      // still surfaces bills whose title happens to contain that string.
+      q = q.or(`title.ilike.%${safe}%,id.ilike.%-${idMatch}`)
     } else if (/^\d+$/.test(safe)) {
       // Pure number — match either a number-anywhere-in-title or
       // "-{number}" suffix in id (the bill number portion).
@@ -148,6 +149,8 @@ export async function searchBillsInDb({
     } else {
       q = q.like('id', `${congress}-%`)
     }
+  } else if (billType) {
+    q = q.like('id', `%-${billType.toLowerCase()}-%`)
   }
 
   if (introducedFrom) {

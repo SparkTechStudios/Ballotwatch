@@ -93,15 +93,21 @@ function billChamber(bill) {
   return 'unknown'
 }
 
+// The live list moves while its parts are read, so a bill can come twice.
 const billKey = (bill) => `${bill.congress}-${String(bill.type).toLowerCase()}-${bill.number}`
+const onlyOnce = (bills) => {
+  const seen = new Set()
+  return bills.filter((bill) => !seen.has(billKey(bill)) && seen.add(billKey(bill)))
+}
 
 function BillsPage() {
   const navigate = useNavigate()
   const [bills, setBills] = useState([])
-  const [found, setFound] = useState(false) // the loaded bills are the answer to a search
+  const [found, setFound] = useState(null) // the words searched for, while the loaded bills are the answer to a search
   const [trendingBills, setTrendingBills] = useState([])
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
+  const [searchTry, setSearchTry] = useState(0) // "Try again" after a search that failed
   const [error, setError] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [defaultCongress, setDefaultCongress] = useState(null)
@@ -189,7 +195,7 @@ function BillsPage() {
         })
         if (!current()) return
         setBills(results)
-        setFound(true)
+        setFound(term)
         setHasMore(false)
         setOffset(results.length)
         setError(null)
@@ -202,7 +208,7 @@ function BillsPage() {
       }
     }, 300)
     return () => clearTimeout(handle)
-  }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching])
+  }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching, searchTry])
 
   // A new list, or the next part of the one on the screen.
   const fetchBills = async (reset = false) => {
@@ -270,15 +276,11 @@ function BillsPage() {
 
       setListFromDb(useDb)
       if (reset) {
-        setBills(newBills)
-        setFound(false)
+        setBills(onlyOnce(newBills))
+        setFound(null)
         setShown(LIMIT)
       } else {
-        // The live list moves while it is read: a bill can come a second time.
-        setBills((prev) => {
-          const have = new Set(prev.map(billKey))
-          return [...prev, ...newBills.filter((bill) => !have.has(billKey(bill)))]
-        })
+        setBills((prev) => onlyOnce([...prev, ...newBills]))
       }
 
       setHasMore(newBills.length === wanted)
@@ -321,8 +323,17 @@ function BillsPage() {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
       .map(([name, count]) => ({ name, count }))
+    // A chosen topic stays in the list, so that it can be taken off again.
+    if (policyFacet && !topPolicies.some((p) => p.name === policyFacet)) {
+      topPolicies.push({ name: policyFacet, count: policy[policyFacet] || 0 })
+    }
     return { status, policy: topPolicies, chamber }
-  }, [bills])
+  }, [bills, policyFacet])
+
+  // Bills from the database copy have no latest action. They can only be put
+  // in order by the day they were introduced, and the menu says so.
+  const hasActionDates = !bills.length || bills.some((b) => b.latestAction?.actionDate)
+  const sort = sortKey === 'latest' && !hasActionDates ? 'introduced' : sortKey
 
   // Apply the client-side facets + sort to the loaded bills.
   const displayedBills = useMemo(() => {
@@ -332,28 +343,34 @@ function BillsPage() {
     if (chamberFacet) list = list.filter((b) => billChamber(b) === chamberFacet)
 
     const sorted = [...list]
-    if (sortKey === 'latest') {
+    if (sort === 'latest') {
       sorted.sort((a, b) => new Date(b.latestAction?.actionDate || 0) - new Date(a.latestAction?.actionDate || 0))
-    } else if (sortKey === 'cosponsors') {
+    } else if (sort === 'cosponsors') {
       sorted.sort((a, b) => (b.cosponsors?.count || 0) - (a.cosponsors?.count || 0))
-    } else if (sortKey === 'introduced') {
+    } else if (sort === 'introduced') {
       sorted.sort((a, b) => new Date(b.introducedDate || 0) - new Date(a.introducedDate || 0))
-    } else if (sortKey === 'number') {
+    } else if (sort === 'number') {
       sorted.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0))
     }
     return sorted
-  }, [bills, statusFacet, policyFacet, chamberFacet, sortKey])
+  }, [bills, statusFacet, policyFacet, chamberFacet, sort])
 
   // "Load more" shows the next rows of what was read, then reads on. With a
   // filter on the loaded bills it only shows them.
   const [shown, setShown] = useState(LIMIT)
   useEffect(() => setShown(LIMIT), [congressFilter, billTypeFilter, statusFacet, policyFacet, chamberFacet, sortKey])
   const canReadOn = hasMore && statusFacet === 'all' && !policyFacet && !chamberFacet
-  const visibleBills = found ? displayedBills : displayedBills.slice(0, shown)
+  const visibleBills = found !== null ? displayedBills : displayedBills.slice(0, shown)
   const handleLoadMore = async () => {
     const list = listAsked.current
     if (shown + LIMIT > displayedBills.length && canReadOn) await fetchBills(false)
     if (list === listAsked.current) setShown((n) => Math.min(n, displayedBills.length) + LIMIT)
+  }
+
+  const tryAgain = () => {
+    if (!isSearching) { fetchBills(true); return }
+    setError(null)
+    setSearchTry((n) => n + 1)
   }
 
   const resetAll = () => {
@@ -380,7 +397,7 @@ function BillsPage() {
     return (
       <div className="bills-page-error">
         <div className="error-message">{error}</div>
-        <button className="retry-button btn-primary" onClick={() => fetchBills(true)}>Try again</button>
+        <button className="retry-button btn-primary" onClick={tryAgain}>Try again</button>
       </div>
     )
   }
@@ -552,15 +569,16 @@ function BillsPage() {
           <div className="results-bar">
             <div className="results-count">
               Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
-              {searchTerm && <span className="results-filter"> matching "{searchTerm}"</span>}
+              {found && found === searchTerm.trim() && !searching && <span className="results-filter"> matching "{found}"</span>}
+              {!isSearching && searchTerm.trim() && <span className="results-filter"> · type two or more characters to search</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
               {cosponsorFilter && <span className="results-filter"> cosponsored by <b>{cosponsorFilter.name}</b></span>}
-              {searching && <span className="results-filter"> · searching...</span>}
+              {searching && <span className="results-filter"> · searching{searchTerm && ` for "${searchTerm}"`}...</span>}
             </div>
             <label className="results-sort">
               Sort
-              <select className="field" value={sortKey} onChange={(e) => setSortKey(e.target.value)}>
-                <option value="latest">Latest action</option>
+              <select className="field" value={sort} onChange={(e) => setSortKey(e.target.value)}>
+                <option value="latest" disabled={!hasActionDates}>Latest action</option>
                 <option value="cosponsors">Most cosponsors</option>
                 <option value="introduced">Recently introduced</option>
                 <option value="number">Bill number</option>
@@ -570,7 +588,8 @@ function BillsPage() {
 
           {displayedBills.length > 0 ? (
             <>
-              <div className="bill-list">
+              {/* Until the answer is here these are still the bills from before. */}
+              <div className="bill-list" aria-busy={searching}>
                 {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}
@@ -589,7 +608,7 @@ function BillsPage() {
                 </div>
               )}
             </>
-          ) : (
+          ) : !searching && (
             <div className="bills-empty">
               <p>No bills found matching your criteria</p>
               <button className="btn-outline" onClick={resetAll}>Reset filters</button>

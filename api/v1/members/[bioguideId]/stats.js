@@ -5,6 +5,7 @@ import { logUsage } from '../../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../../_lib/etlMeta.js'
 import { congressGovMemberUrl } from '../../../_lib/site.js'
 import { totalsAndAbsences, withoutUnnamed } from '../../../../shared/namedBallot.js'
+import { partyAgreement } from '../../../../shared/latestMemberStats.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -50,7 +51,7 @@ async function route(req) {
   return jsonResponse({
     data: {
       member,
-      stats: (res.data || []).map(s => withoutUnnamed(s, absences)),
+      stats: (res.data || []).map(s => ({ ...withoutUnnamed(s, absences), party_loyalty_pct: partyAgreement(s) })),
       source_url: sourceUrl,
     },
     meta: { api_version: 'v1', source_url: sourceUrl, data_updated_at: await getDataUpdatedAt() },

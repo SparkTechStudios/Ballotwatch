@@ -265,7 +265,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so.
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 

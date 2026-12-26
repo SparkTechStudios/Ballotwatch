@@ -35,10 +35,13 @@ export const RECORD_VOTE_LIMIT = 10
 // The database dates votes by day and a chamber can vote dozens of times in
 // one, so read a full day's worth and let the roll call number decide.
 export const RECORD_VOTE_READ = 60
+// Newest first, for votes and for roll calls. On January 3 one Congress can vote
+// in the morning and the next one in the afternoon, from roll call 1 again.
 export function newestVotes(rows, limit = RECORD_VOTE_LIMIT) {
-  const roll = (v) => Number(String(v.roll_call_id || '').split('-').pop()) || 0
+  const order = (v) => String(v.roll_call_id || v.id || '').split('-').slice(-3).map((n) => Number(n) || 0)
+  const later = (a, b) => { const [x, y] = [order(a), order(b)]; return y[0] - x[0] || y[1] - x[1] || y[2] - x[2] }
   return [...(rows || [])]
-    .sort((a, b) => String(b.voted_at || '').localeCompare(String(a.voted_at || '')) || roll(b) - roll(a))
+    .sort((a, b) => String(b.voted_at || '').localeCompare(String(a.voted_at || '')) || later(a, b))
     .slice(0, limit)
 }
 

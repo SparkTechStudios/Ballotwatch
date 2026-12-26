@@ -815,10 +815,8 @@ async function fetchVoteList(
     );
 
     // New API uses different response keys per chamber
-    const votes: any[] =
-      response.houseRollCallVotes ||
-      response.senateRollCallVotes ||
-      [];
+    const votes: any[] | undefined = response.houseRollCallVotes ?? response.senateRollCallVotes;
+    if (!Array.isArray(votes)) throw new Error('an answer without a list of votes');
 
     if (votes.length === 0) break;
 

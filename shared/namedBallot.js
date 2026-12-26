@@ -7,7 +7,8 @@
 // importer, the site, the server pages, the API, the MCP tools and the repair
 // script all read it from here. Pure JavaScript, no imports.
 
-export const NAMED_BALLOT = /election of (the )?speaker/i
+// Not "On Motion to Table the Election of the Speaker": a motion is a yes or no.
+export const NAMED_BALLOT = /^(?!.*\bmotion\b).*election of (the )?speaker/i
 export const CANDIDATE = 'Candidate'
 
 export const isNamedBallot = (question) => NAMED_BALLOT.test(String(question || ''))
@@ -98,15 +99,20 @@ export async function withCandidate(read) {
   return isMissingCandidate(res?.error) ? read('') : res
 }
 
-/** The count of one ballot, or [] when no name is recorded or the read fails. */
+/**
+ * The count of one ballot, or [] when no name is on record. Throws when that
+ * cannot be read: a page that takes a failed read for "no names" goes on to the
+ * ballot before and calls that one the latest.
+ */
 export async function readCandidateCount(client, rollCallId) {
   const { data, error } = await client.from('votes').select('position, candidate').eq('roll_call_id', rollCallId).eq('position', CANDIDATE).limit(600)
+  if (error && !isMissingCandidate(error)) throw new Error(`votes: ${error.message || 'query failed'}`)
   return error ? [] : countCandidates(data)
 }
 
-/** roll_calls rows, each ballot by name with its count as `candidates` ([] as above). */
+/** roll_calls rows, each ballot by name with its count as `candidates`. One that cannot be read has none, and so no result. */
 export const withCandidateCounts = (client, calls) => Promise.all((calls || []).map(async (call) => (
-  isNamedBallot(call.question) ? { ...call, candidates: await readCandidateCount(client, call.id) } : call)))
+  isNamedBallot(call.question) ? { ...call, candidates: await readCandidateCount(client, call.id).catch(() => []) } : call)))
 
 const rowsOf = ({ data, error }, table) => {
   if (error) throw new Error(`${table}: ${error.message || 'query failed'}`)

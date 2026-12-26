@@ -27,6 +27,13 @@ describe('shared/memberRecord', () => {
     expect(rolls.at(-1)).toBe('house-119-2-97')
   })
 
+  it('puts the new Congress above the old one on the day they change, also for roll calls', () => {
+    const ids = ['house-120-1-9', 'house-119-2-512', 'house-120-1-10', 'house-119-2-99']
+    const sorted = ['house-120-1-10', 'house-120-1-9', 'house-119-2-512', 'house-119-2-99']
+    expect(newestVotes(ids.map((id) => ({ id, voted_at: '2027-01-03' }))).map((r) => r.id)).toEqual(sorted)
+    expect(newestVotes(ids.map((roll_call_id) => ({ id: 7, roll_call_id, voted_at: '2027-01-03' }))).map((v) => v.roll_call_id)).toEqual(sorted)
+  })
+
   it('shapes the same facts from raw rows: seat, term, counts, ten votes with derived results', () => {
     const votes = Array.from({ length: 12 }, (_, i) => vote(300 - i))
     votes[0] = vote(300, { position: 'Nay', bill_id: '119-hr-4795', bills: { id: '119-hr-4795', title: 'Water Resources Development Act of 2026' } })

@@ -117,7 +117,7 @@ enum NamedBallot {
     static let majorityRule = "A Speaker needs more than half of the votes cast for a person by name."
 
     static func isNamed(_ question: String?) -> Bool {
-        question?.range(of: "election of (the )?speaker", options: [.regularExpression, .caseInsensitive]) != nil
+        question?.range(of: "^(?!.*\\bmotion\\b).*election of (the )?speaker", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// One roll call as an election of the Speaker, or nil when it is not one.
@@ -195,6 +195,12 @@ struct MemberStats: Codable, Hashable, Sendable {
         guard let total = totalVotes, total > 0 else { return nil }
         let missed = notVotingCount ?? 0
         return Double(total - missed) / Double(total) * 100
+    }
+
+    /// How often the member voted with their party, or nil before the first yes
+    /// or no vote of a Congress: the stored 0 would say "never".
+    var partyAgreementPct: Double? {
+        (yeaCount ?? 0) + (nayCount ?? 0) > 0 ? partyLoyaltyPct : nil
     }
 }
 

@@ -175,10 +175,10 @@ const sessionOf = (vote: CongressVoteDetail, year: number): number =>
  */
 function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[]): string | null {
   if (normalizeChamber(vote.chamber) !== 'house') return null;
-  // The last days of a session are January 1 to 3 of the next year.
+  // The last days of a session are January 1 and 2 of the next year.
   const year = sessionYear(vote.congress, vote.session);
   const day = (vote.date ?? '').slice(0, 10);
-  if (year && /^\d{4}-/.test(day) && (day < `${year}-01-03` || day > `${year + 1}-01-03`)) {
+  if (year && /^\d{4}-/.test(day) && (day < `${year}-01-03` || day >= `${year + 1}-01-03`)) {
     return `its date, ${day}, is not in session ${vote.session} of Congress ${vote.congress}`;
   }
   const named = isNamedBallot(vote.question);

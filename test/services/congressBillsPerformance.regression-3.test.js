@@ -144,15 +144,29 @@ describe('Congress bills request fan-out regression', () => {
     expect(bills.at(-1).sponsors[0].fullName).toBe('119-hr-800')
   })
 
-  it('opens with one request for the first 250 bills, for the notable bills and the list together', async () => {
+  it.each([['at the same time', 0], ['a moment after the first has its answer', 40]])('opens with one request for the first 250 bills, when the list asks %s', async (_name, wait) => {
+    const congress = wait ? 117 : 118 // no answer left from another test
     mocks.supabaseIn.mockResolvedValue({ data: [], error: null })
     mocks.axiosGet.mockImplementation(async (path) => {
       await new Promise((r) => setTimeout(r, 20))
-      return { data: path === '/bill/119' ? { bills: [{ congress: 119, type: 'HR', number: 1, title: 'x' }] } : { summaries: [] } }
+      return { data: path === `/bill/${congress}` ? { bills: [{ congress, type: 'HR', number: 1, title: 'x' }] } : { summaries: [] } }
     })
-    const now = new Date('2026-12-06T13:00:00Z') // past the 30 minutes the test above filled
-    const [, { bills }] = await Promise.all([getTrendingBills(now), new Promise((r) => setTimeout(r, 0)).then(() => searchBills({ congress: 119, limit: 500 }))])
-    expect(mocks.axiosGet.mock.calls.filter(([path]) => path === '/bill/119').map(([, { params }]) => params.offset).sort()).toEqual([0, 250])
-    expect(bills).toHaveLength(2)
+    // Both begin with these 250 bills; the notable ones go on to the summaries.
+    const first = searchBills({ congress, limit: 250 })
+    await new Promise((r) => setTimeout(r, wait))
+    await Promise.all([first, searchBills({ congress, limit: 500 })])
+    expect(mocks.axiosGet.mock.calls.map(([, { params }]) => params.offset)).toEqual([0, 250])
+  })
+
+  it('takes the notable bills from the list the page has just read, and asks again after a failure', async () => {
+    mocks.supabaseIn.mockResolvedValue({ data: [], error: null })
+    mocks.axiosGet.mockRejectedValueOnce(new Error('504'))
+    await expect(searchBills({ congress: 116, limit: 250 })).rejects.toThrow('504')
+    mocks.axiosGet.mockImplementation(async (path) => ({ data: path === '/bill/116' ? { bills: [{ congress: 116, type: 'HR', number: 1, title: 'x' }] } : { summaries: [] } }))
+    await searchBills({ congress: 116, limit: 250 })
+    expect(mocks.axiosGet).toHaveBeenCalledTimes(2)
+    const lists = () => mocks.axiosGet.mock.calls.filter(([path]) => path === '/bill/116').length
+    await getTrendingBills(new Date('2020-12-06T13:00:00Z'))
+    expect(lists()).toBe(2)
   })
 })

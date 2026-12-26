@@ -132,6 +132,25 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     expect(orFilter.filter).toContain('id.ilike')
   })
 
+  it.each([['H.R. 4821', 'hr-4821'], ['h.r.4821', 'hr-4821'], ['S 4214', 's-4214'], ['H. J. Res. 5', 'hjres-5'], ['hconres-12', 'hconres-12']])('finds a bill by its number as people write it, and no other number or type: %s', async (query, id) => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ query, congress: 119 })
+    expect(supabaseCalls.find((c) => c.op === 'or').filter.split(',').at(-1)).toBe(`id.ilike.%-${id}`)
+  })
+
+  it('takes other words with a number for words', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ query: 'agenda 2025', congress: 119 })
+    expect(supabaseCalls.filter((c) => c.op === 'or')).toEqual([])
+    expect(supabaseCalls).toContainEqual(expect.objectContaining({ op: 'ilike', col: 'title', pattern: '%agenda 2025%' }))
+  })
+
+  it('keeps the bill type without a Congress', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ billType: 'S', introducedFrom: '2001-01-03' })
+    expect(supabaseCalls).toContainEqual(expect.objectContaining({ op: 'like', col: 'id', pattern: '%-s-%' }))
+  })
+
   it('supports an introducedFrom floor for all-Congress archive search', async () => {
     const { searchBillsInDb } = await import('../../src/services/billsDb')
     await searchBillsInDb({ query: 'education', introducedFrom: '2001-01-03' })
