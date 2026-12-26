@@ -7,7 +7,7 @@ import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, 
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, list: [] as any[], broken: '', slow: 0 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, broken: '', slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -33,13 +33,17 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
       return { committees: [{ systemCode: 'hsag00', name: 'Agriculture Committee', chamber: 'House', activities: [{ name: 'Referred To', date: '2026-12-25T02:10:00Z' }] }] }
     }
     // As Congress.gov does: 20 unless asked for more, and never more than 250.
-    if (endpoint.endsWith('/cosponsors')) return { cosponsors: Array.from({ length: api.cosponsors }, member).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)) }
-    return { bill: DETAILS[endpoint] ?? { title: 'Any Act' } }
+    if (endpoint.endsWith('/cosponsors')) {
+      const all = Array.from({ length: api.cosponsors }, member)
+      return { cosponsors: all.slice(api.lost).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)), pagination: { count: all.length } }
+    }
+    return { bill: { ...(DETAILS[endpoint] ?? { title: 'Any Act' }), ...api.detail } }
   },
 }))
 
 const config = { congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's', daysBack: 7, maxVotesPerRun: 100, dryRun: false } as never
-const IN_FILES = new Set(['119-hr-1', '119-hr-2'])
+// Numbers 1 and 2 are in the files, as they have been since their last change.
+const FILES = { inFiles: new Set(['119-hr-1', '119-hr-2']), known: new Map([['119-hr-1', Date.parse('2026-12-24T09:00:00Z')], ['119-hr-2', Date.parse('2026-12-25T02:00:00Z')]]) }
 const asked = () => api.calls.map(([endpoint]) => endpoint).filter((e) => !/^\/bill\/119\/[a-z]+$/.test(e))
 
 /** One night of etl/run.ts without files, with what the nights before remembered. */
@@ -53,21 +57,21 @@ const night = async (day: string, list: Map<string, ListedBill>, options: Extrac
   api.calls.length = 0
   const read = await extractIntroducedBills(config, { congress: 119, list, inFiles: new Set(), known: await readDates(db, 119), ...options })
   await rememberDates(db, 119, read.dates, { part: true })
-  await rememberDates(db, 119, read.whole)
+  await rememberDates(db, 119, read.dates)
   return read
 }
 const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
   new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
 
-beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, list: LIST, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, lost: 0, list: LIST, detail: {}, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
-  const { bills, routings, cosponsors, stats } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  const { bills, routings, cosponsors, stats } = await extractIntroducedBills(config, { congress: 119, ...FILES })
 
   // Number 4 has no committee and no cosponsor yet, so nobody asks for them.
   expect(asked()).toEqual(['/bill/119/hr/4', '/bill/119/hr/3', '/bill/119/hr/3/committees', '/bill/119/hr/3/cosponsors'])
-  expect(stats).toMatchObject({ listed: 4, inFiles: 2, detailed: 2, emitted: 2, errors: [] })
+  expect(stats).toMatchObject({ listed: 4, unchanged: 2, detailed: 2, emitted: 2, errors: [] })
   expect(bills.map((b) => [b.id, b.title, b.introduced_at, b.sponsor_bioguide_id, b.legislative_stage])).toEqual([
     ['119-hr-4', 'Bare Act', '2026-12-24', 'B000944', 'introduced'],
     ['119-hr-3', 'New Act', '2026-12-24', 'A000375', 'referred'],
@@ -78,7 +82,7 @@ it('asks for the details of the bills the files lack, and for no others', async 
 })
 
 it('lists what changed in the last 100 days, newest first', async () => {
-  await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  await extractIntroducedBills(config, { congress: 119, ...FILES })
   const lists = api.calls.filter(([endpoint]) => /^\/bill\/119\/[a-z]+$/.test(endpoint))
   expect(lists.map(([endpoint]) => endpoint.split('/').at(-1))).toEqual(['hr', 's', 'hres', 'sres', 'hjres', 'sjres', 'hconres', 'sconres'])
   // With a plus sign instead of the space, Congress.gov sorts by nothing and says nothing.
@@ -87,35 +91,50 @@ it('lists what changed in the last 100 days, newest first', async () => {
 
 it('reads every cosponsor, not the first 20', async () => {
   api.cosponsors = 253
-  const { cosponsors } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  const { cosponsors } = await extractIntroducedBills(config, { congress: 119, ...FILES })
   expect(new Set(cosponsors.map((c) => c.bioguide_id)).size).toBe(253)
   expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params)).toEqual([{ limit: 250, offset: 0 }, { limit: 250, offset: 250 }])
 })
 
+// On December 26, 2026 the record of 180 bills in the files was behind, half of them by two months or more.
+it('asks for a bill that changed since the files saw it, however long ago that was', async () => {
+  const list = new Map([...LIST.map((b) => [`119-hr-${b.number}`, b] as const), ['119-hr-5', { ...LIST[3], number: '5', updateDate: '2026-08-10' }]] as [string, ListedBill][])
+  const behind = Date.parse('2026-07-01T09:00:00Z')
+  const { stats } = await extractIntroducedBills(config, {
+    congress: 119, list, inFiles: new Set([...list.keys()]), known: new Map([...list.keys()].map((id) => [id, id === '119-hr-5' ? behind : Date.parse('2026-12-25T03:00:00Z')])),
+  })
+  expect(asked()[0]).toBe('/bill/119/hr/5')
+  expect(stats).toMatchObject({ listed: 5, unchanged: 4, detailed: 1, emitted: 1 })
+})
+
 // For the next night: a file with an older record of the bill must not take its place.
-it('says how new each record is, and which ones were read whole', async () => {
-  vi.setSystemTime(new Date('2026-12-26T06:10:00Z'))
-  const read = () => extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
-  const [four, three] = [['119-hr-4', Date.parse('2026-12-25T04:00:00Z')], ['119-hr-3', Date.parse('2026-12-25T05:01:00Z')]] as const
-  expect(await read()).toMatchObject({ dates: new Map([four, three]), whole: new Map([four, three]) })
+it('says how new each record is, and which ones were not read whole', async () => {
+  const read = async (day = '2026-12-26') => {
+    vi.setSystemTime(new Date(`${day}T06:10:00Z`))
+    return extractIntroducedBills(config, { congress: 119, ...FILES })
+  }
+  const [four, three] = [Date.parse('2026-12-25T04:00:00Z'), Date.parse('2026-12-25T05:01:00Z')]
+  expect((await read()).dates).toEqual(new Map([['119-hr-4', four], ['119-hr-3', three]]))
+  // On the day of the change it can change again.
+  expect((await read('2026-12-25')).dates).toEqual(new Map([['119-hr-4', four - 0.5], ['119-hr-3', three - 0.5]]))
   api.broken = '/cosponsors'
   const part = await read()
-  expect(part).toMatchObject({ dates: new Map([four, three]), whole: new Map([four]) })
+  expect(part.dates).toEqual(new Map([['119-hr-4', four], ['119-hr-3', three - 0.5]]))
   expect([part.routings.length, part.cosponsors.length]).toEqual([1, 0])
 })
 
 it('reads the committees and cosponsors of a bill whose details fail, and dates them by the list', async () => {
   api.broken = '/hr/3'
-  const { bills, routings, cosponsors, dates, whole } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  const { bills, routings, cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, ...FILES })
   expect([bills.length, routings.length, cosponsors.length]).toEqual([2, 1, 2])
-  expect([dates.get('119-hr-3'), whole.has('119-hr-3')]).toEqual([Date.parse('2026-12-25T00:00:00Z'), false])
+  expect(dates.get('119-hr-3')).toBe(Date.parse('2026-12-25T00:00:00Z') - 0.5)
 })
 
 it('starts no request after the time limit, not even for the rest of a list', async () => {
   api.cosponsors = 600
   api.slow = 1000
   // The eight lists, number 4, then number 3 with its committees and the first 250 cosponsors.
-  const { cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES, deadline: Date.now() + 11_500 })
+  const { cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, ...FILES, deadline: Date.now() + 11_500 })
   expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params.offset)).toEqual([0])
   expect(cosponsors).toEqual([])
   expect([...dates.keys()]).toEqual(['119-hr-4', '119-hr-3'])
@@ -123,7 +142,7 @@ it('starts no request after the time limit, not even for the rest of a list', as
 
 it.each([['a new Congress has none yet', new Set<string>()], ['they could not be read', undefined]])('asks for every bill when %s', async (_why, inFiles) => {
   const { stats } = await extractIntroducedBills(config, { congress: 119, inFiles })
-  expect(stats).toMatchObject({ listed: 4, inFiles: 0, detailed: 4, emitted: 4 })
+  expect(stats).toMatchObject({ listed: 4, unchanged: 0, detailed: 4, emitted: 4 })
 })
 
 it('takes the newest changes of all kinds of bills first, when there is no time for all', async () => {
@@ -153,19 +172,66 @@ it('asks again for a bill that changed after it was read, also on the same day',
   await night('2026-12-25', listOf(['HR', 3, '2026-12-25']))
   api.cosponsors = 5
   expect((await night('2026-12-26', listOf(['HR', 3, '2026-12-25']))).cosponsors).toHaveLength(5)
-  const { stats, bills } = await night('2026-12-27', listOf(['HR', 3, '2026-12-25']))
-  expect([stats.unchanged, bills, asked()]).toEqual([1, [], []])
+  const { stats } = await night('2026-12-27', listOf(['HR', 3, '2026-12-25']))
+  expect([stats.unchanged, asked()]).toEqual([1, []])
   await night('2026-12-28', listOf(['HR', 3, '2026-12-27']))
   expect(asked()[0]).toBe('/bill/119/hr/3')
 })
 
-it('takes the list of the whole Congress as it was read, and leaves out what did not change in 100 days', async () => {
+it('takes the title and the stage of the list also for a bill it does not ask for', async () => {
+  const signed = { ...LIST[2], title: 'An Act', latestAction: { text: 'Became Public Law No: 119-162.' } } as unknown as ListedBill
+  const known = new Map([['119-hr-2', Date.parse('2026-12-25T02:00:00Z')]])
+  const { bills } = await extractIntroducedBills(config, { congress: 119, list: new Map([['119-hr-2', signed]]), known })
+  expect(asked()).toEqual([])
+  // What it does not know is null, and the loader keeps what is stored.
+  expect(bills).toEqual([expect.objectContaining({ id: '119-hr-2', title: 'An Act', legislative_stage: 'enacted', sponsor_bioguide_id: null, policy_area: null })])
+})
+
+// The list has the day of the bill's text when that came last, as for 642 of 21,053 bills in December 2026.
+it('asks once for a bill of which only the text changed', async () => {
+  api.detail = { updateDate: '2026-12-20T08:00:00Z', updateDateIncludingText: '2026-12-24T16:27:03Z' }
+  const list = listOf(['HR', 3, '2026-12-24'])
+  await night('2026-12-25', list)
+  expect(asked()[0]).toBe('/bill/119/hr/3')
+  await night('2026-12-26', list)
+  expect(asked()).toEqual([])
+})
+
+it('uses nothing of an answer that is older than what is here, and asks again', async () => {
+  const list = listOf(['HR', 3, '2026-12-25'])
+  api.broken = '/cosponsors'
+  await night('2026-12-26', list)
+  Object.assign(api, { broken: '', detail: { updateDate: '2026-09-19T23:40:39Z', title: 'Old Act' } })
+  const { bills, routings, cosponsors, dates } = await night('2026-12-27', list)
+  expect([asked(), bills[0].title, routings, cosponsors, dates.size]).toEqual([['/bill/119/hr/3'], 'Bare Act', [], [], 0])
+  api.detail = {}
+  expect((await night('2026-12-28', list)).cosponsors).toHaveLength(2)
+})
+
+it.each([
+  ['the list itself', { lost: 1, detail: { cosponsors: { count: 1 } } }, 1],
+  ['the details', { detail: { cosponsors: { count: 5 } } }, 2],
+])('asks again when fewer cosponsors came than %s says', async (_who, answer, came) => {
+  const list = listOf(['HR', 3, '2026-12-25'])
+  Object.assign(api, answer)
+  expect((await night('2026-12-26', list)).cosponsors).toHaveLength(came)
+  Object.assign(api, { lost: 0, detail: {} })
+  expect((await night('2026-12-27', list)).cosponsors).toHaveLength(2)
+  await night('2026-12-28', list)
+  expect(asked()).toEqual([])
+})
+
+it('takes the list of the whole Congress as it was read, and writes nothing about what did not change in 100 days', async () => {
   const { bills: list } = await listBills(config, { congress: 119 })
   api.calls.length = 0
-  const { stats } = await extractIntroducedBills(config, { congress: 119, list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-09-15' }]]), inFiles: IN_FILES })
+  const { stats } = await extractIntroducedBills(config, {
+    congress: 119, inFiles: FILES.inFiles,
+    list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-09-15' } as unknown as ListedBill]]),
+    known: new Map([...FILES.known, ['119-hr-5', Date.parse('2026-09-15T08:00:00Z')]]),
+  })
   expect(asked()).toHaveLength(4)
   expect(api.calls).toHaveLength(4)
-  expect(stats).toMatchObject({ listed: 5, inFiles: 2, detailed: 2, emitted: 2 })
+  expect(stats).toMatchObject({ listed: 5, unchanged: 3, detailed: 2, emitted: 2 })
 })
 
 it('lists every bill of a Congress, page after page, and none of another one', async () => {

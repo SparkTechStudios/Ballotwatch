@@ -4,7 +4,8 @@
  * One zip per Congress and type of bill, eight in all, with one XML file per
  * bill. Free, no key. The Government Publishing Office makes them several times a
  * day from the data behind Congress.gov. The newest bills are missing for some
- * hours, and on December 25, 2026 one bill in twenty was behind, a few by months.
+ * hours, and on December 26, 2026 the record of 180 bills was behind, half of them
+ * by two months or more.
  * For the 119th Congress they were 58 MB that month, 267 MB unpacked.
  *
  * billsIn() hands out one bill at a time and unpacks one at a time.
@@ -12,7 +13,7 @@
 
 import { crc32, inflateRawSync } from 'node:zlib';
 import { deriveLegislativeStage } from '../../shared/legislativeStage.js';
-import { committeeRoutings, cosponsorRows } from '../billRows.js';
+import { committeeRoutings, cosponsorRows, lastChange } from '../billRows.js';
 import { xmlText } from '../clerkBallot.js';
 import type { BillCosponsor } from '../types.js';
 import { generateBillId, retry, type BillType } from '../utils.js';
@@ -20,7 +21,7 @@ import { generateBillId, retry, type BillType } from '../utils.js';
 /** What the files say about one bill. Null where they say nothing. */
 export interface BillFacts {
   id: string;
-  /** When Congress last changed this record, in milliseconds. */
+  /** When Congress last changed this record or the bill's text, in milliseconds. */
   updated: number;
   title: string;
   introduced_at: string | null;
@@ -144,7 +145,7 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
   const shown = items(bill, 'titles').find((t) => value(t, 'titleType') === 'Display Title');
   const title = value(shown, 'title') ?? value(bill, 'title');
   const number = Number(value(bill, 'number'));
-  const updated = Date.parse(value(bill, 'updateDate') ?? '');
+  const updated = lastChange(value(bill, 'updateDate'), value(bill, 'updateDateIncludingText'));
   if (!number || !title || !updated) throw new Error('it has no number, no title or no date of its last change');
   const id = generateBillId(congress, type, number);
   const [sponsor] = items(bill, 'sponsors');

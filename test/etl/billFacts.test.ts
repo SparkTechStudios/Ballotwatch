@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
 import { logger } from '../../etl/utils'
-import { bill, changedOn, govinfo, numbered, zipOf } from './billFiles'
+import { bill, changedOn, govinfo, numbered, textOn, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
 
 // Until December 2026 BallotWatch had the sponsor of one bill in four, because
@@ -239,7 +239,7 @@ describe('a night', () => {
     ])
   })
 
-  // On December 25, 2026 the files were behind for one bill in twenty, and H.R. 5688 had another title there.
+  // On December 25, 2026 H.R. 5688 had another title in the files, and 36 bills an older stage.
   it('takes the title and the stage from Congress.gov\'s list, so an old file never puts back what was corrected', async () => {
     await fill()
     const list = listOf({ '119-hr-3625': ['Dalilah’s Law', 'Became Public Law No: 119-140.'], '119-hr-3924': ['Wildfire Risk Evaluation Act', 'Presented to President.'] })
@@ -284,7 +284,7 @@ describe('a night', () => {
       expect(await rows()).toEqual(now)
       expect(writes()).toEqual([])
       expect([...read]).toEqual([])
-      expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain('1 bills stay as they are, because the files have an older record of them than we do: 119-')
+      expect(vi.mocked(logger.info).mock.calls.flat().join()).toContain('1 bills stay as they are, because the files have an older record of them than we do: 119-')
     })
 
     it('goes on with the other bills of that file', async () => {
@@ -305,10 +305,11 @@ describe('a night', () => {
     await night(PUBLISHED, { dryRun: true })
     expect(await datesOf()).toEqual({})
     await night()
-    expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-01-28T09:05:39Z'), '119-sres-499': Date.parse('2026-08-17T21:25:40Z') })
-    // The same record says the same, and a later one may bring only a later date.
-    await night(files({ hr: [changedOn(bill('ordinary'), '2026-12-24')] }))
-    expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-sres-499': Date.parse('2026-08-17T21:25:40Z') })
+    // The newest record of each file is from the day the file was made, and can change again that day.
+    expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-01-28T09:05:39Z'), '119-hr-3924': Date.parse('2026-09-19T23:36:56Z') - 0.5 })
+    // The same record says the same, and a later one may bring only a later date, or a text.
+    await night(files({ hr: [textOn(bill('ordinary'), '2026-12-23'), changedOn(bill('committees'), '2026-12-24')] }))
+    expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-12-23T12:00:00Z'), '119-hr-3924': Date.parse('2026-12-24T12:00:00Z') - 0.5 })
   })
 
   // H.R. 8875 went from "Markup By" to "Reported By" between two days of files.
@@ -326,7 +327,8 @@ describe('a night', () => {
     await night(files({ hr: [bill('committees')], sres: [older] }))
     expect(await cosponsorsOf('119-sres-499')).toEqual(half)
     expect(await committeesOf('119-hr-3924')).toHaveLength(6)
-    expect([...await night(files({ sres: [newer] }))]).toEqual(['119-sres-499'])
+    const next = numbered(changedOn(bill('withdrawn'), '2026-08-18'), 500)
+    expect([...await night(files({ sres: [newer, next] }))]).toEqual(['119-sres-499', '119-sres-500'])
     expect((await datesOf())['119-sres-499']).toBe(recorded)
   })
 
@@ -359,12 +361,12 @@ describe('a night', () => {
     // An older date never takes the place of a newer one.
     await rememberDates(db, 119, new Map([['119-hr-3625', 5], ['119-hr-1', 7]]))
     expect(await datesOf()).toEqual({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-hr-1': 7 })
-    // Read in part: the list had a later day, that of the text. The whole record says when it was.
+    // Read in part, then an older record, and then the same one whole.
     await rememberDates(db, 119, new Map([['119-hr-2', 20]]), { part: true })
-    await rememberDates(db, 119, new Map([['119-hr-2', 12]]), { part: true })
-    expect((await datesOf())['119-hr-2']).toBe(19.5)
     await rememberDates(db, 119, new Map([['119-hr-2', 12]]))
-    expect((await datesOf())['119-hr-2']).toBe(12)
+    expect((await datesOf())['119-hr-2']).toBe(19.5)
+    await rememberDates(db, 119, new Map([['119-hr-2', 20]]))
+    expect((await datesOf())['119-hr-2']).toBe(20)
     // Of the Congresses before, nobody keeps these facts.
     await rememberDates(db, 118, new Map([['118-hr-3625', 7]]))
     expect(await datesOf(118)).toEqual({})

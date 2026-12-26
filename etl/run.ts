@@ -408,13 +408,13 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // ===========================================
     // INTRODUCED BILLS PHASE
     // ===========================================
-    // What the files do not have yet: see extractIntroducedBills.ts. A bill the vote
+    // What changed since the files saw it: see extractIntroducedBills.ts. A bill the vote
     // feed also produced is merged (sponsor, stage, real title) and written
     // again; the loader keeps any stored title and dates (mergeBillRow). A
     // failure here must not break the vote pipeline, so it's fully isolated.
     logger.info('=== INTRODUCED BILLS PHASE ===');
     let introPayload: TransformedData | null = null;
-    let introDates = { dates: new Map<string, number>(), whole: new Map<string, number>() };
+    let introDates: ReadonlyMap<string, number> = new Map();
     try {
       const introDeadline = timeLimitsOn()
         ? Math.min(Date.now() + minutesFromEnv('ETL_INTRO_BILLS_BUDGET_MINUTES', 25) * 60_000, jobDeadline)
@@ -446,7 +446,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         billCosponsors: intro.cosponsors,
         unknownCommitteeCodes: intro.unknownCommitteeCodes,
       };
-      introDates = intro;
+      introDates = intro.dates;
 
       logger.info('Introduced bills merged', intro.stats);
       if (intro.stats.errors.length > 0) {
@@ -472,7 +472,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       logger.info('=== LOAD PHASE (bills) ===');
       try {
         // First, so that tomorrow's files put nothing older in the place of what gets there.
-        if (!config.dryRun) await rememberDates(billsDb, billCongress, introDates.dates, { part: true });
+        if (!config.dryRun) await rememberDates(billsDb, billCongress, introDates, { part: true });
         const billsLoad = await loadToSupabase(introPayload, config);
         billsLoadErrors = billsLoad.errors.length;
         result.loadResult = combineLoadResults(loadResult, billsLoad);
@@ -484,7 +484,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         });
         // After an error, or when this cannot be saved, they are only asked for again.
         if (!config.dryRun && !billsLoadErrors) {
-          await rememberDates(billsDb, billCongress, introDates.whole).catch((error) => logger.warn('Bills: not marked as read', error));
+          await rememberDates(billsDb, billCongress, introDates).catch((error) => logger.warn('Bills: not marked as read', error));
         }
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);

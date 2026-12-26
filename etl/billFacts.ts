@@ -13,9 +13,9 @@
  * fact: what the files do not have stays as it is.
  *
  * The nightly run (etl/run.ts) does this by itself, for the Congress that sits.
- * The bills the files lack come from the Congress.gov API right after it. The
- * first fill is this file, run by hand. It has no list, so a title or a stage we
- * have waits for the next night:
+ * What changed since the files saw it comes from the Congress.gov API right after
+ * it. The first fill is this file, run by hand. It has no list, so a title or a
+ * stage we have waits for the next night:
  *
  *   npx tsx --env-file=.env etl/billFacts.ts                 # look: counts and examples, writes nothing
  *   npx tsx --env-file=.env etl/billFacts.ts --write         # save what will change to a file, then write
@@ -38,6 +38,7 @@ import { getSeatedCongress } from '../shared/congressCalendar.js';
 // @ts-ignore -- untyped JS module
 import { congressFirstDay, washingtonDate } from '../shared/memberService.js';
 import { deriveLegislativeStage } from '../shared/legislativeStage.js';
+import { dayOf, partOf } from './billRows.js';
 import { lookupCommittee } from './data/committees.js';
 import type { ListedBills } from './extractIntroducedBills.js';
 import { billsIn, fetchBillFile, type BillFacts } from './sources/billStatusFiles.js';
@@ -113,19 +114,14 @@ async function writeDates(db: SupabaseClient, congress: number, dates: ReadonlyM
 
 /**
  * Remembers how new the records are that our rows come from: before the rows are
- * written with `part`, and without it once all of them are there. Half a millisecond
- * less stands for a part, because a run can break off and a list can fail: the same
- * record is then still new to us, and an older one never takes the place of the rows
- * that got there. A whole record settles what a part left open.
+ * written with `part`, because a run can break off, and without it once all of them
+ * are there. A date never goes back.
  */
 export async function rememberDates(db: SupabaseClient, congress: number, dates: ReadonlyMap<string, number>, { part = false } = {}): Promise<void> {
   if (!dates.size || congress < FIRST_CONGRESS) return;
   const known = await readDates(db, congress);
-  for (const [id, date] of dates) {
-    const before = known.get(id) ?? 0;
-    known.set(id, part ? Math.max(date - 0.5, before) : Number.isInteger(before) ? Math.max(date, before) : date);
-  }
-  await writeDates(db, congress, known);
+  const news = [...dates].map(([id, date]) => [id, part ? partOf(date) : date] as const).filter(([id, date]) => date > (known.get(id) ?? 0));
+  if (news.length) await writeDates(db, congress, new Map([...known, ...news]));
 }
 
 export async function readStored(db: SupabaseClient, congress: number): Promise<Stored> {
@@ -159,7 +155,7 @@ export interface Plan {
   read: Set<string>;
   /** Those of them that are left as they are, because our rows come from a newer record. */
   older: Set<string>;
-  /** The dates of the others, where they are new to us. */
+  /** The dates of the others, where they are new to us (rememberDates). */
   dates: Map<string, number>;
 }
 
@@ -215,9 +211,12 @@ export async function makePlan(
     const zip = await fetchBillFile(congress, type, { fetchFile, deadline });
     if (!zip) continue;
     let count = 0;
+    let newest = 0;
+    const dates = new Map<string, number>();
     try {
       for (const bill of billsIn(zip, congress, type, plan.unreadable)) {
         count += 1;
+        newest = Math.max(newest, bill.updated);
         plan.read.add(bill.id);
         // Every change moves a record's date: it did for all 327 bills that changed between the files of December 25
         // and 26, 2026. So an earlier date is an older record, and would put back what has been corrected since.
@@ -226,7 +225,7 @@ export async function makePlan(
           plan.older.add(bill.id);
           continue;
         }
-        if (bill.updated > known) plan.dates.set(bill.id, bill.updated);
+        if (bill.updated > known) dates.set(bill.id, bill.updated);
         const rows = rowsOf(bill, stored, list);
         for (const table of TABLES) {
           for (const row of rows[table]) {
@@ -242,6 +241,8 @@ export async function makePlan(
       throw new Error(`BILLSTATUS-${congress}-${type}.zip: ${(error as Error).message}`);
     }
     plan.files.set(type, count);
+    // The file was made on the day of its newest record, or later.
+    for (const [id, date] of dates) plan.dates.set(id, date < dayOf(newest) ? date : partOf(date));
   }
   for (const table of TABLES) {
     for (const [key, row] of stored[table]) {
@@ -375,8 +376,7 @@ const counts = (plan: Plan, table: Table) => {
 
 /**
  * The nightly step. Throws when it stops, with nothing written. Returns the bills
- * it has dealt with, so that the API is asked only for the others: those the files
- * do not have, or have only in an older record.
+ * it has seen to: all in the files but those we have a newer record of.
  */
 export async function syncBillFacts(
   db: SupabaseClient,
@@ -395,7 +395,7 @@ export async function syncBillFacts(
     `Cosponsors: ${counts(plan, 'bill_cosponsors')}. Committees: ${counts(plan, 'bill_committee_routings')}`,
   );
   if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${plan.unreadable.join('; ')}`);
-  if (plan.older.size) logger.warn(`Bill files: ${plan.older.size} bills stay as they are, because the files have an older record of them than we do: ${some([...plan.older])}`);
+  if (plan.older.size) logger.info(`Bill files: ${plan.older.size} bills stay as they are, because the files have an older record of them than we do: ${some([...plan.older])}`);
   for (const table of ['bill_cosponsors', 'bill_committee_routings'] as const) {
     if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table], 100)}`);
   }

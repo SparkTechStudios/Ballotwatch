@@ -135,7 +135,7 @@ describe('a file', () => {
     expect(both).toHaveLength(11)
   })
 
-  it.each([['a cosponsor', '<sponsorshipDate>2025-06-03<', '<sponsorshipDate>2026-02-31<'], ['a committee', /<activities>(\s*)<item>(\s*)<name>Referred To<\/name>(\s*)<date>[^<]*/, '<activities>$1<item>$2<name>Referred To</name>$3<date>2026-02-31T10:00:00Z'], ['the bill', '<introducedDate>2025-05-29<', '<introducedDate>soon<'], ['its last change', '<updateDate>2026-01-28T09:05:39Z<', '<updateDate><']])('leaves out a bill whose date for %s does not exist', (_, was, is) => {
+  it.each([['a cosponsor', '<sponsorshipDate>2025-06-03<', '<sponsorshipDate>2026-02-31<'], ['a committee', /<activities>(\s*)<item>(\s*)<name>Referred To<\/name>(\s*)<date>[^<]*/, '<activities>$1<item>$2<name>Referred To</name>$3<date>2026-02-31T10:00:00Z'], ['the bill', '<introducedDate>2025-05-29<', '<introducedDate>soon<'], ['its last change', /<(updateDate\w*)>2026-01-28T09:05:39Z</g, '<$1><']])('leaves out a bill whose date for %s does not exist', (_, was, is) => {
     const damaged = bill('ordinary').replace(was, is)
     expect(damaged).not.toBe(bill('ordinary'))
     const unreadable: string[] = []

@@ -25,6 +25,20 @@ export interface CommitteeItem {
   subcommittees?: Array<{ systemCode?: string | null; name?: string | null; activities?: CommitteeActivity[] }>;
 }
 
+/**
+ * When Congress last changed the record of a bill, or its text, in milliseconds, or 0.
+ * The list of bills on Congress.gov has the day of the later one (listBills in
+ * extractIntroducedBills.ts). For 642 of 21,053 bills in December 2026 that was the text.
+ */
+export const lastChange = (record?: string | null, text?: string | null): number =>
+  Math.max(Date.parse(record ?? '') || 0, Date.parse(text ?? '') || 0);
+
+/** That moment for a record that was read in part: half a millisecond less, so the same record is still new to us, and an older one is not. */
+export const partOf = (change: number): number => Math.ceil(change) - 0.5;
+
+/** The start of the day of a moment, in UTC. A record that changed on the day it was read can change again, and the list would show the same day: it counts as a part. */
+export const dayOf = (moment: number): number => moment - (moment % 86_400_000);
+
 /** Our word for what a committee did, or null for what says nothing about the bill's way: a hearing, a letter. */
 function activityType(name: string | null | undefined): string | null {
   const lower = (name ?? '').toLowerCase();

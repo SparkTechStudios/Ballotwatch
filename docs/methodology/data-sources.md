@@ -41,13 +41,13 @@ Used for, on every bill since the 119th Congress (January 2025):
 - The day of introduction and the policy area.
 
 The title and the stage come from Congress.gov's own list of bills. They change, and
-the files can be behind: on December 25, 2026 one bill in twenty was, a few by
-months.
+the files can be behind: on December 26, 2026 the record of 180 bills was, half of
+them by two months or more.
 
 Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
 both and writes what differs. It fills gaps and corrects, and it never deletes. It
-remembers how new the record of each bill was and never goes back to an older one. A bill that is
-not in the files yet comes from the Congress.gov API the same night
+remembers how new the record of each bill was and never goes back to an older one.
+What changed since the files saw it comes from the Congress.gov API the same night
 (`etl/extractIntroducedBills.ts`).
 
 Caveat: the day a committee got a bill is the day in Washington. A committee that
