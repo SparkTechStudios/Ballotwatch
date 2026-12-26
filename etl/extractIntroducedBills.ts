@@ -118,9 +118,13 @@ interface Counted {
   countIncludingWithdrawnCosponsors?: number;
 }
 
+type ListItem = CommitteeItem & CosponsorItem;
+/** One of the two lists of a bill, and whether this is all of it, as it is now. */
+interface BillList<T> { rows: T[]; whole: boolean }
+
 /** Whether that is the list we got. A server that is behind can still have the one from before, without a member, or without the day one withdrew. For all 77 lists looked at in December 2026 both numbers were exact. */
-function addsUp(rows: Array<CommitteeItem | CosponsorItem>, says: Counted = {}): boolean {
-  const active = rows.filter((row) => !(row as CosponsorItem).sponsorshipWithdrawnDate).length;
+function addsUp(rows: ListItem[], says: Counted = {}): boolean {
+  const active = rows.filter((row) => !row.sponsorshipWithdrawnDate).length;
   return (says.count ?? active) === active && (says.countIncludingWithdrawnCosponsors ?? rows.length) === rows.length;
 }
 
@@ -265,20 +269,28 @@ export async function extractIntroducedBills(
   // retry() normally tries every error three times; past the deadline a
   // failed request is not tried again, so one request at most runs over.
   const retryInTime = () => !outOfTime();
-  /** One of the lists of a bill, and what each page says of it. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
-  const fetchAll = async <T>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined) => {
-    const all: T[] = [];
-    const said: Array<Counted | undefined> = [];
+  /** One of the lists of a bill, of which its record and each page say how long it is. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
+  const fetchList = async <T extends CommitteeItem | CosponsorItem>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined, says?: Counted): Promise<BillList<T>> => {
+    const rows: T[] = [];
+    const said = [says];
     for (;;) {
-      if (outOfTime()) throw new Error('stopped at the time limit');
-      const page = await retry(() =>
-        fetchCongressApi<BillPartResponse>(endpoint, config.congressApiKey, { limit: LIST_PAGE_SIZE, offset: all.length }),
-        3, 1000, retryInTime
-      );
-      const rows = rowsOf(page) ?? [];
-      all.push(...rows);
-      said.push(page.pagination);
-      if (rows.length < LIST_PAGE_SIZE) return { all, said };
+      try {
+        if (outOfTime()) throw new Error('stopped at the time limit');
+        const page = await retry(() =>
+          fetchCongressApi<BillPartResponse>(endpoint, config.congressApiKey, { limit: LIST_PAGE_SIZE, offset: rows.length }),
+          3, 1000, retryInTime
+        );
+        const more = rowsOf(page) ?? [];
+        rows.push(...more);
+        said.push(page.pagination);
+        if (more.length < LIST_PAGE_SIZE) {
+          return { rows, whole: said.every((each) => addsUp(rows, each)) && rows.every((row: ListItem) => row.bioguideId || row.systemCode) };
+        }
+      } catch (err) {
+        // The pages that came are worth having.
+        if (!rows.length) throw err;
+        return { rows, whole: false };
+      }
     }
   };
   const changedSince = daysBack == null ? '' : getDateTimeRange(daysBack).fromDateTime.slice(0, 10);
@@ -324,8 +336,8 @@ export async function extractIntroducedBills(
     let introducedAt: string | null = null;
     let policyArea: string | null = null;
     let sponsor: SponsorItem | null = null;
-    let billCommittees: CommitteeItem[] | null = null;
-    let billCosponsors: CosponsorItem[] | null = null;
+    let billCommittees: BillList<CommitteeItem> | null = null;
+    let billCosponsors: BillList<CosponsorItem> | null = null;
 
     if (ask) {
       detailBudget--;
@@ -363,18 +375,18 @@ export async function extractIntroducedBills(
 
         // Each of the 21,053 bills of December 2026 had these four. A record without one
         // of them is not all of it, and whatever else it lacks says nothing.
-        const complete = Boolean(changed && d?.title && d.introducedDate && d.sponsors?.length);
+        const complete = Boolean(changed && d?.title && d.introducedDate && d.sponsors?.[0]?.bioguideId);
 
         // Optional sub-fetches, unless the detail says that there are none. The daily
         // ETL keeps these on; the historical bill backfill can disable them so bill
         // visibility is not blocked by much larger routing/cosponsor call volume.
         let whole = complete && includeCommittees && includeCosponsors;
-        const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<T[] | null> => {
+        const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<BillList<T> | null> => {
           if (complete && !d?.[name]) return null;
           try {
-            const { all, said } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
-            if (![d?.[name], ...said].every((says) => addsUp(all, says))) whole = false;
-            return all;
+            const list = await fetchList(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf, d?.[name]);
+            whole &&= list.whole;
+            return list;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             logger.debug(`${name} fetch failed for ${id}: ${message}`);
@@ -421,7 +433,7 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    for (const routing of committeeRoutings(id, billCommittees ?? [])) {
+    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [])) {
       const { committee_code, subcommittee_code } = routing;
       // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
@@ -430,7 +442,7 @@ export async function extractIntroducedBills(
       routings.push({ ...routing, activity_type: routing.activity_type ?? 'referred_to' });
       stats.routingsEmitted++;
     }
-    const billRows = cosponsorRows(id, billCosponsors ?? []);
+    const billRows = cosponsorRows(id, billCosponsors?.rows ?? [], billCosponsors?.whole);
     cosponsors.push(...billRows);
     stats.cosponsorsEmitted += billRows.length;
   }

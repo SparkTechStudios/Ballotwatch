@@ -100,14 +100,20 @@ export interface CosponsorItem {
   sponsorshipWithdrawnDate?: string | null;
 }
 
-/** One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts. */
-export function cosponsorRows(billId: string, cosponsors: CosponsorItem[]): BillCosponsor[] {
+/**
+ * One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts.
+ *
+ * A list that is not whole can be an old one, from before somebody withdrew. So where it has no day for a
+ * member who is in it once, the row does not say that there is none: a day that is stored stays.
+ */
+export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWhole = true): BillCosponsor[] {
   const rows = new Map<string, BillCosponsor>();
   for (const { bioguideId, sponsorshipDate, sponsorshipWithdrawnDate } of cosponsors) {
     if (!bioguideId) continue;
+    const row = { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? null, withdrawn_at: sponsorshipWithdrawnDate ?? (isWhole ? null : undefined) };
     const before = rows.get(bioguideId);
-    if (before && (sponsorshipDate ?? '') < (before.cosponsored_at ?? '')) continue;
-    rows.set(bioguideId, { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? null, withdrawn_at: sponsorshipWithdrawnDate ?? null });
+    const last = before && (row.cosponsored_at ?? '') < (before.cosponsored_at ?? '') ? before : row;
+    rows.set(bioguideId, before ? { ...last, withdrawn_at: last.withdrawn_at ?? null } : row);
   }
   return [...rows.values()];
 }

@@ -783,18 +783,20 @@ export async function upsertBillCosponsors(
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (cosponsors.length === 0) return result;
 
-  const batches = chunk(cosponsors, 100);
+  // A row that does not know whether the member withdrew leaves the stored day as it is (see groupByColumns).
+  const rows = cosponsors.map((c) => ({
+    bill_id: c.bill_id,
+    bioguide_id: c.bioguide_id,
+    cosponsored_at: c.cosponsored_at,
+    ...(c.withdrawn_at === undefined ? {} : { withdrawn_at: c.withdrawn_at }),
+  }));
+  const batches = groupByColumns(rows).flatMap((group) => chunk(group, 100));
   for (const batch of batches) {
     try {
       const { data, error } = await supabase
         .from('bill_cosponsors')
         .upsert(
-          batch.map((c) => ({
-            bill_id: c.bill_id,
-            bioguide_id: c.bioguide_id,
-            cosponsored_at: c.cosponsored_at,
-            withdrawn_at: c.withdrawn_at,
-          })),
+          batch,
           {
             onConflict: 'bill_id,bioguide_id',
             ignoreDuplicates: false,

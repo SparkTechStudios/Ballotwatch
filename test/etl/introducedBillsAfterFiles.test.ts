@@ -7,7 +7,7 @@ import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, 
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, answer: undefined as unknown, broken: '', slow: 0 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, answer: undefined as unknown, broken: '', nameless: '', lostPage: -1, slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -18,7 +18,7 @@ const DETAILS: Record<string, any> = {
   '/bill/119/hr/3': { title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25T05:01:00Z', sponsors: [{ bioguideId: 'A000375', fullName: 'Rep. Arrington, Jodey C. [R-TX-19]', party: 'R', state: 'TX' }], committees: { count: 1 }, cosponsors: { count: 2 } },
   '/bill/119/hr/4': { title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25T04:00:00Z', sponsors: [{ bioguideId: 'B000944', fullName: 'Rep. Brown', party: 'D', state: 'OH' }] },
 }
-const member = (_: unknown, i: number) => ({ bioguideId: `M${String(i).padStart(6, '0')}`, sponsorshipDate: '2026-12-24', ...(i < api.withdrew ? { sponsorshipWithdrawnDate: '2026-12-25' } : {}) })
+const member = (_: unknown, i: number) => ({ ...(api.nameless === 'cosponsors' && !i ? {} : { bioguideId: `M${String(i).padStart(6, '0')}` }), sponsorshipDate: '2026-12-24', ...(i < api.withdrew ? { sponsorshipWithdrawnDate: '2026-12-25' } : {}) })
 
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../etl/utils.js')>()),
@@ -30,10 +30,11 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
     if (endpoint === '/bill/119/hr') return { bills: api.list.slice(params.offset, params.offset + params.limit) }
     if (/^\/bill\/\d+\/[a-z]+$/.test(endpoint)) return { bills: [] }
     if (endpoint.endsWith('/committees')) {
-      return { committees: [{ systemCode: 'hsag00', name: 'Agriculture Committee', chamber: 'House', activities: [{ name: 'Referred To', date: '2026-12-25T02:10:00Z' }] }] }
+      return { committees: [{ ...(api.nameless === 'committees' ? {} : { systemCode: 'hsag00' }), name: 'Agriculture Committee', chamber: 'House', activities: [{ name: 'Referred To', date: '2026-12-25T02:10:00Z' }] }] }
     }
     // As Congress.gov does: 20 unless asked for more, and never more than 250.
     if (endpoint.endsWith('/cosponsors')) {
+      if (params.offset === api.lostPage) throw new Error('Congress API error: 503')
       const all = Array.from({ length: api.cosponsors }, member)
       return { cosponsors: all.slice(api.lost).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)), pagination: { count: all.length - api.withdrew, countIncludingWithdrawnCosponsors: all.length } }
     }
@@ -65,7 +66,7 @@ const night = async (day: string, list: Map<string, ListedBill>, options: Extrac
 const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
   new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
 
-beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, answer: undefined, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, answer: undefined, broken: '', nameless: '', lostPage: -1, slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -140,6 +141,7 @@ it.each([
   ['is about another bill', { bill: { ...RECORD, number: '33', title: 'Other Act', introducedDate: '2025-05-05', sponsors: [{ bioguideId: 'Z000001' }] } }, 1],
   ['has a date and nothing else', { bill: { updateDate: RECORD.updateDate } }, 1],
   ['lacks its sponsor', { bill: { ...RECORD, title: 'New Act', introducedDate: '2026-12-24' } }, 0],
+  ['has a sponsor without an id', { bill: { ...RECORD, title: 'New Act', introducedDate: '2026-12-24', sponsors: [{ fullName: 'Rep. Arrington' }] } }, 0],
   ['lacks its date', { bill: { ...RECORD, updateDate: undefined, title: 'New Act', introducedDate: '2026-12-24', sponsors: [{ bioguideId: 'A000375' }] } }, 0],
 ])('never takes a bill for whole when the answer %s', async (_what, answer, errors) => {
   const list = listOf(['HR', 3, '2026-12-25'])
@@ -158,9 +160,21 @@ it('starts no request after the time limit, not even for the rest of a list', as
   // The eight lists, number 4, then number 3 with its committees and the first 250 cosponsors.
   const { cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, ...FILES, deadline: Date.now() + 11_500 })
   expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params.offset)).toEqual([0])
-  expect(cosponsors).toEqual([])
+  // What came is worth having. It is not all of it, and says nothing about who withdrew.
+  expect([cosponsors.length, cosponsors.every((c) => c.withdrawn_at === undefined)]).toEqual([250, true])
   expect([...dates.keys()]).toEqual(['119-hr-4', '119-hr-3'])
+  expect(Number.isInteger(dates.get('119-hr-3'))).toBe(false)
 })
+
+it('keeps the pages that came when a later one fails, and asks for the bill again', async () => {
+  Object.assign(api, { cosponsors: 300, detail: { cosponsors: { count: 300 } }, lostPage: 250 })
+  const list = listOf(['HR', 3, '2026-12-25'])
+  for (const day of ['2026-12-26', '2026-12-27']) expect((await night(day, list)).cosponsors).toHaveLength(250)
+  api.lostPage = -1
+  expect((await night('2026-12-28', list)).cosponsors).toHaveLength(300)
+  await night('2026-12-29', list)
+  expect(asked()).toEqual([])
+}, 30_000)
 
 it.each([['a new Congress has none yet', new Set<string>()], ['they could not be read', undefined]])('asks for every bill when %s', async (_why, inFiles) => {
   const { stats } = await extractIntroducedBills(config, { congress: 119, inFiles })
@@ -237,6 +251,8 @@ it.each([
   ['rows are missing, say the details', { detail: { cosponsors: { count: 5 } } }, { detail: {} }, [null, null]],
   ['the one who withdrew is missing', { cosponsors: 1, detail: ONE_WITHDREW }, { cosponsors: 2, withdrew: 1 }, ['2026-12-25', null]],
   ['it is the one from before the withdrawal', { detail: ONE_WITHDREW }, { withdrew: 1 }, ['2026-12-25', null]],
+  ['a member has no id', { nameless: 'cosponsors' }, { nameless: '' }, [null, null]],
+  ['a committee has none', { nameless: 'committees' }, { nameless: '' }, [null, null]],
 ])('asks again when the cosponsors that came are not the ones Congress.gov counts: %s', async (_what, answer, later, withdrawn) => {
   const list = listOf(['HR', 3, '2026-12-25'])
   Object.assign(api, answer)

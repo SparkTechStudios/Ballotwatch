@@ -58,7 +58,7 @@ export interface BillCosponsor {
   bill_id: string;
   bioguide_id: string;
   cosponsored_at: string | null;     // ISO date
-  withdrawn_at: string | null;       // ISO date (null while still active)
+  withdrawn_at?: string | null;      // ISO date (null while still active, left out when not known: what is stored stays)
 }
 
 export interface Vote {
