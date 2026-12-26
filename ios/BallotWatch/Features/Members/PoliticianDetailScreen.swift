@@ -70,7 +70,7 @@ struct PoliticianDetailScreen: View {
                 InfoPanel("How The Estimate Works") {
                     if let e = model.ideology {
                         Text("Voteview places this member on its liberal to conservative scale using \(e.votes.formatted()) recorded votes in the \(MembersCongress.label(e.congress)). Its model confidence is \(e.confidence.lowercased()).")
-                        Text("This measures voting behavior. The member’s official party is \(politician.party.label).")
+                        Text("This measures voting behavior. The member’s official party is \(model.member.party.label).")
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         Link("Voteview methodology", destination: VoteviewIdeology.methodologyURL)
@@ -106,7 +106,7 @@ struct PoliticianDetailScreen: View {
             Text(model.name).plainType(.display).accessibilityAddTraits(.isHeader).padding(.top, 20)
             // Who they are stays blank until it is known whether they still serve.
             Text(model.standing).font(Typo.label(18)).opacity(model.described ? 1 : 0).padding(.top, 12)
-            InfoPhrase(politician.party.label, term: "party").font(Typo.label(18))
+            InfoPhrase(model.member.party.label, term: "party").font(Typo.label(18))
             if model.described, !model.serviceLine.isEmpty { Text(model.serviceLine).plainType(.body).padding(.top, 6) }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions }
@@ -154,7 +154,7 @@ struct PoliticianDetailScreen: View {
                 SkeletonRows(count: 4)
             } else if let error = model.voteError {
                 Text(error).plainType(.body).foregroundStyle(theme.ink2)
-                Button("Try again") { Task { await model.loadVotes() } }.buttonStyle(SecondaryButtonStyle())
+                Button("Try again") { Task { await model.reload() } }.buttonStyle(SecondaryButtonStyle())
             } else if model.againstOnly && model.splitsUnread {
                 // Without how the parties split, a vote against one's own does not show.
                 Text("We could not check how the parties split on every vote.").plainType(.body).foregroundStyle(theme.ink2)
@@ -240,8 +240,6 @@ final class PoliticianDetailModel: ObservableObject {
     @Published private(set) var service = MemberService([])
     /// Our own dates, or the votes that can speak against them, could not be read.
     @Published private(set) var serviceUnread = false
-    /// nil until they are read, and when they cannot be.
-    private var terms: [MembersCongressTerm]?
     @Published private(set) var described = false
     @Published private(set) var stats: MemberStats?
     @Published private(set) var votes: [ProfileVote] = []
@@ -257,7 +255,6 @@ final class PoliticianDetailModel: ObservableObject {
     @Published var againstOnly = false { didSet { limit = 10 } }
     @Published var limit = 10
     private var loaded = false
-    private var bioRead = false
     /// Count the reads of the votes, and of the biography. An answer to an older
     /// one changes nothing.
     private var voteReads = 0
@@ -332,7 +329,7 @@ final class PoliticianDetailModel: ObservableObject {
 
     var name: String { profile?.directOrderName ?? politician.name }
     var congress: Int { stats?.congress ?? MembersCongress.current }
-    var effectiveParty: Party { VotingPatterns.effectiveParty(bioguideID: politician.id, party: politician.party) }
+    var effectiveParty: Party { VotingPatterns.effectiveParty(bioguideID: politician.id, party: member.party) }
     /// Nobody answers for somebody who left. When our own dates do not say,
     /// Congress.gov may, for the Congress that sits now.
     var hasOffice: Bool {
@@ -436,25 +433,32 @@ final class PoliticianDetailModel: ObservableObject {
         bioReads += 1
         let mine = bioReads
         async let p = sources.profile(politician.id)
-        async let t = sources.terms(politician.id)
+        async let s = readServices()
         // Together, so that no office shows up before it is known who left.
-        let (found, terms) = await (p, t)
+        let (found, services) = await (p, s)
         guard mine == bioReads, !Task.isCancelled else { return }
         profile = found ?? profile
-        self.terms = terms
-        bioRead = true
-        reckonService()
+        serviceUnread = services.unread
+        service = services[politician.id] ?? MemberService([], now: sources.now())
+        compare()
+        withAnimation(Motion.short) { described = true }
     }
-    /// Who serves, from the dates and the votes, once either has come: a vote
-    /// long after the day somebody left says that they are back. Without the
-    /// votes nobody can say "former".
-    private func reckonService() {
-        guard bioRead else { return }
-        let found = MemberService(terms ?? [], now: sources.now(), lastVote: votes.compactMap(\.vote.votedAt).max())
-        let isLeaving = found.status == .left
-        serviceUnread = terms == nil || (isLeaving && voteError != nil)
-        service = serviceUnread ? MemberService([], now: sources.now()) : found
-        withAnimation(Motion.short) { described = !(isLeaving && loading) }
+    /// From their dates and, for somebody who left, the votes since then. The
+    /// votes on the page can be of a Congress before those.
+    private func readServices() async -> MemberServices {
+        guard let terms = await sources.terms(politician.id) else { return MemberServices(unread: true) }
+        return await MemberServices.reckon(terms, now: sources.now(), votes: sources.votesSinceLeaving)
+    }
+    /// Their votes beside those of their party, which comes with the seat.
+    private func compare() {
+        splitsUnread = votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
+        guard votes.count >= 50 else { notable = nil; return }
+        let rolls = Dictionary(votes.compactMap { item in item.vote.rollCallID.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
+        let ranked = VotingPatterns.rankNotableVotes(bioguideID: politician.id, party: member.party, votes: votes.map(\.vote),
+                                                    statsByRollCall: rolls.compactMapValues(\.stats),
+                                                    billForRoll: rolls.compactMapValues(\.call?.billID))
+        let byID = Dictionary(uniqueKeysWithValues: votes.map { ($0.id, $0) })
+        notable = (ranked.typical.compactMap { byID[$0.id] }, ranked.atypical.compactMap { byID[$0.id] })
     }
     func financeSource(_ f: FECService.CampaignFinance) -> String {
         let raised = "Raised in the \(f.cycle) cycle"
@@ -476,12 +480,7 @@ final class PoliticianDetailModel: ObservableObject {
         let mine = voteReads
         loading = true
         voteError = nil
-        defer {
-            if mine == voteReads {
-                loading = false
-                reckonService()
-            }
-        }
+        defer { if mine == voteReads { loading = false } }
         do {
             let totals = try? await sources.stats(politician.id)
             guard mine == voteReads else { return }
@@ -521,14 +520,7 @@ final class PoliticianDetailModel: ObservableObject {
                 return ProfileVote(vote: vote, call: call, stats: vote.rollCallID.flatMap { counts[$0] },
                                    fallbackTitle: (vote.billID ?? call?.billID).flatMap { titles[$0] })
             }
-            splitsUnread = votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
-            if votes.count >= 50 {
-                let ranked = VotingPatterns.rankNotableVotes(bioguideID: politician.id, party: politician.party,
-                                                            votes: votes.map(\.vote), statsByRollCall: counts,
-                                                            billForRoll: calls.compactMapValues(\.billID))
-                let byID = Dictionary(uniqueKeysWithValues: votes.map { ($0.id, $0) })
-                notable = (ranked.typical.compactMap { byID[$0.id] }, ranked.atypical.compactMap { byID[$0.id] })
-            } else { notable = nil }
+            compare()
         } catch { if mine == voteReads, !Task.isCancelled { voteError = "The voting record could not be loaded." } }
     }
 }
@@ -538,6 +530,7 @@ struct MemberPageSources {
     var profile: (_ id: String) async -> MembersCongressProfile? = { try? await MembersCongressProfile.fetch(bioguideID: $0) }
     /// nil when they cannot be read, also the second time.
     var terms: (_ id: String) async -> [MembersCongressTerm]? = { id in await twice { try await MembersCongressTerm.all(bioguideID: id) } }
+    var votesSinceLeaving: (_ left: [String: MemberService]) async throws -> [String: String] = { try await MembersCongressTerm.votesSinceLeaving($0) }
     var stats: (_ id: String) async throws -> MemberStats? = { try await BallotWatchAPI.memberStats(politicianID: $0) }
     var votes: (_ id: String, _ congress: Int) async throws -> [BallotWatchAPI.VoteWithBill] = { try await MemberCongressVotes.read(memberID: $0, congress: $1) }
     var rollCalls: (_ ids: [String]) async throws -> [RollCall] = { try await BallotWatchAPI.rollCalls(ids: $0) }

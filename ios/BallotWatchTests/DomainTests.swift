@@ -72,9 +72,9 @@ final class FloorVoteRulesTests: XCTestCase {
         let counted = RollCallData.tally(all, stored: nil, isBallot: false, chamber: .senate)
         XCTAssertEqual([counted?.yea, counted?.nay, counted?.present, counted?.notVoting], [1, 2, 1, 1])
 
-        let stored = RollCallStats(rollCallID: "senate-119-2-1", demYea: 40, demNay: 5, repYea: 10, repNay: 44, indYea: 1, indNay: 0)
+        let stored = RollCallStats(rollCallID: "senate-119-2-1", demYea: 40, demNay: 5, repYea: 10, repNay: 42, indYea: 1, indNay: 0)
         let official = RollCallData.tally(all, stored: stored, isBallot: false, chamber: .senate)
-        XCTAssertEqual([official?.yea, official?.nay, official?.notVoting], [51, 49, 1])
+        XCTAssertEqual([official?.yea, official?.nay, official?.notVoting], [51, 47, 1])
         XCTAssertNil(RollCallData.tally(all, stored: stored, isBallot: true, chamber: .house))
         XCTAssertNil(RollCallData.tally([], stored: nil, isBallot: false, chamber: .house))
     }
@@ -86,14 +86,21 @@ final class FloorVoteRulesTests: XCTestCase {
         func stored(_ yes: Int, _ no: Int) -> RollCallStats {
             RollCallStats(rollCallID: "senate-119-2-1", demYea: yes, demNay: no, repYea: 0, repNay: 0, indYea: 0, indNay: 0)
         }
-        func tally(_ votes: [Vote], _ stored: RollCallStats) -> RollCallData.Tally? {
-            RollCallData.tally(votes, stored: stored, isBallot: false, chamber: .senate)
+        func tally(_ votes: [Vote], _ stored: RollCallStats, _ chamber: Chamber = .senate) -> RollCallData.Tally? {
+            RollCallData.tally(votes, stored: stored, isBallot: false, chamber: chamber)
         }
         func count(_ tally: RollCallData.Tally?) -> [Int?] { [tally?.yea, tally?.nay] }
         XCTAssertEqual(count(tally(own, stored(1, 0))), [1, 2])
-        XCTAssertEqual(count(tally(own, stored(2, 1))), [2, 1], "as many in both: the stored one")
+        XCTAssertEqual(count(tally(own, stored(2, 1))), [1, 2], "as many in both: the members' own")
         XCTAssertEqual(count(tally([], stored(51, 49))), [51, 49])
         XCTAssertEqual(count(tally(own, stored(102, 98))), [1, 2], "counted twice, more votes than senators")
+        // One was absent, so 100 senators cannot have voted.
+        let failed = try votes(Array(repeating: "Yea", count: 49) + Array(repeating: "Nay", count: 50) + ["Not Voting"])
+        XCTAssertEqual(count(tally(failed, stored(51, 49))), [49, 50])
+        // Delegates vote on amendments, so the House can have more than 435 answers.
+        let few = try votes(["Yea", "Nay", "Not Voting", "Not Voting"])
+        XCTAssertEqual(count(tally(few, stored(230, 205), .house)), [230, 205])
+        XCTAssertEqual(count(tally(few, stored(233, 207), .house)), [1, 1])
         // How the parties split belongs to the count it adds up to.
         XCTAssertNil(RollCallData.party(stored(1, 0), for: tally(own, stored(1, 0))))
         XCTAssertEqual(RollCallData.party(stored(51, 49), for: tally([], stored(51, 49)))?.demYea, 51)
@@ -671,6 +678,40 @@ final class WholeReadsTests: XCTestCase {
         XCTAssertTrue(none.isEmpty)
     }
 
+    /// The first page three times is one vote, not three.
+    func testARowThatComesTwiceIsNotCountedTwice() async throws {
+        let first = #"[{"politician_id":"P0","roll_call_id":"house-120-1-2","position":"Candidate","candidate":"A","voted_at":"2027-01-03"}]"#
+        Stub.answer = { _ in .init(body: first, headers: ["Content-Range": "0-0/3"]) }
+        do {
+            let votes = try await BallotWatchAPI.votesForRollCall("house-120-1-2", from: database)
+            XCTFail("\(votes.count) votes, \(NamedBallot.ballot(question: "Election of the Speaker", votes: votes)?.result ?? "")")
+        } catch PostgRESTError.incomplete {}
+    }
+
+    /// The old Congress and the new one both vote on January 3, so the day does
+    /// not say whose vote it is. The roll call's id does.
+    func testAVoteBelongsToTheCongressInItsID() async throws {
+        let votes: [(congress: String, number: String, day: String)] = [
+            ("house-118", "2-517", "2025-01-03"), ("house-119", "1-2", "2025-01-03"), ("senate-119", "2-339", "2026-12-20"),
+            ("house-119", "2-384", "2027-01-03"), ("house-120", "1-2", "2027-01-03"),
+        ]
+        // Narrows as PostgREST does, by day or by id.
+        Stub.answer = { request in
+            let asked: String = request.url?.query(percentEncoded: false) ?? ""
+            func day(_ mark: String) -> String? { asked.components(separatedBy: mark).dropFirst().first.map { String($0.prefix(10)) } }
+            let first = day("voted_at=gte.") ?? "", last = day("voted_at=lte.") ?? "9"
+            var rows: [[String: String]] = []
+            for vote in votes where vote.day >= first && vote.day <= last && (!asked.contains("like.") || asked.contains("like.\(vote.congress)-*")) {
+                rows.append(["politician_id": "M", "roll_call_id": "\(vote.congress)-\(vote.number)", "position": "Yea", "voted_at": vote.day])
+            }
+            return .init(body: String(decoding: try! JSONSerialization.data(withJSONObject: rows), as: UTF8.self))
+        }
+        let old = try await MemberCongressVotes.read(memberID: "M", congress: 119, from: database)
+        XCTAssertEqual(old.compactMap(\.rollCallID), ["house-119-1-2", "senate-119-2-339", "house-119-2-384"])
+        let new = try await MemberCongressVotes.read(memberID: "M", congress: 120, from: database)
+        XCTAssertEqual(new.compactMap(\.rollCallID), ["house-120-1-2"])
+    }
+
     func testMoreThanAThousandPeopleAreAllRead() async throws {
         table((0..<1744).map { ["id": "M\($0)", "name": "M", "chamber": "house", "state": "TX", "party": "R"] })
         let people = try await BallotWatchAPI.allPoliticians(from: database)
@@ -709,21 +750,23 @@ final class FeedModelTests: XCTestCase {
         XCTAssertTrue(model.votesFailed)
     }
 
-    func testLeavingTheTabIsNoEmptyFloor() async {
-        var reads = 0
+    /// Switching tabs cancels the tab's task, and the reader is back before that is through.
+    func testLeavingTheTabAndComingBackAtOnceEndsWithTheVotes() async {
+        let gate = Gate()
         let model = FeedModel(sources: .init(votes: {
-            reads += 1
-            if reads == 1 { try await Task.sleep(for: .seconds(30)) }
+            await gate.wait()
+            try Task.checkCancellation()
             return [self.vote]
         }, schedule: { FloorSchedule(weeks: []) }))
         let tab = Task { await model.loadIfNeeded() }
-        while reads == 0 { await Task.yield() }
+        while gate.asked == 0 { await Task.yield() }
         tab.cancel()
-        await tab.value
-        XCTAssertNil(model.votes)
-        XCTAssertFalse(model.votesFailed)
         await model.loadIfNeeded()
+        gate.open()
+        await tab.value
         XCTAssertEqual(model.votes?.map(\.id), [vote.id])
+        XCTAssertFalse(model.votesFailed)
+        XCTAssertEqual(gate.asked, 1)
     }
 
     /// SwiftUI cancels a pull to refresh when the page changes under it.

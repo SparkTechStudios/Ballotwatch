@@ -132,7 +132,7 @@ enum CongressAPI {
     }
 
     private static func moved(_ member: MemberSummary, to seat: MembersCongressTerm) -> MemberSummary {
-        MemberSummary(bioguideID: member.bioguideID, name: member.name, partyName: member.partyName, state: seat.state ?? member.state,
+        MemberSummary(bioguideID: member.bioguideID, name: member.name, partyName: seat.party ?? member.partyName, state: seat.state ?? member.state,
                       district: seat.chamber == "house" ? seat.district.flatMap(Int.init) : nil, depiction: member.depiction,
                       terms: .init(item: [.init(chamber: seat.chamber, startYear: nil, endYear: nil)]))
     }

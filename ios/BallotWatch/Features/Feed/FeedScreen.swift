@@ -293,10 +293,11 @@ final class FeedModel: ObservableObject {
     func loadIfNeeded() async {
         guard !started else { return }
         started = true
-        await load()
+        await refresh()
     }
 
-    /// In its own task: SwiftUI cancels a refresh when the page changes under it.
+    /// In its own task: SwiftUI cancels the tab's when the tab is left, and a
+    /// refresh when the page changes under it.
     func refresh() async { await Task { await load() }.value }
 
     func load() async {
@@ -307,9 +308,8 @@ final class FeedModel: ObservableObject {
         async let votesTask = try? sources.votes()
         let (s, v) = await (scheduleTask, votesTask)
         guard mine == reads else { return }
-        // What failed, or was cut short by leaving the tab, loads when it is opened again.
-        started = s != nil && v != nil && !Task.isCancelled
-        guard !Task.isCancelled else { return }
+        // What failed loads when the tab is opened again.
+        started = s != nil && v != nil
         schedule = .some(s)
         votes = v ?? votes
         votesFailed = v == nil

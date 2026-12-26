@@ -46,6 +46,17 @@ final class AccountTests: SmokeTestCase {
         XCTAssertTrue(app.staticTexts["Create Your Account"].waitForExistence(timeout: 5))
     }
 
+    /// How many members and bills somebody follows stands behind each heading.
+    func test11_whatIsFollowedIsCounted() throws {
+        app.terminate()
+        app.launchArguments += ["-followedMembers", "(H001061, K000393)", "-watchedBills", "(119-hr-1)"]
+        app.launch()
+        openAccount()
+        XCTAssertTrue(scrollTo(app.staticTexts["Members You Follow\u{00A0}2"]).exists)
+        XCTAssertTrue(scrollTo(app.staticTexts["Bills You Follow\u{00A0}1"]).exists)
+        capture("22-account-followed")
+    }
+
     private func openAccount() {
         app.buttons["accountButton"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Account"].waitForExistence(timeout: 10), "The account sheet did not open")

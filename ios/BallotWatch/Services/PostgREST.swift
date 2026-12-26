@@ -132,8 +132,9 @@ actor PostgREST {
 
     /// - Parameter whole: for a page that counts its rows. PostgREST gives 1,000
     ///   at most, and no sign that there are more. So it is asked how many there
-    ///   are, reading goes on until all of them came, and fewer are an error.
-    ///   The order must be the same on every page.
+    ///   are, reading goes on until as many came, and fewer are an error, also
+    ///   when one came twice. The order must be the same on every page, and `T`
+    ///   Hashable.
     func select<T: Decodable>(
         _ table: String,
         columns: String = "*",
@@ -168,7 +169,9 @@ actor PostgREST {
             let page: [T] = try decode(data)
             rows += page
             guard let total = Self.total(response), rows.count >= total || !page.isEmpty else { throw PostgRESTError.incomplete }
-            if rows.count >= total { return rows }
+            guard rows.count >= total else { continue }
+            guard Set(rows.map { $0 as? AnyHashable }).count == total else { throw PostgRESTError.incomplete }
+            return rows
         }
     }
 

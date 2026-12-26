@@ -25,7 +25,7 @@ struct AccountSheet: View {
                     }
                     if !userData.followedMembers.isEmpty {
                         VStack(alignment: .leading, spacing: 20) {
-                            SectionTitle("Members You Follow")
+                            SectionTitle("Members You Follow", count: userData.followedMembers.count)
                             FollowedList(followed: followed, ids: userData.followedMembers) { member, row in
                                 NavigationLink { PoliticianDetailScreen(politician: member) } label: { row }
                             }
@@ -33,7 +33,7 @@ struct AccountSheet: View {
                     }
                     if !userData.watchedBills.isEmpty {
                         VStack(alignment: .leading, spacing: 20) {
-                            SectionTitle("Bills You Follow")
+                            SectionTitle("Bills You Follow", count: userData.watchedBills.count)
                             WatchedBillsList(ids: userData.watchedBills.sorted())
                         }
                     }

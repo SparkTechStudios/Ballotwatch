@@ -28,9 +28,10 @@ struct MyRepScreen: View {
 
     /// Keeps the place in step with the Congress whose members are shown.
     private func loadReps(force: Bool = false) async {
-        guard let place = userData.place,
-              let listed = await model.loadReps(for: place, force: force),
-              userData.place == place, place.on(congress: listed) != place else { return }
+        guard let place = userData.place else { return }
+        // In its own task: SwiftUI cancels the tab's when the tab is left.
+        let listed = await Task { await model.loadReps(for: place, force: force) }.value
+        guard let listed, userData.place == place, place.on(congress: listed) != place else { return }
         userData.save(place: place.on(congress: listed))
     }
 

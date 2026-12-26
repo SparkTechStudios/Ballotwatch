@@ -78,17 +78,21 @@ private struct Definition: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(entry.term).plainType(.row).foregroundStyle(theme.ink)
-            Text(entry.def).plainType(.secondary).foregroundStyle(theme.ink2)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(entry.term).plainType(.row).foregroundStyle(theme.ink)
+                Text(entry.def).plainType(.secondary).foregroundStyle(theme.ink2)
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(20)
+            .frame(width: 300, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
-        .multilineTextAlignment(.leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(20)
-        .frame(width: 300, alignment: .leading)
+        // Only the largest text is taller than the page.
+        .scrollBounceBehavior(.basedOnSize)
         .environment(\.onSky, false)
         .presentationBackground(theme.surface)
         .presentationCompactAdaptation(.popover)
-        .accessibilityElement(children: .combine)
     }
 }

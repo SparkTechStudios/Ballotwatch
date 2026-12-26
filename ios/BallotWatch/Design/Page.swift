@@ -23,18 +23,20 @@ struct BrandMark: View {
     }
 }
 
-/// A section's heading, with an optional ⓘ and one line under it.
+/// A section's heading, with an optional ⓘ, how many there are, and one line under it.
 struct SectionTitle: View {
     let title: String
     var line: String?
     var term: String?
+    var count: Int?
     @Environment(\.theme) private var theme
     @Environment(\.dynamicTypeSize) private var size
 
-    init(_ title: String, line: String? = nil, term: String? = nil) {
+    init(_ title: String, line: String? = nil, term: String? = nil, count: Int? = nil) {
         self.title = title
         self.line = line
         self.term = term
+        self.count = count
     }
 
     var body: some View {
@@ -44,7 +46,9 @@ struct SectionTitle: View {
                 InfoPhrase(title, term: term).plainType(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(title).plainType(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
+                    // The number stays behind the last word, however the lines break.
+                    (Text(title) + Text(count.map { "\u{00A0}\($0)" } ?? "").foregroundColor(theme.ink3))
+                        .plainType(.heading).foregroundStyle(theme.ink).accessibilityAddTraits(.isHeader)
                     if let term { InfoTerm(term) }
                 }
             }

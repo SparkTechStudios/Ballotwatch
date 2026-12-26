@@ -393,16 +393,21 @@ struct RollCallData: Sendable {
 
     /// How many answered what. Everybody on record counts, also somebody who is
     /// not in our roster. The stored count and the members' own votes can each be
-    /// a part of it, so the one with more yes and no speaks, of those that can be
-    /// true. An election of the Speaker has a count per person instead.
+    /// a part of it. The stored one speaks when it has more yes and no, and leaves
+    /// room in the chamber for those who were present or absent. An election of
+    /// the Speaker has a count per person instead.
     static func tally(_ votes: [Vote], stored: RollCallStats?, isBallot: Bool, chamber: Chamber) -> Tally? {
         guard !isBallot else { return nil }
         func count(_ position: VotePosition) -> Int { votes.reduce(0) { $0 + ($1.position == position ? 1 : 0) } }
-        let counts = [(yea: stored?.totalYea ?? 0, nay: stored?.totalNay ?? 0), (yea: count(.yea), nay: count(.nay))]
-            .filter { FloorVotes.isSane(yea: $0.yea, nay: $0.nay, chamber: chamber) }
-        // The first of two equals: the stored one.
-        guard let most = counts.max(by: { $0.yea + $0.nay < $1.yea + $1.nay }) else { return nil }
-        return Tally(yea: most.yea, nay: most.nay, present: count(.present), notVoting: count(.notVoting))
+        let present = count(.present), notVoting = count(.notVoting)
+        // Six delegates vote with the 435 members on amendments.
+        let seats = chamber == .house ? 441 : 100
+        var counts = [(yea: count(.yea), nay: count(.nay))]
+        if let stored, stored.totalYea + stored.totalNay + present + notVoting <= seats { counts.append((stored.totalYea, stored.totalNay)) }
+        // The first of two equals: the members' own.
+        guard let most = counts.filter({ FloorVotes.isSane(yea: $0.yea, nay: $0.nay, chamber: chamber) })
+            .max(by: { $0.yea + $0.nay < $1.yea + $1.nay }) else { return nil }
+        return Tally(yea: most.yea, nay: most.nay, present: present, notVoting: notVoting)
     }
 
     /// The stored split between the parties, when it adds up to the count that is shown.
@@ -431,7 +436,8 @@ final class RollCallModel: ObservableObject {
 
     func loadIfNeeded() async {
         guard case .idle = state else { return }
-        await load()
+        // In its own task: SwiftUI cancels the page's when the page is left.
+        await Task { await load() }.value
     }
 
     func load() async {

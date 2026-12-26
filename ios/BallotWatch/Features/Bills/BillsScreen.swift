@@ -336,18 +336,18 @@ final class BillsDeskModel: ObservableObject {
     func loadIfNeeded() async {
         guard !started else { return }
         started = true
-        await fetchBills(reset: true)
+        // In its own task: SwiftUI cancels the tab's when the tab is left.
+        await Task { await open() }.value
+    }
+
+    private func open() async {
         // In the first hours of a new Congress (from January 3) nothing is
         // listed yet: open on the previous Congress rather than an empty tab.
-        if !isLoading, items.isEmpty, error == nil, !isSearchMode, congress == BillsFormat.congressMax {
-            settingDefault = true
-            congress = BillsFormat.congressMax - 1
-            settingDefault = false
-            await fetchBills(reset: true)
-        }
-        // Switching tabs cancels the tab's `.task`. A load cut short leaves its
-        // spinner up (see fetchBills); load again when the tab next appears.
-        if Task.isCancelled && isLoading { started = false }
+        guard await fetchBills(reset: true), items.isEmpty, error == nil, congress == BillsFormat.congressMax else { return }
+        settingDefault = true
+        congress = BillsFormat.congressMax - 1
+        settingDefault = false
+        await fetchBills(reset: true)
     }
 
     func refresh() async {
@@ -357,7 +357,7 @@ final class BillsDeskModel: ObservableObject {
         if isSearchMode {
             await Task { await self.runSearch() }.value
         } else {
-            await Task { await self.fetchBills(reset: true) }.value
+            _ = await Task { await self.fetchBills(reset: true) }.value
         }
     }
 
@@ -385,22 +385,21 @@ final class BillsDeskModel: ObservableObject {
     }
 
     func loadMore() async {
-        guard isSearchMode else { return await fetchBills(reset: false) }
+        guard isSearchMode else { await fetchBills(reset: false); return }
         // While a new search runs, the bills on the page are the last one's.
         if !isSearching { await runSearch(more: true) }
     }
 
     // MARK: Browse
 
-    func fetchBills(reset: Bool) async {
+    /// Gives back false when a newer list has taken the page meanwhile.
+    @discardableResult
+    func fetchBills(reset: Bool) async -> Bool {
         if reset { start(searching: false) } else { isLoadingMore = true }
         let mine = turn
-        var cancelled = false
         defer {
             if mine == turn {
-                // A first load cut short keeps its spinner: the tab loads again
-                // when it reappears, rather than flashing "No bills found".
-                if !(cancelled && items.isEmpty) { isLoading = false }
+                isLoading = false
                 isLoadingMore = false
             }
         }
@@ -438,14 +437,12 @@ final class BillsDeskModel: ObservableObject {
                     // the bylines, as the web's enrichBillsWithSponsorsFromDb.
                     let ids = live.compactMap(\.id)
                     let rows = (try? await sources.sponsors(ids)) ?? []
-                    try Task.checkCancellation()
                     let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     newItems = live.compactMap { bill in
                         BillsListItem(live: bill, sponsor: bill.id.flatMap { byID[$0] })
                     }
                 } catch {
-                    // Leaving the tab is not Congress.gov failing.
-                    if Self.isCancellation(error) { throw error }
+                    guard mine == turn else { return false }
                     // Congress.gov slow or down (BillsCongressGov.listTimeout):
                     // the ETL keeps the current Congress in the database too,
                     // so show that copy.
@@ -454,7 +451,7 @@ final class BillsDeskModel: ObservableObject {
                 }
             }
             if fromCopy { newItems = try await browseDB() }
-            guard mine == turn else { return }
+            guard mine == turn else { return false }
 
             asked = nil
             liveListFailed = fromCopy
@@ -466,22 +463,10 @@ final class BillsDeskModel: ObservableObject {
             archiveOffset = archiveEnd
             error = nil
         } catch {
-            guard mine == turn else { return }
-            if Self.isCancellation(error) {
-                // The tab went away mid-load: not an error to show.
-                // loadIfNeeded loads again when the tab reappears.
-                cancelled = true
-                return
-            }
+            guard mine == turn else { return false }
             self.error = "Failed to load bills: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
         }
-    }
-
-    /// Only a cancelled task counts. A URLError.cancelled on its own (a
-    /// cancelled sign-in challenge on hotel Wi-Fi, say) is a failure, and
-    /// the database copy should still show.
-    private static func isCancellation(_ error: Error) -> Bool {
-        Task.isCancelled || error is CancellationError
+        return true
     }
 
     // MARK: Search
@@ -514,10 +499,8 @@ final class BillsDeskModel: ObservableObject {
             hasMore = results.count >= Self.searchLimit
             offset = first + results.count
         } catch {
-            // A newer list owns the page. A keystroke also cancels this
-            // search, which PostgREST reports as a transport error, so the
-            // task's state decides, as in fetchBills.
-            guard mine == turn, !Self.isCancellation(error) else { return }
+            // A newer list owns the page, also when a keystroke cancelled this search.
+            guard mine == turn else { return }
             self.error = "Search failed: \((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)"
         }
         isSearching = false

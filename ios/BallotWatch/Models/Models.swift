@@ -165,10 +165,10 @@ struct Politician: Codable, Identifiable, Hashable, Sendable {
                    district: chamber == .house ? district.map(String.init) : nil, partyRaw: party ?? partyRaw, photoURL: photoURL)
     }
 
-    /// In the seat they hold, or held last, by our own dates.
+    /// In the seat they hold, or held last, by our own dates, with its party.
     func inSeat(of service: MemberService?) -> Politician {
         guard let service, service.status != .unknown, let seat = service.seat else { return self }
-        return inSeat(Chamber(raw: seat.chamber) ?? chamber, state: seat.state, district: seat.district.flatMap(Int.init))
+        return inSeat(Chamber(raw: seat.chamber) ?? chamber, state: seat.state, district: seat.district.flatMap(Int.init), party: seat.party)
     }
 
     /// In the seat a list of members gives them, for the state and the party it names.

@@ -152,8 +152,9 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 - **A tally is shown only if it's plausible.** Yea + Nay must be greater than
   zero and no larger than the chamber (435 / 100). Some ingested
   `roll_call_stats` rows double-count party columns; those are suppressed. The
-  page of one vote counts the members' own votes too, and shows the fuller of
-  the two counts that can be true.
+  page of one vote counts the members' own votes. The stored row stands in when
+  it has more of them and still fits into the chamber beside those who were
+  present or absent.
 - **Results are the official ones.** `roll_calls.official_result` holds how each
   vote ended, in the words of the House Clerk and the Senate; the nightly import
   fills it. A Senate vote without it says only what its count proves, and a tie
@@ -174,8 +175,8 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 ## Tests
 
-224 unit tests over the domain logic and how the Bills tab and bill pages load,
-and 12 UI smoke tests that run against the live backend — the most likely
+232 unit tests over the domain logic and how the Bills tab and bill pages load,
+and 13 UI smoke tests that run against the live backend — the most likely
 failure in this app is a query shape drifting from the schema, and a mocked
 test would never catch that. UI tests assert on structure, not on specific
 names or counts, so they don't fail whenever Congress votes.

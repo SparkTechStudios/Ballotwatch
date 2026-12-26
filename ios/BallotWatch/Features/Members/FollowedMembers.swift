@@ -20,7 +20,7 @@ final class FollowedMembers: ObservableObject {
     private let sources: Sources
     /// Counts the reads. An answer to an older one changes nothing.
     private var reads = 0
-    /// A new Congress has begun since these seats were read.
+    /// A new Congress has begun since these seats were read, or their dates could not be.
     private var isStale = false
 
     init(sources: Sources = Sources()) { self.sources = sources }
@@ -42,10 +42,11 @@ final class FollowedMembers: ObservableObject {
             }
             let services = await servicesTask
             guard mine == reads, !Task.isCancelled else { return }
-            self.services = services
-            members = found.map { $0.inSeat(of: services[$0.id]) }.sorted { $0.name < $1.name }
-            isStale = false
-            state = members.count == asked.count ? .loaded : .failed
+            // Without the dates everybody stays in the seat that was shown.
+            self.services = services.unread ? MemberServices(byID: self.services.byID.merging(services.byID) { $1 }, unread: true) : services
+            members = found.map { $0.inSeat(of: self.services[$0.id]) }.sorted { $0.name < $1.name }
+            isStale = services.unread
+            state = members.count == asked.count && !isStale ? .loaded : .failed
         } catch {
             guard mine == reads, !Task.isCancelled else { return }
             state = .failed

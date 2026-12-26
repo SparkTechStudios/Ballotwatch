@@ -2,8 +2,8 @@ import XCTest
 @testable import BallotWatch
 
 /// The Bills tab's browse list reads Congress.gov first and the database copy
-/// when Congress.gov is slow. Leaving the tab mid-load cancels the load; that
-/// used to strand the tab on "Failed to load bills: cancelled".
+/// when Congress.gov is slow. A list that is overtaken, or whose tab was left,
+/// used to strand the tab on an error or a spinner.
 @MainActor
 final class BillsDeskModelTests: XCTestCase {
 
@@ -59,116 +59,86 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertEqual(calls.archive, 1)
     }
 
-    /// Switching tabs cancels the tab's task. That is not an error, not a
-    /// reason to fall back to the database, and not a reason to skip
-    /// Congress.gov next time; the tab loads again when it reappears.
-    func testCancelledLoadIsNotAnErrorAndLoadsAgainOnReturn() async throws {
-        let calls = Calls()
-        let bill = try liveBill(5)
+    /// Switching tabs cancels the tab's task. Whoever comes back before that is
+    /// through finds the list, whatever was being read when they left.
+    func testLeavingTheTabAndComingBackAtOnceEndsWithTheList() async throws {
+        enum Step: CaseIterable { case live, sponsors, copy, congressBefore }
+        let listed = try liveBill(5)
+        for left in Step.allCases {
+            let gate = Gate()
+            func read<T>(_ step: Step, _ answer: T) async throws -> T {
+                if step == left {
+                    await gate.wait()
+                    if Task.isCancelled { throw URLError(.cancelled) }
+                }
+                return answer
+            }
+            let model = BillsDeskModel(sources: .init(
+                liveList: { _, _, _, _ in
+                    if left == .copy { throw URLError(.timedOut) }
+                    return try await read(.live, left == .congressBefore ? [] : [listed])
+                },
+                sponsors: { _ in try await read(.sponsors, []) },
+                archive: { congress, _, _, _ in
+                    try await congress == BillsFormat.congressMax ? read(.copy, [self.dbBill("119-hr-3")]) : read(.congressBefore, [self.dbBill("118-hr-7")])
+                }
+            ))
+            let tab = Task { await model.loadIfNeeded() }
+            while gate.asked == 0 { await Task.yield() }
+            tab.cancel()
+            await model.loadIfNeeded()
+            gate.open()
+            await tab.value
+            XCTAssertEqual(model.items.map(\.id), [left == .copy ? "119-hr-3" : left == .congressBefore ? "118-hr-7" : "119-hr-5"], "\(left)")
+            XCTAssertFalse(model.isLoading, "\(left)")
+            XCTAssertNil(model.error, "\(left)")
+            XCTAssertEqual(gate.asked, 1, "\(left)")
+        }
+    }
+
+    /// The first list is still on its way when a kind of bill is chosen that has
+    /// none yet. The old list does not move the page to the Congress before.
+    func testAnOlderListDoesNotChangeTheCongress() async {
+        let gate = Gate()
+        let model = BillsDeskModel(sources: .init(
+            liveList: { _, type, _, _ in
+                if type == nil { await gate.wait() }
+                return []
+            },
+            sponsors: { _ in [] }, archive: { _, _, _, _ in [self.dbBill("118-hr-7")] }
+        ))
+        let tab = Task { await model.loadIfNeeded() }
+        while gate.asked == 0 { await Task.yield() }
+        model.billType = "sres"
+        await settled(model)
+        gate.open()
+        await tab.value
+        XCTAssertEqual(model.congress, BillsFormat.congressMax)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertFalse(model.isLoading)
+    }
+
+    /// The first list times out after a pull to refresh has worked. Congress.gov
+    /// answers, so the next refresh asks it again.
+    func testAnOldTimeoutDoesNotPauseTheLiveList() async throws {
+        let gate = Gate(), calls = Calls(), listed = try liveBill(5)
         let model = BillsDeskModel(sources: .init(
             liveList: { _, _, _, _ in
                 calls.live += 1
-                // The first time, Congress.gov is still answering when the
-                // reader leaves the tab. URLSession reports that as
-                // URLError(.cancelled), not CancellationError.
-                if calls.live == 1 {
-                    do { try await Task.sleep(for: .seconds(30)) } catch { throw URLError(.cancelled) }
-                }
-                return [bill]
+                guard calls.live == 1 else { return [listed] }
+                await gate.wait()
+                throw URLError(.timedOut)
             },
-            sponsors: { _ in [] },
-            // A cancelled task fails this read at once, the way PostgREST does.
-            archive: { _, _, _, _ in
-                calls.archive += 1
-                if Task.isCancelled { throw PostgRESTError.transport(URLError(.cancelled)) }
-                return []
-            }
+            sponsors: { _ in [] }, archive: { _, _, _, _ in calls.archive += 1; return [self.dbBill("119-hr-3")] }
         ))
-
         let tab = Task { await model.loadIfNeeded() }
-        tab.cancel()
+        while gate.asked == 0 { await Task.yield() }
+        await model.refresh()
+        gate.open()
         await tab.value
-
-        XCTAssertNil(model.error, "A cancelled load must not show \"Failed to load bills: cancelled\"")
-        XCTAssertTrue(model.isLoading, "The spinner stays until the tab reappears and loads")
-        XCTAssertTrue(model.items.isEmpty)
-        XCTAssertEqual(calls.archive, 0)
-
-        await model.loadIfNeeded()
-
-        XCTAssertEqual(calls.live, 2, "The live list is tried again: a cancel is not a Congress.gov failure")
-        XCTAssertNil(model.error)
-        XCTAssertFalse(model.isLoading)
+        await model.refresh()
+        XCTAssertEqual([calls.live, calls.archive], [3, 0])
         XCTAssertEqual(model.items.map(\.id), ["119-hr-5"])
-    }
-
-    /// Congress.gov timed out and the database copy is loading when the reader
-    /// leaves the tab. PostgREST reports that cancel as a transport error; it
-    /// is still not an error to show, and the tab loads again on return.
-    func testLeavingTheTabDuringTheDatabaseFallbackLoadsAgainOnReturn() async {
-        let calls = Calls()
-        let model = BillsDeskModel(sources: .init(
-            liveList: { _, _, _, _ in calls.live += 1; throw URLError(.timedOut) },
-            sponsors: { _ in [] },
-            archive: { _, _, _, _ in
-                calls.archive += 1
-                if calls.archive == 1 {
-                    do { try await Task.sleep(for: .seconds(30)) } catch {
-                        throw PostgRESTError.transport(URLError(.cancelled))
-                    }
-                }
-                return [self.dbBill("119-hr-3")]
-            }
-        ))
-
-        let tab = Task { await model.loadIfNeeded() }
-        // Wait until the database read has started, then leave the tab.
-        for _ in 0..<1000 where calls.archive == 0 { await Task.yield() }
-        XCTAssertEqual(calls.archive, 1)
-        tab.cancel()
-        await tab.value
-
-        XCTAssertNil(model.error, "A cancelled database read must not show \"Failed to load bills: cancelled\"")
-        XCTAssertTrue(model.isLoading)
-        XCTAssertTrue(model.items.isEmpty)
-
-        await model.loadIfNeeded()
-
-        // Congress.gov just timed out, so the cooldown sends this load straight
-        // to the database copy.
-        XCTAssertEqual(calls.live, 1)
-        XCTAssertNil(model.error)
-        XCTAssertFalse(model.isLoading)
-        XCTAssertEqual(model.items.map(\.id), ["119-hr-3"])
-    }
-
-    /// The new Congress has no bill yet, and the reader leaves the tab while
-    /// the one before it is being read.
-    func testLeavingDuringTheCongressBeforeLoadsAgainOnReturn() async {
-        let calls = Calls()
-        let previous = BillsFormat.congressMax - 1
-        let model = BillsDeskModel(sources: .init(
-            liveList: { _, _, _, _ in [] },
-            sponsors: { _ in [] },
-            archive: { congress, _, _, _ in
-                guard congress == previous else { return [] }
-                calls.archive += 1
-                if calls.archive == 1 {
-                    do { try await Task.sleep(for: .seconds(30)) } catch { throw PostgRESTError.transport(URLError(.cancelled)) }
-                }
-                return [self.dbBill("118-hr-7")]
-            }
-        ))
-        let tab = Task { await model.loadIfNeeded() }
-        for _ in 0..<1000 where calls.archive == 0 { await Task.yield() }
-        XCTAssertEqual(calls.archive, 1)
-        tab.cancel()
-        await tab.value
-
-        await model.loadIfNeeded()
-        XCTAssertEqual(calls.archive, 2)
-        XCTAssertEqual(model.items.map(\.id), ["118-hr-7"])
-        XCTAssertFalse(model.isLoading)
     }
 
     /// The first list is slow, and the reader pulls to refresh. It comes in last.
@@ -210,33 +180,6 @@ final class BillsDeskModelTests: XCTestCase {
         await tab.value
         XCTAssertNil(model.error)
         XCTAssertEqual(model.items.map(\.id), ["119-hr-1"])
-    }
-
-    /// Leaving the tab while the sponsor bylines load is a cancel too: the
-    /// list is not kept without bylines, and the tab loads again on return.
-    func testCancelDuringSponsorReadLoadsAgainOnReturn() async throws {
-        let calls = Calls()
-        let bill = try liveBill(5)
-        let model = BillsDeskModel(sources: .init(
-            liveList: { _, _, _, _ in calls.live += 1; return [bill] },
-            sponsors: { _ in try Task.checkCancellation(); return [] },
-            archive: { _, _, _, _ in calls.archive += 1; return [] }
-        ))
-
-        let tab = Task { await model.loadIfNeeded() }
-        tab.cancel()
-        await tab.value
-
-        XCTAssertTrue(model.items.isEmpty)
-        XCTAssertTrue(model.isLoading)
-        XCTAssertNil(model.error)
-        XCTAssertEqual(calls.archive, 0)
-
-        await model.loadIfNeeded()
-
-        XCTAssertEqual(calls.live, 2)
-        XCTAssertEqual(model.items.map(\.id), ["119-hr-5"])
-        XCTAssertFalse(model.isLoading)
     }
 
     /// Pull to refresh swaps the list for the spinner, and SwiftUI cancels a

@@ -6,6 +6,7 @@ import SwiftUI
 struct MembersScreen: View {
     @StateObject private var model = MembersModel()
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
 
     private var narrowed: Bool { model.chamberFilter != nil || model.partyFilter != nil || model.stateFilter != nil }
     private var searching: Bool { !model.query.trimmed.isEmpty || narrowed || model.chip != .all }
@@ -29,7 +30,7 @@ struct MembersScreen: View {
             }
             .pageGround()
             .scrollDismissesKeyboard(.immediately)
-            .refreshable { await model.load() }
+            .refreshable { await model.refresh() }
             .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search by name")
             .tabRoot("Members")
             .accountButton { filters }
@@ -96,8 +97,12 @@ struct MembersScreen: View {
         }
     }
 
+    /// With what they are, because a senator can have the same party and state.
+    /// Where the line is too short for all of it, it breaks after a comma.
     private func line(_ member: Politician) -> String {
-        [member.partyAndSeat(), MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
+        let words = "\(MembersSeats.role(member)), \(member.partyAndSeat())"
+        let unbroken = size.isAccessibilitySize ? words : words.replacingOccurrences(of: "(?<!,) ", with: "\u{00A0}", options: .regularExpression)
+        return [unbroken, MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
     }
 
     private var seats: some View {
@@ -315,8 +320,12 @@ final class MembersModel: ObservableObject {
 
     func loadIfNeeded() async {
         guard state == .idle else { return }
-        await load()
+        await refresh()
     }
+
+    /// In its own task: SwiftUI cancels the tab's when the tab is left, and a
+    /// refresh when the page changes under it.
+    func refresh() async { await Task { await load() }.value }
 
     func load() async {
         loads += 1
@@ -336,35 +345,36 @@ final class MembersModel: ObservableObject {
             if people.isEmpty { show(roster, listed: [], isFull: false, congress: congress, services: services) }
             let (listed, isWhole) = await listTask
             guard mine == loads else { return }
-            // Leaving the tab cuts the reads short, which says nothing. It loads on return.
-            if Task.isCancelled { state = .idle; return }
             // Noon on January 3 went by meanwhile: these members are not in office any more.
             guard congress == CongressAPI.sitting(at: sources.now()) else { return await load() }
             let isFull = isWhole && listed.count >= CongressAPI.fullList
-            isComplete = isWhole
             datesUnread = services.unread
-            seatsKnown = isFull && !services.unread
-            show(roster, listed: listed, isFull: isFull, congress: congress, services: services)
+            isComplete = show(roster, listed: listed, isFull: isFull, congress: congress, services: services) && isWhole
+            seatsKnown = isFull && isComplete && !services.unread
             // Neither a whole list nor our own dates: what is there would pass for all of Congress.
             let isKnown = isFull || CongressAPI.isNew(at: sources.now()) || services.byID.values.contains { $0.status == .serving }
             if !isKnown { people = [] }
             state = isKnown ? .loaded : .failed("The list of current members did not load.")
         } catch {
             guard mine == loads else { return }
-            if Task.isCancelled { state = .idle; return }
             state = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
     }
 
-    private func show(_ roster: [Politician], listed: [CongressAPI.MemberSummary], isFull: Bool, congress: Int, services: MemberServices) {
+    /// Gives back false when somebody who sits has no place on the page: nobody
+    /// knows their chamber or their state yet.
+    @discardableResult
+    private func show(_ roster: [Politician], listed: [CongressAPI.MemberSummary], isFull: Bool, congress: Int, services: MemberServices) -> Bool {
         let known = Dictionary(roster.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var rows: [String: (name: String, person: Politician)] = [:]
-        for member in CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: services.byID) {
+        let sitting = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: services.byID)
+        for member in sitting {
             // The roster has no new member before their first recorded vote.
             guard rows[member.bioguideID] == nil, let person = known[member.bioguideID]?.inSeat(of: member) ?? Politician(listed: member) else { continue }
             rows[member.bioguideID] = ((member.name.isEmpty ? Self.surnameFirst(person.name) : member.name).lowercased(), person)
         }
         people = rows.values.sorted { $0.name < $1.name }.map(\.person)
         self.congress = congress
+        return rows.count == Set(sitting.map(\.bioguideID)).count
     }
 }

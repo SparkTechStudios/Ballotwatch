@@ -199,7 +199,7 @@ struct MembersCongressTerm: Decodable, Hashable {
     /// For members whose dates say that they left: the day of the newest roll
     /// call that lists them again, more than a month later. Same as
     /// `votesSinceLeaving` in shared/memberService.js.
-    private static func votesSinceLeaving(_ left: [String: MemberService]) async throws -> [String: String] {
+    static func votesSinceLeaving(_ left: [String: MemberService]) async throws -> [String: String] {
         struct Row: Decodable {
             let id: String
             let day: String
@@ -451,19 +451,18 @@ enum MembersRollCallResult {
 /// Fetch the full voting record for one Congress. A large House term can
 /// exceed the public API's per-request row limit.
 enum MemberCongressVotes {
-    static func read(memberID: String, congress: Int) async throws -> [BallotWatchAPI.VoteWithBill] {
-        try await BallotWatchAPI.withCandidate { try await read(memberID: memberID, congress: congress, candidate: $0) }
+    static func read(memberID: String, congress: Int, from database: PostgREST = .shared) async throws -> [BallotWatchAPI.VoteWithBill] {
+        try await BallotWatchAPI.withCandidate { try await read(memberID: memberID, congress: congress, candidate: $0, from: database) }
     }
 
-    private static func read(memberID: String, congress: Int, candidate: String) async throws -> [BallotWatchAPI.VoteWithBill] {
+    private static func read(memberID: String, congress: Int, candidate: String, from database: PostgREST) async throws -> [BallotWatchAPI.VoteWithBill] {
         var rows: [BallotWatchAPI.VoteWithBill] = []
-        let year = MembersCongress.startYear(congress)
         while true {
             try Task.checkCancellation()
-            let page = try await PostgREST.shared.select(
+            let page = try await database.select(
                 "votes", columns: "politician_id,bill_id,roll_call_id,position\(candidate),voted_at,source_url,bills:bill_id(id,title,policy_area)",
-                filters: [.eq("politician_id", memberID), .gte("voted_at", "\(year)-01-03"),
-                          .lte("voted_at", "\(year + 2)-01-02")],
+                // Two Congresses vote on one January 3, so the id says whose vote it is, as in etl/computeStats.ts.
+                filters: [.eq("politician_id", memberID), .or(["house", "senate"].map { "roll_call_id.like.\($0)-\(congress)-*" })],
                 order: [Order("voted_at", ascending: false), Order("roll_call_id", ascending: false), Order("id", ascending: true)],
                 limit: 500, offset: rows.count, as: BallotWatchAPI.VoteWithBill.self)
             rows += page

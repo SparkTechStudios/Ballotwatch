@@ -23,6 +23,7 @@ final class MembersTests: SmokeTestCase {
             "Member search did not return Alexandria Ocasio-Cortez"
         )
         capture("10-members-search")
+        XCTAssertTrue(member.label.contains("Representative"), "Nothing says in which chamber: \(member.label)")
 
         member.tap()
 
