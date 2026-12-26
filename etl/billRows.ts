@@ -25,6 +25,18 @@ export interface CommitteeItem {
   subcommittees?: Array<{ systemCode?: string | null; name?: string | null; activities?: CommitteeActivity[] }>;
 }
 
+/** Whether all of these fields are filled. */
+export const has = <T extends object>(entry: T | null | undefined, ...fields: Array<keyof T>): boolean => fields.every((field) => entry?.[field]);
+
+/**
+ * Whether an entry has everything we take from it. In the files of December 2026 all 190,891 cosponsors had, and
+ * all but 52 of 28,323 committees and subcommittees. A bill with an entry that has not is asked for again. For the
+ * 18 bills with those 52, which lack a step or its day, that is a few requests a night until the files have them.
+ */
+export const isWholeCosponsor = (c: CosponsorItem): boolean => has(c, 'bioguideId', 'sponsorshipDate');
+export const isWholeCommittee = (c: CommitteeItem): boolean =>
+  has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every((part) => has(part, 'systemCode', 'name') && part.activities?.length && part.activities.every((a) => has(a, 'name', 'date')));
+
 /**
  * When Congress last changed the record of a bill, or its text, in milliseconds, or 0.
  * The list of bills on Congress.gov has the day of the later one (listBills in
@@ -103,17 +115,19 @@ export interface CosponsorItem {
 /**
  * One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts.
  *
- * A list that is not whole can be an old one, from before somebody withdrew. So where it has no day for a
- * member who is in it once, the row does not say that there is none: a day that is stored stays.
+ * A list that is not whole can be an old one, or lack a day. What it does not have says nothing: a row
+ * leaves out the day that is not there, and a member who is listed twice gets no row. What is stored stays.
  */
 export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWhole = true): BillCosponsor[] {
   const rows = new Map<string, BillCosponsor>();
+  const twice = new Set<string>();
+  const unknown = isWhole ? null : undefined;
   for (const { bioguideId, sponsorshipDate, sponsorshipWithdrawnDate } of cosponsors) {
     if (!bioguideId) continue;
-    const row = { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? null, withdrawn_at: sponsorshipWithdrawnDate ?? (isWhole ? null : undefined) };
     const before = rows.get(bioguideId);
-    const last = before && (row.cosponsored_at ?? '') < (before.cosponsored_at ?? '') ? before : row;
-    rows.set(bioguideId, before ? { ...last, withdrawn_at: last.withdrawn_at ?? null } : row);
+    if (before) twice.add(bioguideId);
+    if (before && (sponsorshipDate ?? '') < (before.cosponsored_at ?? '')) continue;
+    rows.set(bioguideId, { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? unknown, withdrawn_at: sponsorshipWithdrawnDate ?? unknown });
   }
-  return [...rows.values()];
+  return [...rows.values()].filter((row) => isWhole || !twice.has(row.bioguide_id));
 }

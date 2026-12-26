@@ -34,7 +34,7 @@ import type {
   BillCosponsor,
   ETLConfig,
 } from './types.js';
-import { committeeRoutings, cosponsorRows, dayOf, lastChange, partOf, type CommitteeItem, type CosponsorItem } from './billRows.js';
+import { committeeRoutings, cosponsorRows, dayOf, has, isWholeCommittee, isWholeCosponsor, lastChange, partOf, type CommitteeItem, type CosponsorItem } from './billRows.js';
 import {
   BILL_TYPES,
   fetchCongressApi,
@@ -270,7 +270,7 @@ export async function extractIntroducedBills(
   // failed request is not tried again, so one request at most runs over.
   const retryInTime = () => !outOfTime();
   /** One of the lists of a bill, of which its record and each page say how long it is. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
-  const fetchList = async <T extends CommitteeItem | CosponsorItem>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined, says?: Counted): Promise<BillList<T>> => {
+  const fetchList = async <T extends CommitteeItem | CosponsorItem>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined, isWhole: (row: T) => boolean, says?: Counted): Promise<BillList<T>> => {
     const rows: T[] = [];
     const said = [says];
     for (;;) {
@@ -284,7 +284,7 @@ export async function extractIntroducedBills(
         rows.push(...more);
         said.push(page.pagination);
         if (more.length < LIST_PAGE_SIZE) {
-          return { rows, whole: said.every((each) => addsUp(rows, each)) && rows.every((row: ListItem) => row.bioguideId || row.systemCode) };
+          return { rows, whole: said.every((each) => addsUp(rows, each)) && rows.every(isWhole) };
         }
       } catch (err) {
         // The pages that came are worth having.
@@ -373,18 +373,16 @@ export async function extractIntroducedBills(
           stats.detailed++;
         }
 
-        // Each of the 21,053 bills of December 2026 had these four. A record without one
-        // of them is not all of it, and whatever else it lacks says nothing.
-        const complete = Boolean(changed && d?.title && d.introducedDate && d.sponsors?.[0]?.bioguideId);
-
-        // Optional sub-fetches, unless the detail says that there are none. The daily
-        // ETL keeps these on; the historical bill backfill can disable them so bill
-        // visibility is not blocked by much larger routing/cosponsor call volume.
-        let whole = complete && includeCommittees && includeCosponsors;
-        const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<BillList<T> | null> => {
-          if (complete && !d?.[name]) return null;
+        // Optional sub-fetches. The daily ETL keeps these on; the historical bill
+        // backfill can disable them so bill visibility is not blocked by much larger
+        // routing/cosponsor call volume.
+        //
+        // The bill is whole with these fields, which each of the 21,053 bills of December
+        // 2026 had, and with both lists. A policy area can be missing: 432 had none.
+        let whole = includeCommittees && includeCosponsors && changed > 0 && has(d, 'title', 'introducedDate') && has(d?.sponsors?.[0], 'bioguideId', 'fullName', 'party', 'state');
+        const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined, isWhole: (row: T) => boolean): Promise<BillList<T> | null> => {
           try {
-            const list = await fetchList(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf, d?.[name]);
+            const list = await fetchList(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf, isWhole, d?.[name]);
             whole &&= list.whole;
             return list;
           } catch (err) {
@@ -394,8 +392,8 @@ export async function extractIntroducedBills(
             return null;
           }
         };
-        if (includeCommittees) billCommittees = await listOf('committees', (page) => page.committees);
-        if (includeCosponsors) billCosponsors = await listOf('cosponsors', (page) => page.cosponsors);
+        if (includeCommittees) billCommittees = await listOf('committees', (page) => page.committees, isWholeCommittee);
+        if (includeCosponsors) billCosponsors = await listOf('cosponsors', (page) => page.cosponsors, isWholeCosponsor);
 
         // Without the details, the day on the list says how new the rest is.
         const date = changed || listedDay;

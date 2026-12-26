@@ -783,13 +783,8 @@ export async function upsertBillCosponsors(
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (cosponsors.length === 0) return result;
 
-  // A row that does not know whether the member withdrew leaves the stored day as it is (see groupByColumns).
-  const rows = cosponsors.map((c) => ({
-    bill_id: c.bill_id,
-    bioguide_id: c.bioguide_id,
-    cosponsored_at: c.cosponsored_at,
-    ...(c.withdrawn_at === undefined ? {} : { withdrawn_at: c.withdrawn_at }),
-  }));
+  // A day that a row leaves out stays as it is stored (see groupByColumns).
+  const rows = cosponsors.map((c) => Object.fromEntries(Object.entries(c).filter(([, value]) => value !== undefined)));
   const batches = groupByColumns(rows).flatMap((group) => chunk(group, 100));
   for (const batch of batches) {
     try {

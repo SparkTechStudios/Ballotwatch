@@ -475,24 +475,26 @@ describe('January 2027', () => {
   })
 })
 
-// A server of Congress.gov that is behind has the list from before somebody withdrew. Its counts then differ from the record's.
-it('takes no withdrawal back for a list that is not whole and only does not mention it', async () => {
+// A server of Congress.gov that is behind has the list from before somebody withdrew. Its counts then differ from the record's. Or an answer lacks a day.
+it('takes nothing back for what a list that is not whole does not have', async () => {
   await fill()
   const before = await cosponsorsOf('119-sres-499')
   const [who, signed, withdrawn] = before.find(([, , day]) => day)!
-  const load = (isWhole: boolean, ...items: Array<[id: string, signed: string, withdrawn?: string]>) =>
+  const load = (isWhole: boolean, ...items: Array<[id: string, signed?: string, withdrawn?: string]>) =>
     upsertBillCosponsors(db, cosponsorRows('119-sres-499', items.map(([bioguideId, sponsorshipDate, sponsorshipWithdrawnDate]) => ({ bioguideId, sponsorshipDate, sponsorshipWithdrawnDate })), isWhole))
   const now = async (id = who) => (await cosponsorsOf('119-sres-499')).find(([each]) => each === id)
   await load(false, [who, signed], ['Z000998', '2026-12-01'], ['Z000999', '2026-12-01', '2026-12-20'])
   expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], ['Z000999', '2026-12-01', '2026-12-20']])
-  // Who is in it twice signed on again.
-  for (const again of [[[who, signed, withdrawn], [who, '2026-12-22']], [[who, '2026-12-22'], [who, signed, withdrawn]]] as any[]) {
-    await load(true, [who, signed, withdrawn])
+  await load(false, [who, undefined, withdrawn], ['Z000998'])
+  expect([await now(), await now('Z000998')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null]])
+  // Who is in it twice signed on again, and can have withdrawn again.
+  for (const again of [[[who, signed, withdrawn], [who, '2026-12-22']], [[who, '2026-12-22'], [who, signed, withdrawn]], [[who, signed, withdrawn], [who]]] as any[]) {
     await load(false, ...again)
-    expect(await now()).toEqual([who, '2026-12-22', null])
+    expect(await now()).toEqual([who, signed, withdrawn])
   }
   // A whole list counts as it is.
-  await load(true, [who, signed, withdrawn])
+  await load(true, [who, '2026-12-22'], [who, signed, withdrawn])
+  expect(await now()).toEqual([who, '2026-12-22', null])
   await load(true, [who, signed])
   expect(await now()).toEqual([who, signed, null])
 })

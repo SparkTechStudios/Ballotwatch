@@ -57,8 +57,9 @@ export interface BillCommitteeRouting {
 export interface BillCosponsor {
   bill_id: string;
   bioguide_id: string;
-  cosponsored_at: string | null;     // ISO date
-  withdrawn_at?: string | null;      // ISO date (null while still active, left out when not known: what is stored stays)
+  // Days, as "2026-12-26". A row leaves one out that is not known: what is stored stays.
+  cosponsored_at?: string | null;
+  withdrawn_at?: string | null;      // null while still active
 }
 
 export interface Vote {
