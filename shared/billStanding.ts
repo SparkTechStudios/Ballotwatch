@@ -102,7 +102,8 @@ export function billStanding({ type, lastAction, countInBill, actions, count, is
   const status = known === 'reportFiled' && hasEveryStep ? 'progress' : known;
   const said = (next: Chamber | 'President' | null) => ({ status, next });
   if (!hasEveryStep || isOver || ['hres', 'sres'].includes(type)) return said(null);
-  if (status === 'both') return said(['hconres', 'sconres'].includes(type) ? null : 'President');
+  const haveBothVoted = new Set(actions.map(votedBy).filter(Boolean)).size === 2;
+  if (status === 'both') return said(haveBothVoted && !['hconres', 'sconres'].includes(type) ? 'President' : null);
   if (status !== 'passedHouse' && status !== 'passedSenate') return said(null);
 
   const last = actions.find(votedBy);
@@ -110,6 +111,6 @@ export function billStanding({ type, lastAction, countInBill, actions, count, is
   // The House returned S.J. Res. 3 to the Senate without a vote.
   if (!chamber || words(latest)('returned to the house', 'returned to the senate')) return said(null);
   const isSentBack = chamber !== (type.startsWith('h') ? 'House' : 'Senate') && /\b(as amended|with (an )?amendments?)\b/i.test(last.text ?? '');
-  if (!isSentBack && actions.some((action) => votedBy(action) && votedBy(action) !== chamber)) return said(null);
+  if (haveBothVoted && !isSentBack) return said(null);
   return said(chamber === 'House' ? 'Senate' : 'House');
 }

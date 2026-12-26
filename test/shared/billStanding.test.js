@@ -49,6 +49,8 @@ describe('where a bill stands, by its official steps', () => {
     // The last action is there, and its step is still to come.
     expect(standing('hr', [house], { lastAction: 'Message on Senate action sent to the House.' })).toEqual(says('passedHouse'))
     expect(standing('hr', [house], { isOver: true })).toEqual(says('passedHouse')) // H.R. 2 of the 118th Congress
+    // The record had this step at H.R. 2280 for some days, by mistake. The bill never left its committee.
+    expect(standing('hr', [step('Presented to President.', '28000'), step('Referred to the Committee on Science, Space, and Technology.', 'H11100')])).toEqual(says('both'))
   })
 
   // Real bills, with one of the two answers from days before.
