@@ -179,7 +179,7 @@ function MyPolitician() {
       if (ended()) return
       countLookupError(by)
       console.error('[MyPolitician] Error:', err)
-      setError('We could not find your representatives. Check your address and try again.')
+      setError('We could not load your representatives. Please try again.')
       setLoadingHouse(false)
       setLoadingSenators(false)
     }

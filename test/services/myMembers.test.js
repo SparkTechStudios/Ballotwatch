@@ -71,6 +71,21 @@ describe('findMembersForAddress', () => {
     expect(await findMembersForAddress({ street: '1 Main St', state: 'CA' })).toMatchObject({ district: null, members: [] })
   })
 
+  it('goes by the street and the state, whatever ZIP code of an earlier address stands next to them', async () => {
+    district.getDistrictFromAddress.mockImplementation(async (zip) => ({ '00901': { state: 'PR', district: '0' }, '82001': { state: 'WY', district: '0' } })[zip])
+    for (const zip of ['00901', '82001']) {
+      const address = { street: '1120 SW 5th Ave', city: 'Portland', state: 'OR', zip }
+      district.getCongressionalDistrict.mockResolvedValue({ state: 'OR', district: '1' })
+      expect(await findMembersForAddress(address)).toMatchObject({ state: 'OR', district: '1' })
+      expect(district.getHouseRepForDistrict).toHaveBeenLastCalledWith('OR', '1')
+      district.getHouseRepForDistrict.mockClear()
+      district.getCongressionalDistrict.mockResolvedValue(null)
+      expect(await findMembersForAddress(address)).toEqual({ state: 'OR', district: null, members: sens })
+      expect(district.getSenatorsForState).toHaveBeenLastCalledWith('OR')
+      expect(district.getHouseRepForDistrict).not.toHaveBeenCalled()
+    }
+  })
+
   // REGRESSION: Montana (two districts since 2023) was treated as at-large.
   it('a Wyoming ZIP returns the at-large House member plus both senators', async () => {
     const wyHouse = { bioguideId: 'H2', name: 'Rep, WY', chamber: 'house', state: 'WY', district: '0' }

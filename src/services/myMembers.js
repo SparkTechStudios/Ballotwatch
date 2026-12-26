@@ -23,16 +23,15 @@ export async function findMembersForAddress(address) {
   let state = address.state ? String(address.state).trim().toUpperCase() : null
   let district = null
 
-  if (/^\d{5}$/.test(zip)) {
+  // The ZIP names the state unless a whole address does. The ZIP next to one can
+  // be left over from an earlier address, and My Representatives goes by the state too.
+  if (/^\d{5}$/.test(zip) && !(street && state)) {
     // Without a state there is nothing to go on when the ZIP service is down.
     const info = await getDistrictFromAddress(zip).catch((error) => { if (!state) throw error; return null })
     if (info?.state) state = info.state
-    // A ZIP fixes the House district only where one seat covers the whole place;
-    // Montana and the other multi-district states need the street address below.
-    if (info?.district != null && hasOneSeat(state)) district = String(info.district)
   }
 
-  if (street && state && district == null) {
+  if (street && state) {
     const cd = await getCongressionalDistrict(street, city, state, zip)
     if (cd?.district != null) {
       district = String(cd.district)
@@ -40,7 +39,8 @@ export async function findMembersForAddress(address) {
     }
   }
 
-  // The Census can miss an address. One seat for the whole place needs none.
+  // One seat for the whole place needs no street, and the Census can miss one.
+  // Montana and the other states with several districts need it.
   if (district == null && hasOneSeat(state)) district = '0'
 
   if (!state) return null

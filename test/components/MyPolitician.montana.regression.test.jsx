@@ -126,6 +126,11 @@ describe('MyPolitician — a lookup that is still running', () => {
     renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
     await screen.findByText('We could not load your representatives. Please try again.')
     expect(track.mock.calls.map(([name]) => name)).toEqual(['lookup_error'])
+    cleanup()
+    // The list is also read before the district is looked up.
+    district.getCongressionalDistrict.mockRejectedValue(new Error('504'))
+    renderWithSaved({ street: '1 Main St', city: 'Washington', state: 'DC', zip: '20001' })
+    await screen.findByText('We could not load your representatives. Please try again.')
   })
 
   it('shows and counts nothing after the address is cleared', async () => {
