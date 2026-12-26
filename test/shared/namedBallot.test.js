@@ -184,6 +184,20 @@ describe('a missed vote that was none', () => {
     expect((await read()).data).toMatchObject({ total_votes: 10 })
   })
 
+  it('is not counted when the names come in between the two reads', async () => {
+    // The totals are read, then the repair happens: names and totals, together.
+    const totals = (not_voting_count) => tableOf([{ politician_id: 'A000001', congress: 119, total_votes: 10, not_voting_count }])
+    seed(UNREPAIRED_ROWS)
+    let reads = 0
+    db.responses.member_stats = (c) => {
+      const answer = totals(reads++ ? 2 : 3)
+      db.responses.votes = tableOf([row('A000001', BALLOT, 'Candidate'), row('A000002', BALLOT, 'Candidate')])
+      return typeof answer === 'function' ? answer(c) : answer
+    }
+    expect((await latestMemberStats(db, 'A000001', 'congress, total_votes, not_voting_count', NOW)).data).toMatchObject({ total_votes: 10, not_voting_count: 2 })
+    expect(reads).toBe(2)
+  })
+
   it('is withheld from a list that came without its questions, and a failed look throws', async () => {
     seed(UNREPAIRED_ROWS)
     const mine = UNREPAIRED_ROWS.filter((v) => v.politician_id === 'A000001')

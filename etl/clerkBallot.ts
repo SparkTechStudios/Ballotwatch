@@ -41,7 +41,7 @@ export function countAnswers(answers: Iterable<{ position: string; candidate?: s
 }
 
 /** "Emmer: total 1, listed 0" for every answer whose count is off, or ''. */
-export function countsThatDiffer(totals: Map<string, number>, listed: Map<string, number>): string {
+function countsThatDiffer(totals: Map<string, number>, listed: Map<string, number>): string {
   return [...new Set([...totals.keys(), ...listed.keys()])]
     .filter((word) => (totals.get(word) ?? 0) !== (listed.get(word) ?? 0))
     .map((word) => `${word}: total ${totals.get(word) ?? 0}, listed ${listed.get(word) ?? 0}`)

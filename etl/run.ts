@@ -266,6 +266,11 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       );
     }
 
+    if (votesReport.failed?.length) {
+      votesComplete = false;
+      result.errors.push(...votesReport.failed);
+    }
+
     if (extractedData.length === 0) {
       logger.warn('No vote events in window — continuing with introduced-bills phase');
     } else {
@@ -351,8 +356,9 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         logger.error('ETL metadata update failed', metadataError);
       }
     } else if (!config.dryRun) {
-      logger.warn('Skipping last_successful_run update: the votes were cut short or refused, or the votes load or stats had errors', {
+      logger.warn('Skipping last_successful_run update: the votes were cut short, not read or refused, or the votes load or stats had errors', {
         votesCutShort: votesReport.cutShort,
+        votesFailed: votesReport.failed?.length ?? 0,
         votesRefused: transformedData.refused?.length ?? 0,
         loadErrors: loadResult.errors.length,
         statsErrors: statsResult?.errors.length ?? 0,

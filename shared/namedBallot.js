@@ -177,6 +177,20 @@ export async function unnamedAbsences(client, politicianId = null) {
 }
 
 /**
+ * Totals, with the absences to take out of them (withoutUnnamed). The names of
+ * a ballot and the totals come right in the same moment, so both have to be
+ * from before it or from after it. `read` reads the totals. When a ballot
+ * still lacks its names afterwards, they were from before. When none does, the
+ * names may have come in since, so the totals are read once more.
+ */
+export async function totalsAndAbsences(client, read, politicianId = null) {
+  const res = await read()
+  if (res.error || ![res.data].flat().some((s) => Number(s?.not_voting_count) > 0)) return { res, absences: [] }
+  const absences = await unnamedAbsences(client, politicianId)
+  return { res: absences.length ? res : await read(), absences }
+}
+
+/**
  * One member_stats row without those ballots. The daily totals count each as
  * a missed vote; here they are in no count at all until the names are in.
  * `absences` are that member's rows from unnamedAbsences.

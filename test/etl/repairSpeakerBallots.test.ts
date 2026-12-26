@@ -164,6 +164,25 @@ describe('the run', () => {
     expect(back.totals.map(({ updated_at: _u, ...t }) => t)).toEqual(before.totals.map(({ updated_at: _u, ...t }) => t))
   })
 
+  it('is undone with the votes that came in later still counted', async () => {
+    await run(true)
+    await apply('repair')
+    const before = await tables()
+    // The next nightly import: A000004 missed one more vote, A000001 cast one.
+    await db.exec(`INSERT INTO votes (politician_id, roll_call_id, position, voted_at, source_url) VALUES ('A000004', 'house-119-2-8', 'Not Voting', '2026-12-26', 'u'), ('A000001', 'house-119-2-8', 'Yea', '2026-12-26', 'u');
+      UPDATE member_stats SET total_votes = total_votes + 1, not_voting_count = not_voting_count + 1 WHERE politician_id = 'A000004' AND congress = 119;
+      UPDATE member_stats SET total_votes = total_votes + 1, yea_count = yea_count + 1 WHERE politician_id = 'A000001' AND congress = 119;`)
+    await apply('undo')
+    const missed = (t: any[]) => Object.fromEntries(t.filter((r) => r.congress === 119).map((r) => [r.politician_id, r.not_voting_count]))
+    const then = missed(before.totals)
+    expect(missed((await tables()).totals)).toEqual(Object.fromEntries(Object.entries(then).map(([id, n]) => [id, Number(n) + (NAMED.includes(id) ? 1 : 0) + (id === 'A000004' ? 1 : 0)])))
+    expect(await answers()).toEqual(ANSWERS.map(([, a]) => (a === 'Present' ? a : 'Not Voting')))
+    // A second undo finds no names, and changes nothing.
+    const undone = await tables()
+    await expect(apply('undo')).rejects.toThrow('0 of 6 votes are still as they were read')
+    expect(await tables()).toEqual(undone)
+  })
+
   it.each([
     ['the totals fail', `CREATE FUNCTION stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.politician_id = 'A000005' THEN RAISE EXCEPTION 'connection lost'; END IF; RETURN NEW; END $$;
       CREATE TRIGGER stop BEFORE UPDATE ON member_stats FOR EACH ROW EXECUTE FUNCTION stop();`, 'connection lost'],

@@ -73,10 +73,10 @@ describe('two candidates with one surname', () => {
     expect(namedBallotResult(counts)).toBe('No one elected')
   })
 
-  it('are not stored when the source counts them as one', () => {
-    const { votes, refused } = transformVoteData([rollCall(2, answers, { answerTotals: { Johnson: 4, Jeffries: 1 } })], config)
+  it('are not stored when the Clerk has them as one', () => {
+    const { votes, refused } = transformVoteData([rollCall(2, answers, { clerk: ['Johnson', 'Johnson', 'Johnson', 'Jeffries', 'Johnson'] })], config)
     expect(votes).toEqual([])
-    expect(refused).toEqual([expect.stringContaining('Johnson: total 4, listed 0; Johnson (LA): total 0, listed 2; Johnson (SD): total 0, listed 2')])
+    expect(refused).toEqual([expect.stringContaining('4 members have another answer in the House Clerk\'s record (T100000: "Johnson (LA)" here, "Johnson" there; T100001: "Johnson (SD)" here')])
   })
 })
 
@@ -94,12 +94,12 @@ describe('a House roll call that was not read right is not stored at all', () =>
     ['an empty answer', withMember(1, { votePosition: '' }), 'Member 1 (T100001) has the answer "", which we do not know'],
     ['no answer', withMember(1, { votePosition: undefined }), 'Member 1 (T100001) has the answer "", which we do not know'],
     ['names, but no question', rollCall(2, ballot, { question: '' }), 'has the answer "Johnson (LA)", which we do not know, and the question is missing'],
-    ['one voter fewer than the official count', rollCall(2, ballot, { answerTotals: { 'Johnson (LA)': 4, Jeffries: 2, Present: 0, 'Not Voting': 0 } }), 'do not add up to the official totals (Johnson (LA): total 4, listed 3)'],
-    ['an absence the official count does not have', rollCall(2, [...ballot, 'Not Voting'], { answerTotals: { 'Johnson (LA)': 3, Jeffries: 2 } }), 'Not Voting: total 0, listed 1'],
-    ['no official count', rollCall(2, ballot, { answerTotals: undefined }), 'there are no official totals to check it against'],
-    ['answers that add up but belong to other members', rollCall(2, ballot, { officialAnswers: { T100000: 'Johnson (LA)', T100001: 'Johnson (LA)', T100002: 'Jeffries', T100003: 'Jeffries', T100004: 'Johnson (LA)' } }), 'T100001 has the answer "Jeffries", but "Johnson (LA)" in the House Clerk\'s record'],
-    ['a member in place of another', rollCall(2, ballot, { officialAnswers: { T100000: 'Johnson (LA)', T100001: 'Jeffries', T100002: 'Johnson (LA)', T100003: 'Jeffries', T100009: 'Johnson (LA)' } }), 'T100009 has the answer "", but "Johnson (LA)"'],
-    ['no members at all', rollCall(2, [], { answerTotals: { 'Johnson (LA)': 3, Jeffries: 2 } }), 'do not add up to the official totals (Johnson (LA): total 3, listed 0'],
+    ['one voter fewer than the Clerk', rollCall(2, ballot, { clerk: [...ballot, 'Johnson (LA)'] }), '1 members have another answer in the House Clerk\'s record (T100005: nothing here, "Johnson (LA)" there)'],
+    ['an absence the Clerk does not have', rollCall(2, [...ballot, 'Not Voting'], { clerk: ballot }), '(T100005: "Not Voting" here, nothing there)'],
+    ['nothing from the Clerk', rollCall(2, ballot, { clerk: null }), 'the House Clerk\'s record, which it is checked against, could not be read'],
+    ['answers that add up but belong to other members', rollCall(2, ballot, { clerk: ['Johnson (LA)', 'Johnson (LA)', 'Jeffries', 'Jeffries', 'Johnson (LA)'] }), '2 members have another answer in the House Clerk\'s record (T100001: "Jeffries" here, "Johnson (LA)" there; T100002: "Johnson (LA)" here, "Jeffries" there)'],
+    ['no members at all', rollCall(2, [], { clerk: ballot }), 'it came without its members'],
+    ['no members at all, and nothing from the Clerk', rollCall(2, [], { clerk: null }), 'it came without its members'],
     ['two answers from one member', withMember(1, { member: { bioguideId: 'T100000' } }), 'is listed with two answers, "Johnson (LA)" and "Jeffries"'],
     ['a date that cannot be read', rollCall(2, ballot, { date: 'soon' }), 'its date cannot be read'],
     ['a new word on an ordinary vote', rollCall(2, ['Yea', 'Nay', 'Paired'], { question: 'On Passage' }), 'Member 2 (T100002) has the answer "Paired", which we do not know'],
@@ -118,7 +118,7 @@ describe('a House roll call that was not read right is not stored at all', () =>
 
   it('a member listed twice with the same answer is one vote, as the official count has it', () => {
     // Congress.gov lists one member twice on several ballots of 2023.
-    const call = rollCall(2, ballot, { answerTotals: { 'Johnson (LA)': 3, Jeffries: 2, Present: 0, 'Not Voting': 0 } }) as any
+    const call = rollCall(2, ballot) as any
     call.memberVotes.push(call.memberVotes[0])
     const { votes, refused } = transformVoteData([call], config)
     expect(refused).toEqual([])

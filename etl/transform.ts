@@ -36,7 +36,7 @@ import {
   formatRollCallId,
   logger,
 } from './utils.js';
-import { answerWord, countAnswers, countsThatDiffer, type Answer } from './clerkBallot.js';
+import { answerWord, type Answer } from './clerkBallot.js';
 // @ts-ignore -- untyped JS module
 import { isNamedBallot } from '../shared/namedBallot.js';
 
@@ -188,16 +188,14 @@ function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[
 
   if (!named) return null;
   if (!transformRollCall(vote, null)) return 'its date cannot be read';
-  if (!vote.answerTotals) return 'there are no official totals to check it against';
-  const off = countsThatDiffer(new Map(Object.entries(vote.answerTotals)), countAnswers(answers.values()));
-  if (off) return `the members listed do not add up to the official totals (${off})`;
-  for (const [member, word] of Object.entries(vote.officialAnswers ?? {})) {
-    const answer = answers.get(member);
-    if (!answer || answerWord(answer) !== word) {
-      return `${member} has the answer "${answer ? answerWord(answer) : ''}", but "${word}" in the House Clerk's record`;
-    }
-  }
-  return null;
+  if (!answers.size) return 'it came without its members';
+  if (!vote.officialAnswers) return "the House Clerk's record, which it is checked against, could not be read";
+  const official = new Map(Object.entries(vote.officialAnswers));
+  const listed = new Map([...answers].map(([member, answer]) => [member, answerWord(answer)]));
+  const off = [...new Set([...official.keys(), ...listed.keys()])].filter((member) => official.get(member) !== listed.get(member));
+  if (!off.length) return null;
+  const said = (word: string | undefined) => (word ? `"${word}"` : 'nothing');
+  return `${off.length} members have another answer in the House Clerk's record (${off.slice(0, 5).map((member) => `${member}: ${said(listed.get(member))} here, ${said(official.get(member))} there`).join('; ')})`;
 }
 
 // =============================================================================

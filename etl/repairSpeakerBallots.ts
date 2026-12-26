@@ -28,8 +28,11 @@
  * every member's missed votes are right already or exactly one too many.
  *
  * Release order: migration 20261226110000_named_ballots.sql, the deploy, then
- * this, not while the daily update runs. The site works before and after each
- * step. Afterwards this script finds nothing to do.
+ * this. The site works before and after each step. Never while the daily
+ * update runs: it reads the votes, works on them for minutes and then writes
+ * the totals, so it would put the missed votes back. Look first that no run is
+ * waiting or going on (gh run list --workflow etl-daily.yml). Afterwards this
+ * script finds nothing to do; if it does, run it once more.
  *
  * Usage:
  *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # a look at house-119-1-2
@@ -211,41 +214,42 @@ export function repairSql(official: OfficialBallot, congress: number, ballot: Ba
   const id = quote(official.id);
   const votes = ballot.updates.map((r) => [r.id, r.politician_id, official.answers.get(r.politician_id)!.candidate!]);
   const missed = totals.updates.map((t) => [t.politician_id, t.not_voting_count]);
-  const both = (setVotes: string, voteIs: string, setTotals: string, totalIs: string): string[] => [
-    ...(votes.length ? [`  UPDATE public.votes v SET ${setVotes}
+  const setVotes = (set: string, was: string): string[] => (votes.length ? [`  UPDATE public.votes v SET ${set}
   FROM (VALUES
 ${values(votes)}
   ) AS a(id, member, name)
-  WHERE v.id = a.id AND v.politician_id = a.member AND v.roll_call_id = ${id} AND ${voteIs};
-${changed(votes.length, 'votes')}`] : []),
-    ...(missed.length ? [`  UPDATE public.member_stats s SET not_voting_count = ${setTotals}, updated_at = now()
+  WHERE v.id = a.id AND v.politician_id = a.member AND v.roll_call_id = ${id} AND ${was};
+${changed(votes.length, 'votes')}`] : []);
+  const missedNow = `(SELECT count(*) FROM public.votes v WHERE v.politician_id = s.politician_id AND v.position = 'Not Voting'
+      AND (v.roll_call_id LIKE 'house-${congress}-%' OR v.roll_call_id LIKE 'senate-${congress}-%'))`;
+  return {
+    repair: transaction(`${official.id}: ${votes.length} votes get their name, ${missed.length} totals lose one missed vote.`, [
+      ...setVotes("position = 'Candidate', candidate = a.name", "v.position = 'Not Voting' AND v.candidate IS NULL"),
+      ...(missed.length ? [`  UPDATE public.member_stats s SET not_voting_count = a.missed, updated_at = now()
   FROM (VALUES
 ${values(missed)}
   ) AS a(member, missed)
-  WHERE s.politician_id = a.member AND s.congress = ${congress} AND s.not_voting_count = ${totalIs};
+  WHERE s.politician_id = a.member AND s.congress = ${congress} AND s.not_voting_count = a.missed + 1;
 ${changed(missed.length, 'totals')}`] : []),
-  ];
-  const counts = [...countAnswers(official.answers.values())];
-  const check = `  SELECT count(*) INTO n FROM (
+      `  SELECT count(*) INTO n FROM (
     SELECT coalesce(candidate, position) AS answer, count(*) AS votes FROM public.votes WHERE roll_call_id = ${id} GROUP BY 1
     EXCEPT VALUES
-${values(counts)}
+${values([...countAnswers(official.answers.values())])}
   ) AS other;
   IF n <> 0 OR (SELECT count(*) FROM public.votes WHERE roll_call_id = ${id}) <> ${official.answers.size} THEN
     RAISE EXCEPTION 'The ballot would not be the House Clerk''s. Nothing was changed.';
   END IF;
   SELECT count(*) INTO n FROM public.member_stats s
   WHERE s.congress = ${congress} AND s.politician_id IN (SELECT politician_id FROM public.votes WHERE roll_call_id = ${id})
-    AND s.not_voting_count <> (SELECT count(*) FROM public.votes v WHERE v.politician_id = s.politician_id AND v.position = 'Not Voting'
-      AND (v.roll_call_id LIKE 'house-${congress}-%' OR v.roll_call_id LIKE 'senate-${congress}-%'));
+    AND s.not_voting_count <> ${missedNow};
   IF n <> 0 THEN
     RAISE EXCEPTION '% members would have totals that are not their votes. Nothing was changed.', n;
-  END IF;`;
-  return {
-    repair: transaction(`${official.id}: ${votes.length} votes get their name, ${missed.length} totals lose one missed vote.`, [
-      ...both("position = 'Candidate', candidate = a.name", "v.position = 'Not Voting' AND v.candidate IS NULL", 'a.missed', 'a.missed + 1'), check]),
-    undo: transaction(`${official.id}: takes the repair back.`,
-      both("position = 'Not Voting', candidate = NULL", "v.position = 'Candidate' AND v.candidate = a.name", 'a.missed + 1', 'a.missed')),
+  END IF;`]),
+    // Later votes count too, so the undo counts the missed votes as they are then.
+    undo: transaction(`${official.id}: takes the repair back. The missed votes are counted again, so votes that came in later stay in.`, [
+      ...setVotes("position = 'Not Voting', candidate = NULL", "v.position = 'Candidate' AND v.candidate = a.name"),
+      `  UPDATE public.member_stats s SET not_voting_count = ${missedNow}, updated_at = now()
+  WHERE s.congress = ${congress} AND s.politician_id IN (SELECT politician_id FROM public.votes WHERE roll_call_id = ${id});`]),
   };
 }
 
