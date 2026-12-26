@@ -431,7 +431,7 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [])) {
+    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [], billCommittees?.whole)) {
       const { committee_code, subcommittee_code } = routing;
       // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {

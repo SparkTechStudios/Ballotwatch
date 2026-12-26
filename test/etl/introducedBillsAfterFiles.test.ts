@@ -174,6 +174,9 @@ it.each([
   api.lacks = field
   const part = await night('2026-12-26', list)
   expect(Number.isInteger(part.dates.get('119-hr-3'))).toBe(false)
+  // Until then nothing that is stored gets a value that is not right.
+  expect(all.routings).toEqual(expect.arrayContaining(part.routings.filter((row) => !row.only_new)))
+  for (const row of part.cosponsors) expect(all.cosponsors.find((right) => right.bioguide_id === row.bioguide_id)).toMatchObject(JSON.parse(JSON.stringify(row)))
   api.lacks = ''
   const next = await night('2026-12-27', list)
   expect([next.bills, next.routings, next.cosponsors]).toEqual([all.bills, all.routings, all.cosponsors])

@@ -17,12 +17,15 @@ export interface CommitteeActivity {
   date?: string | null;
 }
 
-export interface CommitteeItem {
+interface CommitteePart {
   systemCode?: string | null;
   name?: string | null;
-  chamber?: string | null;
   activities?: CommitteeActivity[];
-  subcommittees?: Array<{ systemCode?: string | null; name?: string | null; activities?: CommitteeActivity[] }>;
+}
+
+export interface CommitteeItem extends CommitteePart {
+  chamber?: string | null;
+  subcommittees?: CommitteePart[];
 }
 
 /** Whether all of these fields are filled. */
@@ -34,8 +37,8 @@ export const has = <T extends object>(entry: T | null | undefined, ...fields: Ar
  * 18 bills with those 52, which lack a step or its day, that is a few requests a night until the files have them.
  */
 export const isWholeCosponsor = (c: CosponsorItem): boolean => has(c, 'bioguideId', 'sponsorshipDate');
-export const isWholeCommittee = (c: CommitteeItem): boolean =>
-  has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every((part) => has(part, 'systemCode', 'name') && part.activities?.length && part.activities.every((a) => has(a, 'name', 'date')));
+const isWholePart = (part: CommitteePart): boolean => has(part, 'systemCode', 'name') && Boolean(part.activities?.length) && part.activities!.every((a) => has(a, 'name', 'date'));
+export const isWholeCommittee = (c: CommitteeItem): boolean => has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every(isWholePart);
 
 /**
  * When Congress last changed the record of a bill, or its text, in milliseconds, or 0.
@@ -84,8 +87,11 @@ function whatHappened(activities: CommitteeActivity[] = []) {
   return { referred_at: sent ? washingtonDate(new Date(sent.date!)) as string : null, activity_type: last };
 }
 
-/** One row for each committee that had the bill, and one for each such subcommittee. */
-export function committeeRoutings(billId: string, committees: CommitteeItem[]): BillCommitteeRouting[] {
+/**
+ * One row for each committee that had the bill, and one for each such subcommittee. In a list that is not
+ * whole, an entry that lacks something can lack the last step. Its row is only for where we have none.
+ */
+export function committeeRoutings(billId: string, committees: CommitteeItem[], isWhole = true): BillCommitteeRouting[] {
   return committees.flatMap((c) => {
     if (!c.systemCode) return [];
     const committee = {
@@ -96,12 +102,12 @@ export function committeeRoutings(billId: string, committees: CommitteeItem[]): 
       subcommittee_name: null,
       chamber: c.chamber ?? null,
     };
-    const parts = (c.subcommittees ?? []).filter((s) => s.systemCode).map((s) => ({
-      ...committee, subcommittee_code: s.systemCode!.toUpperCase(), subcommittee_name: s.name ?? null, activities: s.activities,
-    }));
-    return [{ ...committee, activities: c.activities }, ...parts].flatMap(({ activities, ...row }) => {
-      const happened = whatHappened(activities);
-      return happened ? [{ ...row, ...happened }] : [];
+    return [c, ...(c.subcommittees ?? [])].flatMap((part) => {
+      const happened = part.systemCode ? whatHappened(part.activities) : null;
+      if (!happened) return [];
+      const subcommittee = part === c ? {} : { subcommittee_code: part.systemCode!.toUpperCase(), subcommittee_name: part.name ?? null };
+      const sure = isWhole || (has(c, 'name', 'chamber') && isWholePart(part));
+      return [{ ...committee, ...subcommittee, ...happened, ...(sure ? {} : { only_new: true }) }];
     });
   });
 }
