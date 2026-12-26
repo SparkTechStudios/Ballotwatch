@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
-import { committeeRoutings, cosponsorRows } from '../../etl/billRows'
+import { committeeRoutings, cosponsorRows, type CommitteeItem } from '../../etl/billRows'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
 import { upsertBillCommitteeRoutings, upsertBillCosponsors } from '../../etl/load'
 import { logger } from '../../etl/utils'
@@ -485,6 +485,10 @@ it('takes nothing back for what a list that is not whole does not have', async (
   const now = async (id = who) => (await cosponsorsOf('119-sres-499')).find(([each]) => each === id)
   await load(false, [who, signed], ['Z000998', '2026-12-01'], ['Z000999', '2026-12-01', '2026-12-20'])
   expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], ['Z000999', '2026-12-01', '2026-12-20']])
+  // H.R. 9336: two withdrew on one day, and the answer had only one of them.
+  await load(false, ['Z000998', '2026-12-01', '2026-12-21'])
+  expect(await now('Z000998')).toEqual(['Z000998', '2026-12-01', '2026-12-21'])
+  await load(true, ['Z000998', '2026-12-01'])
   await load(false, [who, undefined, withdrawn], ['Z000998'])
   expect([await now(), await now('Z000998')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null]])
   // Who is in it twice signed on again, and can have withdrawn again.
@@ -499,16 +503,72 @@ it('takes nothing back for what a list that is not whole does not have', async (
   expect(await now()).toEqual([who, signed, null])
 })
 
-it('adds a committee whose entry lacks something, and leaves the one that is stored', async () => {
+// Congress lists the steps newest first. S.Con.Res. 22 went to a committee and was discharged eleven seconds later.
+it('says of a committee what its entry says; the rest stays as it is stored, and is as the old import had it where nothing is', async () => {
   await fill()
-  const stored = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
-  // Reported, but the answer lost the day of that step. And one we do not have yet.
-  const sent = { name: 'Referred To', date: '2025-06-11T14:05:00Z' }
-  const lacking = [stored[0].committee_code, 'SSAF00'].map((systemCode) => ({ systemCode, name: 'Agriculture', chamber: 'House', activities: [{ name: 'Reported By' }, sent] }))
-  await upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', lacking, false))
-  const now = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
-  expect(now.filter((row) => row.committee_code !== 'SSAF00')).toEqual(stored)
-  expect(now.filter((row) => row.committee_code === 'SSAF00')).toEqual([expect.objectContaining({ committee_name: 'Agriculture', referred_at: new Date('2025-06-11'), activity_type: 'referred_to' })])
+  const sent = { name: 'Referred To', date: '2026-12-01T14:05:00Z' }, markup = { name: 'Markup By', date: '2026-12-08T15:00:00Z' }, reported = { name: 'Reported By', date: '2026-12-10T15:00:00Z' }
+  const load = (code: string, entry: CommitteeItem) => upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', [{ systemCode: code, name: 'Agriculture', chamber: 'House', ...entry }]))
+  const now = async (code: string) => (await committeesOf('119-hr-3924')).filter(([each]) => each === code).map((row) => row.slice(2))
+  /** What the entry makes of a stored [2026-12-01, markup], and what of nothing. */
+  const lacking: Array<[entry: CommitteeItem, stored: [string, string], fresh: [string | null, string]]> = [
+    [{ activities: [{ name: 'Reported By' }, markup, sent] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+    [{ activities: [reported, markup, { name: 'Referred To' }] }, ['2026-12-01', 'reported_by'], ['2026-12-10', 'reported_by']],
+    [{ activities: [{ date: reported.date }, sent] }, ['2026-12-01', 'markup'], ['2026-12-01', 'referred_to']],
+    [{ activities: [reported, markup, { date: sent.date }] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+    [{ activities: [{ ...sent, date: '2026-12-12T15:00:00Z' }, reported, { date: sent.date }] }, ['2026-12-01', 'referred_to'], ['2026-12-12', 'referred_to']],
+    [{ activities: [{ date: '2026-12-02T15:00:00Z' }] }, ['2026-12-02', 'markup'], ['2026-12-02', 'referred_to']],
+    [{ activities: [{ date: '2026-12-05T15:00:00Z' }, { name: 'Hearings By', date: '2026-11-20T15:00:00Z' }] }, ['2026-12-01', 'markup'], ['2026-12-05', 'referred_to']],
+    [{ activities: undefined }, ['2026-12-01', 'markup'], [null, 'referred_to']],
+    [{ activities: null as any }, ['2026-12-01', 'markup'], [null, 'referred_to']],
+    [{ activities: [reported, markup, sent], chamber: undefined, name: undefined }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+  ]
+  for (const [i, [entry, stored, fresh]] of lacking.entries()) {
+    await load(`HSBB0${i}`, { activities: [markup, sent] })
+    for (const _night of [1, 2]) {
+      await load(`HSAA0${i}`, entry)
+      await load(`HSBB0${i}`, entry)
+      expect([await now(`HSAA0${i}`), await now(`HSBB0${i}`)]).toEqual([[fresh], [stored]])
+    }
+    await load(`HSAA0${i}`, { activities: [reported, markup, sent] })
+    expect(await now(`HSAA0${i}`)).toEqual([['2026-12-01', 'reported_by']])
+  }
+  expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: lacking.length }])
+})
+
+// Senator Warnock signed S. 1383 twice and withdrew twice. Here it is a senator of another resolution.
+it('takes no old signature for the last one when a file lacks the day of the last one', async () => {
+  const again = '<item><bioguideId>H000273</bioguideId><sponsorshipDate>2026-08-03</sponsorshipDate><sponsorshipWithdrawnDate>2026-08-05</sponsorshipWithdrawnDate></item>'
+  const twice = bill('withdrawn').replace('</cosponsors>', `${again}</cosponsors>`), damaged = twice.replace('<sponsorshipDate>2026-08-03</sponsorshipDate>', '')
+  // The newest record in a file counts as read in part anyway, so there is a newer one here.
+  const published = (xml: string) => ({ ...PUBLISHED, '119-sres': zipOf(xml, numbered(bill('withdrawn'), 500).replaceAll('2026-08-17', '2026-08-19')) })
+  const now = async () => [(await cosponsorsOf('119-sres-499')).find(([id]) => id === 'H000273'), Number.isInteger((await datesOf())['119-sres-499'])]
+  await fill(published(damaged))
+  expect(await now()).toEqual([['H000273', '2026-07-13', null], false]) // as it was stored
+  await fill(published(twice))
+  expect(await now()).toEqual([['H000273', '2026-08-03', '2026-08-05'], true])
+  const right = await everything()
+  await fill(published(damaged))
+  expect([await everything(), await now()]).toEqual([right, [['H000273', '2026-08-03', '2026-08-05'], true]])
+})
+
+// S. 282 with its newest step without the words "Reported By". Its committee has a subcommittee.
+it('does the same with a damaged record in a file, and leaves the bill to the API', async () => {
+  const damaged = (which: 'committees' | 'ordinary', lost: RegExp) => bill(which).replace(lost, '$1')
+  const published = { ...PUBLISHED, '119-hr': zipOf(
+    damaged('ordinary', /(<systemCode>hsfa00[^]*?)<activities>[^]*?<\/activities>/),
+    damaged('committees', /(<systemCode>hsii00[^]*?<\/subcommittees>\s*<activities>\s*<item>\s*)<name>Markup By<\/name>/),
+  ) }
+  const now = async () => [await committeesOf('119-hr-3625'), (await committeesOf('119-hr-3924')).filter(([code, sub]) => code === 'HSII00' && !sub)]
+  const right = [[['HSFA00', null, '2025-05-29', 'referred_to']], [['HSII00', null, '2025-06-11', 'markup']]]
+  await fill(published)
+  expect(await now()).toEqual([[['HSFA00', null, null, 'referred_to']], [['HSII00', null, '2025-06-11', null]]])
+  // The newest record in a file counts as read in part anyway. That is the other one.
+  const isRead = async () => Number.isInteger((await datesOf())['119-hr-3625'])
+  expect(await isRead()).toBe(false)
+  await fill()
+  expect([await now(), await isRead()]).toEqual([right, true])
+  await fill(published)
+  expect([await now(), await isRead()]).toEqual([right, true])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,

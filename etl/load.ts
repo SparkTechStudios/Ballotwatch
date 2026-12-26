@@ -766,30 +766,25 @@ export async function upsertBillCommitteeRoutings(
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (routings.length === 0) return result;
 
-  const batches = [undefined, true].flatMap((onlyNew) => chunk(routings.filter((r) => r.only_new === onlyNew), 100));
-  for (const batch of batches) {
+  // What a row does not know (null) stays as it is stored (see groupByColumns). Only the code says something with null: no subcommittee.
+  const known = (row: object = {}) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
+  const batchesOf = (rows: BillCommitteeRouting[], onlyNew: boolean) => groupByColumns(rows.map(({ guess, ...r }) => ({
+    ...(onlyNew && known(guess)), ...known(r), subcommittee_code: r.subcommittee_code, updated_at: new Date().toISOString(),
+  }))).flatMap((group) => chunk(group, 100).map((batch) => ({ batch, onlyNew })));
+  // First the guesses, for the rows we do not have. Then what we know, for all.
+  for (const { batch, onlyNew } of [...batchesOf(routings.filter((r) => r.guess), true), ...batchesOf(routings, false)]) {
     try {
       const { data, error } = await supabase
         .from('bill_committee_routings')
         .upsert(
-          batch.map((r) => ({
-            bill_id: r.bill_id,
-            committee_code: r.committee_code,
-            committee_name: r.committee_name,
-            subcommittee_code: r.subcommittee_code,
-            subcommittee_name: r.subcommittee_name,
-            chamber: r.chamber,
-            referred_at: r.referred_at,
-            activity_type: r.activity_type,
-            updated_at: new Date().toISOString(),
-          })),
+          batch,
           {
             // PK is composite (bill_id, committee_code, COALESCE(subcommittee_code, '')).
             // Supabase upsert only accepts a comma-separated column list for
             // onConflict; the COALESCE expression in the migration handles the null
             // case at the DB level. We pass the three columns directly.
             onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates: batch[0].only_new ?? false,
+            ignoreDuplicates: onlyNew,
           }
         )
         .select();
@@ -803,7 +798,7 @@ export async function upsertBillCommitteeRoutings(
           logger.error('Routings upsert error', error);
         }
       } else {
-        result.count += data?.length ?? batch.length;
+        if (!onlyNew) result.count += data?.length || batch.length;
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

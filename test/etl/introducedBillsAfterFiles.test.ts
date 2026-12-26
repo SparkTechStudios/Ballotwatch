@@ -7,7 +7,7 @@ import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, 
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, answer: undefined as unknown, broken: '', lacks: '', lostPage: -1, slow: 0 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, answer: undefined as unknown, broken: '', lacks: '', damage: null as null | [endpoint: string, change: (entry: any) => void], lostPage: -1, slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -40,7 +40,9 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
     // Number 4 has no committee and no cosponsor yet.
     if (/\/4\/c/.test(endpoint)) return { [endpoint.split('/').at(-1)!]: [], pagination: { count: 0 } }
     if (endpoint.endsWith('/committees')) {
-      return without(api.lacks, { committees: [{ systemCode: 'hsag00', name: 'Agriculture Committee', chamber: 'House', activities: referred(), subcommittees: [{ systemCode: 'hsag15', name: 'Forestry Subcommittee', activities: referred() }] }], pagination: { count: 1 } })
+      const answer = { committees: [{ systemCode: 'hsag00', name: 'Agriculture Committee', chamber: 'House', activities: referred(), subcommittees: [{ systemCode: 'hsag15', name: 'Forestry Subcommittee', activities: referred() }] }], pagination: { count: 1 } }
+      if (api.damage?.[0] === endpoint) api.damage[1](answer.committees[0])
+      return without(api.lacks, answer)
     }
     // As Congress.gov does: 20 unless asked for more, and never more than 250.
     if (endpoint.endsWith('/cosponsors')) {
@@ -77,7 +79,7 @@ const night = async (day: string, list: Map<string, ListedBill>, options: Extrac
 const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
   new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
 
-beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, answer: undefined, broken: '', lacks: '', lostPage: -1, slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, answer: undefined, broken: '', lacks: '', damage: null, lostPage: -1, slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -174,14 +176,33 @@ it.each([
   api.lacks = field
   const part = await night('2026-12-26', list)
   expect(Number.isInteger(part.dates.get('119-hr-3'))).toBe(false)
-  // Until then nothing that is stored gets a value that is not right.
-  expect(all.routings).toEqual(expect.arrayContaining(part.routings.filter((row) => !row.only_new)))
-  for (const row of part.cosponsors) expect(all.cosponsors.find((right) => right.bioguide_id === row.bioguide_id)).toMatchObject(JSON.parse(JSON.stringify(row)))
+  // However many nights that takes, no committee that has its code is missing, and nothing we say for sure is wrong.
+  expect((await night('2026-12-27', list)).routings).toEqual(part.routings)
+  const codes: Record<string, unknown[]> = { 'committees.systemCode': [], 'committees.subcommittees.systemCode': [null] }
+  expect(part.routings.map((row) => row.subcommittee_code)).toEqual(codes[field] ?? all.routings.map((row) => row.subcommittee_code))
+  const says = ({ guess: _, ...row }: any) => Object.fromEntries(Object.entries(row).filter(([, value]) => value != null))
+  for (const row of part.routings) expect(all.routings.find((right) => right.subcommittee_code === row.subcommittee_code)).toMatchObject(says(row))
+  for (const row of part.cosponsors) expect(all.cosponsors.find((right) => right.bioguide_id === row.bioguide_id)).toMatchObject(says(row))
   api.lacks = ''
-  const next = await night('2026-12-27', list)
+  const next = await night('2026-12-28', list)
   expect([next.bills, next.routings, next.cosponsors]).toEqual([all.bills, all.routings, all.cosponsors])
-  await night('2026-12-28', list)
+  await night('2026-12-29', list)
   expect(asked()).toEqual([])
+})
+
+// Nothing like this has been seen. But one such answer must not cost all the others their night.
+it.each([
+  ['an empty step', 'committees', (entry: any) => { entry.activities = [null] }, 2],
+  ['steps in another form', 'committees', (entry: any) => { entry.activities = { item: 'Referred To' } }, 0],
+  ['an empty subcommittee', 'committees', (entry: any) => { entry.subcommittees = [null] }, 0],
+])('loads the other bills when an answer has %s', async (_what, name, damage, left) => {
+  const list = listOf(['HR', 3, '2026-12-25'], ['HR', 5, '2026-12-25'])
+  api.damage = ['/bill/119/hr/3/' + name, damage]
+  const { bills, routings, cosponsors, dates } = await night('2026-12-26', list)
+  expect([bills.length, cosponsors.length]).toEqual([2, 4])
+  expect(routings.filter((row) => row.bill_id === '119-hr-5')).toHaveLength(2)
+  expect(routings.filter((row) => row.bill_id === '119-hr-3')).toHaveLength(left)
+  expect(['119-hr-3', '119-hr-5'].map((id) => Number.isInteger(dates.get(id)))).toEqual([false, true])
 })
 
 it('starts no request after the time limit, not even for the rest of a list', async () => {

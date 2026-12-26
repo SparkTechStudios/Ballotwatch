@@ -34,7 +34,7 @@ import type {
   BillCosponsor,
   ETLConfig,
 } from './types.js';
-import { committeeRoutings, cosponsorRows, dayOf, has, isWholeCommittee, isWholeCosponsor, lastChange, partOf, type CommitteeItem, type CosponsorItem } from './billRows.js';
+import { committeeRoutings, cosponsorRows, dayOf, isWholeBill, isWholeCommittee, isWholeCosponsor, lastChange, partOf, type CommitteeItem, type CosponsorItem } from './billRows.js';
 import {
   BILL_TYPES,
   fetchCongressApi,
@@ -377,9 +377,8 @@ export async function extractIntroducedBills(
         // backfill can disable them so bill visibility is not blocked by much larger
         // routing/cosponsor call volume.
         //
-        // The bill is whole with these fields, which each of the 21,053 bills of December
-        // 2026 had, and with both lists. A policy area can be missing: 432 had none.
-        let whole = includeCommittees && includeCosponsors && changed > 0 && has(d, 'title', 'introducedDate') && has(d?.sponsors?.[0], 'bioguideId', 'fullName', 'party', 'state');
+        // The bill is whole with its own fields and with both lists.
+        let whole = includeCommittees && includeCosponsors && changed > 0 && isWholeBill(d);
         const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined, isWhole: (row: T) => boolean): Promise<BillList<T> | null> => {
           try {
             const list = await fetchList(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf, isWhole, d?.[name]);
@@ -431,16 +430,26 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    for (const routing of committeeRoutings(id, billCommittees?.rows ?? [], billCommittees?.whole)) {
+    // A list in a form we do not know costs this bill its rows for a night, not all bills their night.
+    const rowsOf = <T>(name: string, read: () => T[]): T[] => {
+      try {
+        return read();
+      } catch (err) {
+        if (stats.errors.length < 20) stats.errors.push(`${name} ${id}: ${err instanceof Error ? err.message : String(err)}`);
+        if (dates.has(id)) dates.set(id, partOf(dates.get(id)!));
+        return [];
+      }
+    };
+    for (const routing of rowsOf('committees', () => committeeRoutings(id, billCommittees?.rows ?? []))) {
       const { committee_code, subcommittee_code } = routing;
       // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
         unknownCommitteeCodes.set(`${committee_code}:${subcommittee_code ?? ''}`, { committee_code, subcommittee_code });
       }
-      routings.push({ ...routing, activity_type: routing.activity_type ?? 'referred_to' });
+      routings.push(routing);
       stats.routingsEmitted++;
     }
-    const billRows = cosponsorRows(id, billCosponsors?.rows ?? [], billCosponsors?.whole);
+    const billRows = rowsOf('cosponsors', () => cosponsorRows(id, billCosponsors?.rows ?? [], billCosponsors?.whole));
     cosponsors.push(...billRows);
     stats.cosponsorsEmitted += billRows.length;
   }
