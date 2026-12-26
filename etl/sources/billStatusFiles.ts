@@ -33,7 +33,10 @@ export interface BillFacts {
   legislative_stage: string;
   cosponsors: BillCosponsor[];
   routings: ReturnType<typeof committeeRoutings>;
-  /** Whether each entry says whom it is about, and each step of a committee what it was. Only such a record shows who is not in it. */
+  /**
+   * Whether each entry says whom it is about, and each step of a committee what it was. Only such a record shows
+   * who is not in it. A committee can be without a step, when a subcommittee of it held a hearing and we can see that.
+   */
   named: boolean;
 }
 
@@ -173,7 +176,9 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
     legislative_stage: deriveLegislativeStage(value(bill, 'latestAction', 'text')),
     cosponsors: cosponsorRows(id, cosponsors),
     routings: committeeRoutings(id, committees),
-    named: cosponsors.every((c) => c.bioguideId) && committees.flatMap((c) => [c, ...c.subcommittees]).every((part) => part.systemCode && part.activities.every((a) => a.name)),
+    named: cosponsors.every((c) => c.bioguideId) &&
+      committees.flatMap((c) => [c, ...c.subcommittees]).every((part) => part.systemCode && part.activities.every((a) => a.name)) &&
+      committees.every((c) => c.activities.length || c.subcommittees.every((s) => s.activities.length)),
   });
 }
 

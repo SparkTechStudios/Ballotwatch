@@ -260,7 +260,9 @@ describe('a night', () => {
     ['has no cosponsors', /<cosponsors>[\s\S]*<\/cosponsors>/],
     ['does not say who a cosponsor is', '<bioguideId>H001099</bioguideId>'],
     ['does not say which committee had it', '<systemCode>hssy00</systemCode>'],
-    ['does not say what a committee did', /(?<=Science, Space, and Technology Committee[\s\S]{1,120}<activities>\s*<item>\s*)<name>Referred To<\/name>/],
+    ['does not say what a committee did', /(?<=<systemCode>hssy00[^]{1,200}<item>\s*)<name>Referred To<\/name>/],
+    ['has no steps of a committee', /(?<=<systemCode>hssy00[^]{1,200})<activities>[^]*?<\/activities>/],
+    ['has no steps of a committee and its subcommittee', /(?<=<systemCode>hspw13<[^]{1,500})<activities>[^]*?<\/activities>/g],
   ])('takes nobody out for a record that %s', async (_, lost) => {
     await fill()
     const before = await everything()
