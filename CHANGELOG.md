@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.1.4] - 2026-12-26
+
+### Fixed
+
+- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
+
 ## [0.16.1.3] - 2026-12-26
 
 ### Fixed
