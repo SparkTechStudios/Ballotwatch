@@ -119,9 +119,11 @@ extension BillPage {
     }
 
     private var singleChamber: Bool { ["hres", "sres"].contains(key.type) }
+    /// The President has no part in a concurrent resolution, nor in an amendment to the Constitution: the states vote on that.
     private var needsPresident: Bool {
-        !singleChamber && !["hconres", "sconres"].contains(key.type)
-            && !title.localizedCaseInsensitiveContains("amendment to the Constitution")
+        let isAmendment = key.type.hasSuffix("jres")
+            && title.range(of: #"\bproposing .*\bamendments? to the constitution\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        return !singleChamber && !key.type.hasSuffix("conres") && !isAmendment
     }
 
     /// "Passed the House. Senate is next." Nobody is once that Congress is over.
@@ -138,7 +140,7 @@ extension BillPage {
         // The House returned S.J. Res. 3 to the Senate without a vote.
         guard status == .passedHouse || status == .passedSenate, !singleChamber,
               let last = actions.first(where: { $0.votedBy != nil }), let chamber = last.passedBy,
-              actions.first?.text?.localizedCaseInsensitiveContains("returned to the \(chamber.rawValue)") != true else { return nil }
+              actions.first?.text?.range(of: "returned to (the )?\(chamber.rawValue)", options: [.regularExpression, .caseInsensitive]) == nil else { return nil }
         // The other chamber, unless it has voted already. When the second one has changed the bill, the first votes again.
         let isSentBack = chamber != key.chamber
             && last.text?.range(of: #"\b(as amended|with (an )?amendments?)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
