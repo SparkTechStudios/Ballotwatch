@@ -36,8 +36,6 @@ export default function GuestRepresentativeLookup() {
   const [form, setForm] = useState({
     street: '', city: prefill?.city || '', state: prefill?.state || '', zip: prefill?.zip || zip,
   })
-  // The city and state a ZIP code filled in, until the reader changes them.
-  const filled = useRef({ ...prefill })
   const [pending, setPending] = useState(Boolean(zip))
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -89,8 +87,8 @@ export default function GuestRepresentativeLookup() {
           return
         }
         const { state, city = '' } = info
-        filled.current = { zip, city, state }
-        setForm({ street: '', city, state, zip })
+        // A territory's ZIP code is the whole answer. The address form stays as the reader left it.
+        if (!territoryForZip(zip)) setForm({ street: '', city, state, zip })
         const delegate = isDelegateJurisdiction(state)
         const district = delegate || isAtLargeState(state) ? '0' : null
         const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
@@ -154,16 +152,10 @@ export default function GuestRepresentativeLookup() {
         setRequest({ zip: value })
       }}
       onAddress={value => {
-        // A territory's ZIP code says which place it is. The people, the city and the state that
-        // came from a ZIP code of another place go. What the reader typed stays.
-        const { zip: lookedUp, ...theirs } = filled.current
-        const next = { ...form, zip: value }
-        if (value && lookedUp && territoryForZip(value) !== territoryForZip(lookedUp)) {
-          for (const field of Object.keys(theirs)) next[field] = ''
-          filled.current = {}
-          setResult(null)
-        }
-        setForm(next)
+        // The delegate of a territory goes when the reader goes on with a ZIP code of another place.
+        const place = territoryForZip(zip)
+        if (place && value && territoryForZip(value) !== place) setResult(null)
+        setForm(current => ({ ...current, zip: value }))
         setError('')
         setAddressMode(true)
       }}
@@ -183,7 +175,6 @@ export default function GuestRepresentativeLookup() {
         error={error && <span role="alert">{error}</span>}
         onChange={event => {
           const { name, value } = event.target
-          if (name !== 'zip') delete filled.current[name]
           setForm(current => ({ ...current, [name]: value }))
         }}
         onSubmit={handleSubmit}
