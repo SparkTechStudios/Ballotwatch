@@ -28,7 +28,8 @@ function AgreeToTerms({ onAgree, onClose }) {
   }
 
   // One button in one place, so keyboard focus stays on it. The second click of
-  // a double click on "Scroll to bottom" is not an answer.
+  // a double click on "Scroll to bottom" is not an answer, and neither is the
+  // Enter key that is still held down from it.
   const next = (e) => {
     if (e.detail > 1) return
     if (atEnd) { close(); onAgree(); return }
@@ -66,7 +67,7 @@ function AgreeToTerms({ onAgree, onClose }) {
       </div>
       <div className="agree-actions">
         <button type="button" className="btn-outline" onClick={close}>Cancel</button>
-        <button type="button" className="btn-primary" onClick={next}>{atEnd ? 'Agree' : 'Scroll to bottom'}</button>
+        <button type="button" className="btn-primary" onClick={next} onKeyDown={(e) => { if (e.repeat) e.preventDefault() }}>{atEnd ? 'Agree' : 'Scroll to bottom'}</button>
       </div>
     </dialog>
   )

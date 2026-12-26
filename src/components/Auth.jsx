@@ -47,7 +47,8 @@ function useGoogleEnabled() {
 
 // "Continue with Google" makes an account for whoever has none, and Google does
 // not say so before. So the terms come first there too, under Sign in as well,
-// until somebody has agreed to them in this browser.
+// until somebody has agreed to them there in this browser. (Google sign-in is
+// off. Before it goes on, TODOS.md: two people can share a browser.)
 const AGREED_KEY = 'bw-agreed-terms'
 const agreedHere = () => { try { return localStorage.getItem(AGREED_KEY) === TERMS_UPDATED } catch { return false } }
 const rememberAgreed = () => { try { localStorage.setItem(AGREED_KEY, TERMS_UPDATED) } catch { /* asked again next time */ } }
@@ -111,9 +112,10 @@ function Auth() {
 
   const agree = () => {
     setAgreeing('')
-    rememberAgreed()
-    if (agreeing === 'google') handleGoogleSignIn()
-    else send()
+    if (agreeing === 'google') {
+      rememberAgreed()
+      handleGoogleSignIn()
+    } else send()
   }
 
   const send = async () => {

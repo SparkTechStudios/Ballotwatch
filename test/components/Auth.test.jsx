@@ -313,6 +313,9 @@ describe('Auth: agreeing to the terms', () => {
     fireEvent.click(button)
     expect(button.textContent).toBe('Agree') // the same button, so focus stays
     fireEvent.click(button, { detail: 2 }) // the second click of a double click
+    // Enter still held down from "Scroll to bottom": the browser may not turn it into a click.
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true)
     expect(auth.signUp).not.toHaveBeenCalled()
 
     fireEvent.click(button)
@@ -348,6 +351,20 @@ describe('Auth: agreeing to the terms', () => {
     submit()
     expect(screen.queryByRole('dialog')).toBeNull()
     await screen.findByRole('alert')
+  })
+
+  it('asks before Google after somebody agreed for an account with email that was not made', async () => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
+    auth.signUp.mockResolvedValue({ data: null, error: { message: 'Password should be at least 6 characters' } })
+    renderAt('/auth?mode=signup')
+    fill()
+    signUp()
+    await screen.findByRole('alert')
+    cleanup()
+    renderAt('/auth')
+    fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(auth.signInWithGoogle).not.toHaveBeenCalled()
   })
 
   // Google makes an account for whoever has none, also under "Sign in".
