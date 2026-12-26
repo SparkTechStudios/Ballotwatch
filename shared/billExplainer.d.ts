@@ -28,6 +28,7 @@ export type ExplainResult =
   | { status: 'ok'; row: ExplanationRow; usage: ModelUsage[] }
   | { status: 'no_source'; usage?: undefined; row?: undefined; reason?: undefined }
   | { status: 'rejected'; reason: string; usage: ModelUsage[]; row?: undefined }
+  | { status: 'late'; usage: ModelUsage[]; row?: undefined; reason?: undefined }
 
 export function parseBillKey(key: string): BillKey | null
 export function isResolution(type: string): boolean
@@ -40,5 +41,5 @@ export function buildPrompt(args: { key: BillKey; title: string | null; sources:
 export function parseModelOutput(raw: string): { error: string } | { error?: undefined; summary: string; paragraphs: string[]; keyPoints: string[] }
 export function explainBill(
   bill: { key: BillKey | null; title: string | null; crsSummary?: string | null },
-  keys: { congressApiKey?: string; openaiApiKey?: string }
+  keys: { congressApiKey?: string; openaiApiKey?: string; deadline?: number }
 ): Promise<ExplainResult>

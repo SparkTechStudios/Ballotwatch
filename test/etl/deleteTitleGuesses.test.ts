@@ -2,13 +2,13 @@
 // The one-off deletion of what AI guessed from titles, on a real Postgres behind
 // the real supabase-js client: the SQL deletes what the copy holds, to the letter,
 // or nothing, and the way back says when somebody else has written since.
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { KINDS, parseArgs, restoreGuesses, saveGuesses } from '../../etl/deleteTitleGuesses'
+import { checkCopy, KINDS, parseArgs, restoreGuesses, saveGuesses } from '../../etl/deleteTitleGuesses'
 import { EXPLAINER_MODEL, EXPLAINER_PROMPT_VERSION } from '../../shared/billExplainer.js'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
 
@@ -129,6 +129,23 @@ describe.each([
     expect(await rows()).toEqual(was)
   })
 
+  it('says right before the deletion when the copy is no longer what the SQL deletes', async () => {
+    const check = () => said(async (log) => checkCopy({ name, file: file('.json'), log }))
+    await save(N)
+    expect(() => writeFileSync(file('.json'), 'x')).toThrow('EACCES')
+    expect(await check()).toMatchObject({ code: 0, text: expect.stringContaining(`holds the ${N} rows its SQL deletes.`) })
+    chmodSync(file('.json'), 0o644)
+    const copy = JSON.parse(readFileSync(file('.json'), 'utf8'))
+    for (const damaged of [copy.rows.slice(1), copy.rows.map((r: any, i: number) => (i === 700 ? { ...r, [text]: `${r[text]} ` } : r))]) {
+      writeFileSync(file('.json'), JSON.stringify({ ...copy, rows: damaged }))
+      expect(await check()).toMatchObject({ code: 1, text: expect.stringContaining('STOP: ') })
+    }
+    writeFileSync(file('.json'), JSON.stringify(copy))
+    expect((await check()).code).toBe(0)
+    rmSync(file('.sql'))
+    await expect(check()).rejects.toThrow('ENOENT')
+  })
+
   it('leaves a newer text alone on the way back, and says so', async () => {
     await save(N)
     await db.exec(sql())
@@ -165,11 +182,12 @@ describe('the command line of deleteTitleGuesses', () => {
     expect(parseArgs(['summaries'])).toEqual({ name: 'summaries', write: false })
     expect(parseArgs(['explanations', '--save', 'x', '--expect', '9394'])).toEqual({ name: 'explanations', folder: 'x', expect: 9394, write: false })
     expect(parseArgs(['summaries', '--restore', 'a.json', '--write'])).toEqual({ name: 'summaries', file: 'a.json', write: true })
+    expect(parseArgs(['summaries', '--check', 'a.json'])).toEqual({ name: 'summaries', check: 'a.json', write: false })
   })
 
   it.each([
     [[]], [['--write']], [['everything']], [['summaries', '--write']], [['summaries', '--save', 'x']], [['summaries', '--save', '--expect', '2']], [['summaries', '--restore']],
-    [['summaries', '--save', 'x', '--expect', 'many']], [['summaries', '--save', 'x', '--expect', '2', '--restore', 'a.json']], [['summaries', '--dry-run', 'x']],
+    [['summaries', '--save', 'x', '--expect', 'many']], [['summaries', '--save', 'x', '--expect', '2', '--restore', 'a.json']], [['summaries', '--dry-run', 'x']], [['summaries', '--check', 'a.json', '--restore', 'a.json']],
   ])('refuses %j', (argv) => {
     expect(() => parseArgs(argv)).toThrow('Nothing was written.')
   })

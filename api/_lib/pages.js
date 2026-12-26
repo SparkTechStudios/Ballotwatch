@@ -317,7 +317,7 @@ export async function getBillPage(billId) {
   const ids = (rcs || []).map((r) => r.id)
   const statsById = new Map()
   if (ids.length) {
-    const { data: stats } = await supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', ids)
+    const stats = must(await supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', ids), 'roll_call_stats')
     for (const s of stats || []) statsById.set(s.roll_call_id, s)
   }
   for (const r of rcs || []) {

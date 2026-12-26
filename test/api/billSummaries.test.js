@@ -272,9 +272,15 @@ describe('when the explanations cannot be read', () => {
     }
   })
 
-  it('the bill page fails rather than leave the index, and so it does without its bill or votes', async () => {
+  it('one bill in the API fails rather than show none of its news', async () => {
+    fill(null)
+    db.responses.bill_articles = failed
+    expect((await get(billHandler, '/api/v1/bills/119-hr-2')).status).toBe(500)
+  })
+
+  it('the bill page fails rather than leave the index, and so it does without its bill, votes or tallies', async () => {
     await expect(getBillPage('119-hr-2')).rejects.toThrow('bill_explanations')
-    for (const table of ['bills', 'roll_calls']) {
+    for (const table of ['bills', 'roll_calls', 'roll_call_stats']) {
       fill(null)
       db.responses[table] = failed
       await expect(getBillPage('119-hr-2')).rejects.toThrow(table)

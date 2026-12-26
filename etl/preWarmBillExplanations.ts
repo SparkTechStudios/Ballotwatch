@@ -24,7 +24,7 @@ import { getCurrentCongress } from '../shared/congressCalendar.js';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import type { ETLConfig } from './types.js';
 import { logger, sleep } from './utils.js';
-import { explanationMatchesBill } from '../api/_lib/indexGate.js';
+import { explanationHolds, type StoredExplanation } from '../api/_lib/billSummary.js';
 import {
   explainBill,
   parseBillKey,
@@ -91,12 +91,12 @@ async function fetchCandidates(supabase: SupabaseClient, maxBills: number): Prom
       (from, to) =>
         supabase
           .from('bill_explanations')
-          .select('bill_key, bill_title')
+          .select('bill_key, bill_title, source_kind')
           .eq('model', EXPLAINER_MODEL)
           .eq('prompt_version', EXPLAINER_PROMPT_VERSION)
           .order('bill_key', { ascending: true })
           .range(from, to),
-      (r): [string, string | null] => [r.bill_key, r.bill_title]
+      (r): [string, StoredExplanation] => [r.bill_key, r]
     )
   );
   logger.info(`Pre-warm: ${done.size} explanations already written`);
@@ -132,8 +132,8 @@ async function fetchCandidates(supabase: SupabaseClient, maxBills: number): Prom
       for (const r of data) {
         const id = String(r.id).toLowerCase();
         if (!r.title || !parseBillKey(id)) continue;
-        // One written for the bill's earlier title is not shown (explanationMatchesBill), so it is written again.
-        if (done.has(id) && explanationMatchesBill({ explanationTitle: done.get(id) ?? r.title, oneLiner: '' }, r)) continue;
+        // One that is not shown is written again: for an earlier title, or from no source.
+        if (explanationHolds(r, done.get(id))) continue;
         rows.push({ id, title: r.title, crs_summary: r.crs_summary, introduced_at: r.introduced_at, voted: voted.has(id) });
       }
       if (data.length < PAGE) break;

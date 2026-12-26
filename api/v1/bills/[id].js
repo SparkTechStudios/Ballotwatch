@@ -35,7 +35,8 @@ async function route(req) {
   let shown
   let articles
   try {
-    [[shown], { data: articles }] = await Promise.all([
+    let articlesError
+    [[shown], { data: articles, error: articlesError }] = await Promise.all([
       withSummaries([bill]),
       supabaseAdmin
         .from('bill_articles')
@@ -44,6 +45,7 @@ async function route(req) {
         .order('published_at', { ascending: false })
         .limit(10),
     ])
+    if (articlesError) throw articlesError
   } catch {
     logUsage(auth.key, `/v1/bills/${billId}`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch bill', 500, 'QUERY_ERROR')
