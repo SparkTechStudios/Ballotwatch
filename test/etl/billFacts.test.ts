@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
-import { committeeRoutings, cosponsorRows } from '../../etl/billRows'
+import { committeeRoutings, cosponsorRows, type CommitteeItem } from '../../etl/billRows'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
 import { upsertBillCommitteeRoutings, upsertBillCosponsors } from '../../etl/load'
 import { logger } from '../../etl/utils'
@@ -528,16 +528,29 @@ it('takes nothing back for what a list that is not whole does not have', async (
   expect(await now()).toEqual([who, signed, null])
 })
 
-it('adds a committee whose entry lacks something, and leaves the one that is stored', async () => {
+// Congress lists the steps newest first. S.Con.Res. 22 went to a committee and was discharged eleven seconds later.
+it('says of a committee what its entry says, and leaves the rest as it is stored', async () => {
   await fill()
-  const stored = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
-  // Reported, but the answer lost the day of that step. And one we do not have yet.
-  const sent = { name: 'Referred To', date: '2025-06-11T14:05:00Z' }
-  const lacking = [stored[0].committee_code, 'SSAF00'].map((systemCode) => ({ systemCode, name: 'Agriculture', chamber: 'House', activities: [{ name: 'Reported By' }, sent] }))
-  await upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', lacking, false))
-  const now = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
-  expect(now.filter((row) => row.committee_code !== 'SSAF00')).toEqual(stored)
-  expect(now.filter((row) => row.committee_code === 'SSAF00')).toEqual([expect.objectContaining({ committee_name: 'Agriculture', referred_at: new Date('2025-06-11'), activity_type: 'referred_to' })])
+  const sent = { name: 'Referred To', date: '2026-12-01T14:05:00Z' }, markup = { name: 'Markup By', date: '2026-12-08T15:00:00Z' }, reported = { name: 'Reported By', date: '2026-12-10T15:00:00Z' }
+  const load = (code: string, entry: CommitteeItem) => upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', [{ systemCode: code, name: 'Agriculture', chamber: 'House', ...entry }]))
+  const now = async (code: string) => (await committeesOf('119-hr-3924')).filter(([each]) => each === code)
+  const lacking: Array<[entry: CommitteeItem, day: string | null, step: string | null]> = [
+    [{ activities: [{ name: 'Reported By' }, markup, sent] }, '2026-12-01', 'reported_by'],
+    [{ activities: [reported, markup, { name: 'Referred To' }] }, null, 'reported_by'],
+    [{ activities: [{ date: reported.date }, markup, sent] }, '2026-12-01', null],
+    [{ activities: [reported, markup, { date: sent.date }] }, null, 'reported_by'],
+    [{ activities: undefined }, null, null],
+    [{ activities: [reported, markup, sent], chamber: undefined, name: undefined }, '2026-12-01', 'reported_by'],
+  ]
+  for (const [i, [entry, day, step]] of lacking.entries()) {
+    // One we do not have yet, and one we have.
+    await load(`HSAA0${i}`, entry)
+    expect(await now(`HSAA0${i}`)).toEqual([[`HSAA0${i}`, null, day, step]])
+    await load(`HSBB0${i}`, { activities: [markup, sent] })
+    await load(`HSBB0${i}`, entry)
+    expect(await now(`HSBB0${i}`)).toEqual([[`HSBB0${i}`, null, '2026-12-01', step ?? 'markup']])
+  }
+  expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: 6 }])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,
