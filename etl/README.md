@@ -326,9 +326,19 @@ Looking needs `SUPABASE_URL` and any key that can read; writing needs
 `SUPABASE_SERVICE_ROLE_KEY`. Do not write while the daily run is going. It never
 puts nothing in the place of a fact, and never touches a summary; a second run
 changes nothing. It deletes one kind of row: a cosponsor or a committee whose day
-is before the day of the bill's file, and who is not in it. Congress corrects its
+is before the day of the bill's record, and who is not in it. Congress corrects its
 record. On December 18, 2025 H.R. 4935 got a cosponsor under another member's
-name. It stops with nothing written (`reasonToStop`) when a file is missing, cut
+name.
+
+Every change moves the date of a bill's record (`updateDate`): it did for all 327
+bills that changed between the files of December 25 and 26, 2026, and no date went
+back. `etl_metadata` keeps, under `bill_dates_119`, the date of the record that each
+bill's rows come from, from the files or from the API. A bill whose record in the
+files is older than that is left as it is, and the API step asks for it if it
+changed in the last days. The dates are written after the rows, so a run that broke
+off reads everything again.
+
+It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for
 two weeks, when more than 25 bills would get another sponsor, when more than 50
 rows would be deleted, and at night also when it would write more than two busy
@@ -347,8 +357,7 @@ cosponsors to our rows, for the files and the API alike. A committee keeps its
 own row when it has subcommittees, `referred_at` is the day it got the bill (in
 Washington), and `activity_type` is the last thing it did. A committee that only
 held a hearing on a bill, or wrote a letter about it, never had it and gets no
-row. A file that does not know the last step we have is older than our row and
-does not change that step.
+row.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,

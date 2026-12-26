@@ -6,7 +6,7 @@ import { extractIntroducedBills, listBills } from '../../etl/extractIntroducedBi
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, list: [] as any[] }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, list: [] as any[], broken: '', slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -14,8 +14,8 @@ const LIST = [
   { congress: 119, type: 'HR', number: '1', title: 'Known Act', introducedDate: '2025-01-03', updateDate: '2026-12-24', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
 ]
 const DETAILS: Record<string, any> = {
-  '/bill/119/hr/3': { title: 'New Act', introducedDate: '2026-12-24', sponsors: [{ bioguideId: 'A000375', fullName: 'Rep. Arrington, Jodey C. [R-TX-19]', party: 'R', state: 'TX' }], committees: { count: 1 }, cosponsors: { count: 2 } },
-  '/bill/119/hr/4': { title: 'Bare Act', introducedDate: '2026-12-24', sponsors: [{ bioguideId: 'B000944', fullName: 'Rep. Brown', party: 'D', state: 'OH' }] },
+  '/bill/119/hr/3': { title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25T05:01:00Z', sponsors: [{ bioguideId: 'A000375', fullName: 'Rep. Arrington, Jodey C. [R-TX-19]', party: 'R', state: 'TX' }], committees: { count: 1 }, cosponsors: { count: 2 } },
+  '/bill/119/hr/4': { title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25T04:00:00Z', sponsors: [{ bioguideId: 'B000944', fullName: 'Rep. Brown', party: 'D', state: 'OH' }] },
 }
 const member = (_: unknown, i: number) => ({ bioguideId: `M${String(i).padStart(6, '0')}`, sponsorshipDate: '2026-12-24' })
 
@@ -24,6 +24,8 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
   fetchCongressApi: async (endpoint: string, _key: string, params: any = {}) => {
     api.calls.push([endpoint, params])
+    if (api.broken && endpoint.endsWith(api.broken)) throw new Error('Congress API error: 504')
+    vi.setSystemTime(Date.now() + api.slow)
     if (endpoint === '/bill/119/hr') return { bills: api.list.slice(params.offset, params.offset + params.limit) }
     if (/^\/bill\/\d+\/[a-z]+$/.test(endpoint)) return { bills: [] }
     if (endpoint.endsWith('/committees')) {
@@ -39,7 +41,7 @@ const config = { congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's',
 const IN_FILES = new Set(['119-hr-1', '119-hr-2'])
 const asked = () => api.calls.map(([endpoint]) => endpoint).filter((e) => !/^\/bill\/119\/[a-z]+$/.test(e))
 
-beforeEach(() => { api.calls.length = 0; api.cosponsors = 2; api.list = LIST; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { Object.assign(api, { cosponsors: 2, list: LIST, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -70,6 +72,27 @@ it('reads every cosponsor, not the first 20', async () => {
   const { cosponsors } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
   expect(new Set(cosponsors.map((c) => c.bioguide_id)).size).toBe(253)
   expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params)).toEqual([{ limit: 250, offset: 0 }, { limit: 250, offset: 250 }])
+})
+
+// For the next night: a file with an older record of the bill must not take its place.
+it('says how new the record of a bill is, but only when all of it was read', async () => {
+  const datesOf = async () => Object.fromEntries((await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })).dates)
+  const [three, four] = ['2026-12-25T05:01:00Z', '2026-12-25T04:00:00Z'].map(Date.parse)
+  expect(await datesOf()).toEqual({ '119-hr-3': three, '119-hr-4': four })
+  for (const part of ['/committees', '/cosponsors']) {
+    api.broken = part
+    expect(await datesOf()).toEqual({ '119-hr-4': four })
+  }
+})
+
+it('starts no request after the time limit, not even for the rest of a list', async () => {
+  api.cosponsors = 600
+  api.slow = 1000
+  // The eight lists, number 4, then number 3 with its committees and the first 250 cosponsors.
+  const { cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES, deadline: Date.now() + 11_500 })
+  expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params.offset)).toEqual([0])
+  expect(cosponsors).toEqual([])
+  expect([...dates.keys()]).toEqual(['119-hr-4'])
 })
 
 it.each([['a new Congress has none yet', new Map()], ['they could not be read', undefined]])('asks for every bill of these days when %s', async (_why, inFiles) => {

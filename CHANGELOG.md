@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills the files do not have yet. So it takes about 25 minutes instead of 45.
 - The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
+- The import remembers how new the official record of each bill was, and never goes back to an older one.
 - In the first 60 days of a new Congress the import also keeps the bills of the old one up to date. Its last bills become law in January.
 - Where a member's page as search engines read it, its Markdown and the MCP tools count the bills a member sponsored or cosponsored, they say since when: January 2025.
 - The day a committee got a bill is the day the bill was sent there, in Washington. It used to be the day of the last thing the committee did. A committee keeps its own line when one of its subcommittees has the bill.
@@ -23,7 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
-- Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor.
+- Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor. When Congress.gov stops in the middle of a long list, the page still says how many there are.
 - A committee that only held a hearing on a bill is not listed as one the bill was sent to. The import takes out the 24 that were.
 - When Congress takes a name off a bill, so does the import. H.R. 4935 and two more bills had a cosponsor who was entered by mistake.
 - 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".

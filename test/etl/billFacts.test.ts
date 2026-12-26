@@ -3,10 +3,10 @@ import type { PGlite } from '@electric-sql/pglite'
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { leftToDo, makePlan, readStored, reasonToStop, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
+import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
 import { logger } from '../../etl/utils'
-import { bill, govinfo, numbered, zipOf } from './billFiles'
+import { bill, changedOn, govinfo, numbered, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
 
 // Until December 2026 BallotWatch had the sponsor of one bill in four, because
@@ -27,6 +27,7 @@ const TABLES = [
   part(sqlFile('schema.sql'), 'CREATE OR REPLACE FUNCTION update_updated_at_column()', 'LANGUAGE plpgsql;'),
   part(sqlFile('schema.sql'), 'CREATE TRIGGER update_bills_updated_at', ';'),
   sqlFile('migrations/006_bill_sponsor_and_routing.sql'),
+  part(sqlFile('schema.sql'), 'CREATE TABLE IF NOT EXISTS etl_metadata (', ');'),
 ].join('\n')
 
 // As the old import left them on December 25, 2026.
@@ -83,6 +84,9 @@ const cosponsorsOf = async (id: string) =>
 const committeesOf = async (id: string) =>
   (await query(pg, `SELECT committee_code, subcommittee_code, referred_at::text, activity_type FROM bill_committee_routings WHERE bill_id = '${id}' ORDER BY 1, 2 NULLS FIRST`)).map((r) => Object.values(r))
 const writes = () => sent.filter((s) => s.method !== 'GET')
+/** How new the records behind our rows are, as the import remembers it. */
+const datesOf = async (congress = 119): Promise<Record<string, number>> =>
+  JSON.parse((await query(pg, `SELECT value FROM etl_metadata WHERE key = 'bill_dates_${congress}'`))[0]?.value ?? '{}')
 /** Congress.gov's own list of the day. */
 const listOf = (bills: Record<string, [title: string, lastAction?: string]>) => new Map(Object.entries(bills).map(([id, [title, text]]): [string, ListedBill] => {
   const [congress, type, number] = id.split('-')
@@ -159,18 +163,6 @@ describe('the first fill', () => {
     ])
   })
 
-  it('keeps the day somebody withdrew when a file no longer has it, unless they signed on again', async () => {
-    await fill()
-    const forgotten = bill('withdrawn').replace(/<sponsorshipWithdrawnDate>.*?<\/sponsorshipWithdrawnDate>/, '')
-    await fill(files({ sres: [forgotten] }))
-    expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-07-13', '2026-07-14'])
-    // Signing on that very day was before the withdrawal, not after it.
-    await fill(files({ sres: [forgotten.replace('<sponsorshipDate>2026-07-13<', '<sponsorshipDate>2026-07-14<')] }))
-    expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-07-14', '2026-07-14'])
-    await fill(files({ sres: [forgotten.replace('<sponsorshipDate>2026-07-13<', '<sponsorshipDate>2026-09-01<')] }))
-    expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-09-01', null])
-  })
-
   it('leaves every other Congress alone', async () => {
     const others = async () => (await everything()).bills.filter((b) => !b.id.startsWith('119-'))
     const before = await others()
@@ -195,7 +187,7 @@ describe('the first fill', () => {
   // It is known by the new rows, so a run that broke off after them would never name it.
   it('writes down the subcommittees our glossary does not know, once, before their rows', async () => {
     await fill()
-    expect(writes().filter((w) => w.method === 'POST').map((w) => w.table)).toEqual(['unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings'])
+    expect(writes().filter((w) => w.method === 'POST').map((w) => w.table)).toEqual(['unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings', 'etl_metadata'])
     await fill(files({ hr: [numbered(bill('committees'), 4000)] }))
     expect(await query(pg, 'SELECT committee_code, subcommittee_code, occurrence_count FROM unknown_committee_codes ORDER BY 1')).toEqual([
       { committee_code: 'HSII00', subcommittee_code: 'HSII10', occurrence_count: 1 },
@@ -205,12 +197,15 @@ describe('the first fill', () => {
 
   it('can be taken back', async () => {
     const before = await everything()
+    await pg.exec(`INSERT INTO etl_metadata VALUES ('bill_dates_119', '{"119-hr-6": 1}')`)
     const { plan } = await look()
     const saved = JSON.parse(JSON.stringify(await undoFor(db, plan)))
     await writePlan(db, plan)
     expect(await everything()).not.toEqual(before)
     expect(await cosponsorsOf('119-sres-499')).toHaveLength(3)
+    expect(Object.keys(await datesOf())).toHaveLength(7)
     await undo(db, saved)
+    expect(await datesOf()).toEqual({ '119-hr-6': 1 })
     const after = await everything()
     // A bill that was missing stays, and a row that was taken out is back as a new one.
     expect(after.bills.filter((b) => b.id === '119-s-5172')).toHaveLength(1)
@@ -274,19 +269,71 @@ describe('a night', () => {
     expect(await billRow('119-hr-3625')).toMatchObject(corrected)
   })
 
-  // H.R. 8875, 3164 and 4993 went from "Markup By" to "Reported By" between two days of files.
-  it('never takes a committee back a step because a file is older than our row', async () => {
-    const marked = bill('committees')
-    const step = (name: string, day: string) => (xml: string) => xml.replace('<name>Markup By</name>', `<name>${name}</name><date>${day}T15:00:00Z</date></item><item><name>Markup By</name>`)
-    const reported = step('Reported By', '2026-06-01')(marked)
-    const sentAgain = reported.replace('<name>Reported By</name>', '<name>Referred To</name><date>2026-07-01T15:00:00Z</date></item><item><name>Reported By</name>')
-    const last = async () => (await committeesOf('119-hr-3924')).find(([code, sub]) => code === 'HSII00' && !sub)
-    await fill(files({ hr: [marked] }))
-    expect(await last()).toEqual(['HSII00', null, '2025-06-11', 'markup'])
-    for (const [file, activity] of [[reported, 'reported_by'], [marked, 'reported_by'], [sentAgain, 'referred_to']] as const) {
-      await night(files({ hr: [file] }))
-      expect(await last()).toEqual(['HSII00', null, '2025-06-11', activity])
-    }
+  // H.R. 4935 got the right cosponsor, a senator signed S. 1383 a second time and withdrew, and H.R. 3426 went back to a
+  // committee that had let it go. A file from before that would undo each of them.
+  describe('with a record of a bill that is older than the one we read last', () => {
+    const later = (...steps: [name: string, day: string][]) =>
+      bill('ordinary').replace('<activities>', `<activities>${steps.map(([name, day]) => `<item><name>${name}</name><date>${day}T17:00:00Z</date></item>`).join('')}`)
+    const wrongName = changedOn(bill('withdrawn').replace('<bioguideId>C001047<', '<bioguideId>C009999<'), '2026-08-01')
+    const signedOnce = changedOn(bill('withdrawn'), '2026-08-01')
+    const signedTwice = changedOn(bill('withdrawn')
+      .replace('<sponsorshipDate>2026-07-13<', '<sponsorshipDate>2026-09-18<').replace('<sponsorshipWithdrawnDate>2026-07-14<', '<sponsorshipWithdrawnDate>2026-10-02<'), '2026-10-03')
+    const letGo = changedOn(later(['Discharged From', '2025-11-19']), '2025-11-20')
+    const sentAgain = changedOn(later(['Referred To', '2025-12-01'], ['Discharged From', '2025-11-19']), '2025-12-02')
+
+    it.each([
+      ['a corrected cosponsor', 'sres', wrongName, changedOn(bill('withdrawn'), '2026-08-02'), () => cosponsorsOf('119-sres-499'), ['C001047', '2026-07-29', null]],
+      ['a second signature and withdrawal', 'sres', signedOnce, signedTwice, () => cosponsorsOf('119-sres-499'), ['H000273', '2026-09-18', '2026-10-02']],
+      ['a second referral', 'hr', letGo, sentAgain, () => committeesOf('119-hr-3625'), ['HSFA00', null, '2025-05-29', 'referred_to']],
+    ] as const)('keeps %s, writes nothing, and leaves the bill to the API', async (_what, type, older, newer, rows, right) => {
+      expect(newer).not.toBe(older)
+      await night(files({ [type]: [older] }))
+      expect(await rows()).not.toContainEqual(right)
+      await night(files({ [type]: [newer] }))
+      const now = await rows()
+      expect(now).toContainEqual(right)
+      sent.length = 0
+      const read = await night(files({ [type]: [older] }))
+      expect(await rows()).toEqual(now)
+      expect(writes()).toEqual([])
+      expect([...read]).toEqual([])
+      expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain('1 bills stay as they are, because the files have an older record of them than we do: 119-')
+    })
+
+    it('goes on with the other bills of that file', async () => {
+      await fill()
+      const read = await night(files({ hr: [changedOn(bill('ordinary'), '2025-06-01'), changedOn(bill('committees').replace('>Emergency Management<', '>Public Lands and Natural Resources<'), '2026-12-24')] }))
+      expect([...read]).toEqual(['119-hr-3924'])
+      expect((await billRow('119-hr-3924')).policy_area).toBe('Public Lands and Natural Resources')
+    })
+  })
+
+  it('follows a newer record, also when that takes back a withdrawal', async () => {
+    await fill()
+    await night(files({ sres: [changedOn(bill('withdrawn').replace(/<sponsorshipWithdrawnDate>.*?<\/sponsorshipWithdrawnDate>/, ''), '2026-12-24')] }))
+    expect((await cosponsorsOf('119-sres-499'))[1]).toEqual(['H000273', '2026-07-13', null])
+  })
+
+  it('remembers how new each record was, once its rows are written', async () => {
+    await night(PUBLISHED, { dryRun: true })
+    await pg.exec('ALTER TABLE bill_committee_routings ADD CONSTRAINT broken CHECK (false) NOT VALID')
+    await expect(night()).rejects.toThrow('bill_committee_routings: ')
+    expect(await datesOf()).toEqual({})
+    await pg.exec('ALTER TABLE bill_committee_routings DROP CONSTRAINT broken')
+    await night()
+    expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-01-28T09:05:39Z'), '119-sres-499': Date.parse('2026-08-17T21:25:40Z') })
+    // The same record says the same, and a later one may bring only a later date.
+    await night(files({ hr: [changedOn(bill('ordinary'), '2026-12-24')] }))
+    expect(await datesOf()).toMatchObject({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-sres-499': Date.parse('2026-08-17T21:25:40Z') })
+  })
+
+  it('knows how new a bill is that came over the API', async () => {
+    await rememberDates(db, 119, new Map([['119-hr-3625', Date.parse('2026-12-24T12:00:00Z')]]))
+    expect([...await night(files({ hr: [bill('ordinary')] }))]).toEqual([])
+    expect(await cosponsorsOf('119-hr-3625')).toEqual([])
+    // An older date never takes the place of a newer one.
+    await rememberDates(db, 119, new Map([['119-hr-3625', 5], ['119-hr-1', 7]]))
+    expect(await datesOf()).toEqual({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-hr-1': 7 })
   })
 
   it('writes nothing when nothing changed, and nothing in a dry run', async () => {
@@ -323,12 +370,12 @@ describe('a night', () => {
 })
 
 describe('the brakes', () => {
-  const nothing: Stored = { bills: new Map(), bill_cosponsors: new Map(), bill_committee_routings: new Map() }
+  const nothing: Stored = { dates: new Map(), bills: new Map(), bill_cosponsors: new Map(), bill_committee_routings: new Map() }
   const planOf = (changes: Partial<Plan['changes']>, congress = 119, gone: Partial<Plan['gone']> = {}): Plan => ({
     congress, files: new Map(TYPES.map((t) => [t as any, 1])), changes: { bills: [], bill_cosponsors: [], bill_committee_routings: [], ...changes },
     gone: { bills: [], bill_cosponsors: [], bill_committee_routings: [], ...gone },
     same: { bills: 0, bill_cosponsors: 0, bill_committee_routings: 0 }, unlisted: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
-    unreadable: [], read: new Set(),
+    unreadable: [], read: new Set(), older: new Set(), dates: new Map(),
   })
   const times = <T>(n: number, value: T) => Array<T>(n).fill(value)
   const added = { row: {}, was: null }

@@ -734,20 +734,25 @@ export const searchBills = (options = {}) => {
   return request
 }
 
-/** Everyone who cosponsors a bill now. Who withdrew does not, unless they signed on again, which is a line of its own. */
+/**
+ * Everyone who cosponsors a bill now. Who withdrew does not, unless they signed on again, which is a line of its own.
+ * Not `complete` when Congress.gov stopped answering before the end of the list.
+ */
 export const getBillCosponsors = async (congress, billType, billNumber) => {
+  const all = []
+  let complete = false
   try {
-    const all = []
-    for (;;) {
+    while (!complete) {
       // Congress.gov gives 20 unless asked for more.
       const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`, { params: { limit: PER_REQUEST, offset: all.length } })
-      all.push(...(data.cosponsors || []))
-      if ((data.cosponsors || []).length < PER_REQUEST) return all.filter((c) => !c.sponsorshipWithdrawnDate)
+      const page = data.cosponsors || []
+      all.push(...page)
+      complete = page.length < PER_REQUEST
     }
   } catch (error) {
     console.error('Error fetching bill cosponsors:', error)
-    return []
   }
+  return { cosponsors: all.filter((c) => !c.sponsorshipWithdrawnDate), complete }
 }
 
 export const getBillCommittees = async (congress, billType, billNumber) => {

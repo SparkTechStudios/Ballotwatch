@@ -34,7 +34,7 @@ import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
 import { syncMemberTerms } from './memberTerms.js';
-import { isNewCongress, syncBillFacts } from './billFacts.js';
+import { isNewCongress, rememberDates, syncBillFacts } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -384,15 +384,15 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // Congress's bulk files (billFacts.ts). A failure is a warning: the next phase
     // then asks Congress.gov as if there were no files, and the next run tries again.
     const within = (minutes: number) => (timeLimitsOn() ? Math.min(Date.now() + minutes * 60_000, jobDeadline) : undefined);
+    const billsDb = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
     const updateBills = async (congress: number): Promise<{ list: ListedBills; inFiles?: Set<string> }> => {
       logger.info(`=== BILL FILES PHASE (Congress ${congress}) ===`);
       const { bills: list, errors } = await listBills(config, { congress, deadline: within(BILL_LIST_BUDGET_MINUTES) });
       result.errors.push(...errors.slice(0, 5));
       try {
-        const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        });
-        return { list, inFiles: await syncBillFacts(db, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) }) };
+        return { list, inFiles: await syncBillFacts(billsDb, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) }) };
       } catch (filesError) {
         const message = filesError instanceof Error ? filesError.message : String(filesError);
         result.errors.push(`Bill files: ${message}`);
@@ -413,6 +413,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // failure here must not break the vote pipeline, so it's fully isolated.
     logger.info('=== INTRODUCED BILLS PHASE ===');
     let introPayload: TransformedData | null = null;
+    let introDates = new Map<string, number>();
     try {
       const introDeadline = timeLimitsOn()
         ? Math.min(Date.now() + minutesFromEnv('ETL_INTRO_BILLS_BUDGET_MINUTES', 25) * 60_000, jobDeadline)
@@ -442,6 +443,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         billCosponsors: intro.cosponsors,
         unknownCommitteeCodes: intro.unknownCommitteeCodes,
       };
+      introDates = intro.dates;
 
       logger.info('Introduced bills merged', intro.stats);
       if (intro.stats.errors.length > 0) {
@@ -475,6 +477,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
           routingsUpserted: billsLoad.billCommitteeRoutingsUpserted ?? 0,
           cosponsorsUpserted: billsLoad.billCosponsorsUpserted ?? 0,
         });
+        // So that tomorrow's files put nothing older in their place.
+        if (!config.dryRun && !billsLoadErrors) await rememberDates(billsDb, billCongress, introDates);
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);
         billsLoadErrors = 1;

@@ -123,6 +123,8 @@ export interface IntroducedBillsResult {
   routings: BillCommitteeRouting[];
   cosponsors: BillCosponsor[];
   unknownCommitteeCodes: Array<{ committee_code: string; subcommittee_code: string | null }>;
+  /** When Congress last changed the record of each bill that was read as a whole, for rememberDates (billFacts.ts). */
+  dates: Map<string, number>;
   stats: {
     listed: number;
     inFiles: number;
@@ -234,6 +236,7 @@ export async function extractIntroducedBills(
   const routings: BillCommitteeRouting[] = [];
   const cosponsors: BillCosponsor[] = [];
   const unknownCommitteeCodes = new Map<string, { committee_code: string; subcommittee_code: string | null }>();
+  const dates = new Map<string, number>();
 
   const congress = options.congress ?? getCurrentCongress();
   const billTypes = options.billTypes ?? BILL_TYPES;
@@ -246,10 +249,11 @@ export async function extractIntroducedBills(
   // retry() normally tries every error three times; past the deadline a
   // failed request is not tried again, so one request at most runs over.
   const retryInTime = () => !outOfTime();
-  /** A whole list of one bill. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
+  /** A whole list of one bill, or an error. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
   const fetchAll = async <T>(endpoint: string, rowsOf: (page: any) => T[] | undefined): Promise<T[]> => {
     const all: T[] = [];
     for (;;) {
+      if (outOfTime()) throw new Error('stopped at the time limit');
       const page = await retry(() =>
         fetchCongressApi(endpoint, config.congressApiKey, { limit: LIST_PAGE_SIZE, offset: all.length }),
         3, 1000, retryInTime
@@ -346,6 +350,9 @@ export async function extractIntroducedBills(
           logger.debug(`Cosponsors fetch failed for ${id}: ${message}`);
         }
       }
+
+      const changed = Date.parse(d?.updateDate ?? '');
+      if (d && changed && (!d.committees || billCommittees) && (!d.cosponsors || billCosponsors)) dates.set(id, changed);
     } else if (!timeLeft) {
       skippedForTime++;
     } else {
@@ -382,7 +389,7 @@ export async function extractIntroducedBills(
     });
     stats.emitted++;
 
-    for (const { steps, ...routing } of committeeRoutings(id, billCommittees ?? [])) {
+    for (const routing of committeeRoutings(id, billCommittees ?? [])) {
       const { committee_code, subcommittee_code } = routing;
       // Glossary lookup: if missing, log to unknown_committee_codes for quarterly review.
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
@@ -421,6 +428,7 @@ export async function extractIntroducedBills(
     routings,
     cosponsors,
     unknownCommitteeCodes: Array.from(unknownCommitteeCodes.values()),
+    dates,
     stats,
   };
 }
