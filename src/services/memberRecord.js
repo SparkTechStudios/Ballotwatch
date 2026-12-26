@@ -3,6 +3,7 @@ import { latestMemberStats } from '../../shared/latestMemberStats.js'
 import { shapeMemberRecord, newestVotes, RECORD_VOTE_READ, seatOf } from '../../shared/memberRecord.js'
 import { memberService, TERM_COLUMNS } from '../../shared/memberService.js'
 import { withCandidate, withCandidateCounts, withholdUnnamed } from '../../shared/namedBallot.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 
 /**
  * The "record in 60 seconds" card for one member, shaped by the same pure
@@ -69,6 +70,8 @@ export function recordFromPrerender(data, bioguideId) {
   if (!data || data.kind !== 'record' || !data.id) return null
   if (String(data.id).toUpperCase() !== String(bioguideId || '').toUpperCase()) return null
   if (!Array.isArray(data.recentVotes)) return null
+  // A copy from the Congress before says who served in that one.
+  if (data.service && data.service.seated !== getSeatedCongress()) return null
   return data
 }
 
@@ -82,14 +85,15 @@ export function recordFromPrerender(data, bioguideId) {
 export async function getMemberFaqFacts(bioguideId) {
   const id = String(bioguideId || '').toUpperCase()
   if (!/^[A-Z]\d{6}$/.test(id)) return null
-  const [memberRes, termsRes, statsRes] = await Promise.all([
+  const [memberRes, termsRes, statsRes, lastVoteRes] = await Promise.all([
     supabase.from('politicians').select('name, chamber, party, state, district').eq('id', id).maybeSingle(),
     supabase.from('member_congress_terms').select(TERM_COLUMNS).eq('bioguide_id', id).order('congress', { ascending: false }),
     latestMemberStats(supabase, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
+    supabase.from('votes').select('voted_at').eq('politician_id', id).order('voted_at', { ascending: false }).limit(1).maybeSingle(),
   ])
   if (memberRes.error || termsRes.error || statsRes.error || !memberRes.data) return null
   const member = memberRes.data
-  const { state, district } = seatOf(member, memberService(termsRes.data))
+  const { state, district } = seatOf(member, memberService(termsRes.data, new Date(), lastVoteRes.data?.voted_at))
   return {
     name: member.name,
     party: member.party,

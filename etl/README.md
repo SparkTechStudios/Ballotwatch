@@ -261,6 +261,9 @@ at night, goes to the database as one plan, and the function
 The function refuses a list older than the last one written, and rows that are
 not as they were read, so two runs at once cannot mix. Nothing deletes a row, a
 row the list does not know keeps its dates, and a second run changes nothing.
+The undo is for the hours after the fill: it takes out every row made since then
+that the list stands behind, so run no other script that adds terms
+(`etl/backfillHistorical.ts`) before you are sure of the fill.
 No plan is written at all when the list cannot be read, does not say from when
 it is, is too short, would end more terms than can be true, or would give more
 than two people back a term that had ended (`reasonToStop`). When

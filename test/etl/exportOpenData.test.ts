@@ -50,6 +50,7 @@ function mockClient(tables: Record<string, Row[]>, { maxRows = 1000, missing = [
       gt(col: string, v: unknown) { st.gt = [col, v]; return q },
       eq(col: string, v: unknown) { st.tests.push((r: Row) => r[col] === v); return q },
       in(col: string, vs: unknown[]) { st.tests.push((r: Row) => vs.includes(r[col])); return q },
+      or() { st.tests.push(() => false); return q }, // nobody here voted again after leaving
       ilike(col: string, p: string) { st.tests.push((r: Row) => new RegExp(`^${p.replace(/%/g, '.*')}$`, 'i').test(r[col] ?? '')); return q },
       maybeSingle() { const r = run(); return Promise.resolve({ data: r.data?.[0] ?? null, error: r.error }) },
       then(res: any, rej: any) { return Promise.resolve(run()).then(res, rej) },

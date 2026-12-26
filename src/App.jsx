@@ -41,6 +41,7 @@ import PrivacyPage from './components/PrivacyPage'
 import TermsPage from './components/TermsPage'
 import Footer from './components/Footer'
 import Measurement from './components/Measurement'
+import EachCongress from './components/EachCongress'
 import ClosingCta from './components/ClosingCta'
 import Pricing from './components/Pricing'
 import BillAlertsPage from './components/BillAlertsPage'
@@ -71,6 +72,7 @@ function App() {
       <Navigation />
       <main className="main-content">
         <AccessGate>
+        <EachCongress>
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Landing />} />
@@ -153,6 +155,7 @@ function App() {
           <Route path="/compare" element={<DonationComparison />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </EachCongress>
         </AccessGate>
       </main>
       <ClosingCta />

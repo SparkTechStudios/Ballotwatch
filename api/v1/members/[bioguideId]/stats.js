@@ -4,6 +4,7 @@ import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../../../_
 import { logUsage } from '../../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../../_lib/etlMeta.js'
 import { congressGovMemberUrl } from '../../../_lib/site.js'
+import { withService } from '../../../_lib/service.js'
 import { totalsAndAbsences, withoutUnnamed } from '../../../../shared/namedBallot.js'
 import { partyAgreement } from '../../../../shared/latestMemberStats.js'
 
@@ -20,13 +21,13 @@ async function route(req) {
   const bioguideId = segments[segments.length - 2]
 
   // Verify member exists
-  const { data: member } = await supabaseAdmin
+  const { data: row } = await supabaseAdmin
     .from('politicians')
     .select('id, name, chamber, state, district, party')
     .eq('id', bioguideId)
     .single()
 
-  if (!member) {
+  if (!row) {
     logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 404, Date.now() - start)
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')
   }
@@ -38,9 +39,12 @@ async function route(req) {
     .order('congress', { ascending: false })
 
   // A vote for Speaker whose name is not on record yet is not a missed vote.
-  const { res, absences } = await totalsAndAbsences(supabaseAdmin, read, bioguideId).catch((error) => ({ res: { error }, absences: [] }))
+  const [{ res, absences }, [member]] = await Promise.all([
+    totalsAndAbsences(supabaseAdmin, read, bioguideId).catch((error) => ({ res: { error }, absences: [] })),
+    withService([row]).catch(() => []),
+  ])
 
-  if (res.error) {
+  if (res.error || !member) {
     logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch stats', 500, 'QUERY_ERROR')
   }

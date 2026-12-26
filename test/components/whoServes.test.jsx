@@ -29,6 +29,7 @@ import MyPolitician from '../../src/components/MyPolitician'
 import TellYourRep from '../../src/components/TellYourRep'
 import AllPoliticians from '../../src/components/AllPoliticians'
 import DistrictMap from '../../src/components/DistrictMap'
+import EachCongress from '../../src/components/EachCongress'
 
 const NOTE = 'The 120th Congress began January 3, 2027. We are still updating who serves in it.'
 const cantwell = { bioguideId: 'C000127', name: 'Cantwell, Maria', chamber: 'senate', state: 'WA', party: 'Democratic' }
@@ -197,7 +198,7 @@ describe('the members list and the map', () => {
     expect(screen.queryByText(/still updating/)).toBeNull()
   })
 
-  it.each([['the members list', <AllPoliticians />], ['the map', <DistrictMap />]])('%s asks again when the new Congress begins on a page left open', async (_, page) => {
+  it.each([['the members list', <AllPoliticians />], ['the map', <EachCongress><DistrictMap /></EachCongress>]])('%s asks again when the new Congress begins on a page left open', async (_, page) => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-03T16:59:00Z') })
     await open(page, senate(100))
     expect(mocks.everybody).toHaveBeenCalledTimes(1)

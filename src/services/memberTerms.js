@@ -16,7 +16,7 @@
 
 import { supabase } from '../lib/supabase'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
-import { memberService, TERM_COLUMNS } from '../../shared/memberService.js'
+import { memberService, TERM_COLUMNS, votesSinceLeaving } from '../../shared/memberService.js'
 
 /**
  * Returns the most-recent term row for this member.
@@ -45,21 +45,38 @@ export async function getCurrentTermForMember(bioguideId) {
  * Returns ALL term rows for this member, oldest first.
  * Used by PoliticianDetail career-arc rendering (E5 follow-up).
  *
+ * Read twice before giving up. Then it is empty and `unread` is true: nobody
+ * can say whether they left. `lastVote` is for memberService: the day of a
+ * vote long after they left, if there is one.
+ *
  * @returns {Promise<Array<Object>>} Term rows in chronological order.
  */
 export async function getAllTermsForMember(bioguideId) {
   if (!bioguideId) return []
-  const { data, error } = await supabase
+  const ask = () => supabase
     .from('member_congress_terms')
     .select('*')
     .eq('bioguide_id', bioguideId)
     .order('congress', { ascending: true })
     .order('term_start', { ascending: true })
+  let { data, error } = await ask()
+  if (error) ({ data, error } = await ask())
   if (error) {
     console.warn('[memberTerms] getAllTermsForMember failed', error.message)
-    return []
+    return Object.assign([], { unread: true })
   }
-  return data ?? []
+  const votes = await sinceLeaving(new Map([[bioguideId, data ?? []]]))
+  return Object.assign(data ?? [], { lastVote: votes.get(bioguideId) ?? null })
+}
+
+// Without an answer the dates stand alone: they say who left.
+async function sinceLeaving(rowsById) {
+  try {
+    return await votesSinceLeaving(supabase, rowsById)
+  } catch (error) {
+    console.warn('[memberTerms] later votes could not be read', error.message)
+    return new Map()
+  }
 }
 
 /**
@@ -89,7 +106,8 @@ export async function getServices(ids = null) {
   for (const row of answers.flatMap(({ data }) => data ?? [])) {
     rows.set(row.bioguide_id, [...(rows.get(row.bioguide_id) ?? []), row])
   }
-  return new Map([...rows].map(([id, own]) => [id, memberService(own)]))
+  const votes = await sinceLeaving(rows)
+  return new Map([...rows].map(([id, own]) => [id, memberService(own, new Date(), votes.get(id))]))
 }
 
 /**

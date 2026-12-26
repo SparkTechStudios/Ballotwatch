@@ -199,8 +199,7 @@ describe('while nobody can say', () => {
     expect(s.kicker).toBe('U.S. House, the District of Columbia')
     expect(s.service).toBe('')
     expect(s.recordLine).toBe('')
-    // A Congress that is over still says when it ran.
-    expect(s.history.slice(0, 2)).toEqual(['119th Congress · House · DC', '118th Congress · House · DC · 2023 to 2025'])
+    expect(s.history.slice(0, 2)).toEqual(['119th Congress · House · DC', '118th Congress · House · DC'])
   })
 })
 

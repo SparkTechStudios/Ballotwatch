@@ -158,6 +158,37 @@ export function memberService(rows, now = new Date(), lastVote = null) {
   }
 }
 
+const VOTE_READ = 1000
+const IDS_PER_READ = 60
+
+/**
+ * The list of members can be days behind somebody who came back. For members
+ * whose dates say that they left: the day of the newest roll call that lists
+ * them again, more than a month later. Give it to memberService as `lastVote`.
+ * A member without such a vote is not in the answer.
+ *
+ * @param {object} client any supabase-js client
+ * @param {Map<string, Array<object>>} rowsById each member's rows
+ * @returns {Promise<Map<string, string>>} throws when the votes cannot be read
+ */
+export async function votesSinceLeaving(client, rowsById, now = new Date()) {
+  const left = []
+  for (const [id, rows] of rowsById) {
+    const { status, until } = memberService(rows, now)
+    if (status !== 'left') continue
+    const day = new Date(dayMs(until) + SAME_SERVICE_DAYS * DAY_MS).toISOString().slice(0, 10)
+    left.push(`and(politician_id.eq.${id},voted_at.gt.${day})`)
+  }
+  const found = new Map()
+  for (let i = 0; i < left.length; i += IDS_PER_READ) {
+    const { data, error } = await client.from('votes').select('politician_id, voted_at')
+      .or(left.slice(i, i + IDS_PER_READ).join(',')).order('voted_at', { ascending: false }).limit(VOTE_READ)
+    if (error) throw new Error(`votes: ${error.message}`)
+    for (const { politician_id: id, voted_at: day } of data || []) if (!found.has(id)) found.set(id, day)
+  }
+  return found
+}
+
 // ---------- the words every surface uses ----------
 
 /** "December 15, 2026" */
@@ -202,17 +233,15 @@ export function serviceSentence(service) {
 
 /**
  * The time one row covers, for a member's Congress history: "2023 to 2025",
- * "2025 to July 11, 2026", "since 2025", "since July 14, 2026". A Congress
- * that is over says when it ran, even if nobody checked the row. A row for the
- * Congress that sits now says "since" only for a member who serves, and
- * nothing at all when we cannot say.
+ * "2025 to July 11, 2026", "since 2025", "since July 14, 2026". A row for the
+ * Congress that sits now says "since" only for a member who serves. A row that
+ * nobody checked says nothing: the member may not have served in it.
  */
 export function termSpan(row, service) {
   const start = dateOnly(row?.term_start)
   if (!start) return ''
   const end = dateOnly(row.term_end)
-  if (!end && Number(row.congress) >= service.seated) {
-    return service.status === 'serving' && isChecked(row) ? `since ${sayDay(start)}` : ''
-  }
+  if (!isChecked(row)) return ''
+  if (!end && Number(row.congress) >= service.seated) return service.status === 'serving' ? `since ${sayDay(start)}` : ''
   return `${sayDay(start)} to ${sayDay(end ?? congressFirstDay(Number(row.congress) + 1))}`
 }

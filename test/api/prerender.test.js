@@ -66,6 +66,17 @@ describe('api/prerender', () => {
     expect(res.getHeader('cache-control')).toBe('public, s-maxage=900, stale-while-revalidate=6300')
   })
 
+  it('keeps no copy of a page that was read while the Congress changed', async () => {
+    vi.setSystemTime(new Date('2027-01-03T16:59:59.900Z'))
+    pages.getMembersIndex.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2027-01-03T17:00:00.100Z'))
+      return { kind: 'members', congress: 119, members: [], groups: { senate: [], house: [], delegates: [], former: [] }, total: 0, indexable: true, updatedAt: null }
+    })
+    const res = makeRes()
+    await handler(baseReq({ kind: 'members' }), res)
+    expect([res.statusCode, res.getHeader('cache-control')]).toEqual([200, 'public, s-maxage=0, stale-while-revalidate=0'])
+  })
+
   it('returns Markdown when asked and marks noindex pages in a header', async () => {
     pages.getRollCallPage.mockResolvedValue({ ...rollCall, indexable: false, noindexReason: 'tally_mismatch' })
     const res = makeRes()

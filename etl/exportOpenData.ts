@@ -40,7 +40,7 @@ import { PLACEHOLDER_TITLE_RE } from './utils.js';
 import { parseRollCallId, saneTally, tallyFromStats, deriveResult, rollCallPath, officialRollCallUrl as sharedOfficialRollCallUrl } from '../api/_lib/rollCallResult.js';
 // @ts-ignore -- untyped JS module
 import { isMissingCandidate, unnamedAbsences } from '../shared/namedBallot.js';
-import { memberService } from '../shared/memberService.js';
+import { memberService, votesSinceLeaving } from '../shared/memberService.js';
 // @ts-ignore -- untyped JS module
 import { getSeatedCongress } from '../shared/congressCalendar.js';
 import {
@@ -409,11 +409,12 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
   // Congress" of these files has not begun: nobody serves in it yet.
   {
     const begun = getSeatedCongress(now) >= currentCongress(now);
+    const back = await votesSinceLeaving(client, termsOf, now);
     const w = new ScopedWriters(outDir, 'members', congress);
     for await (const page of paginate(client, 'politicians', 'id, name, chamber, state, district, party, photo_url', { orderBy: ['id'], pageSize })) {
       for (const p of page) {
         const id = String(p.id);
-        const { status, seat } = memberService(termsOf.get(id), now);
+        const { status, seat } = memberService(termsOf.get(id), now, back.get(id));
         const term = seat as Row | null;
         await w.write({
           bioguide_id: id,

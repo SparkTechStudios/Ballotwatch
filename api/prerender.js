@@ -240,6 +240,7 @@ function sendHtml(res, html, status, cache, extra = {}) {
 }
 
 export default async function handler(req, res) {
+  const began = new Date()
   const origin = originFrom(req)
   const target = resolveTarget(req.query)
   const markdown = wantsMarkdown(req)
@@ -278,7 +279,7 @@ export default async function handler(req, res) {
     const cache = data.kind === 'home'
       ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
       : data.kind === 'this-week' ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
-        : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : withinCongress(PAGE_CACHE)
+        : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : withinCongress(PAGE_CACHE, new Date(), began)
 
     // The app-shell pages (/all, /bills, /my-representative, /auth) have no text view.
     if (markdown && data.kind === 'shell') { res.statusCode = 404; res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.end('No Markdown view of this page\n') }

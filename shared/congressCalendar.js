@@ -17,11 +17,15 @@ export function getSeatedCongress(now = new Date()) {
   return getCurrentCongressForDate(new Date(now.getTime() - NOON_EASTERN_MS))
 }
 
-// A Cache-Control header for a page that says who serves: its times are cut so
-// that no copy made in this Congress is still handed out in the next one.
-export function withinCongress(cacheControl, now = new Date()) {
-  const nextTurn = Date.UTC(1789 + getSeatedCongress(now) * 2, 0, 3) + NOON_EASTERN_MS
-  let left = Math.floor((nextTurn - now.getTime()) / 1000)
+// The moment a Congress ends, in milliseconds.
+export const congressEnds = (congress) => Date.UTC(1789 + congress * 2, 0, 3) + NOON_EASTERN_MS
+
+// A Cache-Control header for an answer that says who serves: its times are cut
+// so that no copy made in one Congress is still handed out in the next.
+// `readAt` is when the reading began: an answer begun a second before noon and
+// finished after it is not kept at all.
+export function withinCongress(cacheControl, now = new Date(), readAt = now) {
+  let left = Math.max(0, Math.floor((congressEnds(getSeatedCongress(readAt)) - now.getTime()) / 1000))
   return cacheControl.replace(/\d+/g, (seconds) => {
     const kept = Math.min(Number(seconds), left)
     left -= kept

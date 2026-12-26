@@ -172,6 +172,7 @@ export function renderRecordCard(assets, r) {
   );
 }
 export default async function handler(request) {
+  const began = new Date();
   let url;
   try {
     url = new URL(request.url);
@@ -186,7 +187,7 @@ export default async function handler(request) {
         return void 0;
       });
       element = record ? renderRecordCard(assets, record) : renderFallback(assets);
-      cache = record ? withinCongress(CACHE_OK) : CACHE_FALLBACK;
+      cache = record ? withinCongress(CACHE_OK, new Date(), began) : CACHE_FALLBACK;
     } else {
       const billId = url.searchParams.get("bill");
       const data = billId ? await withTimeout(fetchCardData(billId), DATA_TIMEOUT_MS, "bill") : null;

@@ -8,6 +8,7 @@ vi.mock('../../src/lib/supabase', () => ({ supabase: { from: (t) => db.from(t) }
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: vi.fn() } }))
 
 import { getMemberRecord, recordFromPrerender, getMemberFaqFacts } from '../../src/services/memberRecord.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
 import { memberTallySentence as serverTally, memberFaq as serverFaq } from '../../api/_lib/renderPage.js'
 
@@ -95,6 +96,12 @@ describe('services/memberRecord recordFromPrerender', () => {
 
   it('accepts the embedded record for the same member, case-insensitively', () => {
     expect(recordFromPrerender(data, 'p000197')).toBe(data)
+  })
+
+  it('rejects a record from the Congress before', () => {
+    const seated = getSeatedCongress()
+    expect(recordFromPrerender({ ...data, service: { seated } }, 'P000197')).toBeTruthy()
+    expect(recordFromPrerender({ ...data, service: { seated: seated - 1 } }, 'P000197')).toBeNull()
   })
 
   it('rejects missing data, another page kind, another member, or a malformed record', () => {

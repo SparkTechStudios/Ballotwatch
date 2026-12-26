@@ -651,11 +651,13 @@ components:
           type: string
         chamber:
           type: string
+          description: The seat the member holds now, or held last. The same goes for state and district.
         state:
           type: string
         district:
           type: string
           nullable: true
+          description: Null for a senator, a seat for a whole state or territory, and a member whose district is not in the record.
         party:
           type: string
         photo_url:

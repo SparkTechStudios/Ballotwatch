@@ -8,6 +8,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({
     from: (table) => {
       if (table === 'politicians') return { select: () => ({ eq: () => ({ single: m.single }), order: () => ({ order: () => ({ range: m.page }) }) }) }
       if (table === 'member_congress_terms') return { select: () => ({ in: (_column, ids) => ({ limit: async () => m.terms(ids) }) }) }
+      if (table === 'votes') return { select: () => ({ or: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }
       if (table === 'etl_metadata') return { select: () => ({ eq: () => ({ maybeSingle: m.maybeSingle }) }) }
       if (table === 'api_usage') return { insert: m.insert }
       throw new Error(`unexpected table ${table}`)

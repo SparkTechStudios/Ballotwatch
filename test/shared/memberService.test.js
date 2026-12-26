@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { getCurrentCongress, getSeatedCongress } from '../../shared/congressCalendar.js'
-import { memberService, serviceSentence, termSpan } from '../../shared/memberService.js'
+import { memberService, serviceSentence, termSpan, votesSinceLeaving } from '../../shared/memberService.js'
 import { cases } from '../fixtures/memberService.json'
+import { makeSupabaseMock, tableOf } from '../fixtures/supabaseChain.js'
 
 // The iPhone app runs the same file through its own copy of the rule
 // (ios/BallotWatchTests/MemberServiceTests.swift).
@@ -49,6 +50,25 @@ describe('who serves, since when and until when', () => {
     // It says nothing about somebody the list has.
     const serving = [...left, { ...left[0], congress: 119, term_start: '2026-12-01', term_end: null }]
     expect(memberService(serving, now, '2026-12-12')).toMatchObject({ status: 'serving', since: '2026-12-01' })
+  })
+
+  it('finds the later votes of those who left, and asks about nobody else', async () => {
+    const db = makeSupabaseMock()
+    const now = new Date('2027-01-03T21:00:00Z')
+    const row = (congress, term_end) => ({ congress, chamber: 'house', state: 'AL', district: '1', party: 'R', term_start: `${1789 + (congress - 1) * 2}-01-03`, term_end, source: 'congress_legislators' })
+    const rows = new Map([
+      ['C001054', [row(118, '2025-01-03')]], // voted again on January 3, 2027
+      ['G000359', [row(119, '2026-07-11')]], // a last vote just before they left
+      ['T000468', [row(120, null)]], // serves
+    ])
+    db.responses.votes = tableOf([['C001054', '2024-12-20'], ['C001054', '2027-01-03'], ['G000359', '2026-07-09'], ['T000468', '2027-01-03']].map(([politician_id, voted_at]) => ({ politician_id, voted_at })))
+    expect([...await votesSinceLeaving(db, rows, now)]).toEqual([['C001054', '2027-01-03']])
+    expect(db.ops('votes', 'or')).toEqual([['or', 'and(politician_id.eq.C001054,voted_at.gt.2025-02-03),and(politician_id.eq.G000359,voted_at.gt.2026-08-11)']])
+    db.reset()
+    await votesSinceLeaving(db, new Map([['T000468', rows.get('T000468')]]), now)
+    expect(db.calls).toEqual([])
+    db.responses.votes = { data: null, error: { message: 'connection lost' } }
+    await expect(votesSinceLeaving(db, rows, now)).rejects.toThrow('connection lost')
   })
 
   it('never says why somebody left', () => {

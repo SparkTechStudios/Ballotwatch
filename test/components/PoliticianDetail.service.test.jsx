@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import fixture from '../fixtures/memberService.json'
@@ -21,6 +21,7 @@ vi.mock('../../src/components/VotingRecordSummary', () => ({ default: () => null
 vi.mock('../../src/components/VotingPatternAnalysis', () => ({ default: () => null }))
 
 import PoliticianDetail from '../../src/components/PoliticianDetail'
+import EachCongress from '../../src/components/EachCongress'
 
 const office = { addressInformation: { officeAddress: '1 Test Office Building', phoneNumber: '(202) 555-0100' }, officialWebsiteUrl: 'https://office.example.gov/' }
 const congressTerm = (chamber, congress, stateCode, district) => ({ chamber: chamber === 'senate' ? 'Senate' : 'House of Representatives', congress, stateCode, district, startYear: 1789 + (congress - 1) * 2 })
@@ -47,7 +48,7 @@ async function open(name, { rows, now, expect: _ }, answer = {}) {
   const { container } = render(
     <HelmetProvider>
       <MemoryRouter initialEntries={[`/politician/${person.id}`]}>
-        <Routes><Route path="/politician/:bioguideId" element={<PoliticianDetail />} /></Routes>
+        <EachCongress><Routes><Route path="/politician/:bioguideId" element={<PoliticianDetail />} /></Routes></EachCongress>
       </MemoryRouter>
     </HelmetProvider>,
   )
@@ -175,5 +176,34 @@ describe('the page while nobody can say', () => {
     expect(page.service).toBeNull()
     expect(page.history.at(-1)).toBe('119th Congress | House · R · FL')
     expectNoOffice(page)
+  })
+})
+
+describe('the page around a change that the dates do not have yet', () => {
+  const row = (congress, term_end, seat) => ({ congress, term_start: `${1789 + (congress - 1) * 2}-01-03`, term_end, chamber: 'house', state: 'AL', district: '1', party: 'R', source: 'congress_gov+congress_legislators', ...seat })
+  const now = '2027-01-03T21:00:00Z'
+
+  it('does not call somebody former who votes again after two years', async () => {
+    PEOPLE['Jerry L. Carl'] = { id: 'C001054', last: 'Carl', party: 'Republican', state: 'Alabama', term: congressTerm('house', 120, 'AL', 1) }
+    const gone = [row(118, '2025-01-03')]
+    expect((await open('Jerry L. Carl', { rows: Object.assign([...gone], { lastVote: '2027-01-03' }), now })).seat).toBe("U.S. House, Alabama's 1st district · Republican")
+    cleanup()
+    expect((await open('Jerry L. Carl', { rows: Object.assign([...gone], { lastVote: null }), now }, { currentMember: false })).seat).toMatch(/^Former U\.S\. Representative/)
+  })
+
+  it('says so when it could not check whether somebody left', async () => {
+    const page = await open('Jon Husted', { rows: Object.assign([], { unread: true }), now: '2026-12-25T15:00:00Z' })
+    expect(page.service).toBe('We could not check just now whether Jon Husted has left office in the last few days.')
+  })
+
+  it('starts again at noon on January 3, without the office of the Congress before', async () => {
+    PEOPLE['Barry Moore'] = { id: 'M001212', last: 'Moore', party: 'Republican', state: 'Alabama', term: congressTerm('house', 119, 'AL', 1) }
+    const page = await open('Barry Moore', { rows: [row(119, null)], now: '2027-01-03T16:59:59Z' })
+    expect(page.all).toContain('Write to Representative Moore')
+    terms.mockResolvedValue([row(119, '2027-01-03'), row(120, null, { chamber: 'senate', district: null })])
+    vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(page.container.textContent).not.toContain('Write to Representative Moore')
+    expect(await screen.findByRole('button', { name: 'Write to Senator Moore' })).toBeTruthy()
   })
 })

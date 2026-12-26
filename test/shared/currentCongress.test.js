@@ -39,6 +39,13 @@ describe('the current Congress around New Year', () => {
     expect(withinCongress('public, s-maxage=900, stale-while-revalidate=86400', new Date(day))).toBe(header)
   })
 
+  it('an answer begun before noon and finished after it is not kept', () => {
+    const header = (now, began) => withinCongress('public, s-maxage=900, stale-while-revalidate=86400', new Date(now), new Date(began))
+    expect(header('2027-01-03T17:00:01Z', '2027-01-03T16:59:59Z')).toBe('public, s-maxage=0, stale-while-revalidate=0')
+    expect(header('2027-01-03T16:50:00Z', '2027-01-03T16:49:58Z')).toBe('public, s-maxage=600, stale-while-revalidate=0')
+    expect(header('2027-01-03T17:00:03Z', '2027-01-03T17:00:01Z')).toBe('public, s-maxage=900, stale-while-revalidate=86400')
+  })
+
   it('is what callers get when they pass no date', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2027-01-01T12:00:00Z'))

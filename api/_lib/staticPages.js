@@ -86,7 +86,7 @@ export const STATIC_PAGES = {
     title: 'Privacy',
     description: `What ${name} collects, what it doesn't, and why. Tell your rep messages are never sent to or stored by us.`,
     h1: 'Privacy Notice',
-    lede: 'Member profiles, record cards, bills, roll call votes, this week’s votes, the representative lookup and the iPhone app need no account. The site’s tools (saved representatives, the members list, the bills browser, the district map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page explains, in plain language, the small amount of information we do handle and why.',
+    lede: 'Member profiles, record cards, bills, roll call votes, this week’s votes, the representative lookup and the iPhone app need no account. The site’s tools (saved representatives, the searchable members list, the bills browser, the district map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page explains, in plain language, the small amount of information we do handle and why.',
     changefreq: 'yearly',
     priority: 0.3,
   },

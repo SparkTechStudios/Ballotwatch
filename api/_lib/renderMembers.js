@@ -60,7 +60,7 @@ export function membersJsonLd(data) {
 
 // The compact list the React page reads from #__bw_page.
 export function membersPageData(data) {
-  return { kind: 'members', congress: data.congress, total: data.total, note: data.note, updatedAt: data.updatedAt || null, members: data.members }
+  return { kind: 'members', congress: data.congress, seated: data.seated, total: data.total, note: data.note, updatedAt: data.updatedAt || null, members: data.members }
 }
 
 export function renderMembersPage(shell, data) {

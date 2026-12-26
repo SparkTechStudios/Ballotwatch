@@ -5,7 +5,7 @@
 
 import { houseSeatTitle, ordinalCongress, partyLetter, seatOf } from './memberRecord.js'
 import { isDelegateJurisdiction } from './atLargeStates.js'
-import { memberService, newCongressNote, TERM_COLUMNS } from './memberService.js'
+import { memberService, newCongressNote, TERM_COLUMNS, votesSinceLeaving } from './memberService.js'
 
 import { getCurrentCongress, getSeatedCongress } from './congressCalendar.js'
 
@@ -31,6 +31,12 @@ async function allRows(query, orderBy) {
   }
 }
 
+const byMember = (terms) => {
+  const rows = new Map()
+  for (const t of terms || []) rows.set(t.bioguide_id, [...(rows.get(t.bioguide_id) || []), t])
+  return rows
+}
+
 export async function loadMembersIndex(supabase, now = new Date()) {
   const current = getCurrentCongress(now)
   const statsQuery = () => supabase.from('member_stats').select('congress, politician_id')
@@ -48,7 +54,8 @@ export async function loadMembersIndex(supabase, now = new Date()) {
     allRows(() => supabase.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`)
       .in('congress', [seated, seated - 1]).order('bioguide_id').order('congress'), 'term_start'),
   ])
-  return { congress, ...shapeMembers({ politicians, votedIds: new Set(stats.map((row) => row.politician_id)), terms, now }) }
+  const votes = await votesSinceLeaving(supabase, byMember(terms), now)
+  return { congress, seated, ...shapeMembers({ politicians, votedIds: new Set(stats.map((row) => row.politician_id)), terms, votes, now }) }
 }
 
 export const MEMBER_GROUPS = [
@@ -77,12 +84,12 @@ export function memberMeta(m, stateName) {
 //   politicians  rows: id, name, chamber, state, district, party
 //   votedIds     Set of politician ids with total_votes > 0
 //   terms        member_congress_terms rows: bioguide_id and TERM_COLUMNS
-export function shapeMembers({ politicians, votedIds, terms, now = new Date() }) {
-  const rowsById = new Map()
-  for (const t of terms || []) rowsById.set(t.bioguide_id, [...(rowsById.get(t.bioguide_id) || []), t])
+//   votes        votesSinceLeaving for those rows
+export function shapeMembers({ politicians, votedIds, terms, votes = new Map(), now = new Date() }) {
+  const rowsById = byMember(terms)
   let awaiting = null
   const members = (politicians || []).filter((p) => votedIds.has(p.id)).map((p) => {
-    const service = memberService(rowsById.get(p.id), now)
+    const service = memberService(rowsById.get(p.id), now, votes.get(p.id))
     awaiting ??= service.awaiting
     return { id: p.id, name: p.name, ...seatOf(p, service), party: p.party, current: { serving: true, left: false }[service.status] ?? null }
   })

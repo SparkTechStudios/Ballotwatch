@@ -183,7 +183,7 @@ function PoliticianDetail() {
   const party = member.partyHistory?.[0]?.partyName || member.party
   // Our own dated terms say who serves (shared/memberService.js). While they
   // cannot, the seat comes from Congress.gov, and nothing claims either way.
-  const service = memberService(careerTerms)
+  const service = memberService(careerTerms, new Date(), careerTerms.lastVote)
   const { chamber, state: stateAbbr, district } = seatOf({
     chamber: formatChamberName(currentTerm?.chamber).toLowerCase(),
     state: toStateAbbr(member.state || currentTerm?.stateCode),
@@ -202,6 +202,7 @@ function PoliticianDetail() {
 
   // The seat is named in the line above it, so this says only how long.
   const standfirst = serviceSentence(service)
+    || (careerTerms.unread && hasOffice ? `We could not check just now whether ${displayName} has left office in the last few days.` : '')
   // "since 2019", "1993 to 2025, since 2026", "1995 to 2026"
   const inOffice = service.status === 'unknown' ? '' : [...service.earlier, { start: service.since, end: service.until }]
     .map(({ start, end }) => [yearFromDate(start), yearFromDate(end)])
