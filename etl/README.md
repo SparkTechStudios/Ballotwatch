@@ -341,7 +341,7 @@ record is still new to the next run, and an older one is not. An answer of the A
 such a part when it lacks what every bill has (a title, a sponsor, a day of
 introduction, a date), when a list does not add up to Congress.gov's own counts, or
 when an entry of it lacks something we take from it, such as the day a member signed
-on. What such a list does not have changes nothing that is stored.
+on. What such a list or entry does not have changes nothing that is stored.
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for

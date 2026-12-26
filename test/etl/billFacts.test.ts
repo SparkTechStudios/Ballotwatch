@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
-import { cosponsorRows } from '../../etl/billRows'
+import { committeeRoutings, cosponsorRows } from '../../etl/billRows'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
-import { upsertBillCosponsors } from '../../etl/load'
+import { upsertBillCommitteeRoutings, upsertBillCosponsors } from '../../etl/load'
 import { logger } from '../../etl/utils'
 import { bill, changedOn, govinfo, numbered, textOn, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
@@ -526,6 +526,18 @@ it('takes nothing back for what a list that is not whole does not have', async (
   expect(await now()).toEqual([who, '2026-12-22', null])
   await load(true, [who, signed])
   expect(await now()).toEqual([who, signed, null])
+})
+
+it('adds a committee whose entry lacks something, and leaves the one that is stored', async () => {
+  await fill()
+  const stored = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
+  // Reported, but the answer lost the day of that step. And one we do not have yet.
+  const sent = { name: 'Referred To', date: '2025-06-11T14:05:00Z' }
+  const lacking = [stored[0].committee_code, 'SSAF00'].map((systemCode) => ({ systemCode, name: 'Agriculture', chamber: 'House', activities: [{ name: 'Reported By' }, sent] }))
+  await upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', lacking, false))
+  const now = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
+  expect(now.filter((row) => row.committee_code !== 'SSAF00')).toEqual(stored)
+  expect(now.filter((row) => row.committee_code === 'SSAF00')).toEqual([expect.objectContaining({ committee_name: 'Agriculture', referred_at: new Date('2025-06-11'), activity_type: 'referred_to' })])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,

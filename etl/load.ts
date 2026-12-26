@@ -723,7 +723,7 @@ export async function upsertBillCommitteeRoutings(
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (routings.length === 0) return result;
 
-  const batches = chunk(routings, 100);
+  const batches = [undefined, true].flatMap((onlyNew) => chunk(routings.filter((r) => r.only_new === onlyNew), 100));
   for (const batch of batches) {
     try {
       const { data, error } = await supabase
@@ -746,7 +746,7 @@ export async function upsertBillCommitteeRoutings(
             // onConflict; the COALESCE expression in the migration handles the null
             // case at the DB level. We pass the three columns directly.
             onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates: false,
+            ignoreDuplicates: batch[0].only_new ?? false,
           }
         )
         .select();
@@ -760,7 +760,7 @@ export async function upsertBillCommitteeRoutings(
           logger.error('Routings upsert error', error);
         }
       } else {
-        result.count += data?.length || batch.length;
+        result.count += data?.length ?? batch.length;
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
