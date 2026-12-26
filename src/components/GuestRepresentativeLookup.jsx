@@ -9,6 +9,7 @@ import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
@@ -65,17 +66,10 @@ export default function GuestRepresentativeLookup() {
 
   // The people it found are not in office any more once a new Congress begins.
   const congress = useSeatedCongress()
-  const lookedUpIn = useRef(congress)
-  useEffect(() => {
-    if (lookedUpIn.current === congress) return
-    lookedUpIn.current = congress
-    if (!result) return
-    setResult(null)
-    setError(LOOK_AGAIN)
-  }, [congress, result])
+  const over = result && result.congress !== congress
 
   function showMatch(match, prompted) {
-    setResult({ ...match, note: memberListNote() })
+    setResult({ ...match, note: memberListNote(), congress: getSeatedCongress() })
     const type = seatFound(match.members, match.delegate)
     if (type) recordPilotMatch(type, prompted)
     countLookup(match.zipOnly ? 'zip' : 'address', type)
@@ -192,7 +186,9 @@ export default function GuestRepresentativeLookup() {
     </>
   )
 
-  const people = result && (
+  const people = over ? (
+    <section className="representatives-results"><p role="alert">{LOOK_AGAIN}</p></section>
+  ) : result && (
     <section className="representatives-results" aria-labelledby="guest-lookup-results">
       <h2 id="guest-lookup-results" tabIndex={-1} ref={resultsHeading}>{result.zipOnly && !result.district ? 'Your Senators' : 'Your Representatives'}</h2>
       {result.district != null && !result.delegate && (

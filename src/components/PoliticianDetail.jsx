@@ -63,24 +63,29 @@ function PoliticianDetail() {
   // Read again when a new Congress begins, behind the page: a letter that is
   // being written stays.
   const shown = useRef(null)
+  const newest = useRef(0) // an answer that a newer question has overtaken shows nothing
   useEffect(() => {
     fetchMemberData(shown.current === bioguideId)
     shown.current = bioguideId
+    return () => { newest.current += 1 }
   }, [bioguideId, congress])
 
   const fetchMemberData = async (again) => {
+    const mine = newest.current += 1
     try {
       if (!again) setLoading(true)
       const [memberData, termRows] = await Promise.all([
         getMemberDetails(bioguideId),
         getAllTermsForMember(bioguideId),
       ])
+      if (newest.current !== mine) return
       setMember(memberData)
       setCareerTerms(termRows)
       setError(null)
       setLoading(false)
       fetchDonations(memberData)
     } catch (err) {
+      if (newest.current !== mine) return
       if (!again) setError('We could not load this profile. Try again.')
       console.error('[PoliticianDetail] Error loading member:', err)
       setLoading(false)
@@ -197,7 +202,8 @@ function PoliticianDetail() {
     district: Number(currentTerm?.congress) === service.seated ? currentTerm.district : null,
   }, service)
   const seat = { chamber, state: stateAbbr, district, service }
-  const seatCongress = service.seat?.congress ?? currentTerm?.congress
+  // The chamber and its Congress come from the same place.
+  const seatCongress = service.status === 'unknown' ? currentTerm?.congress ?? service.seat?.congress : service.seat.congress
   const termCount = memberTermsArray.length
   const photoAttribution = parsePhotoAttribution(member.depiction?.attribution)
 
@@ -209,7 +215,7 @@ function PoliticianDetail() {
 
   // The seat is named in the line above it, so this says only how long.
   const standfirst = serviceSentence(service)
-    || (careerTerms.unread && hasOffice ? `We could not check just now whether ${displayName} has left office in the last few days.` : '')
+    || (careerTerms.unread ? `We could not check just now whether ${displayName} is in office.` : '')
   // "since 2019", "1993 to 2025, since 2026", "1995 to 2026"
   const inOffice = service.status === 'unknown' ? '' : [...service.earlier, { start: service.since, end: service.until }]
     .map(({ start, end }) => [yearFromDate(start), yearFromDate(end)])

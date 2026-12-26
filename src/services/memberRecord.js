@@ -91,7 +91,7 @@ export async function getMemberFaqFacts(bioguideId) {
     latestMemberStats(supabase, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
     supabase.from('votes').select('voted_at').eq('politician_id', id).order('voted_at', { ascending: false }).limit(1).maybeSingle(),
   ])
-  if (memberRes.error || termsRes.error || statsRes.error || !memberRes.data) return null
+  if (memberRes.error || termsRes.error || statsRes.error || lastVoteRes.error || !memberRes.data) return null
   const member = memberRes.data
   const { state, district } = seatOf(member, memberService(termsRes.data, new Date(), lastVoteRes.data?.voted_at))
   return {

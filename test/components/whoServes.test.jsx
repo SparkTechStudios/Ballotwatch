@@ -10,10 +10,10 @@ import { memberService } from '../../shared/memberService.js'
 
 const mocks = vi.hoisted(() => ({
   note: vi.fn(), house: vi.fn(), senators: vi.fn(), geocode: vi.fn(), services: vi.fn(), byDistrict: vi.fn(), byAddress: vi.fn(),
-  everybody: vi.fn(), favorites: vi.fn(), address: vi.fn(), track: vi.fn(),
+  everybody: vi.fn(), zip: vi.fn(), favorites: vi.fn(), address: vi.fn(), track: vi.fn(),
 }))
 vi.mock('../../src/services/district', async (original) => ({
-  ...await original(), memberListNote: mocks.note, getHouseRepForDistrict: mocks.house, getSenatorsForState: mocks.senators, getCongressionalDistrict: mocks.geocode,
+  ...await original(), memberListNote: mocks.note, getHouseRepForDistrict: mocks.house, getSenatorsForState: mocks.senators, getCongressionalDistrict: mocks.geocode, getDistrictFromAddress: mocks.zip,
 }))
 vi.mock('../../src/services/memberTerms', () => ({ getServices: mocks.services }))
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: mocks.byDistrict, findMembersForAddress: mocks.byAddress, getMemberContact: async () => ({}) }))
@@ -185,6 +185,20 @@ describe('a lookup that is open when the Congress changes', () => {
     expect(screen.getByRole('alert').textContent).toBe(AGAIN)
     expect(screen.getByLabelText('Street address').value).toBe('1 Main St')
     expect(mocks.track).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the address form under a ZIP answer as the reader left it', async () => {
+    mocks.byDistrict.mockResolvedValue([cantwell])
+    mocks.zip.mockResolvedValue({ state: 'WA', city: 'Seattle' })
+    show(<GuestRepresentativeLookup />)
+    fireEvent.change(screen.getByLabelText('ZIP code'), { target: { value: '98101' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find my reps' }))
+    await screen.findByText(/Maria Cantwell/)
+    fireEvent.change(screen.getByLabelText('Street address'), { target: { value: '1 Main St' } })
+    turn()
+    expect(screen.queryByText(/Maria Cantwell/)).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe(AGAIN)
+    expect(screen.getByLabelText('Street address').value).toBe('1 Main St')
   })
 
   it('does the same on the saved page, and asks again who of the favorites serves', async () => {

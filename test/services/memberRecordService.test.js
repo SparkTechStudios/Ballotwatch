@@ -115,6 +115,13 @@ describe('services/memberRecord recordFromPrerender', () => {
 
 describe('services/memberRecord getMemberFaqFacts', () => {
   beforeEach(() => db.reset())
+
+  it('has no facts when the last vote cannot be read: nobody could say whether they left', async () => {
+    db.responses.politicians = { data: { name: 'Colin Allred', chamber: 'house', party: 'Democrat', state: 'TX', district: null }, error: null }
+    db.responses.member_congress_terms = { data: [{ congress: 118, chamber: 'house', state: 'TX', district: '32', term_start: '2023-01-03', term_end: '2025-01-03', source: 'congress_legislators' }], error: null }
+    db.responses.votes = { data: null, error: { message: 'timeout' } }
+    expect(await getMemberFaqFacts('A000376')).toBeNull()
+  })
   const stats = { congress: 119, total_votes: 689, yea_count: 272, nay_count: 396, present_count: 2, not_voting_count: 19 }
 
   it('takes the House seat from the open term when politicians.district is null, as the server does', async () => {

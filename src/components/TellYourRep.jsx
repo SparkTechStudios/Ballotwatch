@@ -65,7 +65,7 @@ export default function TellYourRep({ context, members, offered = true }) {
   const pageMembers = Array.isArray(members) && members.length ? members : null
   const constituent = !pageMembers
 
-  const [open, setOpen] = useState(() => typeof window !== 'undefined' && window.location?.hash === '#tell-your-rep')
+  const [open, setOpen] = useState(() => offered && typeof window !== 'undefined' && window.location?.hash === '#tell-your-rep')
   const [lookup, setLookup] = useState({ status: 'idle' })
   const [found, setFound] = useState([])
   const [showLocationForm, setShowLocationForm] = useState(false)

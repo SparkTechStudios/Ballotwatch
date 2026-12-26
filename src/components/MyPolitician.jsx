@@ -63,7 +63,6 @@ function MyPolitician() {
     if (!houseRep && !senators.length) return
     setHouseRep(null)
     setSenators([])
-    setHasSearched(false)
     setError(LOOK_AGAIN)
   }, [congress, houseRep, senators])
 

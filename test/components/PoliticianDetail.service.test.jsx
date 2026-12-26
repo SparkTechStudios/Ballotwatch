@@ -185,14 +185,20 @@ describe('the page around a change that the dates do not have yet', () => {
   it('does not call somebody former who votes again after two years', async () => {
     PEOPLE['Jerry L. Carl'] = { id: 'C001054', last: 'Carl', party: 'Republican', state: 'Alabama', term: congressTerm('house', 120, 'AL', 1) }
     const gone = [row(118, '2025-01-03')]
-    expect((await open('Jerry L. Carl', { rows: Object.assign([...gone], { lastVote: '2027-01-03' }), now })).seat).toBe("U.S. House, Alabama's 1st district · Republican")
+    const back = await open('Jerry L. Carl', { rows: Object.assign([...gone], { lastVote: '2027-01-03' }), now })
+    expect(back.seat).toBe("U.S. House, Alabama's 1st district · Republican")
+    expect(back.fact('Chamber')).toBe('House of Representatives, 120th Congress')
     cleanup()
     expect((await open('Jerry L. Carl', { rows: Object.assign([...gone], { lastVote: null }), now }, { currentMember: false })).seat).toMatch(/^Former U\.S\. Representative/)
   })
 
   it('says so when it could not check whether somebody left', async () => {
     const page = await open('Jon Husted', { rows: Object.assign([], { unread: true }), now: '2026-12-25T15:00:00Z' })
-    expect(page.service).toBe('We could not check just now whether Jon Husted has left office in the last few days.')
+    expect(page.service).toBe('We could not check just now whether Jon Husted is in office.')
+    cleanup()
+    const former = await open('Jon Husted', { rows: Object.assign([], { unread: true }), now: '2026-12-25T15:00:00Z' }, { currentMember: false })
+    expect(former.service).toBe('We could not check just now whether Jon Husted is in office.')
+    expect(former.all).not.toMatch(/Former|Write to/)
   })
 
   it('drops the office of the Congress before at noon on January 3, and finds the new one', async () => {
@@ -218,6 +224,35 @@ describe('the page around a change that the dates do not have yet', () => {
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     await waitFor(() => expect(terms).toHaveBeenCalledTimes(1))
     expect(box().value).toBe('My own words')
+  })
+
+  it('shows nothing of an answer from before noon that comes after the new one', async () => {
+    let late
+    vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+    const moore = (term) => ({ bioguideId: 'M001212', directOrderName: 'Barry Moore', lastName: 'Moore', state: 'Alabama', currentMember: true, partyHistory: [{ partyName: 'Republican' }], terms: [term] })
+    for (const [end, name] of [[(old) => old.resolve(moore(congressTerm('house', 119, 'AL', 1))), 'answers'], [(old) => old.reject(new Error('timeout')), 'fails']]) {
+      vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      terms.mockResolvedValue([row(119, null)])
+      details.mockImplementationOnce(() => new Promise((resolve, reject) => { late = { resolve, reject } }))
+      const { container } = render(<HelmetProvider><MemoryRouter initialEntries={['/politician/M001212']}><Routes><Route path="/politician/:bioguideId" element={<PoliticianDetail />} /></Routes></MemoryRouter></HelmetProvider>)
+      terms.mockResolvedValue([row(119, '2027-01-03'), row(120, null, { chamber: 'senate', district: null })])
+      details.mockResolvedValue(moore(congressTerm('senate', 120, 'AL')))
+      vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      await screen.findByRole('button', { name: 'Write to Senator Moore' })
+      await act(async () => { end(late) })
+      expect(container.querySelector('.pol-kicker').textContent, name).toMatch(/^U\.S\. Senator for Alabama/)
+      cleanup()
+    }
+  })
+
+  it('opens no letter to somebody who left, also from a direct link', async () => {
+    window.history.replaceState(null, '', '#tell-your-rep')
+    try {
+      expectNoOffice(await open('Lindsey Graham', caseNamed('Lindsey Graham left')))
+      expect(screen.queryByRole('textbox')).toBeNull()
+    } finally { window.history.replaceState(null, '', window.location.pathname) }
   })
 
   it('keeps the page when the new Congress cannot be read yet', async () => {
