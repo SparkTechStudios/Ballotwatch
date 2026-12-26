@@ -621,7 +621,7 @@ async function extractSenateVotesFromXML(
         continue;
       }
 
-      const listed = senateVotes(listXml);
+      const listed: Array<Record<'number' | 'date' | 'issue' | 'question' | 'result' | 'title', string>> = senateVotes(listXml);
       // A vote we cannot number or date is genuinely unusable; everything else is optional context.
       const entries = listed.filter((vote) => vote.number && vote.date);
       logger.info(`Found ${entries.length} Senate votes in session ${session} (of ${listed.length} entries in the feed)`);

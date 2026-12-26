@@ -148,8 +148,10 @@ describe('saving what the Senate voted on', () => {
     expect(await saveSenateWords(db as never, words)).toEqual({ count: 0, errors: [] })
   })
 
-  it('reports what it could not read or save', async () => {
-    expect((await saveSenateWords(client(stored(), { read: 'down' }) as never, words)).errors).toEqual(['Senate votes: reading roll calls: down'])
+  it('reports what it could not read or save, and then leaves the words of the votes being loaded to the next run', async () => {
+    const loading = new Map([['senate-119-2-246', { id: 'senate-119-2-246', question: 'On the Amendment', description: 'x' }], ['house-119-2-1', { id: 'house-119-2-1', question: 'On Passage', description: 'y' }]])
+    expect((await saveSenateWords(client(stored(), { read: 'down' }) as never, words, loading as never)).errors).toEqual(['Senate votes: reading roll calls: down'])
+    expect([...loading.values()]).toEqual([{ id: 'senate-119-2-246', question: null, description: null }, { id: 'house-119-2-1', question: 'On Passage', description: 'y' }])
     expect((await saveSenateWords(client(stored(), { save: 'denied' }) as never, words)).errors).toEqual(['Senate votes: saving senate-119-2-246: denied', 'Senate votes: saving senate-119-2-251: denied'])
   })
 })

@@ -10,11 +10,14 @@ import { DATABASE_START, openDatabase, postgrest } from '../etl/speakerDatabase'
 // exactly 1,000 of 4,336 bills by policy area.
 
 let pg: PGlite
+/** What a question to the database holds when it fails. */
+let broken = ''
 const db = createClient('http://database.test', 'key', {
   auth: { persistSession: false, autoRefreshToken: false },
   // The stand-in joins nothing, so the count of cosponsors is taken out of the question.
-  global: { fetch: (input, init) => {
+  global: { fetch: async (input, init) => {
     const url = new URL(String(input))
+    if (broken && url.search.includes(broken)) return Response.json({ message: 'statement timeout' }, { status: 500 })
     url.searchParams.set('select', (url.searchParams.get('select') ?? '').replace(/,cosponsors:bill_cosponsors\(count\)/, ''))
     url.searchParams.delete('cosponsors.withdrawn_at')
     return postgrest(pg)(url, init)
@@ -99,6 +102,15 @@ it('never lets the bills of a sponsor push out a title', async () => {
   const { searchBillsInDb } = await import('../../src/services/billsDb.js')
   const found = await searchBillsInDb({ query: 'green', congress: 118, limit: 2 })
   expect(found.map((b: any) => b.id)).toEqual(['118-hr-10', '118-hr-11', '118-hr-8', '118-hr-9'])
+})
+
+it.each(['sponsor_bioguide_id=in', 'title=ilike'])('shows the titles when only the sponsors fail, and says when it found nothing for that (%s)', async (what) => {
+  const { searchBillsInDb } = await import('../../src/services/billsDb.js')
+  const search = (query: string) => searchBillsInDb({ query, congress: 118 }).then((bills: any[]) => bills.length, (error: any) => error.message)
+  broken = what
+  const found = [await search('green'), await search('warren')]
+  broken = ''
+  expect(found).toEqual(what.startsWith('title') ? ['statement timeout', 'statement timeout'] : [3, 'statement timeout'])
 })
 
 it('lists a bill once for a committee, whatever its subcommittees did', async () => {

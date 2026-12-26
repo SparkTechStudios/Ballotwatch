@@ -10,7 +10,7 @@
 const SIGNS = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const plain = (xml) => xml
   .replace(/<[^>]*>/g, ' ')
-  .replace(/&(?:#(\d+)|(\w+));/g, (sign, code, name) => (code ? String.fromCodePoint(Number(code)) : SIGNS[name] ?? sign))
+  .replace(/&(?:#(\d+|x[\da-f]+)|(\w+));/gi, (sign, code, name) => (code ? String.fromCodePoint(Number(code.replace(/^x/i, '0x'))) : SIGNS[name] ?? sign))
   .replace(/\s+/g, ' ')
   .replace(/ ;/g, ';')
   .trim()

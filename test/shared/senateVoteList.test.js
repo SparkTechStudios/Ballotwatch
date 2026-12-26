@@ -25,7 +25,7 @@ const list = `<?xml version="1.0" encoding="UTF-8"?><vote_summary>
       <issue>S.J.Res. 197</issue>
       <question>On the Motion to Proceed </question>
       <result>Rejected</result>
-      <title>Disapproval of a rule by the Centers for Medicare &amp; Medicaid Services, &quot;the rule&quot; &#8212; and &unknown;</title>
+      <title>Disapproval of a rule by the Centers for Medicare &amp; Medicaid Services, &quot;the rule&quot; &#8212;&#x2014; and &unknown;</title>
     </vote>
     <vote>
       <vote_number>00655</vote_number>
@@ -44,7 +44,7 @@ describe('the Senate’s list of votes', () => {
   it('is read whole: tags inside a field, many nominations at once, signs', () => {
     expect(senateVotes(list)).toEqual([
       { number: '00264', date: '16-Nov', issue: 'H.R. 2347', question: 'On the Cloture Motion S.Amdt. 6883', result: 'Agreed to', title: 'Motion to Invoke Cloture: Capito Amdt. No. 6883; In the nature of a substitute.' },
-      { number: '00251', date: '29-Sep', issue: 'S.J.Res. 197', question: 'On the Motion to Proceed', result: 'Rejected', title: 'Disapproval of a rule by the Centers for Medicare & Medicaid Services, "the rule" — and &unknown;' },
+      { number: '00251', date: '29-Sep', issue: 'S.J.Res. 197', question: 'On the Motion to Proceed', result: 'Rejected', title: 'Disapproval of a rule by the Centers for Medicare & Medicaid Services, "the rule" —— and &unknown;' },
       { number: '00655', date: '18-Dec', issue: '', question: 'On the Nomination', result: 'Confirmed', title: 'Confirmation: En Bloc Nominations as Provided for Under the Provisions of S. Res. 532' },
     ])
     expect([senateField(list, 'congress'), senateField(list, 'session'), senateField(list, 'nothing')]).toEqual(['119', '2', ''])

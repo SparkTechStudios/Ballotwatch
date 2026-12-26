@@ -179,12 +179,14 @@ export async function searchBillsInDb({
   } else {
     // Words of the title, or a sponsor. The sponsor's bills are read beside the
     // titles, with a limit of their own, so they never push a title out.
-    const [titles, theirs] = await Promise.all([
+    const [titles, theirs] = await Promise.allSettled([
       read((q) => q.ilike('title', `%${safe}%`)),
       sponsoredBy(safe).then((matching) => (matching ? read(matching) : [])),
     ])
-    const ids = new Set(titles.map((row) => row.id))
-    rows = [...titles, ...theirs.filter((row) => !ids.has(row.id))]
+    // Titles that were found are shown also when only the sponsors failed.
+    if (titles.reason || (theirs.reason && !titles.value.length)) throw titles.reason ?? theirs.reason
+    const ids = new Set(titles.value.map((row) => row.id))
+    rows = [...titles.value, ...(theirs.value ?? []).filter((row) => !ids.has(row.id))]
   }
   // "S. 1" is also in the titles of other bills. The bill itself goes on top.
   return rows.map((row) => ({ ...mapRow(row), ...(asked && row.id.endsWith(`-${asked}`) ? { exact: true } : {}) }))
@@ -192,9 +194,10 @@ export async function searchBillsInDb({
 
 /**
  * The filter for the bills of a sponsor these words name, or null when they name
- * nobody. The last name has to be there whole: "water" is not Maxine Waters, and
- * "Warren" is not Warren Davidson. Every other word fits the name as we show it
- * ("Chuck Schumer") or as the bill has it ("Rep. Hill, J. French [R-AR-2]").
+ * nobody. The last name has to be there whole, or the last part of a double one
+ * ("Cortez"): "water" is not Maxine Waters, and "Warren" is not Warren Davidson.
+ * Every other word fits the name as we show it ("Chuck Schumer") or as the bill has
+ * it ("Rep. Hill, J. French [R-AR-2]").
  */
 async function sponsoredBy(search) {
   const { tokens, chamber } = readName(search)

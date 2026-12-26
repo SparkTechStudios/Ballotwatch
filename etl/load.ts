@@ -424,7 +424,9 @@ async function upsertBills(
  *     Postgres' UPDATE ... SET col = EXCLUDED.col only fires for keys present
  *     in the INSERT row, so omitting null keys leaves the existing column
  *     untouched. This prevents a transient empty Congress.gov response from
- *     wiping a previously-populated question or bill_id.
+ *     wiping a previously-populated question or bill_id. One request names its
+ *     columns once, for all its rows, and would write null where a row lacks one:
+ *     so only rows with the same columns go together.
  *   - Rows where every enrichable column is null become a no-op (the
  *     pre-existing row keeps its data; the new id-only row is harmless).
  */
@@ -438,28 +440,21 @@ async function upsertRollCalls(
     return result;
   }
 
-  const batches = chunk(rollCalls, 100);
+  // Build each upsert payload with only the columns we have data for.
+  // Omitted keys preserve the existing value on conflict.
+  const byColumns = new Map<string, Array<Partial<RollCall> & { id: string; updated_at: string }>>();
+  for (const { id, bill_id, question, description, voted_at } of rollCalls) {
+    const known = Object.entries({ bill_id, question, description, voted_at }).filter(([, value]) => value != null);
+    const names = known.map(([name]) => name).join();
+    byColumns.set(names, [...(byColumns.get(names) ?? []), { id, updated_at: new Date().toISOString(), ...Object.fromEntries(known) }]);
+  }
 
-  for (const batch of batches) {
+  for (const batch of [...byColumns.values()].flatMap((rows) => chunk(rows, 100))) {
     const failed = () => batch.forEach((r) => result.failed.add(r.id));
     try {
-      // Build each upsert payload with only the columns we have data for.
-      // Omitted keys preserve the existing value on conflict.
-      const payloads = batch.map((r) => {
-        const row: Record<string, unknown> = {
-          id: r.id,
-          updated_at: new Date().toISOString(),
-        };
-        if (r.bill_id != null) row.bill_id = r.bill_id;
-        if (r.question != null) row.question = r.question;
-        if (r.description != null) row.description = r.description;
-        if (r.voted_at != null) row.voted_at = r.voted_at;
-        return row;
-      });
-
       const { data, error } = await supabase
         .from('roll_calls')
-        .upsert(payloads, {
+        .upsert(batch, {
           onConflict: 'id',
           ignoreDuplicates: false, // Update question/description if they arrive
         })
@@ -554,6 +549,8 @@ export async function saveSenateWords(
     const { data, error } = await supabase.from('roll_calls').select('id, question, description').in('id', batch);
     if (error) {
       result.errors.push(`Senate votes: reading roll calls: ${error.message}`);
+      // Nobody can compare now, so what is stored stays. The next run looks again.
+      for (const id of batch) Object.assign(loading.get(id) ?? {}, { question: null, description: null });
       continue;
     }
     for (const row of data ?? []) {
