@@ -3,7 +3,7 @@ import { billStanding, lastActionStatus } from '../../shared/billStanding'
 
 const step = (text, actionCode = null) => ({ text, actionCode })
 const standing = (type, actions, given = {}) =>
-  billStanding({ type, lastAction: actions[0]?.text, actions, hasAllActions: true, isEnrolled: false, isOver: false, ...given })
+  billStanding({ type, lastAction: actions[0], actions, hasAllActions: true, isEnrolled: false, isOver: false, ...given })
 const says = (status, next = null) => ({ status, next })
 
 const house = step('Passed/agreed to in House: On motion to suspend the rules and pass the bill, as amended Agreed to by voice vote.', '8000')
@@ -43,23 +43,26 @@ describe('where a bill stands, by its official steps', () => {
   })
 
   it('names nobody when a step can be missing, or when the Congress is over', () => {
-    expect(standing('hr', [], { hasAllActions: false, lastAction: 'Presented to President.' })).toEqual(says('both'))
+    expect(standing('hr', [], { hasAllActions: false, lastAction: step('Presented to President.') })).toEqual(says('both'))
     expect(standing('hr', [senate, house], { hasAllActions: false, isEnrolled: true })).toEqual(says('both'))
-    // The steps are older than the last action.
-    expect(standing('hr', [house], { lastAction: 'Message on Senate action sent to the House.' })).toEqual(says('passedHouse'))
+    // The steps are older than the last action. S. 4668: its last action is of December 21, and an older one has the same words.
+    const message = (actionDate) => ({ text: 'Message on Senate action sent to the House.', actionDate })
+    expect(standing('hr', [house], { lastAction: message('2026-12-21') })).toEqual(says('passedHouse'))
+    expect(standing('s', [message('2026-10-05'), senate], { lastAction: message('2026-12-21') })).toEqual(says('passedSenate'))
+    expect(standing('s', [message('2026-10-05'), senate])).toEqual(says('passedSenate', 'House'))
     expect(standing('hr', [house], { isOver: true })).toEqual(says('passedHouse')) // H.R. 2 of the 118th Congress
   })
 
   // H.R. 706. The House passed it a day after somebody had asked for a quorum.
   it('goes by the steps when the last action is the older of the two', () => {
     const objected = step('At the conclusion of debate, the chair put the question on the motion to suspend the rules. Mr. Green (TN) objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed.', 'H37210')
-    expect(standing('hr', [house, objected], { lastAction: objected.text })).toEqual(says('passedHouse', 'Senate'))
+    expect(standing('hr', [house, objected], { lastAction: objected })).toEqual(says('passedHouse', 'Senate'))
     expect(standing('hr', [objected])).toEqual(says('progress'))
   })
 
   it('says no more than that a report was filed, until it knows the steps before', () => {
     const report = step('By Senator Cotton from Select Committee on Intelligence filed written report. Report No. 119-51. Minority views filed.')
-    expect(standing('s', [], { hasAllActions: false, lastAction: report.text })).toEqual(says('reportFiled'))
+    expect(standing('s', [], { hasAllActions: false, lastAction: report })).toEqual(says('reportFiled'))
     expect(standing('s', [report], { hasAllActions: false })).toEqual(says('reportFiled'))
     expect(standing('s', [report, step('Introduced in Senate', '10000')])).toEqual(says('progress')) // S. 2342
   })

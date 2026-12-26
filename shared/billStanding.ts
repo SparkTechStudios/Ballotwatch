@@ -10,6 +10,7 @@ export type BillStatus =
 /** One official step, as Congress.gov lists them, newest first. The Library of Congress gives the decisions a number. */
 export interface BillAction {
   text?: string | null;
+  actionDate?: string | null;
   actionCode?: string | null;
 }
 
@@ -89,11 +90,13 @@ function statusOf(lastAction: Text, actions: BillAction[], isEnrolled: boolean):
  * next, and a Congress that is not over (`isOver`). `type` is hr, s, hjres, sres and so on.
  */
 export function billStanding({ type, lastAction, actions, hasAllActions, isEnrolled, isOver }: {
-  type: string; lastAction: Text; actions: BillAction[]; hasAllActions: boolean; isEnrolled: boolean; isOver: boolean;
+  type: string; lastAction: BillAction | null | undefined; actions: BillAction[]; hasAllActions: boolean; isEnrolled: boolean; isOver: boolean;
 }): { status: BillStatus; next: Chamber | 'President' | null } {
-  // The two come in answers of their own, and one can be older. The steps are not when they know the last action.
-  const areNewer = !lastAction || actions.some(({ text }) => text?.trim() === lastAction.trim());
-  const latest = (areNewer && actions[0]?.text) || lastAction;
+  // The two come in answers of their own, and one can be older. The steps are not when they know the last action, by its words
+  // and its day: S. 4668 has the same words on October 5 and on December 21, and the votes that decided are between them.
+  const areNewer = !lastAction?.text
+    || actions.some(({ text, actionDate }) => text?.trim() === lastAction.text?.trim() && actionDate === lastAction.actionDate);
+  const latest = (areNewer && actions[0]?.text) || lastAction?.text;
   const known = statusOf(latest, actions, isEnrolled);
   const hasEveryStep = hasAllActions && areNewer;
   const status = known === 'reportFiled' && hasEveryStep ? 'progress' : known;

@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. A bill that its committee has ordered to be reported, but not reported yet, says "In committee" in every list.
-- A law stays a law, whatever is filed about it later: H.R. 1043 (Public Law 119-68) and H.R. 2400 (Public Law 119-151) said "In committee" and "In progress". The nightly import knows a law by all its steps in Congress's files. The two private laws, H.R. 3377 and H.R. 7194, are counted too.
+- A law stays a law, whatever is filed about it later, where its steps or our database's stage are at hand: H.R. 1043 (Public Law 119-68) and H.R. 2400 (Public Law 119-151) said "In committee" and "In progress". The nightly import knows a law by all its steps in Congress's files. The two private laws, H.R. 3377 and H.R. 7194, are counted too.
 - A list that knows only that a committee filed its report says "Report filed", because that also happens to laws.
 - A bill that its committee has reported, or let go, has the stage `floor` in our database, as one on a calendar has. H.R. 744 and S. 5332 had the stage `committee`. A bill of which only one committee has reported its part keeps it.
 - Asking for a quorum is no longer taken for a vote against the bill.
