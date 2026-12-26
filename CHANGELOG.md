@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The nightly import takes out a cosponsor or a committee that Congress has taken off a bill. Until now it only added and corrected. It does so when neither the bill status files nor Congress.gov, asked again the same night, have the entry any more, and it logs each one whole. When the files lack more than 50 at once, it takes out nothing.
+- The nightly import takes out a cosponsor or a committee that Congress has taken off a bill. Until now it only added and corrected. It does so when the bill status files and Congress.gov, asked again the same night, have the same record of the bill and neither has the entry any more, and it logs each one whole. When the files lack more than 50 at once, it takes out nothing.
 
 ### Removed
 
