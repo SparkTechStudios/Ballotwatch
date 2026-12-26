@@ -2,7 +2,8 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { createClient } from '@supabase/supabase-js'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
 import { logger } from '../../etl/utils'
@@ -469,5 +470,40 @@ describe('January 2027', () => {
     expect(await billRow('120-hr-3924')).toMatchObject({ title: 'Wildfire Risk Evaluation Act' })
     expect(await query(pg, `SELECT count(*)::int AS n FROM bills WHERE id LIKE '120-%'`)).toEqual([{ n: 401 }])
     expect((await billRow('119-hr-3625')).sponsor_bioguide_id).toBeNull()
+  })
+})
+
+// etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,
+// so a bill it writes can have nothing but the title and the stage of Congress.gov's list.
+describe('loading a Congress by hand', () => {
+  const known = Date.parse('2026-12-20T08:00:00Z')
+  const list = [['3625', 'NED Act', '2026-12-20'], ['3924', 'Wildfire Act', '2026-12-20'], ['9999', 'New Act', '2026-12-24']]
+    .map(([number, title, updateDate]) => ({ congress: 119, type: 'HR', number, title, updateDate, latestAction: { text: 'Placed on the Union Calendar.' } }))
+  const detail = { ...list[2], introducedDate: '2026-12-23', updateDate: '2026-12-24T09:00:00Z', sponsors: [{ bioguideId: 'A000375', fullName: 'Rep. Arrington', party: 'R', state: 'TX' }] }
+  const byHand = (client = db) => backfillOneType(client, { congressApiKey: 'k' } as never, 119, 'hr', { maxDetailCalls: 10, includeCommittees: false, includeCosponsors: false })
+  const asked = vi.fn(async (input: URL | string) => Response.json(new URL(String(input)).pathname.endsWith('/hr') ? { bills: list } : { bill: detail }))
+  beforeEach(async () => {
+    await fill()
+    await rememberDates(db, 119, new Map([['119-hr-3625', known], ['119-hr-3924', known]]))
+    asked.mockClear()
+    vi.stubGlobal('fetch', asked)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('keeps the sponsor and the policy area of a bill it did not ask for', async () => {
+    const before = await billRow('119-hr-3625')
+    expect(before.sponsor_bioguide_id).toBeTruthy()
+    expect(await byHand()).toBe(3)
+    expect(asked).toHaveBeenCalledTimes(2)
+    expect(await billRow('119-hr-9999')).toMatchObject({ title: 'New Act', sponsor_bioguide_id: 'A000375' })
+    expect(await billRow('119-hr-3625')).toEqual({ ...before, title: 'NED Act', legislative_stage: expect.any(String), updated_at: expect.anything() })
+  })
+
+  it('changes no bill, and says so, when it cannot read the ones that are here', async () => {
+    const before = (await everything()).bills
+    const offline = createClient('http://database.test', 'key', { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) =>
+      /\/bills\?/.test(String(input)) && (init?.method ?? 'GET') === 'GET' ? Response.json({ message: 'offline' }, { status: 503 }) : postgrest(pg, sent)(input, init) } })
+    await expect(byHand(offline)).rejects.toThrow(/Load errors for 119 hr: Bills read error .*offline/)
+    expect((await everything()).bills.filter((b) => b.id !== '119-hr-9999')).toEqual(before)
   })
 })

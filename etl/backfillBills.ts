@@ -20,17 +20,18 @@
  *   SUPABASE_SERVICE_ROLE_KEY
  */
 
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { readDates, rememberDates } from './billFacts.js';
 import { extractIntroducedBills } from './extractIntroducedBills.js';
 import type {
-  Bill,
   BillCommitteeRouting,
   BillCosponsor,
   ETLConfig,
 } from './types.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
-import { mergeBillRow } from './load.js';
+import { upsertBills } from './load.js';
 import { MAX_CONSECUTIVE_5XX } from './historicalTypes.js';
 import { BILL_CONGRESS_MIN } from '../src/utils/congressUtil.js';
 
@@ -82,12 +83,6 @@ interface ResumePoint {
 interface LoadOperationResult {
   count: number;
   errors: string[];
-}
-
-interface ExistingBillFields {
-  id: string;
-  crs_summary: string | null;
-  policy_area: string | null;
 }
 
 function parseArgs(): CliOptions {
@@ -220,66 +215,6 @@ function billTypesFor(opts: CliOptions): BillType[] {
 function isLikely5xx(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /\b5\d\d\b/.test(message);
-}
-
-// Row construction shares mergeBillRow with the daily loader so a list-only
-// backfill can never stamp a stub title or blank a known introduced date.
-
-async function upsertBillsForBackfill(
-  supabase: SupabaseClient,
-  bills: Bill[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
-  if (bills.length === 0) return result;
-
-  for (let start = 0; start < bills.length; start += WRITE_BATCH_SIZE) {
-    const batch = bills.slice(start, start + WRITE_BATCH_SIZE);
-    const existingBills = new Map<string, ExistingBillFields>();
-
-    try {
-      const { data: existing, error: existingError } = await supabase
-        .from('bills')
-        .select('id, title, introduced_at, crs_summary, policy_area')
-        .in('id', batch.map((b) => b.id));
-
-      if (existingError) {
-        logger.warn(`Could not fetch existing bills for summary preservation: ${existingError.message}`);
-      } else {
-        for (const row of existing ?? []) {
-          const bill = row as ExistingBillFields;
-          existingBills.set(bill.id, bill);
-        }
-      }
-    } catch (error) {
-      logger.warn('Could not fetch existing bills for summary preservation', error);
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from('bills')
-        .upsert(
-          batch.map((bill) => mergeBillRow(bill, existingBills.get(bill.id))),
-          {
-            onConflict: 'id',
-            ignoreDuplicates: false,
-          }
-        )
-        .select('id');
-
-      if (error) {
-        result.errors.push(`Bills upsert error: ${error.message}`);
-        logger.error('Bills upsert error', error);
-      } else {
-        result.count += data?.length || batch.length;
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.errors.push(`Bills batch error: ${message}`);
-      logger.error('Bills batch error', error);
-    }
-  }
-
-  return result;
 }
 
 async function upsertBillCommitteeRoutingsForBackfill(
@@ -438,12 +373,12 @@ async function upsertUnknownCommitteeCodesForBackfill(
   return result;
 }
 
-async function backfillOneType(
+export async function backfillOneType(
   supabase: SupabaseClient,
   config: ETLConfig,
   congress: number,
   billType: BillType,
-  opts: CliOptions
+  opts: Pick<CliOptions, 'maxDetailCalls' | 'includeCommittees' | 'includeCosponsors'>
 ): Promise<number> {
   const intro = await extractIntroducedBills(config, {
     congress,
@@ -458,7 +393,7 @@ async function backfillOneType(
 
   await rememberDates(supabase, congress, intro.dates, { part: true });
   logger.info(`Loading ${intro.bills.length} bills in ${WRITE_BATCH_SIZE}-row batches...`);
-  const billResult = await upsertBillsForBackfill(supabase, intro.bills);
+  const billResult = await upsertBills(supabase, intro.bills);
   if (billResult.errors.length > 0) {
     throw new Error(`Load errors for ${congress} ${billType}: ${billResult.errors.slice(0, 5).join('; ')}`);
   }
@@ -614,7 +549,9 @@ async function main(): Promise<void> {
   logger.info(`Historical bill backfill complete. Bills upserted: ${totalLoaded}`);
 }
 
-void main().catch((error) => {
-  logger.error('Historical bill backfill failed', error);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  void main().catch((error) => {
+    logger.error('Historical bill backfill failed', error);
+    process.exit(1);
+  });
+}
