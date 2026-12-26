@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - When each member of Congress started, and when they left. The nightly import reads both from congress-legislators, a public-domain list that volunteers keep, for everyone who has served since 1973. A member who joins, leaves or moves to the other chamber is in our data the morning after the list has it.
-- `npx tsx --env-file=.env etl/memberTerms.ts`, which fills in these dates the first time. It only counts what would change until it is told to `--write`, and it saves the whole table first. The nightly import leaves the table alone until that has run once.
+- `npx tsx --env-file=.env etl/memberTerms.ts`, which fills in these dates the first time. It only reads: it counts what would change, and with `--sql` it writes the change, the way back and the table as it was to three files. The database takes the change whole or not at all. The nightly import leaves the table alone until that has run once.
+- In the API, `/api/v1/members` and `/api/v1/members/{id}` say in `serving` whether somebody serves now (null while nobody can say) and in `served_until` when somebody who left did.
 - A member who came back says so: "Serving since December 15, 2026. Served before from 1993 to 2025."
 - In the MCP tools, `get_member` and `get_member_record` say in `service` how long somebody has served or did serve. `get_member_record` adds `served_until`.
 
@@ -20,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On January 3, 2027 the old Congress ends at noon in Washington. From that minute no lookup and no list offers its members, and district lines change with them. Members of the new Congress appear as soon as Congress.gov or our own dates have them. If Congress.gov gives no answer in those days, lookups go on with our own dates. Until the list is complete, pages say that we are still updating who serves.
 - In the MCP tools, `serving_since` is the first day of service without a break, no longer the start of the Congress. `serving` is null while nobody can say.
 - In the open data, `serving_current_congress` is empty while nobody can say, and the notes on `reason_for_end` say that we never fill it in.
+- In the snapshot made between midnight UTC and noon in Washington on January 3, `serving_current_congress` is empty for everybody: its current Congress has not begun yet.
+- When our own dates cannot be read, lookups and lists try once more, then show Congress.gov's list and say that we could not check who has left in the last few days.
 
 ### Fixed
 
@@ -27,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Saved representatives who left are called "Former Senator" or "Former Representative".
 - The chart of Senate desks no longer calls somebody who left the current senator, and their time at a desk has an end. For a Congress that is over it says "Senator in the 119th Congress".
 - Past terms no longer say "to present".
+- Somebody who moved to the other chamber, or to another district, is offered in the seat they hold now while Congress.gov still lists the old one (Kevin Hern).
+- A member who comes back and votes before the list has them is not called former.
+- A list that is being read, or a page left open, when the Congress changes at noon on January 3 starts again with the new one.
 - Delegates are called Delegate, and Puerto Rico's member Resident Commissioner, on pages, on cards, in letters and in the iPhone app. A seat for a whole state or territory no longer reads "DC-0".
 - Campaign money also loads on the pages of delegates.
 

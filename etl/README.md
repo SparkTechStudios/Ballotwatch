@@ -251,22 +251,27 @@ run writes nothing:
 
 ```bash
 npx tsx --env-file=.env etl/memberTerms.ts            # look: counts and examples per kind of change
-npx tsx --env-file=.env etl/memberTerms.ts --write    # save the whole table to a file here, then write
+npx tsx --env-file=.env etl/memberTerms.ts --sql      # and write three files here: the fill, its undo, the table as it was
+supabase db query --linked -f member-terms-fill-….sql # apply it; then look again: nothing may be left
 ```
 
-Looking needs `SUPABASE_URL` and any key that can read; writing needs
-`SUPABASE_SERVICE_ROLE_KEY`. Do not run it while the daily run is going. It
-never deletes a row, a row the list does not know keeps its dates, and a second
-run changes nothing. It writes nothing at all when the list cannot be read, is
-too short, or would end more terms than can be true (`reasonToStop`). When
+It needs `SUPABASE_URL` and any key that can read. Whatever changes, by hand or
+at night, goes to the database as one plan, and the function
+`write_member_terms` (migration 20261227100000) applies it whole or not at all.
+The function refuses a list older than the last one written, and rows that are
+not as they were read, so two runs at once cannot mix. Nothing deletes a row, a
+row the list does not know keeps its dates, and a second run changes nothing.
+No plan is written at all when the list cannot be read, does not say from when
+it is, is too short, would end more terms than can be true, or would give more
+than two people back a term that had ended (`reasonToStop`). When
 Congress has just turned over (noon Eastern on January 3 of an odd year), run
 "Daily ETL Pipeline" once by hand that afternoon and again that evening, so the
 site does not have to wait for the next morning to say who serves.
 
-Adding a row, or moving its `term_start`, sets off the trigger
-`sync_politician_on_term_change` (migration 009), which copies a one-letter
-party and a district into `politicians`. The step puts those rows back right
-after each write.
+The trigger `sync_politician_on_term_change` (migration 009) copies a member's
+newest row into `politicians`, with a one-letter party and a district. It does
+nothing while `write_member_terms` writes; for every other writer it works as
+before.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
