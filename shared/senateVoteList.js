@@ -3,8 +3,9 @@
 //
 // A field can hold a tag of its own, as every vote on an amendment does:
 //   <question>On the Amendment <measure>S.Amdt. 6758</measure></question>
-// A vote on many nominations at once has its fields inside <en_bloc><matter>, and
-// no title. So each field is looked for by itself, and a missing one is ''.
+// A vote on many nominations at once has its fields inside <en_bloc><matter>, a
+// number for each nomination and so none for the vote. Each field is looked for by
+// itself, and a missing one is ''.
 
 const SIGNS = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const plain = (xml) => xml
@@ -21,7 +22,7 @@ export const senateField = (xml, tag) => plain(new RegExp(`<${tag}>([\\s\\S]*?)<
 export const senateVotes = (xml) => [...xml.matchAll(/<vote>([\s\S]*?)<\/vote>/g)].map(([, vote]) => ({
   number: senateField(vote, 'vote_number'),
   date: senateField(vote, 'vote_date'),
-  issue: senateField(vote, 'issue'),
+  issue: vote.includes('<en_bloc>') ? '' : senateField(vote, 'issue'),
   question: senateField(vote, 'question'),
   result: senateField(vote, 'result'),
   title: senateField(vote, 'title'),

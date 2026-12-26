@@ -7,12 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The search on the Bills page finds a sponsor by name, as its box always promised. It only looked at titles. Every bill of this Congress has its sponsor since 0.16.5.0.
+- The search on the Bills page finds a sponsor by name, as its box always promised: "Elizabeth Warren", "Sen. Kim", "French Hill". It only looked at titles. The sponsor's bills come beside the titles that match, and never push one out. Every bill of this Congress has its sponsor since 0.16.5.0.
 
 ### Fixed
 
 - Votes on amendments in the Senate say what was asked: "On the Amendment S.Amdt. 6758". The Senate puts the number in a tag of its own, and the import lost the whole question with it, on 173 votes. The next nightly import fills them in, and from then on follows every correction in the Senate's list.
 - Descriptions of Senate votes have "&" where they had "&amp;".
+- The members list, the filter by sponsor and the filter on a vote's page find a name without its accents: "Velazquez" is Nydia Velázquez. The first two know short first names too, as the MCP server does: "Chuck Schumer" is Charles Schumer.
 - In the API, a member, their totals and their votes answer 500 when the database fails for a moment. They said that there was no such member.
 
 ## [0.16.5.0] - 2026-12-26

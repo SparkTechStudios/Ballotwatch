@@ -126,6 +126,17 @@ describe('saving what the Senate voted on', () => {
     { id: 'senate-119-2-252', question: 'On the Nomination', description: 'Somebody, to be a judge' },
   ]
 
+  // A tag without its number, or without anything, is a gap in the list.
+  it('never puts the beginning of a text in the place of the whole, not even for a vote that is loaded again', async () => {
+    const db = client([{ id: 'senate-119-2-246', question: 'On the Amendment S.Amdt. 6758', description: 'Paul Amdt. No. 6758; To improve the bill.' }])
+    const loading = new Map([['senate-119-2-246', { id: 'senate-119-2-246', question: 'On the Amendment', description: null }], ['senate-119-2-247', { id: 'senate-119-2-247', question: 'On the Amendment', description: null }]])
+    const gaps = new Map([...loading.keys()].map((id) => [id, { question: 'On the Amendment', description: '' }]))
+    expect(await saveSenateWords(db as never, gaps, loading as never)).toEqual({ count: 0, errors: [] })
+    expect(loading.get('senate-119-2-246')).toEqual(db.rows[0])
+    // Nothing better is known of a new vote.
+    expect(loading.get('senate-119-2-247')!.question).toBe('On the Amendment')
+  })
+
   it('fills the question of a vote loaded earlier, corrects a text, and forgets nothing', async () => {
     const db = client(stored())
     expect(await saveSenateWords(db as never, words)).toEqual({ count: 2, errors: [] })

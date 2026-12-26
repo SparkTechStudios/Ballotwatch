@@ -83,8 +83,10 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     expect(screen.getByRole('button', { name: 'Write to your representative about this' }).getAttribute('aria-expanded')).toBe('false')
 
     const search = screen.getByRole('searchbox', { name: 'Filter members by name or state' })
-    fireEvent.change(search, { target: { value: '  PEL ' } })
-    expect(rowNames(container)).toEqual(['Nancy Pelosi'])
+    for (const typed of ['  PEL ', 'Pélosi']) {
+      fireEvent.change(search, { target: { value: typed } })
+      expect(rowNames(container)).toEqual(['Nancy Pelosi'])
+    }
 
     fireEvent.change(search, { target: { value: 'al' } })          // a state code matches exactly, not as a substring
     expect(rowNames(container)).toEqual(['Robert Aderholt'])

@@ -14,8 +14,7 @@ function query(table) {
     lte() { return q },
     order() { return q },
     range() { return q },
-    maybeSingle() { return Promise.resolve(db.tables[table]?.single ?? { data: null, error: null }) },
-    maybeSingle() { return Promise.resolve({ data: { value: '2026-12-06T11:14:21.207Z' }, error: null }) },
+    maybeSingle() { return Promise.resolve(table === 'etl_metadata' ? { data: { value: '2026-12-06T11:14:21.207Z' }, error: null } : db.tables[table]?.single ?? { data: null, error: null }) },
     insert() { return { then: (r) => { r({ error: null }); return { catch() {} } } } },
     then(resolve, reject) {
       db.calls.push({ table, filters: q.filters })

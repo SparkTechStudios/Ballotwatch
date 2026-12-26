@@ -108,6 +108,13 @@ export async function loadToSupabase(
   result.billsUpserted = billResult.count;
   result.errors.push(...billResult.errors);
 
+  // First, because it also settles the words of the Senate votes loaded next.
+  if (data.senateWords) {
+    const saved = await saveSenateWords(supabase, data.senateWords, data.rollCalls);
+    if (saved.count > 0) logger.info(`Corrected what ${saved.count} Senate votes were about`);
+    for (const message of saved.errors) logger.warn(message);
+  }
+
   logger.info(`Loading ${data.rollCalls.size} roll calls...`);
   const rollCallResult = await upsertRollCalls(
     supabase,
@@ -134,11 +141,6 @@ export async function loadToSupabase(
   if (data.officialResults) {
     const saved = await saveOfficialResults(supabase, data.officialResults);
     if (saved.count > 0) logger.info(`Saved the official result of ${saved.count} roll calls`);
-    for (const message of saved.errors) logger.warn(message);
-  }
-  if (data.senateWords) {
-    const saved = await saveSenateWords(supabase, data.senateWords);
-    if (saved.count > 0) logger.info(`Corrected what ${saved.count} Senate votes were about`);
     for (const message of saved.errors) logger.warn(message);
   }
 
@@ -530,14 +532,22 @@ export async function saveOfficialResults(
 }
 
 /**
+ * The list's words, unless they are only the beginning of what is stored: then the
+ * list lacks something, such as the number of an amendment.
+ */
+const fuller = (listed: string, stored: string | null) => (stored?.startsWith(listed) ? stored : listed || null);
+
+/**
  * Keeps the question and the description of every Senate vote of this Congress
  * as the Senate's list has them. The list covers votes loaded earlier too:
  * until December 2026 the question of 173 votes on amendments was lost,
- * because it holds a tag of its own (shared/senateVoteList.js).
+ * because it holds a tag of its own (shared/senateVoteList.js). The roll calls
+ * this run is about to write (`loading`) get the same words.
  */
 export async function saveSenateWords(
   supabase: SupabaseClient,
-  words: Map<string, SenateWords>
+  words: Map<string, SenateWords>,
+  loading: ReadonlyMap<string, RollCall> = new Map()
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   for (const batch of chunk([...words.keys()], 100)) {
@@ -547,9 +557,9 @@ export async function saveSenateWords(
       continue;
     }
     for (const row of data ?? []) {
-      // Nothing in the list is no reason to forget what is stored.
-      const { question, description } = words.get(row.id)!;
-      const right = { question: question || row.question, description: description || row.description };
+      const listed = words.get(row.id)!;
+      const right = { question: fuller(listed.question, row.question), description: fuller(listed.description, row.description) };
+      Object.assign(loading.get(row.id) ?? {}, right);
       if (right.question === row.question && right.description === row.description) continue;
       const { error } = await supabase.from('roll_calls').update(right).eq('id', row.id);
       if (error) result.errors.push(`Senate votes: saving ${row.id}: ${error.message}`);
