@@ -62,9 +62,9 @@ extension View {
     /// Plain ground, edge to edge.
     func pageGround() -> some View { modifier(PageGround()) }
 
-    /// On a tab's navigation stack: what stands in the bar, the way back
-    /// included, is ink, and white over the sky. Pages and sheets set the accent
-    /// for themselves.
+    /// On a tab's or a sheet's navigation stack: what stands in the bar, the way
+    /// back included, is ink, and white over the sky. Pages and sheets set the
+    /// accent for themselves.
     func inkBar() -> some View { modifier(InkBar()) }
 
     /// A tab's first page: a native large title that shrinks into the bar.
@@ -191,7 +191,8 @@ struct ShareButton: View {
     let url: URL
 
     var body: some View {
-        ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share")
+        // Its own colour: in a sheet the sheet's ink would reach into the bar.
+        ShareLink(item: url) { Image(systemName: "square.and.arrow.up").foregroundStyle(.tint) }.inkBar().accessibilityLabel("Share")
     }
 }
 

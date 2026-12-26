@@ -13,6 +13,8 @@ struct AccountSheet: View {
     @State private var confirmingDelete = false
     @State private var deleteError: String?
     @StateObject private var followed = FollowedMembers()
+    /// Its own, because the page behind the sheet can stand over the sky while a page in it does not.
+    @State private var clock = SkyClock()
 
     var body: some View {
         NavigationStack {
@@ -43,10 +45,13 @@ struct AccountSheet: View {
                 .padding(.horizontal, Space.lg)
                 .padding(.bottom, Space.xl)
             }
+            .tint(theme.accent)
             .background(theme.surface)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+        .inkBar()
+        .environment(\.skyClock, clock)
         .sheetGround([.large])
         .sheet(isPresented: $signingIn) { AuthScreen() }
     }
