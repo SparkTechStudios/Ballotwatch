@@ -172,7 +172,7 @@ describe('VoteDashboard and a vote by name', () => {
   it('has no figure for agreeing with a party before the first yes or no', async () => {
     getMemberDashboardData.mockResolvedValue({
       votes: [{ ...vote, position: 'Candidate', candidate: 'Johnson (LA)' }],
-      stats: { total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }, lastRun: new Date(), isStale: false,
+      stats: { total_votes: 5, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }, lastRun: new Date(), isStale: false,
     });
     const { container } = renderDashboard();
     await waitFor(() => expect(container.querySelector('.dash-stat-primary')).toHaveTextContent('Not listedParty-majority match'));

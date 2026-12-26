@@ -18,6 +18,8 @@ import {
 } from '../../api/_lib/mcpTools.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
 
+// These cases are from the 119th Congress. The date stands still, so they hold after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
 const C = currentCongress()
 const SITE = 'https://www.ballotwatch.io'
 const TIE_NOTE = "The senators' votes are tied. The Vice President may have cast the deciding vote, which is not in this record; see source_url for the official result."

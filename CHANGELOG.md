@@ -29,6 +29,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The home page's latest recorded vote can be the election of the Speaker, with its count and result, instead of an older yes and no vote.
 - A list of votes the daily update could not read counts as a failed update, not as a day without votes.
 
+## [0.16.1.4] - 2026-12-26
+
+### Fixed
+
+- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
+
 ## [0.16.1.1] - 2026-12-25
 
 ### Fixed
