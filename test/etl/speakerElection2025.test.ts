@@ -26,18 +26,15 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../etl/utils.js')>()),
   logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
   sleep: async () => {},
-  // Congress.gov, with the answers of the Clerk's files, 250 members to a page.
-  fetchCongressApi: async (endpoint: string, _key: string, { offset = 0, limit = 250 }: Record<string, number> = {}) => {
+  // Congress.gov, with the answers of the Clerk's files. As there, all 434 members come in one answer.
+  fetchCongressApi: async (endpoint: string) => {
     const call = (roll: number) => {
       const [, day, time] = /<action-date>(\d+)-Jan-2025<.*?time-etz="([\d:]+)"/s.exec(FILES[roll])!
       return { congress: 119, sessionNumber: 1, rollCallNumber: roll, startDate: `2025-01-${day.padStart(2, '0')}T${time}:00-05:00`, voteQuestion: /<vote-question>([^<]*)</.exec(FILES[roll])![1] }
     }
-    if (endpoint === '/house-vote/119') return { houseRollCallVotes: [call(2), call(7)].slice(offset) }
+    if (endpoint === '/house-vote/119') return { houseRollCallVotes: [call(2), call(7)] }
     const [, roll, members] = /^\/house-vote\/119\/1\/(\d+)(\/members)?$/.exec(endpoint) ?? []
-    if (members) {
-      const all = official(Number(roll))
-      return { houseRollCallVoteMemberVotes: { results: all.slice(offset, offset + limit) }, pagination: { count: all.length, ...(offset + limit < all.length ? { next: endpoint } : {}) } }
-    }
+    if (members) return { houseRollCallVoteMemberVotes: { results: official(Number(roll)) } }
     if (roll) return { houseRollCallVote: call(Number(roll)) }
     throw new Error(`Congress API error: 404 Not Found for ${endpoint}`)
   },
