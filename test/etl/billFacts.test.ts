@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
+import { upsertBillCommitteeRoutings, upsertBillCosponsors } from '../../etl/load'
 import { logger } from '../../etl/utils'
 import { bill, changedOn, govinfo, numbered, textOn, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
@@ -471,6 +472,23 @@ describe('January 2027', () => {
     expect(await query(pg, `SELECT count(*)::int AS n FROM bills WHERE id LIKE '120-%'`)).toEqual([{ n: 401 }])
     expect((await billRow('119-hr-3625')).sponsor_bioguide_id).toBeNull()
   })
+})
+
+// Congress.gov's API can answer with a list from before, which does not add up to its own counts.
+it('only adds what comes from a doubtful list, and changes nothing that is here', async () => {
+  await fill()
+  const before = { cosponsors: await cosponsorsOf('119-sres-499'), committees: await committeesOf('119-hr-3924') }
+  expect(before.cosponsors.find(([, , withdrawn]) => withdrawn)).toBeTruthy()
+  const old = before.cosponsors.map(([bioguide_id]) => ({ bill_id: '119-sres-499', bioguide_id: bioguide_id as string, cosponsored_at: '2025-01-03', withdrawn_at: null, only_new: true }))
+  await upsertBillCosponsors(db, [...old, { ...old[0], bioguide_id: 'Z000999' }])
+  expect(await cosponsorsOf('119-sres-499')).toEqual([...before.cosponsors, ['Z000999', '2025-01-03', null]])
+  const committee = { bill_id: '119-hr-3924', committee_name: null, subcommittee_code: null, subcommittee_name: null, chamber: 'House', referred_at: '2025-01-03', activity_type: 'referred_to', only_new: true }
+  const codes = [...new Set(before.committees.map(([code]) => code as string))]
+  await upsertBillCommitteeRoutings(db, [...codes, 'HSZZ00'].map((committee_code) => ({ ...committee, committee_code })))
+  expect(await committeesOf('119-hr-3924')).toEqual([...before.committees, ['HSZZ00', null, '2025-01-03', 'referred_to']])
+  // From a list that adds up, everything counts.
+  await upsertBillCosponsors(db, [{ ...old[0], only_new: undefined }])
+  expect(await cosponsorsOf('119-sres-499')).toContainEqual([old[0].bioguide_id, '2025-01-03', null])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,

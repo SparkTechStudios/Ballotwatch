@@ -336,7 +336,9 @@ bill's rows come from, from the files or from the API. A bill whose record in th
 files is older than that is left as it is, and the API step asks for it. The dates
 are written before the rows, half a millisecond early, and exactly once all rows are
 there. So when a run breaks off, or a part of a bill could not be read, the same
-record is still new to the next run, and an older one is not.
+record is still new to the next run, and an older one is not. A list from the API
+that does not add up to Congress.gov's own counts is such a part: its rows are only
+added, and change nothing that is stored.
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for

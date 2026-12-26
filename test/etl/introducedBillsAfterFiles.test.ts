@@ -7,7 +7,7 @@ import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, 
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, broken: '', slow: 0 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, nothing: false, broken: '', slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -37,7 +37,7 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
       const all = Array.from({ length: api.cosponsors }, member)
       return { cosponsors: all.slice(api.lost).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)), pagination: { count: all.length - api.withdrew, countIncludingWithdrawnCosponsors: all.length } }
     }
-    return { bill: { ...(DETAILS[endpoint] ?? { title: 'Any Act' }), ...api.detail } }
+    return { bill: api.nothing ? {} : { ...(DETAILS[endpoint] ?? { title: 'Any Act', updateDate: '2026-12-24T08:00:00Z' }), ...api.detail } }
   },
 }))
 
@@ -63,7 +63,7 @@ const night = async (day: string, list: Map<string, ListedBill>, options: Extrac
 const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
   new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
 
-beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, nothing: false, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -128,6 +128,17 @@ it('reads the committees and cosponsors of a bill whose details fail, and dates 
   const { bills, routings, cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, ...FILES })
   expect([bills.length, routings.length, cosponsors.length]).toEqual([2, 1, 2])
   expect(dates.get('119-hr-3')).toBe(Date.parse('2026-12-25T00:00:00Z') - 0.5)
+})
+
+it('takes an answer without the bill for a failed one, not for a bill without sponsor and cosponsors', async () => {
+  const list = listOf(['HR', 3, '2026-12-25'])
+  api.nothing = true
+  const { bills, cosponsors, stats } = await night('2026-12-26', list)
+  expect([bills[0].sponsor_bioguide_id, cosponsors.length, stats.errors]).toEqual([null, 2, ['detail 119-hr-3: an answer without the bill']])
+  api.nothing = false
+  expect((await night('2026-12-27', list)).bills[0].sponsor_bioguide_id).toBe('A000375')
+  await night('2026-12-28', list)
+  expect(asked()).toEqual([])
 })
 
 it('starts no request after the time limit, not even for the rest of a list', async () => {
@@ -218,9 +229,11 @@ it.each([
 ])('asks again when the cosponsors that came are not the ones Congress.gov counts: %s', async (_what, answer, later, withdrawn) => {
   const list = listOf(['HR', 3, '2026-12-25'])
   Object.assign(api, answer)
-  await night('2026-12-26', list)
+  // What came is only added: a day of withdrawal that is stored stays.
+  expect((await night('2026-12-26', list)).cosponsors.every((c) => c.only_new)).toBe(true)
   Object.assign(api, later)
-  expect((await night('2026-12-27', list)).cosponsors.map((c) => c.withdrawn_at)).toEqual(withdrawn)
+  const { cosponsors } = await night('2026-12-27', list)
+  expect(cosponsors.map((c) => [c.withdrawn_at, c.only_new])).toEqual(withdrawn.map((day) => [day, undefined]))
   await night('2026-12-28', list)
   expect(asked()).toEqual([])
 })

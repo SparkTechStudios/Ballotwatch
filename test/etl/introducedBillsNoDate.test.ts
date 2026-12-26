@@ -27,11 +27,11 @@ const congressApi = vi.hoisted(() => ({
         ],
       }
     }
-    if (/^\/bill\/119\/hr\/9$/.test(endpoint)) return { bill: {} }
+    if (/^\/bill\/119\/hr\/9$/.test(endpoint)) return { bill: { updateDate: '2025-06-01T10:00:00Z' } }
     if (/^\/bill\/119\/hr\/10$/.test(endpoint)) {
-      return { bill: { title: 'Dated Act', introducedDate: '2025-06-01', policyArea: { name: 'Taxation' } } }
+      return { bill: { title: 'Dated Act', introducedDate: '2025-06-01', updateDate: '2025-06-02T10:00:00Z', policyArea: { name: 'Taxation' } } }
     }
-    if (/^\/bill\/119\/hr\/11$/.test(endpoint)) return { bill: { title: 'Action Act' } }
+    if (/^\/bill\/119\/hr\/11$/.test(endpoint)) return { bill: { title: 'Action Act', updateDate: '2025-07-02T00:00:00Z' } }
     throw new Error(`unexpected endpoint ${endpoint}`)
   },
 }))

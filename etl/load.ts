@@ -710,21 +710,26 @@ async function upsertVotes(
   return result;
 }
 
+/** The batches to write: rows that go over what is stored, then those that are only added (`only_new` in types.ts). */
+function sureThenOnlyNew<T extends { only_new?: boolean }>(rows: T[]): Array<{ batch: T[]; ignoreDuplicates: boolean }> {
+  return [false, true].flatMap((ignoreDuplicates) =>
+    chunk(rows.filter((row) => Boolean(row.only_new) === ignoreDuplicates), 100).map((batch) => ({ batch, ignoreDuplicates })));
+}
+
 /**
  * Upserts bill_committee_routings to Supabase.
  *
  * Primary key is (bill_id, committee_code, COALESCE(subcommittee_code, '')).
  * Caller is responsible for ensuring bills are loaded FIRST (FK constraint).
  */
-async function upsertBillCommitteeRoutings(
+export async function upsertBillCommitteeRoutings(
   supabase: SupabaseClient,
   routings: BillCommitteeRouting[]
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (routings.length === 0) return result;
 
-  const batches = chunk(routings, 100);
-  for (const batch of batches) {
+  for (const { batch, ignoreDuplicates } of sureThenOnlyNew(routings)) {
     try {
       const { data, error } = await supabase
         .from('bill_committee_routings')
@@ -746,7 +751,7 @@ async function upsertBillCommitteeRoutings(
             // onConflict; the COALESCE expression in the migration handles the null
             // case at the DB level. We pass the three columns directly.
             onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates: false,
+            ignoreDuplicates,
           }
         )
         .select();
@@ -776,15 +781,14 @@ async function upsertBillCommitteeRoutings(
  *
  * Primary key is (bill_id, bioguide_id). Caller ensures bills loaded first.
  */
-async function upsertBillCosponsors(
+export async function upsertBillCosponsors(
   supabase: SupabaseClient,
   cosponsors: BillCosponsor[]
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (cosponsors.length === 0) return result;
 
-  const batches = chunk(cosponsors, 100);
-  for (const batch of batches) {
+  for (const { batch, ignoreDuplicates } of sureThenOnlyNew(cosponsors)) {
     try {
       const { data, error } = await supabase
         .from('bill_cosponsors')
@@ -797,7 +801,7 @@ async function upsertBillCosponsors(
           })),
           {
             onConflict: 'bill_id,bioguide_id',
-            ignoreDuplicates: false,
+            ignoreDuplicates,
           }
         )
         .select();
@@ -828,7 +832,7 @@ async function upsertBillCosponsors(
  *
  * Quarterly review picks up the top entries to add to committees.ts.
  */
-async function upsertUnknownCommitteeCodes(
+export async function upsertUnknownCommitteeCodes(
   supabase: SupabaseClient,
   codes: Array<{ committee_code: string; subcommittee_code: string | null }>
 ): Promise<LoadOperationResult> {
