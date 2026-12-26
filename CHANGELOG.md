@@ -3,6 +3,16 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.3] - 2026-12-26
+
+### Fixed
+
+- On a bill's page, the explanation beside "Passed House and Senate" is about just that. It said that the bill still had to pass the other chamber.
+- The glossary says how a bill becomes law without a signature, as H.R. 6644 did on July 11, 2026. It said that the President had signed every law, or Congress had overridden a veto.
+- A resolution that needs only one chamber no longer waits for the other one on its page, and is explained as a resolution.
+- H.R. 4366 was shown as passed by the House, which had only agreed to the rule for its debate. S.J. Res. 98 was shown as passed by the Senate, which had upheld a point of order against it. The next nightly import corrects both in the lists.
+- "Cloture" says that ending debate on a nomination needs a simple majority; 60 votes are for bills. "Congress In One Minute" names the delegates of the District of Columbia and the territories, who have no senators.
+
 ## [0.16.5.2] - 2026-12-26
 
 ### Changed
