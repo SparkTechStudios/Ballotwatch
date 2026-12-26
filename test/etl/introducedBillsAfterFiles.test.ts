@@ -122,6 +122,19 @@ it('asks for a bill that changed since the files saw it, however long ago that w
   expect(stats).toMatchObject({ listed: 5, unchanged: 4, detailed: 1, emitted: 1 })
 })
 
+// The files lack a cosponsor or a committee that is here: then Congress.gov decides (takeOut in billFacts.ts).
+it('asks again for a bill that did not change, when it is told to, and says whether it was read whole', async () => {
+  const read = Date.parse('2026-12-24T08:00:00Z')
+  const night = () => extractIntroducedBills(config, { congress: 119, ...FILES, known: new Map([...FILES.known, ['119-hr-1', read]]), askAgain: new Set(['119-hr-1', '119-hr-9']) })
+  const { dates, cosponsors, stats } = await night()
+  expect(asked().sort()).toEqual(['/bill/119/hr/1', '/bill/119/hr/3', '/bill/119/hr/4'])
+  expect(stats).toMatchObject({ unchanged: 1, detailed: 3 })
+  expect(cosponsors.filter((c) => c.bill_id === '119-hr-1')).toHaveLength(2)
+  expect(dates.get('119-hr-1')).toBe(read)
+  api.broken = '/1/cosponsors'
+  expect(Number.isInteger((await night()).dates.get('119-hr-1'))).toBe(false)
+})
+
 // For the next night: a file with an older record of the bill must not take its place.
 it('says how new each record is, and which ones were not read whole', async () => {
   const read = async (day = '2026-12-26') => {

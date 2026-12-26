@@ -34,7 +34,7 @@ import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
 import { syncMemberTerms } from './memberTerms.js';
-import { isNewCongress, readDates, rememberDates, syncBillFacts } from './billFacts.js';
+import { isNewCongress, readDates, rememberDates, syncBillFacts, takeOut, type Missing } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -388,12 +388,12 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     const billsDb = createClient(config.supabaseUrl, config.supabaseServiceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const updateBills = async (congress: number): Promise<{ list: ListedBills; inFiles?: Set<string> }> => {
+    const updateBills = async (congress: number): Promise<{ list: ListedBills; inFiles?: Set<string>; missing?: Missing[] }> => {
       logger.info(`=== BILL FILES PHASE (Congress ${congress}) ===`);
       const { bills: list, errors } = await listBills(config, { congress, deadline: within(BILL_LIST_BUDGET_MINUTES) });
       result.errors.push(...errors.slice(0, 5));
       try {
-        return { list, inFiles: await syncBillFacts(billsDb, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) }) };
+        return { list, ...(await syncBillFacts(billsDb, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) })) };
       } catch (filesError) {
         const message = filesError instanceof Error ? filesError.message : String(filesError);
         result.errors.push(`Bill files: ${message}`);
@@ -403,7 +403,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     };
     // The Congress that sits: the run in the night before noon on January 3 is the last one of the old Congress.
     const billCongress = getSeatedCongress(startTime);
-    const { list, inFiles } = await updateBills(billCongress);
+    const { list, inFiles, missing = [] } = await updateBills(billCongress);
 
     // ===========================================
     // INTRODUCED BILLS PHASE
@@ -425,6 +425,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         inFiles,
         // Without them nobody can tell an older answer from a newer one, so then this waits for the next night.
         known: await readDates(billsDb, billCongress),
+        askAgain: new Set(missing.map(({ row }) => row.bill_id!)),
         deadline: introDeadline,
       });
       const introBills = new Map<string, Bill>();
@@ -485,6 +486,9 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         // After an error, or when this cannot be saved, they are only asked for again.
         if (!config.dryRun && !billsLoadErrors) {
           await rememberDates(billsDb, billCongress, introDates).catch((error) => logger.warn('Bills: not marked as read', error));
+          const { billCosponsors = [], billCommitteeRoutings = [] } = introPayload;
+          await takeOut(billsDb, missing, { bill_cosponsors: billCosponsors, bill_committee_routings: billCommitteeRoutings }, introDates)
+            .catch((error) => logger.warn('Bills: not everything that Congress took off was taken out', error));
         }
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);

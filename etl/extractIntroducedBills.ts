@@ -162,6 +162,8 @@ export interface ExtractIntroducedBillsOptions {
   inFiles?: ReadonlySet<string>;
   /** What is remembered of each bill's record (readDates in billFacts.ts). */
   known?: ReadonlyMap<string, number>;
+  /** Bills to ask for although nothing changed: the files lack a row of them that we have (takeOut in billFacts.ts). */
+  askAgain?: ReadonlySet<string>;
   /**
    * Only bills that changed in this many days. Use null for a full
    * Congress/type listing, which is what the historical bill backfill needs.
@@ -320,7 +322,7 @@ export async function extractIntroducedBills(
     const inFiles = options.inFiles?.has(id) ?? false;
     // The list has the day of the last change, the start of it in UTC here.
     const listedDay = Date.parse(listItem.updateDate?.slice(0, 10) ?? '');
-    const isRead = !missing(id) && held(id) >= listedDay;
+    const isRead = !missing(id) && held(id) >= listedDay && !options.askAgain?.has(id);
     const ask = !isRead && detailBudget > 0 && !outOfTime();
     if (isRead) stats.unchanged++;
     else if (!ask && detailBudget > 0) skippedForTime++;
