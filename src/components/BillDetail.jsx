@@ -213,7 +213,7 @@ function BillDetail() {
     if (!bill) return { label: 'Loading', cls: 'status-progress' }
     const type = billType.toLowerCase()
     const { status, next } = billStanding({
-      type, lastAction: bill.latestAction?.text, countInBill: bill.actions?.count, actions, count,
+      type, title: bill.title, lastAction: bill.latestAction?.text, countInBill: bill.actions?.count, actions, count,
       isEnrolled: textVersions.some((text) => text.type === 'Enrolled Bill'), isOver: Number(congress) < seatedCongress,
     })
     const { label, cls, term } = STATUS[status]

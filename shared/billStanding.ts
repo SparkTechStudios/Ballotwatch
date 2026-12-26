@@ -88,16 +88,18 @@ function statusBySteps(lastAction: Text, actions: BillAction[], isEnrolled: bool
  * Who has to act now: a chamber that has not voted yet, or has to vote again because the second one has changed the bill, or
  * the President.
  */
-function nextToAct(status: BillStatus, type: string, lastAction: Text, actions: BillAction[]): Chamber | 'President' | null {
+function nextToAct(status: BillStatus, type: string, title: Text, lastAction: Text, actions: BillAction[]): Chamber | 'President' | null {
   if (['hres', 'sres'].includes(type)) return null;
   const haveBothVoted = new Set(actions.map(votedBy).filter(Boolean)).size === 2;
-  if (status === 'both') return haveBothVoted && !['hconres', 'sconres'].includes(type) ? 'President' : null;
+  // The President has no part in a concurrent resolution, nor in an amendment to the Constitution: the states vote on that.
+  const isAmendment = type.endsWith('jres') && /\bproposing .*\bamendments? to the constitution\b/i.test(title ?? '');
+  if (status === 'both') return haveBothVoted && !isAmendment && !type.endsWith('conres') ? 'President' : null;
   if (status !== 'passedHouse' && status !== 'passedSenate') return null;
 
   const last = actions.find(votedBy);
   const chamber = last && passedBy(last);
   // The House returned S.J. Res. 3 to the Senate without a vote.
-  if (!chamber || words(lastAction)('returned to the house', 'returned to the senate')) return null;
+  if (!chamber || /\breturned to (the )?(house|senate)\b/i.test(lastAction ?? '')) return null;
   const isSentBack = chamber !== (type.startsWith('h') ? 'House' : 'Senate') && /\b(as amended|with (an )?amendments?)\b/i.test(last.text ?? '');
   if (haveBothVoted && !isSentBack) return null;
   return chamber === 'House' ? 'Senate' : 'House';
@@ -111,12 +113,12 @@ function nextToAct(status: BillStatus, type: string, lastAction: Text, actions: 
  * `countInBill` and `count`. Only when the numbers agree, all the steps are here and the last action is among them, do the
  * steps decide. Otherwise the last action speaks for itself, as in a list of bills.
  */
-export function billStanding({ type, lastAction, countInBill, actions, count, isEnrolled, isOver }: {
-  type: string; lastAction: Text; countInBill?: number; actions: BillAction[]; count: number; isEnrolled: boolean; isOver: boolean;
+export function billStanding({ type, title, lastAction, countInBill, actions, count, isEnrolled, isOver }: {
+  type: string; title: Text; lastAction: Text; countInBill?: number; actions: BillAction[]; count: number; isEnrolled: boolean; isOver: boolean;
 }): { status: BillStatus; next: Chamber | 'President' | null } {
   if (actions.length === count && count === countInBill && actions.some(({ text }) => text?.trim() === lastAction?.trim())) {
     const status = statusBySteps(lastAction, actions, isEnrolled);
-    return { status, next: isOver ? null : nextToAct(status, type, lastAction, actions) };
+    return { status, next: isOver ? null : nextToAct(status, type, title, lastAction, actions) };
   }
   const status = lastActionStatus(lastAction);
   // "Ordered to be Reported by Voice Vote." The report can be the very step that is missing.
