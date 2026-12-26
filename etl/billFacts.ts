@@ -379,7 +379,7 @@ const counts = (plan: Plan, table: Table) => {
   return `${added} new, ${plan.changes[table].length - added} changed`;
 };
 
-/** A stored cosponsor or committee that is not in the files, whose record of the bill is as new as ours or newer. */
+/** A stored cosponsor or committee that is not in the bill's record in the files. That record is as new as ours, or newer. */
 export interface Missing {
   table: (typeof GROWING)[number];
   row: Row;
@@ -397,14 +397,14 @@ export async function takeOut(db: SupabaseClient, missing: Missing[], rows: Reco
   const listed = new Set(GROWING.flatMap((table) => rows[table].map((row) => keyOf(table, row as Row))));
   for (const { table, row } of missing) {
     if (!Number.isInteger(dates.get(row.bill_id!)) || listed.has(keyOf(table, row))) continue;
+    // The whole row, so that it can be put back. And before it goes, because the answer to a delete can get lost.
+    logger.info(`Taking out of ${table}, because Congress's record does not have it any more: ${JSON.stringify(row)}`);
     await retry(async () => {
       let query = db.from(table).delete();
       for (const column of KEYS[table]) query = row[column] === null ? query.is(column, null) : query.eq(column, row[column]);
       const { error } = await query;
       if (error) throw new Error(`${table}: ${error.message}`);
     });
-    // The whole row, so that it can be put back.
-    logger.info(`Taken out of ${table}, because Congress's record does not have it any more: ${JSON.stringify(row)}`);
   }
 }
 
@@ -431,7 +431,9 @@ export async function syncBillFacts(
   );
   if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${plan.unreadable.join('; ')}`);
   if (plan.older.size) logger.info(`Bill files: ${plan.older.size} bills stay as they are, because the files have an older record of them than we do: ${some([...plan.older])}`);
-  let missing: Missing[] = GROWING.flatMap((table) => plan.unlisted[table].map((key) => ({ table, row: stored[table].get(key)! })));
+  // A bill the files do not have yet, or whose record cannot be read, says nothing about its rows.
+  let missing: Missing[] = GROWING.flatMap((table) => plan.unlisted[table].map((key) => ({ table, row: stored[table].get(key)! })))
+    .filter(({ row }) => plan.read.has(row.bill_id!));
   const names = some(missing.map(({ table, row }) => keyOf(table, row)), 100);
   if (missing.length > MOST_TAKEN_OUT) {
     logger.warn(`Bill files: ${missing.length} cosponsors and committees we have are not in the files. That is too many to be right, so all of them stay: ${names}`);
