@@ -39,7 +39,7 @@ const NOW_LISTED = [
 
 let terms
 let lists
-let down
+let down // true, or how many reads of our own tables still fail
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') })
@@ -55,7 +55,7 @@ beforeEach(() => {
     auth: { persistSession: false },
     global: {
       fetch: async (input) => {
-        if (down) return Response.json({ message: 'down' }, { status: 503 })
+        if (down && (down === true || down-- > 0)) return Response.json({ message: 'down' }, { status: 500 })
         const url = new URL(input)
         const table = url.pathname.split('/').at(-1)
         const only = (column) => url.searchParams.get(column)?.replace(/^(eq|in)\.\(?|\)$/g, '').split(',')
@@ -82,6 +82,7 @@ const everybody = async () => {
   return batches.at(-1).members.filter((m) => !m.bioguideId.startsWith('X'))
 }
 const NOTE = 'The 120th Congress began January 3, 2027. We are still updating who serves in it.'
+const UNREAD = 'We could not check just now whether anybody here has left office in the last few days.'
 
 describe('who a lookup offers', () => {
   it('is nobody who left, though Congress.gov still lists them', async () => {
@@ -95,11 +96,27 @@ describe('who a lookup offers', () => {
 
   it('is Congress.gov’s list as it stands while our own dates cannot be read, or nobody checked them', async () => {
     down = true
-    expect((await lookUp('CO', '4')).house).toBe('Boebert, Lauren')
+    expect(await lookUp('CO', '4')).toEqual({ house: 'Boebert, Lauren', senators: [], note: UNREAD })
     vi.resetModules()
     down = false
     terms = [{ ...boebert(null), source: 'congress_gov' }]
     expect((await lookUp('CO', '4')).house).toBe('Boebert, Lauren')
+  })
+
+  it('asks for our own dates twice before it goes on without them', async () => {
+    down = 1
+    expect(await lookUp('CO', '4')).toEqual({ house: null, senators: [], note: '' })
+  })
+
+  // Kevin Hern moved from the House to the Senate; Congress.gov can have him in his old seat for days.
+  it('stands with the seat they hold now, not the one Congress.gov still has', async () => {
+    lists[119].push(listed('H001082', 'Hern, Kevin', 'Oklahoma', 1), listed('N000001', 'New, Member', 'Oklahoma', 1))
+    terms.push(row('H001082', 119, 'house', 'OK', '1', '2025-01-03', '2026-12-15'), row('H001082', 119, 'senate', 'OK', null, '2026-12-15'))
+    terms.push({ ...smith(119, '2025-01-03'), district: '10' })
+    terms = terms.filter((t) => !(t.bioguide_id === 'S000510' && t.district === '9'))
+    expect(await lookUp('OK', '1')).toEqual({ house: 'New, Member', senators: ['Hern, Kevin'], note: '' })
+    expect((await everybody()).filter((m) => m.bioguideId === 'H001082').map((m) => [m.chamber, m.state, m.district ?? null])).toEqual([['senate', 'OK', null]])
+    expect([(await lookUp('WA', '9')).house, (await lookUp('WA', '10')).house]).toEqual([null, 'Smith, Adam'])
   })
 
   it('does not bring back somebody Congress.gov has dropped before our dates say so', async () => {
@@ -115,6 +132,18 @@ describe('the first days of the 120th Congress', () => {
     expect((await lookUp('WA', '9')).house).toBe('Smith, Adam')
     at('2027-01-03T17:00:00Z')
     expect(await lookUp('WA', '9')).toEqual({ house: null, senators: [], note: NOTE })
+  })
+
+  // The list is read page by page, and noon can pass between two of them.
+  it('starts again when noon passes while the list is being read', async () => {
+    terms.push(...washington(120, '2027-01-03'))
+    const answer = mocks.get.getMockImplementation()
+    mocks.get.mockImplementation((path, options) => { if (options.params.offset) at('2027-01-03T17:00:00Z'); return answer(path, options) })
+    at('2027-01-03T16:59:59Z')
+    expect((await everybody()).map((m) => [m.bioguideId, m.congress])).toEqual([['C000127', 120], ['M001111', 120]])
+    vi.resetModules()
+    at('2027-01-03T16:59:59Z')
+    expect(await lookUp('WA', '9')).toEqual({ house: null, senators: ['Cantwell, Maria', 'Murray, Patty'], note: NOTE })
   })
 
   it('offers those our dates have in the new Congress while Congress.gov’s list is empty', async () => {

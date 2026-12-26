@@ -196,4 +196,13 @@ describe('the members list and the map', () => {
     await open(<DistrictMap />, senate(count))
     expect(screen.queryByText(/still updating/)).toBeNull()
   })
+
+  it.each([['the members list', <AllPoliticians />], ['the map', <DistrictMap />]])('%s asks again when the new Congress begins on a page left open', async (_, page) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-03T16:59:00Z') })
+    await open(page, senate(100))
+    expect(mocks.everybody).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date('2027-01-03T17:00:00Z'))
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(mocks.everybody).toHaveBeenCalledTimes(2))
+  })
 })

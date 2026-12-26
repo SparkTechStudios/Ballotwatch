@@ -661,6 +661,14 @@ components:
         photo_url:
           type: string
           nullable: true
+        serving:
+          type: [boolean, "null"]
+          description: Whether the member sits in Congress now. Null when the record cannot say, for example in the first hours of a new Congress. Lists hold former members too.
+        served_until:
+          type: string
+          format: date
+          nullable: true
+          description: The last day in office, for a member who left. Null otherwise.
         source_url:
           type: string
           description: Congress.gov member page; present on single-record responses

@@ -7,6 +7,7 @@ vi.mock('../../src/services/memberList', () => ({
   openMemberList: async () => ({ congress: 119, first: { members: [] } }),
   putRight: async ({ members }) => members,
   listNote: () => '',
+  isOver: () => false,
 }))
 
 // REGRESSION: the web app treated Montana as an at-large state, so every

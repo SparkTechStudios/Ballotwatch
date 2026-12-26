@@ -144,7 +144,7 @@ export async function getMemberPage(bioguideId) {
   const voteCount = votesRes.count ?? votes.length
   const gate = memberGate({ voteCount })
 
-  const service = memberService(terms)
+  const service = memberService(terms, new Date(), votes[0]?.voted_at)
 
   return {
     kind: 'member',

@@ -2,7 +2,7 @@ import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
 import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
-import { listNote, openMemberList, putRight } from './memberList'
+import { isOver, listNote, openMemberList, putRight } from './memberList'
 
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
 
@@ -324,6 +324,7 @@ const fetchMemberList = () => {
       if (batch.length < limit) break
     }
     const serving = await putRight({ congress, services, members })
+    if (isOver(congress)) return fetchMemberList()
     _membersNote = listNote(serving)
     return { congress, members: serving }
   })()

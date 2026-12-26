@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { changesIn, planTerms, readList, readTerms, reasonToStop, reportPlan, syncMemberTerms, writePlan, type ListMember, type TermRow } from '../../etl/memberTerms'
-import { findPGlite, plainRows, realPostgres, startPostgres, type TestDatabase } from './termsDatabase'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { changesIn, planForDatabase, planTerms, readList, readTerms, reasonToStop, reportPlan, syncMemberTerms, UNDO_SQL, type ListMember, type TermRow } from '../../etl/memberTerms'
+import type { PGlite } from '@electric-sql/pglite'
+import { seeded, startPostgres, type TestDatabase } from './termsDatabase'
 
 // Until December 2026 every row of member_congress_terms began on the first day
 // of its Congress and none had an end, so the site showed Lindsey Graham and
@@ -18,8 +19,10 @@ const CHRISTMAS = new Date('2026-12-25T15:00:00Z')
 // The two files as published, filled up to a believable length with entries
 // that have no id yet, which the import passes over.
 const nobody = { id: {}, name: {}, terms: [] }
-const published = (sitting = real.sitting, former = real.former): typeof fetch => (async (url: any) =>
-  Response.json(String(url).endsWith('legislators-current.json') ? [...sitting, ...Array(500).fill(nobody)] : [...former, ...Array(12_000).fill(nobody)])) as any
+const PUBLISHED = '2026-12-22T20:34:56.000Z'
+const from = (day: string) => ({ headers: { 'last-modified': new Date(day).toUTCString() } })
+const published = (sitting = real.sitting, former = real.former, day = PUBLISHED): typeof fetch => (async (url: any) =>
+  Response.json(String(url).endsWith('legislators-current.json') ? [...sitting, ...Array(500).fill(nobody)] : [...former, ...Array(12_000).fill(nobody)], from(day))) as any
 
 const person = (id: string, terms: any[], sitting = true): ListMember => ({
   id, name: id, sitting,
@@ -29,32 +32,31 @@ const row = (bioguide_id: string, congress: number, over: Partial<TermRow> = {})
   ({ bioguide_id, congress, chamber: 'house', state: 'OH', district: '3', party: 'D', term_start: firstDay(congress), term_end: null, source: `congress_gov+${LIST}`, ...over })
 
 const withoutTime = (rows: any[]) => rows.map(({ updated_at, created_at, ...rest }) => rest)
-const writes = (d: TestDatabase) => d.sent.filter((s) => s.method !== 'GET')
-const PGlite = await findPGlite()
-const postgres = PGlite && await startPostgres(PGlite)
+const writes = (d: TestDatabase) => d.sent.filter((s) => !s.startsWith('GET'))
+let postgres: PGlite
+beforeAll(async () => { postgres = await startPostgres() }, 60_000)
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
-afterAll(() => postgres?.close())
+afterAll(() => postgres.close())
 beforeEach(() => { vi.spyOn(console, 'log').mockImplementation(() => {}); vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 
-describe.each([
-  ['plain rows', true, plainRows],
-  ['a real Postgres with our own trigger', Boolean(postgres), (seed: any) => realPostgres(postgres, seed)],
-] as const)('member terms on %s', { timeout: 60_000 }, (_name, installed, open) => {
+describe('member terms on a real Postgres with our own trigger', { timeout: 60_000 }, () => {
   let d: TestDatabase
-  const start = async (terms: TermRow[], politicians: any[] = real.politicians) => { d = await open({ terms, politicians }); return d }
+  const start = async (terms: TermRow[], politicians: any[] = real.politicians) => { d = await seeded(postgres, { terms, politicians }); return d }
   const termsOf = async (id: string) => (await d.rows('member_congress_terms')).filter((r) => r.bioguide_id === id)
     .sort((a, b) => a.term_start.localeCompare(b.term_start))
     .map((r) => [r.congress, r.chamber, r.term_start, r.term_end])
   const fill = async (now = CHRISTMAS, list = published()) => {
-    const people = await readList(list)
+    const { people, published: day } = await readList(list)
     const plan = planTerms(people, await readTerms(d.db, 1), 93, now)
     expect(reasonToStop(plan, { nightly: false, now })).toBeNull()
-    await writePlan(d.db, plan)
+    // What the file of the first fill does.
+    if (changesIn(plan)) expect((await postgres.query('SELECT write_member_terms($1::jsonb) AS n', [JSON.stringify(planForDatabase(plan, day))])).rows).toEqual([{ n: changesIn(plan) }])
     return plan
   }
+  const stored = () => d.rows('member_congress_terms')
 
-  it.runIf(installed)('fills in when everybody started and left, and leaves `politicians` as it was', async () => {
+  it('fills in when everybody started and left, and leaves `politicians` as it was', async () => {
     await start(STORED)
     const before = await d.rows('politicians')
     const plan = await fill()
@@ -90,10 +92,10 @@ describe.each([
     expect(rows).toHaveLength(STORED.length + plan.added.length)
 
     expect(withoutTime(await d.rows('politicians'))).toEqual(withoutTime(before))
-    expect(d.sent.some((s) => s.method === 'DELETE')).toBe(false)
+    expect(writes(d)).toEqual([])
   })
 
-  it.runIf(installed)('changes nothing the second time, by hand or at night', async () => {
+  it('changes nothing the second time, by hand or at night', async () => {
     await start(STORED)
     await fill()
     const after = await d.rows('member_congress_terms')
@@ -104,7 +106,7 @@ describe.each([
     expect(await d.rows('member_congress_terms')).toEqual(after)
   })
 
-  it.runIf(installed)('writes nothing at night until the first fill has run', async () => {
+  it('writes nothing at night until the first fill has run', async () => {
     await start(STORED)
     const list = vi.fn(published())
     expect(await syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: list })).toBeNull()
@@ -113,7 +115,7 @@ describe.each([
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('the first fill has not run yet'))
   })
 
-  it.runIf(installed)('follows the list at night: joined, left, corrected, taken back', async () => {
+  it('follows the list at night: joined, left, corrected, taken back', async () => {
     const politicians = ['J000001', 'L000001', 'S000001', 'R000001', 'W000001', 'H000001'].map((id) => ({ id, name: id, chamber: 'house', state: 'OH', district: null, party: 'Democrat', photo_url: null }))
     await start([
       row('L000001', 119), // left
@@ -144,32 +146,82 @@ describe.each([
     expect(withoutTime(await d.rows('politicians'))).toEqual(withoutTime(politicians.sort((a, b) => a.id.localeCompare(b.id))))
   })
 
-  it.runIf(installed)('puts `politicians` right on the next run when it was stopped halfway', async () => {
-    await start([row('A000001', 119)], [{ id: 'B000001', name: 'B', chamber: 'senate', state: 'OH', district: null, party: 'Republican', photo_url: null }])
-    const people = [person('A000001', [['house', '2025-01-03', '2027-01-03']]), person('B000001', [['house', '2026-12-20', '2027-01-03', 'OH', '7', 'Republican']])]
-    // The machine goes away right after the new row is in.
-    let gone = false
-    d.before = (request) => {
-      if (gone) throw new Error('the machine is gone')
-      if (request.method === 'POST') setTimeout(() => { gone = true }, 0)
-      if (request.method === 'GET' && request.table === 'politicians' && d.sent.some((s) => s.method === 'POST')) { gone = true; throw new Error('the machine is gone') }
-    }
-    await expect(writePlan(d.db, planTerms(people, await readTerms(d.db, 118), 118, CHRISTMAS))).rejects.toThrow()
-    // The trigger has copied the letter and the district.
-    expect((await d.rows('politicians'))[0]).toMatchObject({ party: 'R', district: '7' })
+  it('writes everything or nothing: a night that fails anywhere leaves no trace', async () => {
+    await start(STORED)
+    await fill()
+    const list = published([...real.sitting, { id: { bioguide: 'Z000001' }, name: {}, terms: [{ type: 'rep', start: '2026-12-23', end: '2027-01-03', state: 'OH', district: 3, party: 'Democrat' }] }].map((p: any) => (
+      p.id.bioguide === 'N000147' ? { ...p, terms: [...p.terms.slice(0, -1), { ...p.terms.at(-1), start: '2025-02-04' }] } : p)))
+    const before = [await stored(), await d.rows('politicians'), await d.rows('etl_metadata')]
+    // The last thing it writes is the new row.
+    await postgres.exec(`CREATE FUNCTION stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the machine is gone'; END $$;
+      CREATE TRIGGER stop BEFORE INSERT ON member_congress_terms FOR EACH ROW EXECUTE FUNCTION stop();`)
+    await expect(syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: list })).rejects.toThrow('nothing written: the machine is gone')
+    expect([await stored(), await d.rows('politicians'), await d.rows('etl_metadata')]).toEqual(before)
+    await postgres.exec('DROP TRIGGER stop ON member_congress_terms; DROP FUNCTION stop();')
 
-    d.before = () => {}
-    gone = false
-    await writePlan(d.db, planTerms(people, await readTerms(d.db, 118), 118, CHRISTMAS))
-    expect((await d.rows('politicians'))[0]).toMatchObject({ party: 'Republican', district: null })
+    expect(changesIn((await syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: list }))!)).toBe(2)
+    expect(await d.rows('politicians')).toEqual(before[1])
   })
 
-  it.runIf(installed)('goes through a new Congress without calling anybody the wrong thing', async () => {
+  it('refuses a copy of the list older than the one written last', async () => {
+    await start(STORED)
+    await fill()
+    const before = await stored()
+    // Lindsey Graham still sits in it.
+    const graham = real.former.find((p: any) => p.id.bioguide === 'G000359')
+    const old = [[...real.sitting, { ...graham, terms: [...graham.terms.slice(0, -1), { ...graham.terms.at(-1), end: '2027-01-03' }] }], real.former.filter((p: any) => p !== graham)] as const
+    await expect(syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: published(old[0], old[1], '2026-07-01') })).rejects.toThrow(/^nothing written: This list is from 2026-07-01.* older than the one of 2026-12-22/)
+    expect(await stored()).toEqual(before)
+    // A newer list that says so is a correction.
+    expect(changesIn((await syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: published(old[0], old[1], '2026-12-24') }))!)).toBe(1)
+    expect((await termsOf('G000359')).at(-1)).toEqual([119, 'senate', '2025-01-03', null])
+  })
+
+  it('stops when another run was here since the rows were read', async () => {
+    await start([row('A000001', 119), row('B000001', 119)], [])
+    const plan = (end: string) => planTerms([person('A000001', [['house', '2025-01-03', end]], false), person('B000001', [['house', '2025-01-03', '2027-01-03']])], [row('A000001', 119), row('B000001', 119)], 118, CHRISTMAS)
+    const [older, newer] = [plan('2026-12-20'), plan('2026-12-21')]
+    const write = (p: any) => postgres.query('SELECT write_member_terms($1::jsonb)', [JSON.stringify(planForDatabase(p, PUBLISHED))])
+    await write(newer)
+    await expect(write(older)).rejects.toThrow('0 of 1 rows are still as they were read. Nothing was changed.')
+    expect(await termsOf('A000001')).toEqual([[119, 'house', '2025-01-03', '2026-12-21']])
+  })
+
+  it('may be called by the nightly run only, and every other writer still has the trigger', async () => {
+    await start([row('A000001', 119, { term_end: null })], [{ id: 'A000001', name: 'A', chamber: 'house', state: 'OH', district: null, party: 'Democrat', photo_url: null }])
+    for (const [role, allowed] of [['anon', false], ['authenticated', false], ['service_role', true]] as const) {
+      const outcome = await postgres.query('SELECT has_function_privilege($1, $2, $3) AS may', [role, 'write_member_terms(jsonb)', 'EXECUTE'])
+      expect(outcome.rows).toEqual([{ may: allowed }])
+    }
+    await postgres.exec("UPDATE member_congress_terms SET district = '7'")
+    expect((await d.rows('politicians'))[0]).toMatchObject({ party: 'D', district: '7' })
+  })
+
+  it('is taken back whole, also after nights in which entries went and came back', async () => {
+    await start(STORED)
+    const before = [withoutTime(await stored()), await d.rows('politicians'), await d.rows('etl_metadata')]
+    await fill()
+    // Kevin Hern's Senate term is missing one night and back the next, and somebody new comes.
+    const hern = real.sitting.find((p: any) => p.id.bioguide === 'H001082')
+    const others = real.sitting.filter((p: any) => p !== hern)
+    await syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: published([...others, { ...hern, terms: hern.terms.filter((t: any) => t.type === 'rep') }], real.former, '2026-12-23') })
+    expect((await stored()).filter((r) => r.source === 'withdrawn')).toHaveLength(1)
+    const newcomer = { id: { bioguide: 'Z000001' }, name: {}, terms: [{ type: 'rep', start: '2026-12-23', end: '2027-01-03', state: 'OH', district: 3, party: 'Democrat' }] }
+    await syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: published([...real.sitting, newcomer], real.former, '2026-12-24') })
+
+    await postgres.exec(UNDO_SQL)
+    expect([withoutTime(await stored()), await d.rows('politicians'), await d.rows('etl_metadata')]).toEqual(before)
+    // The nightly run leaves it alone again, and a second undo says so.
+    expect(await syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: published() })).toBeNull()
+    await expect(postgres.exec(UNDO_SQL)).rejects.toThrow('The first fill has not run. Nothing was changed.')
+  })
+
+  it('goes through a new Congress without calling anybody the wrong thing', async () => {
     const [cantwell, norton, husted] = ['C000127', 'N000147', 'H001104']
     await start(STORED)
     await fill()
     const before = await d.rows('politicians')
-    const night = (time: string, list = published()) => syncMemberTerms(d.db, { now: new Date(time), fetchList: list })
+    const night = (time: string, list = published(real.sitting, real.former, time)) => syncMemberTerms(d.db, { now: new Date(time), fetchList: list })
     const last = async (id: string, n = 1) => (await termsOf(id)).slice(-n)
 
     // The night before: the old Congress still sits.
@@ -190,6 +242,7 @@ describe.each([
     const next = published(
       [...real.sitting.filter((p: any) => ![norton, 'T000468'].includes(p.id.bioguide)), { ...titus, terms: [...titus.terms, { ...titus.terms.at(-1), start: '2027-01-03', end: '2029-01-03' }] }],
       [...real.former, entry(norton)],
+      '2027-01-04T03:22:00Z',
     )
     await night('2027-01-04T11:00:00Z', next)
     expect(await last(norton)).toEqual([[119, 'house', '2025-01-03', '2027-01-03']])
@@ -204,7 +257,7 @@ describe('the brakes', () => {
 
   it('writes nothing when the list cannot be read, is too short or contradicts itself', async () => {
     vi.useFakeTimers()
-    const d = await plainRows({ terms: [row('A000001', 119)], politicians: [] })
+    const d = await seeded(postgres, { terms: [row('A000001', 119)], politicians: [] })
     const reading = async (list: any) => {
       const outcome = syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: list }).then(() => 'wrote', (e) => e.message)
       await vi.advanceTimersByTimeAsync(10_000)
@@ -212,10 +265,11 @@ describe('the brakes', () => {
     }
     expect(await reading(async () => new Response('gone', { status: 503 }))).toContain('legislators-current.json: HTTP 503')
     expect(await reading(async () => { throw new Error('no network') })).toContain('no network')
-    expect(await reading(async () => new Response('<html>'))).toMatch(/JSON|token/i)
-    expect(await reading(async () => Response.json({ message: 'moved' }))).toContain('holds no list of people')
-    expect(await reading(async (url: string) => Response.json(Array(url.includes('current') ? 480 : 12_300).fill(nobody)))).toContain('holds 480 people, expected at least 500')
-    expect(await reading(async (url: string) => Response.json(Array(url.includes('current') ? 537 : 9_000).fill(nobody)))).toContain('expected at least 12000')
+    expect(await reading(async () => new Response('<html>', from(PUBLISHED)))).toMatch(/JSON|token/i)
+    expect(await reading(async () => Response.json({ message: 'moved' }, from(PUBLISHED)))).toContain('holds no list of people')
+    expect(await reading(async (url: string) => Response.json(Array(url.includes('current') ? 480 : 12_300).fill(nobody), from(PUBLISHED)))).toContain('holds 480 people, expected at least 500')
+    expect(await reading(async (url: string) => Response.json(Array(url.includes('current') ? 537 : 9_000).fill(nobody), from(PUBLISHED)))).toContain('expected at least 12000')
+    expect(await reading(async () => Response.json(Array(12_300).fill(nobody)))).toContain('does not say when it was published')
     expect(await reading(published(real.sitting, [...real.former, real.sitting[0]]))).toContain('both as sitting and as former')
     const broken = { ...real.sitting[0], terms: [{ type: 'sen', start: '2025-01-03', end: 'soon', state: 'WA' }] }
     expect(await reading(published([broken]))).toContain('a term it cannot mean for C000127')
@@ -231,7 +285,7 @@ describe('the brakes', () => {
     expect(reasonToStop(plan(40), { nightly: false, now: CHRISTMAS })).toBeNull()
     expect(reasonToStop(plan(41), { nightly: false, now: CHRISTMAS })).toContain('41 members')
 
-    const d = await plainRows({ terms: [...rowsFor(left(30)), row('A000001', 119)], politicians: [] })
+    const d = await seeded(postgres, { terms: [...rowsFor(left(30)), row('A000001', 119)], politicians: [] })
     const former = left(30).map((p) => ({ id: { bioguide: p.id }, name: {}, terms: [{ type: 'rep', start: '2025-01-03', end: '2026-12-20', state: 'OH', district: 3, party: 'Democrat' }] }))
     await expect(syncMemberTerms(d.db, { now: CHRISTMAS, fetchList: published([], former) })).rejects.toThrow('nothing written: it would end the terms of 30 members')
     expect(writes(d)).toEqual([])
@@ -246,6 +300,25 @@ describe('the brakes', () => {
     // Everybody going on is not leaving, however many they are.
     const stay = crowd(440, [['house', '2025-01-03', '2027-01-03'], ['house', '2027-01-03', '2029-01-03']])
     expect(reasonToStop(planTerms(stay, rowsFor(stay), 119, now), { nightly: true, now })).toBeNull()
+  })
+
+  it('goes on after a night that was cut off between those who come and those who go', () => {
+    // 440 stay and have their new rows, 95 leave. Nobody was closed yet.
+    const now = new Date('2027-01-05T11:00:00Z')
+    const stay = crowd(440, [['house', '2025-01-03', '2027-01-03'], ['house', '2027-01-03', '2029-01-03']])
+    const stored = [...rowsFor(stay), ...rowsFor(stay, 120)]
+    const plan = planTerms(stay, stored, 119, now)
+    expect(plan.dated).toHaveLength(440)
+    expect(reasonToStop(plan, { nightly: true, now })).toBeNull()
+  })
+
+  it('stops when many who left would serve again, or many who sit are not on the list', () => {
+    const back = (n: number) => { const people = crowd(n, [['house', '2025-01-03', '2027-01-03']]); return planTerms(people, people.map((p) => row(p.id, 119, { term_end: '2026-07-11' })), 118, CHRISTMAS) }
+    expect(reasonToStop(back(2), { nightly: true, now: CHRISTMAS })).toBeNull()
+    for (const nightly of [true, false]) expect(reasonToStop(back(3), { nightly, now: CHRISTMAS })).toContain('would have 3 members serve again after the day they left')
+    const gone = (n: number) => planTerms([], rowsFor(crowd(n, [])), 118, CHRISTMAS)
+    expect(reasonToStop(gone(5), { nightly: true, now: CHRISTMAS })).toBeNull()
+    for (const nightly of [true, false]) expect(reasonToStop(gone(6), { nightly, now: CHRISTMAS })).toContain('does not know 6 members of Congress 119')
   })
 
   it('stops a night that would rewrite the table outside a new Congress', () => {
@@ -280,7 +353,7 @@ describe('reading the list', () => {
 
   it('drops its own corrections once the list has the right day', async () => {
     const murkowski = real.sitting.find((p: any) => p.id.bioguide === 'M001153')
-    const first = async (start: string) => (await readList(published([{ ...murkowski, terms: [{ ...murkowski.terms[0], start }, ...murkowski.terms.slice(1)] }]))).find((p) => p.id === 'M001153')!.terms[0].start
+    const first = async (start: string) => (await readList(published([{ ...murkowski, terms: [{ ...murkowski.terms[0], start }, ...murkowski.terms.slice(1)] }]))).people.find((p) => p.id === 'M001153')!.terms[0].start
     expect(await first('2003-01-07')).toBe('2002-12-20')
     expect(await first('2002-12-21')).toBe('2002-12-21')
   })
@@ -301,7 +374,7 @@ describe('reading the list', () => {
 
 describe('the look before the first fill', () => {
   it('prints every kind of change with its count and examples, and who is not on the list', async () => {
-    const people = await readList(published())
+    const { people } = await readList(published())
     const plan = planTerms(people, STORED, 93, CHRISTMAS)
     const text = reportPlan(plan, people)
     expect(text).toContain('G000359 119 senate, Lindsey Graham: 2025-01-03 to now -> 2025-01-03 to 2026-07-11')

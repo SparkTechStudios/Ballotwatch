@@ -75,6 +75,9 @@ function fullYears(spells, today) {
  * @param {Array<object>} rows one member's member_congress_terms rows: congress,
  *   chamber, state, district, party, term_start, term_end, source
  * @param {Date} now
+ * @param {string | null} lastVote the day of the newest roll call that lists
+ *   them. More than a month after the last day we know, it says that they are
+ *   back and the list does not have it yet: then nobody can say "former".
  * @returns {{
  *   status: 'serving' | 'left' | 'unknown',
  *   since: string | null,      first day of the service without a break that runs now, or ran last
@@ -87,7 +90,7 @@ function fullYears(spells, today) {
  *   awaiting: number | null,   that Congress, while the list does not say yet whether they are in it
  * }}
  */
-export function memberService(rows, now = new Date()) {
+export function memberService(rows, now = new Date(), lastVote = null) {
   const seated = getSeatedCongress(now)
   const today = washingtonDate(now)
   const terms = (rows || [])
@@ -111,7 +114,9 @@ export function memberService(rows, now = new Date()) {
   // whether the member stayed. An older one is a leftover and says nothing.
   const open = terms.filter((t) => !t.end && (!lastEnded || t.congress >= lastEnded.congress)).at(-1)
 
-  if (!holding && (open || !lastEnded)) {
+  const isBack = Boolean(lastEnded && dateOnly(lastVote) && daysBetween(lastEnded.end, dateOnly(lastVote)) > SAME_SERVICE_DAYS)
+
+  if (!holding && (open || !lastEnded || isBack)) {
     return {
       status: 'unknown',
       since: null,

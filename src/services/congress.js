@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { listWait, openMemberList, putRight } from './memberList'
+import { isOver, listWait, openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { getLatestBillCongress } from './billsDb'
@@ -545,7 +545,9 @@ export const getAllCurrentMembers = async (onBatch) => {
       })
     }
 
-    const allMembers = normalizeMemberBatch(await putRight({ congress, services, members: listed }), congress)
+    const inOffice = await putRight({ congress, services, members: listed })
+    if (isOver(congress)) return getAllCurrentMembers(onBatch)
+    const allMembers = normalizeMemberBatch(inOffice, congress)
     console.log(`[Congress API] Total members processed: ${allMembers.length}`)
     if (onBatch) onBatch([...allMembers], true)
     return allMembers

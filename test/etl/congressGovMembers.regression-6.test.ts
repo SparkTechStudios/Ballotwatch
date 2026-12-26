@@ -1,6 +1,7 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchMembersForCongress, loadMemberCongressTerms } from '../../etl/sources/congressGovMembers'
-import { plainRows } from './termsDatabase'
+import { seeded, startPostgres } from './termsDatabase'
 
 // Regression: ISSUE-006 — the historical importer selected the first chamber
 // in a member's full career, labeling Sanders's Senate years as House service
@@ -75,7 +76,7 @@ describe('Congress.gov historical chamber regression', () => {
 describe('loading members of a Congress a second time', () => {
   it('adds only the members who have no row in that Congress', async () => {
     const left = { bioguide_id: 'H001104', congress: 119, chamber: 'senate', state: 'OH', district: null, party: 'R', term_start: '2025-01-21', term_end: '2026-12-15', source: 'congress_gov+congress_legislators' }
-    const d = await plainRows({ terms: [left], politicians: [] })
+    const d = await seeded(await startPostgres(), { terms: [left], politicians: [] })
     const fresh = (bioguide_id: string) => ({ bioguide_id, congress: 119, term_start: '2025-01-03', chamber: 'senate' as const, state: 'OH', district: null, party: 'R', caucus: null, term_end: null, reason_for_end: null, source: 'congress_gov' })
 
     expect(await loadMemberCongressTerms(d.db, [fresh('H001104'), fresh('M001242')])).toBe(2)

@@ -177,6 +177,23 @@ describe('while nobody can say', () => {
     expect((await surfaces(PEOPLE.graham, '2027-01-03T17:00:00Z')).kicker).toBe('Former U.S. Senator for South Carolina')
   })
 
+  it('somebody who is back, and votes before the list has them, is not called former', async () => {
+    vi.setSystemTime(new Date(TODAY))
+    const back = { ...PEOPLE.titus, rows: PEOPLE.titus.rows.filter((r) => r.congress < 119).map((r) => ({ ...r, term_end: r.term_end ?? '2025-01-03' })) }
+    const read = async (voted_at) => {
+      seed(back)
+      db.responses.votes = { count: 1, data: [{ roll_call_id: 'house-119-2-300', position: 'Yea', voted_at, source_url: null, bill_id: null, bills: null }] }
+      db.responses.roll_calls = { data: [] }
+      db.responses.roll_call_stats = { data: [] }
+      const member = await getMemberPage(back.id)
+      const record = await getRecordPage(back.id)
+      return [renderPage(shell, member), renderMarkdown(member), renderPage(shell, record), renderMarkdown(record)]
+    }
+    for (const out of await read('2026-12-12')) expect(out).not.toMatch(/Former|Served from/)
+    // With votes from their last term only, they left.
+    expect((await read('2024-12-20'))[0]).toContain('Former U.S. Representative')
+  })
+
   it('rows without checked dates get no claim and no note', async () => {
     const s = await surfaces({ ...PEOPLE.norton, rows: PEOPLE.norton.rows.map((r) => ({ ...r, term_end: null, source: 'congress_gov' })) })
     expect(s.kicker).toBe('U.S. House, the District of Columbia')

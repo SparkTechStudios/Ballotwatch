@@ -131,7 +131,7 @@ function AllPoliticians() {
   const [stateFilter, setStateFilter] = useState('all')
   const [chip, setChip] = useState('all') // all | leadership | house | senate
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const termStarted = useTermStarted() // the leaders change with the Congress, also on a page left open
+  const termStarted = useTermStarted() // members and leaders change with the Congress, also on a page left open
 
   useEffect(() => {
     const fetchMembers = async () => {
@@ -161,7 +161,7 @@ function AllPoliticians() {
       }
     }
     fetchMembers()
-  }, [])
+  }, [termStarted])
 
   // Voting-seat composition excludes non-voting delegates while the roster
   // retains them as searchable public officials.

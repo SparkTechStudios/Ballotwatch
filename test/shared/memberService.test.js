@@ -38,6 +38,19 @@ describe('who serves, since when and until when', () => {
     expect(memberService(undefined).status).toBe('unknown')
   })
 
+  // A member who comes back votes before the public list has them.
+  it('calls nobody former who has voted more than a month after their last day', () => {
+    const left = [{ congress: 118, chamber: 'house', state: 'NV', district: '4', party: 'R', term_start: '2023-01-03', term_end: '2025-01-03', source: 'congress_legislators' }]
+    const now = new Date('2026-12-25T15:00:00Z')
+    const status = (lastVote) => memberService(left, now, lastVote).status
+    expect(['2024-12-20', '2025-01-03', '2025-02-03', null, undefined, ''].map(status)).toEqual(Array(6).fill('left'))
+    expect(['2025-02-04', '2026-12-12', '2026-12-12T15:00:00Z'].map(status)).toEqual(Array(3).fill('unknown'))
+    expect(serviceSentence(memberService(left, now, '2026-12-12'))).toBe('')
+    // It says nothing about somebody the list has.
+    const serving = [...left, { ...left[0], congress: 119, term_start: '2026-12-01', term_end: null }]
+    expect(memberService(serving, now, '2026-12-12')).toMatchObject({ status: 'serving', since: '2026-12-01' })
+  })
+
   it('never says why somebody left', () => {
     for (const { now, rows } of cases) {
       expect(serviceSentence(memberService(rows, new Date(now)))).not.toMatch(/resign|died|death|defeat|retire|former/i)

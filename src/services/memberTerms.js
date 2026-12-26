@@ -67,20 +67,23 @@ export async function getAllTermsForMember(bioguideId) {
  * service. For the members named in `ids`, or for everybody with a term in the
  * Congress that sits now or the one before it.
  *
- * Empty when the table cannot be read: then nobody can say who left.
+ * Read twice before giving up. Then it is empty and `unread` is true: nobody
+ * can say who left.
  *
  * @returns {Promise<Map<string, Object>>}
  */
 export async function getServices(ids = null) {
   const terms = () => supabase.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`)
   const seated = getSeatedCongress()
-  const answers = await Promise.all(ids
+  const ask = () => Promise.all(ids
     ? [terms().in('bioguide_id', ids).order('congress', { ascending: false })]
     : [seated - 1, seated].map((congress) => terms().eq('congress', congress)))
-  const failed = answers.find(({ error }) => error)
-  if (failed) {
-    console.warn('[memberTerms] getServices failed', failed.error.message)
-    return new Map()
+  const failedIn = (answers) => answers.find(({ error }) => error)
+  let answers = await ask()
+  if (failedIn(answers)) answers = await ask()
+  if (failedIn(answers)) {
+    console.warn('[memberTerms] getServices failed', failedIn(answers).error.message)
+    return Object.assign(new Map(), { unread: true })
   }
   const rows = new Map()
   for (const row of answers.flatMap(({ data }) => data ?? [])) {

@@ -299,6 +299,29 @@ describe('getRoster: the dates say who left, the roll calls check the rest', () 
     expect((await serving())[1].Johnson).toBe(expected)
   })
 
+  it('finds somebody who is back on the newest roll call before the list has them, in the chamber that voted', async () => {
+    day('2026-12-25T15:00:00Z')
+    const rows = [...DATES.filter((r) => r.bioguide_id !== 'J000299'), { ...row('J000299', 118, 'senate', 'LA', null, '2023-01-03', '2025-01-03') }]
+    seed({ rows, calls: { ...DECEMBER, 'house-119-': ['J000299', ...DECEMBER['house-119-']] } })
+    const [roster, who] = await serving()
+    expect(who.Johnson).toBe(true)
+    expect(roster.byId.get('J000299').chamber).toBe('house')
+  })
+
+  // Matt Gaetz was elected to the 119th and never sat in it. Congress.gov has a row for him.
+  it('does not take a row nobody checked for a seat, once the others are checked', async () => {
+    day('2026-12-25T15:00:00Z')
+    const unchecked = { ...old('T000468', 'house', 'NV', '1'), source: 'congress_gov' }
+    // No complete roll call of the House: only the rows can say.
+    const calls = { 'senate-119-': DECEMBER['senate-119-'] }
+    seed({ rows: DATES.map((r) => (r.bioguide_id === 'T000468' ? unchecked : r)), calls })
+    expect((await serving())[1]).toMatchObject({ Titus: false, Johnson: true })
+    // Before anybody's dates were checked the rows are all there is.
+    _resetRosterCache()
+    seed({ rows: DATES.map((r) => ({ ...r, source: 'congress_gov' })), calls })
+    expect((await serving())[1]).toMatchObject({ Titus: true, Johnson: true })
+  })
+
   it('at noon on January 3 says nobody serves and nobody left, except who had left before', async () => {
     day('2027-01-03T17:00:00Z')
     seed({ calls: DECEMBER })

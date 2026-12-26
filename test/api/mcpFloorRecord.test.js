@@ -171,8 +171,8 @@ describe('get_member_record', () => {
     expect(await getMemberRecord({ bioguide_id: 'P000197' })).toMatchObject({ serving: true, serving_since: null, served_until: null, service: null })
 
     roster.getRoster.mockResolvedValue({ byId: new Map([['P000197', { id: 'P000197', serving: false }]]) })
-    db.responses.member_congress_terms = { data: [{ ...row, term_end: '2026-03-04' }] }
-    expect(await getMemberRecord({ bioguide_id: 'P000197' })).toMatchObject({ serving: false, serving_since: null, served_until: '2026-03-04', service: 'Served from 2025 to March 4, 2026.' })
+    db.responses.member_congress_terms = { data: [{ ...row, term_end: '2026-09-20' }] }
+    expect(await getMemberRecord({ bioguide_id: 'P000197' })).toMatchObject({ serving: false, serving_since: null, served_until: '2026-09-20', service: 'Served from 2025 to September 20, 2026.' })
   })
 
   it('says a new Senate tie is tied and withholds a named House ballot position', async () => {

@@ -8,6 +8,7 @@ import {
 } from 'react-simple-maps'
 import { getAllCurrentMembers } from '../services/congress'
 import { listNote } from '../services/memberList'
+import { useTermStarted } from '../utils/useTermStarted'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
 import { seatedCongress } from '../../shared/censusVintage.js'
@@ -65,9 +66,12 @@ function DistrictMap() {
   const [zoom, setZoom] = useState(1)
   const [center, setCenter] = useState([-96, 38])
 
+  const termStarted = useTermStarted()
+
+  // Again when the new Congress begins: other members, and other lines.
   useEffect(() => {
     loadMembers()
-  }, [])
+  }, [termStarted])
 
   const loadMembers = async () => {
     try {

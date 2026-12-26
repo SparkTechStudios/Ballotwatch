@@ -41,6 +41,8 @@ import { parseRollCallId, saneTally, tallyFromStats, deriveResult, rollCallPath,
 // @ts-ignore -- untyped JS module
 import { isMissingCandidate, unnamedAbsences } from '../shared/namedBallot.js';
 import { memberService } from '../shared/memberService.js';
+// @ts-ignore -- untyped JS module
+import { getSeatedCongress } from '../shared/congressCalendar.js';
 import {
   OPEN_DATA_TABLES,
   OPEN_DATA_FORMATS,
@@ -402,8 +404,11 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
     log(`member_terms: ${w.all.rows}`);
   }
 
-  // 2. members. Who serves is decided by the rule every page uses.
+  // 2. members. Who serves is decided by the rule every page uses. From
+  // midnight UTC until noon Eastern on January 3 of an odd year, "the current
+  // Congress" of these files has not begun: nobody serves in it yet.
   {
+    const begun = getSeatedCongress(now) >= currentCongress(now);
     const w = new ScopedWriters(outDir, 'members', congress);
     for await (const page of paginate(client, 'politicians', 'id, name, chamber, state, district, party, photo_url', { orderBy: ['id'], pageSize })) {
       for (const p of page) {
@@ -418,8 +423,8 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
           district: emptyToNull(term ? term.district : p.district),
           party: term?.party ?? p.party,
           caucus: emptyToNull(term?.caucus),
-          serving_current_congress: status === 'unknown' ? null : status === 'serving',
-          current_term_start: term && status === 'serving' ? dateOnly(term.term_start) : null,
+          serving_current_congress: status === 'unknown' || !begun ? null : status === 'serving',
+          current_term_start: term && begun && status === 'serving' ? dateOnly(term.term_start) : null,
           photo_url: emptyToNull(p.photo_url),
           profile_url: `${SITE_ORIGIN}/politician/${id}`,
           source_url: `https://www.congress.gov/member/${id}`,

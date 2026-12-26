@@ -43,5 +43,6 @@ dist-data/
 speaker-repair-*.sql
 speaker-undo-*.sql
 
-# The table as it was before the first fill (etl/memberTerms.ts --write)
-member-terms-backup-*.json
+# Files written by etl/memberTerms.ts --sql
+member-terms-*.sql
+member-terms-*.json

@@ -182,7 +182,7 @@ export function chamberVotesUrl(chamber) {
 export function shapeMemberRecord({ member, terms = [], stats = null, votes = [], voteCount = null, rollCalls = [], rollCallStats = [], updatedAt = null, now = new Date() }) {
   if (!member) return null
   const id = String(member.id).toUpperCase()
-  const { seat, ...service } = memberService(terms, now)
+  const { seat, ...service } = memberService(terms, now, votes?.[0]?.voted_at)
   const { chamber, state, district } = seatOf(member, { ...service, seat })
   const rcById = new Map((rollCalls || []).map((r) => [r.id, r]))
   const statsById = new Map((rollCallStats || []).map((r) => [r.roll_call_id, r]))

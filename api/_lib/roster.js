@@ -20,7 +20,7 @@ import { parseRollCallId } from './rollCallResult.js'
 import { MAX_ROLL_CALL_ROWS } from './site.js'
 import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
-import { memberService, TERM_COLUMNS } from '../../shared/memberService.js'
+import { memberService, TERM_COLUMNS, TERMS_LIST } from '../../shared/memberService.js'
 import { STATE_NAMES, toStateAbbr } from '../../src/utils/states.js'
 
 const TTL_MS = 10 * 60 * 1000
@@ -200,17 +200,21 @@ async function loadRoster(congress, { fallBack = true, now = new Date() } = {}) 
 
   const open = []
   const dated = new Set()   // the ones among them whose dates say they serve
+  // A row nobody checked says nothing about who serves, once others are checked.
+  const checked = held.some((t) => String(t.source ?? '').includes(TERMS_LIST))
+  const newestList = (id) => ['house', 'senate'].filter((c) => !carried[c] && seated[c]?.ids.has(id)).map((c) => ({ chamber: c, asOf: seated[c].asOf })).at(0)
   const members = [...rows.values()].map((p) => {
-    const service = memberService(datesById.get(p.id), now)
+    const onList = newestList(p.id)
+    const service = memberService(datesById.get(p.id), now, onList?.asOf)
     const known = service.status !== 'unknown'
     const term = (known ? service.seat : termById.get(p.id)) || null
-    const chamber = (known ? term.chamber : p.chamber || term?.chamber) || null
+    const chamber = (known ? term.chamber : onList?.chamber || p.chamber || term?.chamber) || null
     const state = (known ? term.state : p.state || term?.state) || null
     const delegate = chamber === 'house' && isDelegateJurisdiction(state)
     const list = delegate ? null : seated[chamber]
     // Voting seats follow the newest roll call; when it cannot say, and for
     // delegates, holding a term in this Congress is the fallback.
-    const listed = list ? list.ids.has(p.id) : holdsTerm.has(p.id)
+    const listed = list ? list.ids.has(p.id) : holdsTerm.has(p.id) && (known || !checked)
     // Only a roll call of the Congress that sits now says who sits in it, and
     // only about members who were in when it was held.
     const current = list && !carried[chamber] && congress === service.seated

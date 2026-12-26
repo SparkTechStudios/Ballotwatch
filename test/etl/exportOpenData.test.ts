@@ -347,6 +347,11 @@ describe('exportOpenData', () => {
       ['S000001', true, '2026-02-02', '12', 'D'],
       ['U000001', null, null, '12', 'D'],
     ])
+    // The files are of "the current Congress" and that turns at midnight, UTC:
+    // until noon Eastern the old members sit, and nobody serves in the new one.
+    for (const early of ['2027-01-03T00:30:00Z', '2027-01-03T16:59:00Z']) {
+      expect((await members(early)).map((m) => m.slice(0, 3))).toEqual([['L000001', null, null], ['S000001', null, null], ['U000001', null, null]])
+    }
     // After noon on January 3 nobody knows yet who was sworn in.
     expect(await members('2027-01-03T18:00:00Z')).toEqual([
       ['L000001', false, null, '12', 'D'],

@@ -16,14 +16,19 @@
  *               (shared/memberService.js).
  *
  * The nightly run (etl/run.ts) looks at the Congress that sits and the one
- * before it. The first fill is this file, run by hand:
+ * before it. The first fill is this file, run by hand. It only reads:
  *
- *   npx tsx --env-file=.env etl/memberTerms.ts            # look: counts and examples, writes nothing
- *   npx tsx --env-file=.env etl/memberTerms.ts --write    # save the table to a file, then write
+ *   npx tsx --env-file=.env etl/memberTerms.ts          # look: counts and examples
+ *   npx tsx --env-file=.env etl/memberTerms.ts --sql    # and write three files here: the fill, its undo, the table as it was
+ *   supabase db query --linked -f member-terms-fill-….sql
  *
  * Until that fill has run, the nightly run writes nothing.
  *
- * It never deletes a row, and a row the list does not know keeps its dates.
+ * What has to change goes to the database as one plan, and the function
+ * write_member_terms (migration 20261227100000) applies it whole or not at all.
+ * It refuses a list older than the last one written, and rows that somebody
+ * else has changed since they were read. It never deletes a row, and a row the
+ * list does not know keeps its dates.
  *
  * When a new Congress begins (noon Eastern on January 3 of an odd year) every
  * old term is over, and the list can take hours or days to carry the new ones.
@@ -42,7 +47,7 @@ import { getSeatedCongress } from '../shared/congressCalendar.js';
 // @ts-ignore -- untyped JS module
 import { TERMS_LIST, congressFirstDay, washingtonDate } from '../shared/memberService.js';
 import { normalizeParty } from './sources/congressGovMembers.js';
-import { chunk, logger, retry } from './utils.js';
+import { logger, retry } from './utils.js';
 
 type Chamber = 'house' | 'senate';
 
@@ -120,13 +125,24 @@ function toMember(raw: any, sitting: boolean): ListMember | null {
   return { id, name: raw.name?.official_full ?? `${raw.name?.first ?? ''} ${raw.name?.last ?? ''}`.trim(), sitting, terms };
 }
 
+export interface TermsList {
+  people: ListMember[];
+  /** When this copy was published. An old copy would bring back members who left. */
+  published: string;
+}
+
 /** Everybody who served since 1973. Throws when the list cannot be read or is not whole. */
-export async function readList(fetchList: typeof fetch = fetch): Promise<ListMember[]> {
+export async function readList(fetchList: typeof fetch = fetch): Promise<TermsList> {
+  const dates: number[] = [];
   const read = async (file: string, fewest: number) => {
     const people = await retry(async () => {
       const response = await fetchList(`${LIST_URL}/${file}`, { signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
       if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-      return response.json();
+      const date = Date.parse(response.headers.get('last-modified') ?? '');
+      if (!Number.isFinite(date)) throw new Error(`${file} does not say when it was published`);
+      const content = await response.json();
+      dates.push(date);
+      return content;
     });
     if (!Array.isArray(people) || people.length < fewest) {
       throw new Error(`${file} holds ${Array.isArray(people) ? people.length : 'no list of'} people, expected at least ${fewest}`);
@@ -146,7 +162,7 @@ export async function readList(fetchList: typeof fetch = fetch): Promise<ListMem
     if (seen.has(p.id)) throw new Error(`the list has ${p.id} both as sitting and as former`);
     seen.add(p.id);
   }
-  return people;
+  return { people, published: new Date(Math.min(...dates)).toISOString() };
 }
 
 // =============================================================================
@@ -239,6 +255,8 @@ export interface Plan {
   /** Of those, open rows the list once stood behind: its name comes off. */
   withdrawn: Change[];
   same: number;
+  /** The rows as they are once this is written. */
+  after: TermRow[];
 }
 
 const listed = (row: TermRow) => String(row.source ?? '').includes(TERMS_LIST);
@@ -252,7 +270,7 @@ export const changesIn = (plan: Plan) => plan.moved.length + plan.added.length +
 export function planTerms(people: ListMember[], stored: TermRow[], from: number, now: Date): Plan {
   const seated = getSeatedCongress(now);
   const opening = openingDays(people);
-  const plan: Plan = { seated, moved: [], added: [], dated: [], unknown: [], withdrawn: [], same: 0 };
+  const plan: Plan = { seated, moved: [], added: [], dated: [], unknown: [], withdrawn: [], same: 0, after: [] };
 
   const key = (r: { bioguide_id: string; congress: number }) => `${r.bioguide_id} ${r.congress}`;
   const expected = new Map<string, ExpectedRow[]>();
@@ -295,6 +313,8 @@ export function planTerms(people: ListMember[], stored: TermRow[], from: number,
   for (const rows of expected.values()) {
     for (const r of rows) if (!taken.has(r)) plan.added.push({ ...r, source: TERMS_LIST });
   }
+  const sets = new Map([...plan.moved, ...plan.dated, ...plan.withdrawn].map((c) => [c.row, c.set]));
+  plan.after = [...inScope.map((row) => ({ ...row, ...sets.get(row) })), ...plan.added];
   return plan;
 }
 
@@ -308,21 +328,28 @@ export function planTerms(people: ListMember[], stored: TermRow[], from: number,
 const MOST_LEAVING_NIGHTLY = 12;
 const MOST_LEAVING_IN_A_CONGRESS = 40;
 const MOST_LEAVING_AT_THE_TURN = 250;
+// A term the list ended opens again only when it corrects a mistake, and its
+// name comes off a sitting member only when it takes an entry back. Many at
+// once are an old or broken copy.
+const MOST_REOPENED = 2;
+const MOST_UNKNOWN_SITTING = 5;
 // A normal night changes a handful of rows. A new Congress changes them all.
 const MOST_CHANGES_NIGHTLY = 60;
 const NEW_CONGRESS_DAYS = 60;
 
 /** Why this plan cannot be right, or null. A plan with a reason is never written. */
 export function reasonToStop(plan: Plan, { nightly, now }: { nightly: boolean; now: Date }): string | null {
+  const changed = [...plan.moved, ...plan.dated];
   const leftEarly = new Map<number, number>();
   const leftAtTurn = new Map<number, number>();
-  const staysIn = new Set([...plan.added, ...plan.moved.map((c) => ({ ...c.row, ...c.set })), ...plan.dated.map((c) => ({ ...c.row, ...c.set }))]
-    .filter((r) => !r.term_end || r.term_end === congressFirstDay(r.congress + 1)).map((r) => `${r.bioguide_id} ${r.congress}`));
-  for (const { row, set } of [...plan.moved, ...plan.dated]) {
+  for (const { row, set } of changed) {
     if (row.term_end || !set.term_end) continue;
     const turn = set.term_end === congressFirstDay(row.congress + 1);
-    // A move to the other chamber, or on to the next Congress, is not leaving.
-    if (staysIn.has(`${row.bioguide_id} ${turn ? row.congress + 1 : row.congress}`)) continue;
+    // A move to the other chamber, or on to the next Congress, is not leaving,
+    // whether this plan writes the new row or an earlier one did.
+    const goesOn = plan.after.some((r) => r.bioguide_id === row.bioguide_id && r.congress === (turn ? row.congress + 1 : row.congress)
+      && (!r.term_end || r.term_end === congressFirstDay(r.congress + 1)));
+    if (goesOn) continue;
     const count = turn ? leftAtTurn : leftEarly;
     count.set(row.congress, (count.get(row.congress) ?? 0) + 1);
   }
@@ -333,6 +360,10 @@ export function reasonToStop(plan: Plan, { nightly, now }: { nightly: boolean; n
   for (const [congress, n] of leftAtTurn) {
     if (n > MOST_LEAVING_AT_THE_TURN) return `it would have ${n} members leave with Congress ${congress}; more than ${MOST_LEAVING_AT_THE_TURN} is not believable`;
   }
+  const reopened = changed.filter(({ row, set }) => row.term_end && 'term_end' in set && (!set.term_end || set.term_end > row.term_end)).length;
+  if (reopened > MOST_REOPENED) return `it would have ${reopened} members serve again after the day they left; more than ${MOST_REOPENED} is not believable`;
+  const unknown = plan.unknown.filter((r) => r.congress === plan.seated && !r.term_end).length;
+  if (unknown > MOST_UNKNOWN_SITTING) return `it does not know ${unknown} members of Congress ${plan.seated} who have no end; more than ${MOST_UNKNOWN_SITTING} is not believable`;
   const newCongress = days(congressFirstDay(plan.seated), washingtonDate(now)) <= NEW_CONGRESS_DAYS;
   if (nightly && !newCongress && changesIn(plan) > MOST_CHANGES_NIGHTLY) {
     return `it would change ${changesIn(plan)} rows in one night; more than ${MOST_CHANGES_NIGHTLY} needs a look first (npx tsx etl/memberTerms.ts)`;
@@ -346,9 +377,6 @@ export function reasonToStop(plan: Plan, { nightly, now }: { nightly: boolean; n
 
 const TABLE = 'member_congress_terms';
 const PAGE = 1000;
-const IDS_PER_WRITE = 150;
-const MEMBERS_AT_ONCE = 20;
-const WRITES_AT_ONCE = 5;
 
 export async function readTerms(db: SupabaseClient, from: number): Promise<TermRow[]> {
   const rows: TermRow[] = [];
@@ -361,88 +389,44 @@ export async function readTerms(db: SupabaseClient, from: number): Promise<TermR
   }
 }
 
-interface Politician { id: string; party: string; state: string; district: string | null; chamber: string }
-const POLITICIAN_COLUMNS = 'id, party, state, district, chamber';
-const PARTY_WORDS: Record<string, string> = { D: 'Democrat', R: 'Republican', I: 'Independent' };
-
-async function readPoliticians(db: SupabaseClient, ids: string[]): Promise<Politician[]> {
-  const { data, error } = await db.from('politicians').select(POLITICIAN_COLUMNS).in('id', ids);
-  if (error) throw new Error(`politicians: ${error.message}`);
-  return data as Politician[];
+/** The plan as write_member_terms takes it. Rows that change alike share an entry. */
+export function planForDatabase(plan: Plan, published: string) {
+  const alike = new Map<string, { was: Partial<TermRow>; set: Change['set']; ids: string[] }>();
+  for (const { row, set } of [...plan.moved, ...plan.dated, ...plan.withdrawn]) {
+    const { congress, chamber, term_start, term_end, source } = row;
+    const was = { congress, chamber, term_start, term_end: term_end ?? null, source };
+    const key = JSON.stringify([was, set]);
+    const entry = alike.get(key) ?? { was, set, ids: [] as string[] };
+    entry.ids.push(row.bioguide_id);
+    alike.set(key, entry);
+  }
+  return { list_date: published, change: [...alike.values()], add: plan.added };
 }
 
 /**
- * Runs `write` and puts `politicians` back as it was. A row that is added, or
- * whose term_start moves, sets off the trigger sync_politician_on_term_change
- * (migration 009). It copies the member's newest row into `politicians`, where
- * the party is a word and not a letter and the district is empty.
+ * Takes the first fill back, and everything the nightly run added to it: every
+ * row that was there before began on the first day of its Congress and had no
+ * end. After it the nightly run leaves the table alone again.
  */
-async function keepPoliticians(db: SupabaseClient, ids: string[], write: () => Promise<void>): Promise<void> {
-  const before = await readPoliticians(db, ids);
-  const restore = async () => {
-    const after = new Map((await readPoliticians(db, ids)).map((p) => [p.id, p]));
-    const changed = before.filter((p) => JSON.stringify(p) !== JSON.stringify(after.get(p.id)));
-    await each(changed, async ({ id, ...was }) => {
-      const { error } = await db.from('politicians').update(was).eq('id', id);
-      if (error) throw new Error(`politicians ${id}: ${error.message}`);
-    });
-    return changed.length;
-  };
-  try {
-    await write();
-  } finally {
-    if (await restore() && await restore()) throw new Error(`politicians did not go back to what it was for ${ids.join(', ')}`);
-  }
-}
-
-/** A run stopped between a write and its repair leaves one-letter parties behind. */
-async function repairPoliticians(db: SupabaseClient): Promise<void> {
-  const { data, error } = await db.from('politicians').select('id, party').in('party', Object.keys(PARTY_WORDS));
-  if (error) throw new Error(`politicians: ${error.message}`);
-  await each(data as Politician[], async ({ id, party }) => {
-    const { error: failed } = await db.from('politicians').update({ party: PARTY_WORDS[party], district: null }).eq('id', id);
-    if (failed) throw new Error(`politicians ${id}: ${failed.message}`);
-  });
-  if (data.length) logger.info(`Member terms: put the party back in words for ${data.length} rows of politicians an earlier run left behind`);
-}
-
-async function each<T>(items: T[], work: (item: T) => Promise<void>): Promise<void> {
-  for (const group of chunk(items, WRITES_AT_ONCE)) await Promise.all(group.map(work));
-}
-
-/** Writes rows that share a Congress, a start and the new values. Fails unless every one is changed. */
-async function update(db: SupabaseClient, ids: string[], row: TermRow, set: Change['set']): Promise<void> {
-  const { count, error } = await db.from(TABLE)
-    .update({ ...set, updated_at: new Date().toISOString() }, { count: 'exact' })
-    .eq('congress', row.congress).eq('term_start', row.term_start).in('bioguide_id', ids);
-  if (error) throw new Error(`${TABLE}: ${error.message}`);
-  if (count !== ids.length) throw new Error(`${TABLE}: changed ${count} of ${ids.length} rows of Congress ${row.congress}`);
-}
-
-/**
- * Starts first, so that a corrected start is out of the way of a new row; new
- * rows next; end dates last, so that somebody who goes on never looks like
- * somebody who left.
- */
-export async function writePlan(db: SupabaseClient, plan: Plan): Promise<void> {
-  await repairPoliticians(db);
-  for (const group of chunk(plan.moved, MEMBERS_AT_ONCE)) {
-    await keepPoliticians(db, group.map((c) => c.row.bioguide_id), () => each(group, ({ row, set }) => update(db, [row.bioguide_id], row, set)));
-  }
-  for (const group of chunk(plan.added, MEMBERS_AT_ONCE)) {
-    await keepPoliticians(db, group.map((r) => r.bioguide_id), async () => {
-      const { error } = await db.from(TABLE).insert(group);
-      if (error) throw new Error(`${TABLE}: ${error.message}`);
-    });
-  }
-  const alike = new Map<string, Change[]>();
-  for (const change of [...plan.dated, ...plan.withdrawn]) {
-    const key = JSON.stringify([change.row.congress, change.row.term_start, change.set]);
-    alike.set(key, [...(alike.get(key) ?? []), change]);
-  }
-  const batches = [...alike.values()].flatMap((changes) => chunk(changes, IDS_PER_WRITE));
-  await each(batches, (changes) => update(db, changes.map((c) => c.row.bioguide_id), changes[0].row, changes[0].set));
-}
+export const UNDO_SQL = `-- ${TABLE}: takes the first fill back. All of it or nothing.
+DO $do$
+DECLARE
+  filled TIMESTAMPTZ := (SELECT value::timestamptz FROM public.etl_metadata WHERE key = 'member_terms_first_fill');
+BEGIN
+  IF filled IS NULL THEN
+    RAISE EXCEPTION 'The first fill has not run. Nothing was changed.';
+  END IF;
+  PERFORM set_config('lock_timeout', '10s', true);
+  LOCK TABLE public.${TABLE} IN SHARE ROW EXCLUSIVE MODE;
+  PERFORM set_config('ballotwatch.writing_member_terms', 'on', true);
+  DELETE FROM public.${TABLE} WHERE created_at >= filled AND (source LIKE '%${TERMS_LIST}' OR source LIKE 'withdrawn%');
+  UPDATE public.${TABLE}
+     SET term_start = make_date(1789 + (congress - 1) * 2, 1, 3), term_end = NULL, source = replace(source, '+${TERMS_LIST}', ''), updated_at = now()
+   WHERE created_at < filled AND (term_end IS NOT NULL OR source LIKE '%+${TERMS_LIST}' OR term_start <> make_date(1789 + (congress - 1) * 2, 1, 3));
+  DELETE FROM public.etl_metadata WHERE key IN ('member_terms_list', 'member_terms_first_fill');
+END
+$do$;
+`;
 
 const describe = (row: TermRow) => `${row.bioguide_id} ${row.congress} ${row.chamber}`;
 
@@ -457,14 +441,14 @@ export async function syncMemberTerms(
     logger.warn('Member terms: nothing written, the first fill has not run yet (npx tsx etl/memberTerms.ts)');
     return null;
   }
-  const people = await readList(fetchList);
+  const { people, published } = await readList(fetchList);
   const plan = planTerms(people, stored, from, now);
   const stop = reasonToStop(plan, { nightly: true, now });
   if (stop) throw new Error(`nothing written: ${stop}`);
   if (!dryRun && changesIn(plan)) {
-    await writePlan(db, plan);
-    const rest = changesIn(planTerms(people, await readTerms(db, from), from, now));
-    if (rest) throw new Error(`${rest} rows still differ from the list after the write`);
+    const { data, error } = await db.rpc('write_member_terms', { plan: planForDatabase(plan, published) });
+    if (error) throw new Error(`nothing written: ${error.message}`);
+    if (data !== changesIn(plan)) throw new Error(`${data} rows were written, not ${changesIn(plan)}`);
   }
   logger.info(
     `Member terms${dryRun ? ' (dry run)' : ''}: ${plan.added.length} added, ${plan.moved.length} starts and ${plan.dated.length} other dates changed, ${plan.same} already right`,
@@ -513,33 +497,33 @@ export function reportPlan(plan: Plan, people: ListMember[]): string {
 }
 
 async function main(): Promise<void> {
-  const write = process.argv.includes('--write');
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || (write ? '' : process.env.VITE_SUPABASE_ANON_KEY);
-  if (!url || !key) throw new Error(`SUPABASE_URL and ${write ? 'SUPABASE_SERVICE_ROLE_KEY' : 'a key that can read'} are required`);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error('SUPABASE_URL and a key that can read are required');
   const db = createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
   const now = new Date();
 
-  const [people, stored] = await Promise.all([readList(), readTerms(db, 1)]);
+  const [{ people, published }, stored] = await Promise.all([readList(), readTerms(db, 1)]);
   const plan = planTerms(people, stored, OLDEST_CONGRESS, now);
-  console.log(`${TABLE}: ${stored.length} rows. The list: ${people.filter((p) => p.sitting).length} members who sit now, ${people.filter((p) => !p.sitting).length} who left since 1973.\n`);
+  console.log(`${TABLE}: ${stored.length} rows. The list of ${published}: ${people.filter((p) => p.sitting).length} members who sit now, ${people.filter((p) => !p.sitting).length} who left since 1973.\n`);
   console.log(reportPlan(plan, people));
 
   const stop = reasonToStop(plan, { nightly: false, now });
-  if (stop) throw new Error(`Nothing written: ${stop}.`);
+  if (stop) throw new Error(`No file was written: ${stop}.`);
   if (!changesIn(plan)) return console.log('\nNothing to change.');
-  if (!write) return console.log('\nThis was a look. Nothing was written. Add --write to write it.');
+  if (!process.argv.includes('--sql')) return console.log('\nThis was a look. Nothing was written. Add --sql for the files that write it.');
 
-  const { data: politicians, error } = await db.from('politicians').select(POLITICIAN_COLUMNS).order('id').limit(PAGE);
-  if (error) throw new Error(`politicians: ${error.message}`);
-  const file = resolve(`member-terms-backup-${now.toISOString().replace(/[:.]/g, '-')}.json`);
-  writeFileSync(file, JSON.stringify({ saved_at: now.toISOString(), [TABLE]: stored, politicians }), { flag: 'wx' });
-  console.log(`\nSaved the table as it was: ${file}`);
-
-  await writePlan(db, plan);
-  const rest = planTerms(people, await readTerms(db, 1), OLDEST_CONGRESS, now);
-  if (changesIn(rest)) throw new Error(`${changesIn(rest)} rows still differ from the list. Run it again.`);
-  console.log(`Written: ${changesIn(plan)} rows. A second run would change nothing.`);
+  const save = (name: string, content: string) => {
+    const file = resolve(`member-terms-${name}`);
+    writeFileSync(file, content, { flag: 'wx' });
+    return file;
+  };
+  const stamp = now.toISOString().replace(/[:.]/g, '-');
+  const before = save(`before-${stamp}.json`, JSON.stringify({ saved_at: now.toISOString(), [TABLE]: stored }));
+  const undo = save(`undo-${stamp}.sql`, UNDO_SQL);
+  const fill = save(`fill-${stamp}.sql`, `SELECT public.write_member_terms($plan$${JSON.stringify(planForDatabase(plan, published))}$plan$::jsonb) AS rows_written;\n`);
+  console.log(`\nWritten, and nothing in the database: ${fill}\nThe way back, keep it:                ${undo}\nThe table as it was:                  ${before}`);
+  console.log(`Apply: supabase db query --linked -f ${fill}   (it says how many rows: ${changesIn(plan)})\nThen run this again: it must find nothing to change.`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
