@@ -105,12 +105,21 @@ describe('BillsPage when Congress.gov is unavailable', () => {
     expect(shown).toEqual(stages.map(([, label]) => label))
   })
 
-  it('does not take the rule for the debate on a bill for the bill', async () => {
+  it('does not take the rule for the debate on a bill for the bill, or its committee', async () => {
     const live = (number, text) => ({ congress: 119, type: 'HR', number, title: `Live Bill ${number}`, latestAction: { text } })
-    services.searchBills.mockResolvedValue({ bills: [live(4366, 'Rule H. Res. 988 passed House.'), live(26, 'Passed House.')] })
+    services.searchBills.mockResolvedValue({ bills: [
+      live(4366, 'Rule H. Res. 988 passed House.'), live(26, 'Passed House.'),
+      live(9022, 'Rules Committee Resolution H. Res. 1377 Reported to House.'), live(3168, 'Ordered to be Reported by Voice Vote.'),
+      // A committee filed its report after the President had signed the bill. Only our database knows that it is a law.
+      { ...live(1043, 'By Senator Lee from Committee on Energy and Natural Resources filed written report.'), legislative_stage: 'enacted' },
+      { ...live(5498, 'Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.'), legislative_stage: 'unknown' },
+      { ...live(27, 'Passed House.'), legislative_stage: 'referred' },
+    ] })
     renderPage()
     await screen.findByText('Live Bill 4366')
-    expect([...document.querySelectorAll('.bill-status')].map((el) => el.textContent)).toEqual(['In progress', 'Passed House'])
+    expect([...document.querySelectorAll('.bill-status')].map((el) => el.textContent)).toEqual([
+      'In progress', 'Passed House', 'In progress', 'In committee', 'Became law', 'Report filed', 'Passed House',
+    ])
   })
 
   it('keeps paging through the database after falling back', async () => {

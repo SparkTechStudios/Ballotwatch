@@ -5,7 +5,6 @@ import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
 import { senateVotes } from '../../shared/senateVoteList.js'
-import { isAboutItsRule } from '../../shared/legislativeStage'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -595,7 +594,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
     const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
       const { data, error } = await supabase
         .from('bills')
-        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, ${COSPONSOR_COUNT}`)
+        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, ${COSPONSOR_COUNT}`)
         .is('cosponsors.withdrawn_at', null)
         .in('id', part)
       if (error) throw error
@@ -616,7 +615,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
       return {
         ...bill,
         sponsors: sponsor ? [sponsor] : (bill.sponsors || []),
-        ...(row ? { cosponsors: cosponsorCount(row) } : {}),
+        ...(row ? { cosponsors: cosponsorCount(row), legislative_stage: row.legislative_stage } : {}),
       }
     })
   } catch (error) {
@@ -748,11 +747,12 @@ export const getBillCommittees = async (congress, billType, billNumber) => {
 
 export const getBillActions = async (congress, billType, billNumber) => {
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`)
-    return response.data.actions || []
+    // Congress.gov gives 20 unless asked for more. No bill of the 119th Congress has more than 114.
+    const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: PER_REQUEST } })
+    return { actions: data.actions || [], count: data.pagination?.count ?? 0 }
   } catch (error) {
     console.error('Error fetching bill actions:', error)
-    return []
+    return { actions: [], count: 0 }
   }
 }
 
@@ -933,40 +933,10 @@ function buildHeadline(title) {
   return capped.length > 80 ? capped.slice(0, 77) + '...' : capped
 }
 
-// Template-based "why it matters" from the latest action text
-function buildTemplateBlurb(latestAction, title) {
-  const action = (latestAction || '').toLowerCase()
-  if (isAboutItsRule(action)) return 'The House has agreed on how to debate this bill, and has not voted on it since.'
-  if (action.includes('became public law') || action.includes('signed by president')) {
-    return 'Now a law. Federal agencies put it into effect.'
-  }
-  if (action.includes('passed house') && action.includes('passed senate')) {
-    return 'Passed both chambers of Congress and is heading to the President\'s desk for signature.'
-  }
-  if (action.includes('passed house')) {
-    return 'Passed the House and now moves to the Senate for consideration.'
-  }
-  if (action.includes('passed senate')) {
-    return 'Passed the Senate and now moves to the House for consideration.'
-  }
-  if (action.includes('cloture')) {
-    return 'A cloture vote has been invoked, limiting debate and moving this bill closer to a final vote.'
-  }
-  if (action.includes('reported by') || action.includes('ordered to be reported')) {
-    return 'Advanced out of committee and is now on the legislative calendar for floor action.'
-  }
-  if (action.includes('hearing')) {
-    return 'Committee hearings are underway as lawmakers gather testimony on this legislation.'
-  }
-  if (action.includes('committee')) {
-    return 'Referred to committee for review — this is where most of the detailed work on legislation happens.'
-  }
-  return title ? `This legislation is currently active in the ${action.includes('senate') ? 'Senate' : 'House'}.` : 'This legislation is currently active in Congress.'
-}
-
-async function generateBillEditorial(title, latestAction, type, number, congress) {
+async function generateBillEditorial(title, type, number, congress) {
   congress ??= getCurrentCongress()
-  const cacheKey = `nb_editorial_${congress}_${type}${number}`
+  // The 2: an entry without it can hold a guessed sentence.
+  const cacheKey = `nb_editorial_2_${congress}_${type}${number}`
   const cached = nbCacheGet(cacheKey)
   if (cached) return cached
 
@@ -987,11 +957,10 @@ async function generateBillEditorial(title, latestAction, type, number, congress
       }
     }
   } catch {
-    // CRS summary not available — fall through to template
+    // CRS summary not available: the headline alone.
   }
 
-  // Fallback: template-based blurb
-  const result = { headline, whyItMatters: buildTemplateBlurb(latestAction, title) }
+  const result = { headline }
   nbCacheSet(cacheKey, result)
   return result
 }
@@ -1015,7 +984,6 @@ export const getTrendingBills = async (now = new Date()) => {
         bills.map(async (bill) => {
           const editorial = await generateBillEditorial(
             bill.title,
-            bill.latestAction?.text,
             bill.type,
             bill.number,
             bill.congress

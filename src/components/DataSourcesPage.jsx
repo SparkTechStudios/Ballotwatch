@@ -12,7 +12,7 @@ const COMPUTED = [
   'How we say a vote’s result, such as “Motion agreed to”. The outcome itself is the one in the official record.',
   'Vote counts on a member’s record: votes cast and not voting this Congress.',
   'How many years a member has served. Time away from Congress does not count.',
-  'A bill’s stage (introduced, in committee, passed), read from its latest official action.',
+  'Where a bill stands (introduced, in committee, passed), read from its official actions.',
 ]
 
 const AI = [

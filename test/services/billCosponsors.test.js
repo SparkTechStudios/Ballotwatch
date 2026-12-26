@@ -6,7 +6,7 @@ vi.mock('axios', () => ({
 }))
 vi.mock('../../src/lib/supabase', () => ({ supabase: { from: vi.fn() } }))
 
-import { getBillCosponsors } from '../../src/services/congress'
+import { getBillActions, getBillCosponsors } from '../../src/services/congress'
 
 const members = (from, count) => Array.from({ length: count }, (_, i) => ({ bioguideId: `X${String(from + i).padStart(6, '0')}` }))
 
@@ -42,5 +42,16 @@ describe('getBillCosponsors', () => {
     const { cosponsors, complete } = await getBillCosponsors('119', 'hr', '2102')
     expect([cosponsors.length, complete]).toEqual([250, false])
     expect(await getBillCosponsors('119', 'hr', '1')).toEqual({ cosponsors: [], complete: false })
+  })
+})
+
+describe('getBillActions', () => {
+  it('says how many steps there are, also when not all of them came', async () => {
+    const actions = [{ text: 'Presented to President.' }, { text: 'Introduced in House' }]
+    get.mockResolvedValueOnce({ data: { actions, pagination: { count: 3 } } })
+    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions, count: 3 })
+    expect(get).toHaveBeenCalledWith('/bill/119/hr/1/actions', { params: { limit: 250 } })
+    get.mockRejectedValueOnce(new Error('504'))
+    expect(await getBillActions('119', 'hr', '1')).toEqual({ actions: [], count: 0 })
   })
 })

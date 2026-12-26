@@ -11,7 +11,7 @@ vi.mock('../../src/services/congress', () => ({
     title: 'Major Richard Star Act', introducedDate: '2025-03-14', latestAction: { text: 'Referred to the Committee.' }, summaries: [], cosponsors: { count: 342 },
     sponsors: [{ bioguideId: 'B001257', fullName: 'Rep. Bilirakis, Gus M. [R-FL-12]', firstName: 'Gus', lastName: 'Bilirakis', party: 'R', state: 'FL' }],
   }),
-  getBillText: async () => [], getBillActions: async () => [], getBillCommittees: async () => [], getVoteTalliesFromActions: async () => [],
+  getBillText: async () => [], getBillActions: async () => ({ actions: [], count: 0 }), getBillCommittees: async () => [], getVoteTalliesFromActions: async () => [],
   explainBillFromOfficialSummary: async () => null, officialSummaryParagraphs: () => [], getBillCosponsors,
 }))
 vi.mock('../../src/services/explanations', () => ({ getPlainEnglishExplanation: async () => ({ status: 'unavailable' }) }))

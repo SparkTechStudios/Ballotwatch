@@ -3,6 +3,25 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.4] - 2026-12-26
+
+### Changed
+
+- A bill's page says where the bill stands by all its official steps, with the same rules as the iPhone app (`shared/billStanding.ts`). It went by the last action alone, and still does when a step is missing or one of Congress.gov's two answers is older. So 822 bills that one chamber has passed no longer say "In committee" or "In progress" while the other one has them, 686 resolutions say that their chamber passed them, and H.R. 131 and H.R. 504 say "Vetoed by the President".
+- "Awaiting Senate", "awaiting House" and "awaiting President" are only said of somebody who has not voted yet, or has to vote again on what the other chamber changed, only when all steps have arrived, and only until the Congress of the bill is over.
+
+### Fixed
+
+- A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. A bill that its committee has ordered to be reported, but not reported yet, says "In committee" in every list.
+- A law stays a law, whatever is filed about it later, where its steps or our database's stage are at hand: H.R. 1043 (Public Law 119-68) and H.R. 2400 (Public Law 119-151) said "In committee" and "In progress". The nightly import knows a law by all its steps in Congress's files. The two private laws, H.R. 3377 and H.R. 7194, are counted too.
+- A list that knows only that a committee filed its report says "Report filed", because that also happens to laws.
+- A bill that its committee has reported, or let go, has the stage `floor` in our database, as one on a calendar has. H.R. 744 and S. 5332 had the stage `committee`. A bill of which only one committee has reported its part keeps it.
+- Asking for a quorum is no longer taken for a vote against the bill.
+
+### Removed
+
+- The sentences about notable bills in the Bills page's data for search engines, picked by a word in the last action. Some were untrue, like "A cloture vote has been invoked" when the Senate had voted against it. No page showed them. Where there is an official summary, it stays.
+
 ## [0.16.5.3] - 2026-12-26
 
 ### Fixed
