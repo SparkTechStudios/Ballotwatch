@@ -158,14 +158,8 @@ export async function searchBillsInDb({
   }
 
   // Order + pagination last (these return a non-filterable transform builder).
-<<<<<<< HEAD
-  // The id settles the order of bills introduced on the same day, or a bill
-  // could be on two pages and another on none.
-  q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id', { ascending: true })
-=======
   // Hundreds of bills can share a day. The id settles their order, so "Load more" repeats and misses none.
   q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id')
->>>>>>> 7499e0d (Read the bill tables right when they are full)
   if (offset > 0) {
     q = q.range(offset, offset + limit - 1)
   } else {

@@ -3,12 +3,8 @@ import { supabaseAdmin } from '../_lib/supabase.js'
 import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../_lib/response.js'
 import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
-<<<<<<< HEAD
-import { totalsAndAbsences, withoutUnnamed } from '../../shared/namedBallot.js'
-=======
 import { allRows } from '../../shared/allRows.js'
-import { unnamedAbsences, withoutUnnamed } from '../../shared/namedBallot.js'
->>>>>>> 7499e0d (Read the bill tables right when they are full)
+import { totalsAndAbsences, withoutUnnamed } from '../../shared/namedBallot.js'
 
 // Twenty reads for one small answer that changes once a night, so an instance keeps it for a while.
 const AREAS_TTL_MS = 15 * 60_000
