@@ -192,24 +192,31 @@ export async function searchBillsInDb({
   return rows.map((row) => ({ ...mapRow(row), ...(asked && row.id.endsWith(`-${asked}`) ? { exact: true } : {}) }))
 }
 
+// The seat as a bill has it after the name: "(D-MA)", "[R-TX-19]", "[R-WY-At Large]".
+const SEAT = /(?:^|[^a-z])([dri]-[a-z]{2})(?![a-z])(?:-?(\d{1,2})(?!\d)|-at large|-\w+)?/i
+
 /**
  * The filter for the bills of a sponsor these words name, or null when they name
  * nobody. The last name has to be there whole, or the last part of a double one
  * ("Cortez"): "water" is not Maxine Waters, and "Warren" is not Warren Davidson.
- * Every other word fits the name as we show it ("Chuck Schumer") or as the bill has
- * it ("Rep. Hill, J. French [R-AR-2]").
+ * Every other word fits the name as we show it ("Chuck Schumer") or begins a word of
+ * it on the bill ("Rep. Hill, J. French [R-AR-2]", 'Rep. Crawford, Eric A. "Rick"
+ * [R-AR-1]'): "Ed" is not John Kennedy, and "Al" is not Katie Britt [R-AL].
  */
 async function sponsoredBy(search) {
-  const { tokens, chamber } = readName(search)
+  const [, seat, district] = SEAT.exec(search) ?? []
+  const { tokens, chamber } = readName(search.replace(SEAT, ' '))
   const people = (await loadPoliticians()).filter((p) => tokens.includes(nameWords(p.name).at(-1)))
   if (!people.length) return null
   return (q) => {
     q = q.in('sponsor_bioguide_id', people.map((p) => p.id))
     // A senator's bills are the Senate's: s, sres, sjres and sconres.
     if (chamber) q = q.like('id', chamber === 'senate' ? '%-s%' : '%-h%')
+    // "At Large" is on some bills of a member and not on others, so only a number is compared.
+    if (seat) q = q.ilike('sponsor_name', district ? `%[${seat}-${Number(district)}]%` : `%[${seat}%`)
     for (const word of tokens) {
       const shown = people.filter((p) => politicianMatches(p, word)).map((p) => p.id)
-      q = q.or(`sponsor_name.ilike.%${word}%,sponsor_bioguide_id.in.(${shown})`)
+      q = q.or(`sponsor_name.ilike.% ${word}%[%,sponsor_name.ilike.%"${word}%[%,sponsor_bioguide_id.in.(${shown})`)
     }
     return q
   }

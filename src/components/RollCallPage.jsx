@@ -66,7 +66,7 @@ function RollCallPage() {
     const q = plainName(filter)
     return rc.votes.filter((v) =>
       (position === 'all' || answerOf(v) === position) &&
-      (!q || plainName(v.member.name).includes(q) || String(v.member.state || '').toLowerCase() === q || String(toStateName(v.member.state) || '').toLowerCase().startsWith(q)))
+      (!q || plainName(v.member.name).includes(q) || String(v.member.state || '').toLowerCase() === q || plainName(toStateName(v.member.state)).startsWith(q)))
   }, [rc, filter, position])
 
   // One stable list, so the crowd plays once and not on every keystroke.

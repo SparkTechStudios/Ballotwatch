@@ -373,14 +373,15 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.events.at(-1)).toBe('pre-warm')
   })
 
-  it('asks for every bill when it cannot read what it remembers', async () => {
+  it('leaves the bills to the next night when it cannot read what it remembers', async () => {
     state.knownFails = true
     const { runETLPipeline } = await import('../../etl/run.js')
     const result = await runETLPipeline(options)
 
-    expect(state.introOptions!.known).toBeUndefined()
-    expect(state.events).toContain('load bills')
-    expect(result.success).toBe(true)
+    expect(state.introOptions).toBeNull()
+    expect(state.events).not.toContain('load bills')
+    expect(state.events.at(-1)).toBe('pre-warm')
+    expect(result).toMatchObject({ success: true, errors: ['Introduced bills: etl_metadata: down'] })
   })
 
   it('loads the votes it has when the fetch is cut short, but keeps the marker where it was and fails', async () => {

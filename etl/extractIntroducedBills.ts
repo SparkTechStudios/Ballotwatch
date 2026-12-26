@@ -107,16 +107,28 @@ interface BillDetailResponse {
     latestAction?: { actionDate?: string; text?: string };
     sponsors?: SponsorItem[];
     // Left out when there are none.
-    committees?: { count?: number; url?: string };
-    cosponsors?: { count?: number; url?: string };
+    committees?: Counted;
+    cosponsors?: Counted;
   };
+}
+
+/** How long Congress.gov says a list is. Those who withdrew are in the list of cosponsors too, and only in the second number: H.R. 3321 has 19 rows, and says 18 and 19. */
+interface Counted {
+  count?: number;
+  countIncludingWithdrawnCosponsors?: number;
+}
+
+/** Whether that is the list we got. A server that is behind can still have the one from before, without a member, or without the day one withdrew. For all 77 lists looked at in December 2026 both numbers were exact. */
+function addsUp(rows: Array<CommitteeItem | CosponsorItem>, says: Counted = {}): boolean {
+  const active = rows.filter((row) => !(row as CosponsorItem).sponsorshipWithdrawnDate).length;
+  return (says.count ?? active) === active && (says.countIncludingWithdrawnCosponsors ?? rows.length) === rows.length;
 }
 
 /** One page of one of the two lists. */
 interface BillPartResponse {
   committees?: CommitteeItem[];
   cosponsors?: CosponsorItem[];
-  pagination?: { count?: number };
+  pagination?: Counted;
 }
 
 export interface IntroducedBillsResult {
@@ -253,9 +265,10 @@ export async function extractIntroducedBills(
   // retry() normally tries every error three times; past the deadline a
   // failed request is not tried again, so one request at most runs over.
   const retryInTime = () => !outOfTime();
-  /** One of the lists of a bill, and how many rows Congress.gov says it has. It gives 20 rows unless asked for more, and never more than 250. */
-  const fetchAll = async <T>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<{ all: T[]; count: number }> => {
+  /** One of the lists of a bill, and what each page says of it. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
+  const fetchAll = async <T>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined) => {
     const all: T[] = [];
+    const said: Array<Counted | undefined> = [];
     for (;;) {
       if (outOfTime()) throw new Error('stopped at the time limit');
       const page = await retry(() =>
@@ -264,7 +277,8 @@ export async function extractIntroducedBills(
       );
       const rows = rowsOf(page) ?? [];
       all.push(...rows);
-      if (rows.length < LIST_PAGE_SIZE) return { all, count: page.pagination?.count ?? 0 };
+      said.push(page.pagination);
+      if (rows.length < LIST_PAGE_SIZE) return { all, said };
     }
   };
   const changedSince = daysBack == null ? '' : getDateTimeRange(daysBack).fromDateTime.slice(0, 10);
@@ -349,11 +363,11 @@ export async function extractIntroducedBills(
         // ETL keeps these on; the historical bill backfill can disable them so bill
         // visibility is not blocked by much larger routing/cosponsor call volume.
         let whole = Boolean(d) && includeCommittees && includeCosponsors;
-        const listOf = async <T>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<T[] | null> => {
+        const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<T[] | null> => {
           if (d && !d[name]) return null;
           try {
-            const { all, count } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
-            if (all.length < Math.max(count, d?.[name]?.count ?? 0)) whole = false;
+            const { all, said } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
+            if (![d?.[name], ...said].every((says) => addsUp(all, says))) whole = false;
             return all;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);

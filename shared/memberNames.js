@@ -4,7 +4,7 @@
 
 const TITLES = new Set([
   'sen', 'senator', 'rep', 'representative', 'congressman', 'congresswoman', 'congressmember', 'congressperson',
-  'delegate', 'del', 'speaker', 'leader', 'whip', 'chair', 'chairman', 'chairwoman', 'mr', 'mrs', 'ms', 'dr', 'hon', 'the',
+  'delegate', 'del', 'rescom', 'speaker', 'leader', 'whip', 'chair', 'chairman', 'chairwoman', 'mr', 'mrs', 'ms', 'dr', 'hon', 'the',
 ])
 const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv'])
 // A title that says which chamber the person means.
@@ -12,7 +12,7 @@ const TITLE_CHAMBER = {
   __proto__: null,
   sen: 'senate', senator: 'senate',
   rep: 'house', representative: 'house', congressman: 'house', congresswoman: 'house', congressmember: 'house', congressperson: 'house',
-  delegate: 'house', del: 'house', speaker: 'house',
+  delegate: 'house', del: 'house', rescom: 'house', speaker: 'house', // "Rescom." is on the bills of Puerto Rico's member
 }
 
 // Given names people use interchangeably. The record stores whichever form

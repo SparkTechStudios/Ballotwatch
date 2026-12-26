@@ -423,8 +423,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         congress: billCongress,
         list,
         inFiles,
-        // Without them every bill is asked for again.
-        known: await readDates(billsDb, billCongress).catch(() => undefined),
+        // Without them nobody can tell an older answer from a newer one, so then this waits for the next night.
+        known: await readDates(billsDb, billCongress),
         deadline: introDeadline,
       });
       const introBills = new Map<string, Bill>();
