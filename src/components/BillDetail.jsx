@@ -16,6 +16,7 @@ import { billRef, congressGovBillUrl, formatDate as formatLongDate } from '../ut
 import { SHOW_BILL_ALERTS } from '../config/features'
 import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
+import { isAboutItsRule } from '../../shared/legislativeStage'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
@@ -195,15 +196,21 @@ function BillDetail() {
 
   const getStatusInfo = () => {
     if (!bill) return { label: 'Loading', cls: 'status-progress' }
-    const text = bill.latestAction?.text?.toLowerCase() || ''
+    const latest = bill.latestAction?.text || ''
+    const text = isAboutItsRule(latest) ? '' : latest.toLowerCase()
+    // H.Res. and S.Res. need one chamber, H.Con.Res. and S.Con.Res. need both, and none of them goes to the President.
+    const type = billType.toLowerCase()
+    const isSimple = type === 'hres' || type === 'sres'
+    const isResolution = isSimple || type === 'hconres' || type === 'sconres'
     if (text.includes('became public law') || text.includes('signed by president')) {
       return { label: 'Became law', cls: 'status-enacted', term: 'enacted' }
     }
     if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
-      return { label: 'Passed House and Senate · awaiting President', cls: 'status-passed-both', term: 'passed' }
+      return { label: `Passed House and Senate${isResolution ? '' : ' · awaiting President'}`, cls: 'status-passed-both', term: isResolution ? 'resolution' : 'passedBoth' }
     }
-    if (text.includes('passed house')) return { label: 'Passed House · awaiting Senate', cls: 'status-passed', term: 'passed' }
-    if (text.includes('passed senate')) return { label: 'Passed Senate · awaiting House', cls: 'status-passed', term: 'passed' }
+    const term = isResolution ? 'resolution' : 'passed'
+    if (text.includes('passed house')) return { label: `Passed House${isSimple ? '' : ' · awaiting Senate'}`, cls: 'status-passed', term }
+    if (text.includes('passed senate')) return { label: `Passed Senate${isSimple ? '' : ' · awaiting House'}`, cls: 'status-passed', term }
     if (text.includes('committee')) return { label: 'In committee', cls: 'status-committee', term: 'committee' }
     if (text.includes('introduced')) return { label: 'Introduced', cls: 'status-introduced', term: 'introduced' }
     return { label: 'In progress', cls: 'status-progress' }
