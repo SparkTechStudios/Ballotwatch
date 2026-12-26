@@ -234,11 +234,19 @@ describe('TellYourRep', { timeout: 20000 }, () => {
 
   const BURLINGTON = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
   const hold = () => holdAddress(BURLINGTON, 'mine')
+  // What another tab writes, whatever version of the site runs there, and the event the browser sends here.
+  const elsewhere = (key, newValue) => {
+    const oldValue = localStorage.getItem(key)
+    localStorage.setItem(key, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue }))
+  }
   it.each([
     ['waits for a sign-up', hold, null, true],
     ['was saved by a sign-up', () => { hold(); claimHeldAddress('/my-representative?kept=mine') }, 'Burlington', false],
     ['was thrown away by the sign-in of somebody else', () => { hold(); claimHeldAddress('/my-representative') }, null, false],
     ['was saved and cleared again', () => { saveUserAddress(BURLINGTON); clearUserAddress() }, null, false],
+    ['was saved in another tab', () => elsewhere('userData', JSON.stringify({ address: BURLINGTON })), 'Burlington', false],
+    ['was saved and cleared in another tab', () => { elsewhere('userData', JSON.stringify({ address: BURLINGTON })); elsewhere('userData', '{}') }, null, false],
   ])('saves nothing over a newer address that %s while it looked', async (_, meanwhile, city, waits) => {
     let answer
     lookups.findMembersForAddress.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
@@ -251,6 +259,19 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     await screen.findByRole('radio', { name: /Hernández/ })
     expect(getUserAddress()?.city ?? null).toBe(city)
     expect(localStorage.getItem('bw-pending-address') !== null).toBe(waits)
+  })
+
+  it('saves the address when another tab saved only a favorite while it looked', async () => {
+    let answer
+    lookups.findMembersForAddress.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    render(<TellYourRep context={{ kind: 'bill', ref: 'bill:119-hr-1', label: 'H.R. 1', title: 'A bill', href: '/bill/119/hr/1' }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Write to your representative/ }))
+    fireEvent.change(await screen.findByRole('textbox', { name: 'ZIP code' }), { target: { value: '00901' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
+    elsewhere('userData', JSON.stringify({ favorites: [{ bioguideId: 'S000033' }] }))
+    answer({ state: 'PR', district: '0', members: [{ bioguideId: 'H001103', name: 'Hernández, Pablo Jose', chamber: 'house', state: 'PR', district: '0' }] })
+    await screen.findByRole('radio', { name: /Hernández/ })
+    expect(JSON.parse(localStorage.getItem('userData'))).toEqual({ favorites: [{ bioguideId: 'S000033' }], address: { street: '', city: '', state: 'PR', zip: '00901' } })
   })
 
   it('offers nobody after a change of place that failed, and keeps the letter', async () => {

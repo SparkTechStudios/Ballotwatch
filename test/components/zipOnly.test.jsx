@@ -32,6 +32,7 @@ describe.each(Object.entries(FIELDS))('what is pasted or dropped into the ZIP fi
   it.each([
     ['97201', '97201'],
     [' 00901-1234\n', '00901'],
+    ['972011234', '97201'],
     ['96910 Main St, Portland, OR 97201', ''], // Guam has the ZIP code 96910
     ['PO Box 96910', ''],
     ['969101', ''],

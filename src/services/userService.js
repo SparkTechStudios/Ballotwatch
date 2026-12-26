@@ -20,21 +20,29 @@ const saveUserData = (data) => {
   try { localStorage.setItem(USER_DATA_KEY, JSON.stringify(data)) } catch { /* storage unavailable */ }
 }
 
-// How often an address was saved, cleared or left for a sign-up in this browser. A
-// lookup takes a while. When this has gone up by the time it ends, the reader has
-// decided something newer, perhaps in another tab, and the lookup saves nothing.
-export const addressChanges = () => getUserData().addressChanges || 0
-const changeAddress = (change = () => {}) => {
-  const data = getUserData()
-  change(data)
-  data.addressChanges = (data.addressChanges || 0) + 1
-  saveUserData(data)
+const PENDING_ADDRESS_KEY = 'bw-pending-address'
+
+// A lookup takes a while. When this is another text at its end than at its start,
+// the reader has saved, cleared or left another address since, and the lookup saves
+// nothing. `changes` counts them, here and in every other tab, also one that still
+// runs an older version of the site: the browser tells the others of each change.
+let changes = 0
+const addressIn = (userData) => { try { return JSON.stringify(JSON.parse(userData).address) } catch { return undefined } }
+if (typeof window !== 'undefined') window.addEventListener('storage', ({ key, oldValue, newValue }) => {
+  if (key === PENDING_ADDRESS_KEY || key === null || (key === USER_DATA_KEY && addressIn(oldValue) !== addressIn(newValue))) changes += 1
+})
+export const addressMark = () => {
+  let pending = null
+  try { pending = localStorage.getItem(PENDING_ADDRESS_KEY) } catch { /* storage unavailable */ }
+  return JSON.stringify([changes, getUserAddress(), pending])
 }
 
 // Save user address. The newest one wins, so nothing older may still be waiting.
 export const saveUserAddress = (address) => {
   dropHeldAddress()
-  changeAddress((data) => { data.address = address })
+  const data = getUserData()
+  data.address = address
+  saveUserData(data)
   return address
 }
 
@@ -43,14 +51,15 @@ export const saveUserAddress = (address) => {
 // person at this computer. localStorage, because the confirmation email opens a
 // new tab. Only that visitor's own sign-up carries the key, in ?next=
 // (config/cta.js).
-const PENDING_ADDRESS_KEY = 'bw-pending-address'
 const PENDING_LIFETIME = 30 * 60 * 1000
 export const holdAddress = (address, key) => {
   try { localStorage.setItem(PENDING_ADDRESS_KEY, JSON.stringify({ key, address, expires: Date.now() + PENDING_LIFETIME })) } catch { /* storage unavailable */ }
-  changeAddress()
+  changes += 1
 }
+// Every other change of the address begins with this.
 function dropHeldAddress() {
   try { localStorage.removeItem(PENDING_ADDRESS_KEY) } catch { /* storage unavailable */ }
+  changes += 1
 }
 // Call only where a sign-in was just completed here (Auth, AuthCallback), never
 // because a session exists: another tab's sign-in reaches this one too. Saves the
@@ -60,7 +69,6 @@ export const claimHeldAddress = (nextPath) => {
     const held = JSON.parse(localStorage.getItem(PENDING_ADDRESS_KEY))
     dropHeldAddress()
     if (held?.key && held.key === keptKey(nextPath) && held.address && held.expires > Date.now()) saveUserAddress(held.address)
-    else if (held) changeAddress()
   } catch { /* nothing usable was waiting */ }
 }
 
@@ -73,7 +81,9 @@ export const getUserAddress = () => {
 // Clear user address
 export const clearUserAddress = () => {
   dropHeldAddress()
-  changeAddress((data) => { delete data.address })
+  const data = getUserData()
+  delete data.address
+  saveUserData(data)
 }
 
 // Add politician to favorites

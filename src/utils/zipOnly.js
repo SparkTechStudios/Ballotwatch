@@ -9,7 +9,7 @@ export function zipOnly(set) {
   const take = (event) => {
     event.preventDefault()
     const text = (event.clipboardData || event.dataTransfer).getData('text')
-    set(/^\s*(\d{5})(-\d{4})?\s*$/.exec(text)?.[1] ?? '', event.currentTarget)
+    set(/^\s*(\d{5})(?:-?\d{4})?\s*$/.exec(text)?.[1] ?? '', event.currentTarget)
   }
   return { onPaste: take, onDrop: take }
 }
