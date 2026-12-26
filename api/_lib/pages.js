@@ -128,7 +128,7 @@ export async function getMemberPage(bioguideId) {
   const terms = must(termsRes, 'member_congress_terms')
   const stats = must(statsRes, 'member_stats')
 
-  const votes = votesRes.data || []
+  const votes = newestVotes(votesRes.data, MEMBER_VOTE_LIMIT)
   const rollCallIds = [...new Set(votes.map((v) => v.roll_call_id).filter(Boolean))]
   const questions = new Map()
   if (rollCallIds.length) {

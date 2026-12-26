@@ -180,6 +180,8 @@ describe('one member', () => {
       expect(out).not.toMatch(/votes with party/i)
     }
     expect(await api()).toBeNull()
+    db.responses.member_stats = { data: STATS_NOW }
+    expect((await getMember({ bioguide_id: MEMBER.id })).stats.party_loyalty_pct).toBeNull()
 
     // A real 0 is a figure: one vote, against the party.
     STATS_NOW = { ...STATS_NOW, total_votes: 2, nay_count: 1 }
@@ -276,6 +278,15 @@ describe('the home page and This Week', () => {
       expect(votes.latest).toMatchObject({ id: 'house-119-1-10', result: 'Johnson (LA) elected' })
       expect(votes.recent.map((r) => [r.roll, r.result])).toEqual([[10, 'Johnson (LA) elected'], [3, 'No one elected'], [2, 'No one elected']])
     }
+  })
+
+  // A House that elected nobody on the first ballot and a Speaker on the second.
+  it('never fall back to the ballot before when the last one cannot be read', async () => {
+    const failing = (c) => (c.ops.some(([op, k, v]) => op === 'eq' && k === 'roll_call_id' && v === 'house-119-1-3') ? { data: null, error: { message: 'connection reset' } } : { data: NO_MAJORITY })
+    seedLatest(failing)
+    db.responses.roll_calls = { data: [2, 3].map((roll) => ({ id: `house-119-1-${roll}`, bill_id: null, question: QUESTION, description: null, voted_at: '2025-01-03', official_result: OFFICIAL_WORD })) }
+    await expect(getHomeVotes()).rejects.toThrow('connection reset') // the page goes out without its votes, and is kept for a short time only
+    expect(await getRecentVotes()).toEqual({ error: 'Vote lookup failed' })
   })
 
   it('look past votes without any count for the latest one', async () => {

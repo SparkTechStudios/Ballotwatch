@@ -195,7 +195,7 @@ async function fetchRecentFloorVotes(fetchCount) {
 
     // The election of the Speaker has a count per person instead.
     await Promise.all(votes.filter((v) => isNamedBallot(v.question)).map(async (v) => {
-      const candidates = await readCandidateCount(supabase, v.id)
+      const candidates = await readCandidateCount(supabase, v.id).catch(() => [])
       if (candidates.length) Object.assign(v, { yea: null, nay: null, candidates, result: namedBallotResult(candidates) })
     }))
 
