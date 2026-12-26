@@ -75,6 +75,14 @@ describe('guest representative lookup', () => {
     expect(save).toHaveBeenCalledWith({ street: '1 Observer Hwy', city: 'New York', state: 'NJ', zip: '10001' }, expect.any(String))
   })
 
+  it.each([['10001', 'New York', 'NY'], ['', 'New York', 'NY'], ['00802', '', '']])('goes on to the street address with ZIP code "%s" and the city and state that belong to it', async (zip, city, state) => {
+    renderGuest()
+    fireEvent.click(screen.getByRole('button', { name: 'Use a ZIP code' }))
+    input('ZIP code', zip)
+    fireEvent.click(screen.getByRole('button', { name: 'Use a street address' }))
+    expect(['ZIP code', 'City', 'State'].map(label => screen.getByLabelText(label).value)).toEqual([zip, city, state])
+  })
+
   it('shows state senators after an unmatched address and explains how to check the district', async () => {
     geocode.mockResolvedValue(null)
     members.mockResolvedValue([senator])
