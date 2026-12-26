@@ -22,6 +22,15 @@ enum BallotWatchAPI {
         )
     }
 
+    /// The names a search for bills compares with. Members come and go rarely, so they are read once an hour.
+    @MainActor private static var names: (people: [Politician], read: Date)?
+    @MainActor private static func membersByName() async throws -> [Politician] {
+        if let names, names.read.timeIntervalSinceNow > -3600 { return names.people }
+        let people = try await allPoliticians()
+        names = (people, .now)
+        return people
+    }
+
     static func politician(id: String) async throws -> Politician? {
         try await PostgREST.shared.selectOne(
             "politicians",
@@ -281,7 +290,13 @@ enum BallotWatchAPI {
             filters.append(.eq("sponsor_bioguide_id", sponsorBioguideID))
         }
 
-        if let query, !query.trimmed.isEmpty { filters.append(searchFilter(query)) }
+        // Titles are worth finding also without the names of the sponsors.
+        var noNames: Error?
+        if let query, !query.trimmed.isEmpty {
+            var people: [Politician] = []
+            do { people = try await membersByName() } catch { noNames = error }
+            filters.append(searchFilter(query, people: people))
+        }
 
         if let congress {
             if let billType, !billType.isEmpty {
@@ -295,24 +310,40 @@ enum BallotWatchAPI {
 
         // Hundreds of bills can share a day. The id settles their order, so the
         // next page repeats and misses none.
-        return try await selectBills(
+        let found = try await selectBills(
             filters: filters,
             order: [Order("introduced_at", ascending: false, nullsFirst: false), Order("id", ascending: true)],
             limit: limit, offset: offset, counted: true
         )
+        if let noNames, found.isEmpty, offset == 0 { throw noNames }
+        return found
     }
 
-    /// "S 4214" and "hr-1234" match the id, or a title that names them. Other
-    /// words stand in the title, or each of them in the name of the sponsor,
-    /// which the table has as "Sen. Warren, Elizabeth [D-MA]".
-    static func searchFilter(_ query: String) -> Filter {
+    /// "S 4214" and "hr-1234" match the id, or a title that names them. Other words
+    /// stand in the title, or name the sponsor by the website's rule (sponsoredBy in
+    /// src/services/billsDb.js): the last name has to be there whole, so "water" is
+    /// not Maxine Waters. The others begin a part of the name, as we show it or as the
+    /// bill has it ("Rep. Hill, J. French [R-AR-2]", 'Rep. Crawford, Eric A. "Rick" [R-AR-1]'),
+    /// so "Ed" is not John Kennedy.
+    static func searchFilter(_ query: String, people: [Politician]) -> Filter {
         let safe = PostgREST.sanitizeForOr(query), title = "title.ilike.*\(safe)*"
         // The bill itself ("S 4214", not S. 42140 or H.Res. 4214), and titles that name it.
         if let number = billNumber(safe) { return .or([title, "id.ilike.*-\(number)"]) }
         if safe.allSatisfy(\.isNumber) { return .or([title, "id.ilike.*-\(safe)*"]) }
-        let names = safe.split(whereSeparator: \.isWhitespace).filter { $0.wholeMatch(of: #/(rep|sen|representative|senator)\.?/#.ignoresCase()) == nil }
-        if names.isEmpty { return .ilike("title", "*\(safe)*") }
-        return .or([title, "and(\(names.map { "sponsor_name.ilike.*\($0)*" }.joined(separator: ",")))"])
+        let (bracket, name) = MemberNames.seat(in: safe)
+        let typed = MemberNames.words(name).filter { !MemberNames.suffixes.contains($0) }
+        let words = typed.filter { !MemberNames.titles.contains($0) }
+        let named = people.filter { MemberNames.last($0.name).map(words.contains) ?? false }
+        if named.isEmpty { return .ilike("title", "*\(safe)*") }
+        func sponsoredBy(_ people: [Politician]) -> String { "sponsor_bioguide_id.in.(\(people.map(\.id).joined(separator: ",")))" }
+        var rules = [sponsoredBy(named)]
+        // A senator's bills are the Senate's: s, sres, sjres and sconres.
+        if let chamber = typed.compactMap({ MemberNames.chambers[$0] }).first { rules.append("id.like.*-\(chamber == .senate ? "s" : "h")*") }
+        if let bracket { rules.append("sponsor_name.ilike.*\(bracket)*") }
+        rules += words.map { word in
+            "or(sponsor_name.ilike.* \(word)*[*,sponsor_name.ilike.*\"\(word)*[*,\(sponsoredBy(named.filter { MemberNames.begins($0.name, with: word) })))"
+        }
+        return .or([title, "and(\(rules.joined(separator: ",")))"])
     }
 
     /// How many members signed on, beside a bill. Those who withdrew do not count.

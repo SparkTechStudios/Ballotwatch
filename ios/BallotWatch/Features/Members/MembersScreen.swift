@@ -297,8 +297,7 @@ final class MembersModel: ObservableObject {
     }
 
     var filtered: [Politician] {
-        let q = query.trimmed.lowercased()
-        let terms = q.split(separator: " ")
+        let typed = MemberNames.words(query)
         let leaders = chip == .leadership ? MembersLeadership.titles(at: sources.now()) : [:]
         return people.filter { member in
             if let chamberFilter, member.chamber != chamberFilter { return false }
@@ -310,9 +309,7 @@ final class MembersModel: ObservableObject {
             case .senate: if member.chamber != .senate { return false }
             case .leadership: if leaders[member.id] == nil { return false }
             }
-            guard !q.isEmpty else { return true }
-            let name = member.name.lowercased()
-            return name.contains(q) || terms.allSatisfy { name.contains($0) }
+            return MemberNames.fits(member.name, typed)
         }
     }
 

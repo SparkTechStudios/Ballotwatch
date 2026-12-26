@@ -259,10 +259,10 @@ private struct RollCallPage: View {
     private var listed: Bool { !rc.votes.isEmpty && rc.ballot?.recorded != false }
 
     private var visible: [RollCallData.MemberVote] {
-        let q = filter.trimmed.lowercased()
+        let q = filter.trimmed.lowercased(), typed = MemberNames.words(q)
         return rc.votes.filter { vote in
             (answer == nil || vote.answer == answer)
-                && (q.isEmpty || vote.member.name.lowercased().contains(q) || vote.member.state.lowercased() == q
+                && (q.isEmpty || MemberNames.fits(vote.member.name, typed) || vote.member.state.lowercased() == q
                     || USStates.name(for: vote.member.state).lowercased().hasPrefix(q))
         }
     }

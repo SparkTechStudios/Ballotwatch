@@ -501,19 +501,31 @@ final class BillsDeskModelTests: XCTestCase {
         XCTAssertEqual(model.displayedItems.first?.id, "\(now)-hr-1")
     }
 
-    /// The table has a sponsor as "Sen. Warren, Elizabeth [D-MA]". The words of a
-    /// search are looked up one by one there, as on the website.
+    /// The same people as on the website (test/services/fullBillTables.test.ts runs its rule on a database).
     func testASearchFindsASponsorToo() {
-        func filter(_ query: String) -> String { BallotWatchAPI.searchFilter(query).query }
-        let warren = "and(sponsor_name.ilike.*Elizabeth*,sponsor_name.ilike.*Warren*)"
-        XCTAssertEqual(filter("Elizabeth Warren"), "or=(title.ilike.*Elizabeth Warren*,\(warren))")
-        for title in ["Sen.", "sen", "Senator", "Rep.", "REPRESENTATIVE"] {
-            XCTAssertEqual(filter("\(title) Elizabeth Warren"), "or=(title.ilike.*\(title) Elizabeth Warren*,\(warren))")
+        let people = [("W000817", "Elizabeth Warren"), ("D000626", "Warren Davidson"), ("K000394", "Andy Kim"), ("K000397", "Young Kim"),
+                      ("W000187", "Maxine Waters"), ("S000148", "Charles E. Schumer"), ("V000081", "Nydia M. Velázquez"), ("K000393", "John Kennedy")]
+            .map { Politician(id: $0.0, name: $0.1, chamberRaw: "house", state: "XX", district: nil, partyRaw: "D", photoURL: nil) }
+        func filter(_ query: String) -> String { BallotWatchAPI.searchFilter(query, people: people).query }
+        func rule(_ word: String, _ ids: String) -> String { "or(sponsor_name.ilike.* \(word)*[*,sponsor_name.ilike.*\"\(word)*[*,sponsor_bioguide_id.in.(\(ids)))" }
+        let warren = "sponsor_bioguide_id.in.(W000817)", both = "\(rule("elizabeth", "W000817")),\(rule("warren", "W000817"))"
+        XCTAssertEqual(filter("Elizabeth Warren"), "or=(title.ilike.*Elizabeth Warren*,and(\(warren),\(both)))")
+        for (title, chamber) in [("Sen.", "s"), ("sen", "s"), ("Senator", "s"), ("Rep.", "h"), ("REPRESENTATIVE", "h")] {
+            XCTAssertEqual(filter("\(title) Elizabeth Warren"), "or=(title.ilike.*\(title) Elizabeth Warren*,and(\(warren),id.like.*-\(chamber)*,\(both)))")
         }
-        XCTAssertEqual(filter("water"), "or=(title.ilike.*water*,and(sponsor_name.ilike.*water*))")
-        XCTAssertEqual(filter("Representative"), "title=ilike.*Representative*")
+        // Whoever has the name, and of those the ones the other words fit: "Chuck" is Charles, "Velazquez" has no accent.
+        XCTAssertEqual(filter("Kim"), "or=(title.ilike.*Kim*,and(sponsor_bioguide_id.in.(K000394,K000397),\(rule("kim", "K000394,K000397"))))")
+        XCTAssertEqual(filter("kim jong"), "or=(title.ilike.*kim jong*,and(sponsor_bioguide_id.in.(K000394,K000397),\(rule("kim", "K000394,K000397")),\(rule("jong", ""))))")
+        XCTAssertEqual(filter("Chuck Schumer"), "or=(title.ilike.*Chuck Schumer*,and(sponsor_bioguide_id.in.(S000148),\(rule("chuck", "S000148")),\(rule("schumer", "S000148"))))")
+        XCTAssertEqual(filter("velazquez"), "or=(title.ilike.*velazquez*,and(sponsor_bioguide_id.in.(V000081),\(rule("velazquez", "V000081"))))")
+        // A word is no part of another one, and a seat is one.
+        XCTAssertEqual(filter("Ed Kennedy"), "or=(title.ilike.*Ed Kennedy*,and(sponsor_bioguide_id.in.(K000393),\(rule("ed", "")),\(rule("kennedy", "K000393"))))")
+        XCTAssertEqual(filter("Elizabeth Warren [D-MA]"), "or=(title.ilike.*Elizabeth Warren [D-MA]*,and(\(warren),sponsor_name.ilike.*[D-MA*,\(both)))")
+        XCTAssertEqual(filter("Rescom. Kim (R-CA-40)"), "or=(title.ilike.*Rescom. Kim  R-CA-40*,and(sponsor_bioguide_id.in.(K000394,K000397),id.like.*-h*,sponsor_name.ilike.*[R-CA-40]*,\(rule("kim", "K000394,K000397"))))")
+        // Words of a topic are nobody's name.
+        for topic in ["water", "Representative", "clean energy"] { XCTAssertEqual(filter(topic), "title=ilike.*\(topic)*") }
         // Signs with a meaning in a filter are taken out, as before.
-        XCTAssertEqual(filter("Elizabeth, (Warren*)%"), "or=(title.ilike.*Elizabeth   Warren*,\(warren))")
+        XCTAssertEqual(filter("Elizabeth, (Warren*)%"), "or=(title.ilike.*Elizabeth   Warren*,and(\(warren),\(both)))")
         // A bill number is looked up as before.
         XCTAssertEqual(filter("S. 4214"), "or=(title.ilike.*S. 4214*,id.ilike.*-s-4214)")
         XCTAssertEqual(filter("4214"), "or=(title.ilike.*4214*,id.ilike.*-4214*)")

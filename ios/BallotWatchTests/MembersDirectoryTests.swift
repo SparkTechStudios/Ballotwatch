@@ -52,6 +52,18 @@ final class MembersDirectoryTests: XCTestCase {
         XCTAssertEqual(model.total, "530 members and delegates in the 119th Congress.")
     }
 
+    func testTheSearchMindsNoAccents() async {
+        let nydia = Politician(id: "H1", name: "Nydia M. Velázquez", chamberRaw: "house", state: "NY", district: "7", partyRaw: "Democratic", photoURL: nil)
+        let model = MembersModel(sources: .init(listed: { _ in (self.whole, true) }, roster: { [nydia] + self.roster.dropFirst() }, services: { services(self.terms) }, now: { december }))
+        await model.loadIfNeeded()
+        for typed in ["velazquez", "Velázquez", "nydia vel"] {
+            model.query = typed
+            XCTAssertEqual(model.filtered.map(\.id), ["H1"], typed)
+        }
+        model.query = " "
+        XCTAssertEqual(model.filtered.count, 530)
+    }
+
     /// Every page came, and together they hold fewer people than Congress.gov counts.
     func testAShortPageIsNoWholeList() async {
         func isWhole(_ sizes: [Int], count: Int) async -> Bool {
