@@ -122,6 +122,22 @@ enum BillsCongressGov {
             default: return nil
             }
         }
+
+        /// The chamber that voted with this step on the whole bill, or on what the other one changed in it. Also when it said no.
+        var votedBy: Chamber? {
+            switch actionCode {
+            case "9000", "19500": return .house
+            case "18000", "20500": return .senate
+            default: return passedBy
+            }
+        }
+
+        var isVeto: Bool { actionCode == "31000" || text?.localizedCaseInsensitiveContains("vetoed by president") == true }
+
+        /// Whether this step sends the bill to a committee (true) or a committee is done with it (false).
+        var sendsToCommittee: Bool? {
+            ["1010", "5000", "5500", "14000", "14500", "14900"].contains(actionCode) ? false : BillsStatus.sendsToCommittee(text)
+        }
     }
 
     struct Committee: Decodable, Hashable {
@@ -399,6 +415,8 @@ enum BillsFormat {
 
 enum BillsStatus: Equatable {
     case law, both, passedHouse, passedSenate, committee, introduced, progress
+    /// Only the bill page knows this one, from the official steps.
+    case vetoed
     /// Only the database copy's stage gives these two: it says a bill
     /// passed one chamber without saying which, and keeps the failed stage
     /// Congress.gov's latest-action text leaves to "In Progress".
@@ -409,12 +427,24 @@ enum BillsStatus: Equatable {
         // "Rule H. Res. 988 passed House." is about the debate on H.R. 4366, which was not voted on.
         if text.hasPrefix("rule h"), text.contains("passed house") { self = .progress }
         else if text.contains("became public law") || text.contains("became private law") || text.contains("signed by president") { self = .law }
-        else if text.contains("passed house") && text.contains("passed senate") { self = .both }
+        else if text.contains("presented to president") || text.contains("passed house") && text.contains("passed senate") { self = .both }
         else if text.contains("passed house") { self = .passedHouse }
         else if text.contains("passed senate") { self = .passedSenate }
-        else if text.contains("committee") { self = .committee }
+        else if text.contains("to be reported") { self = .committee }
+        else if text.contains("committee") { self = Self.sendsToCommittee(text) == false ? .progress : .committee }
         else if text.contains("introduced") { self = .introduced }
         else { self = .progress }
+    }
+
+    /// True for a step that sends the bill to a committee, false for one with which a committee is done: it reports the
+    /// bill or lets it go. "Ordered to be reported" comes before that, and a subcommittee gives a bill back to its committee.
+    static func sendsToCommittee(_ action: String?) -> Bool? {
+        let text = (action ?? "").lowercased()
+        if text.contains("referred"), text.contains("committee") { return true }
+        let isDone = text.contains("reported") && !text.contains("to be reported")
+            || text.contains("report filed") || text.contains("filed written report")
+            || text.contains("discharged") && !text.contains("subcommittee")
+        return isDone ? false : nil
     }
 
     /// The database copy keeps no latest-action text, only the stage the
@@ -442,6 +472,7 @@ enum BillsStatus: Equatable {
         case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "referred"
         case .introduced: return "introduced"
+        case .vetoed: return "veto"
         case .progress, .failed: return "latestAction"
         }
     }
@@ -454,7 +485,7 @@ enum BillsStatus: Equatable {
         case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "committee"
         case .introduced: return "introduced"
-        case .progress, .failed: return "progress"
+        case .progress, .failed, .vetoed: return "progress"
         }
     }
 
@@ -468,7 +499,7 @@ enum BillsStatus: Equatable {
         case .passedOne: return "Passed One Chamber"
         case .committee: return "In Committee"
         case .introduced: return "Introduced"
-        case .failed: return "Failed / Vetoed"
+        case .failed, .vetoed: return "Failed / Vetoed"
         case .progress: return "In Progress"
         }
     }
@@ -483,7 +514,7 @@ enum BillsStatus: Equatable {
         case .passedOne: return "Passed One Chamber"
         case .committee: return "In Committee"
         case .introduced: return "Introduced"
-        case .failed: return "Failed / Vetoed"
+        case .failed, .vetoed: return "Failed / Vetoed"
         case .progress: return "In Progress"
         }
     }

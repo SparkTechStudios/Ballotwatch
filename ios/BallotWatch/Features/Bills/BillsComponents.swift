@@ -81,11 +81,13 @@ extension BillPage {
     }
 
     /// `enrolled`: there is a text called "Enrolled Bill", which is what both chambers passed, word for word. Without
-    /// one, the second chamber passed it with changes, and the first has to vote again.
+    /// one, the second chamber has changed the bill, or that text is still to come.
     static func status(latestAction: String?, stage: String?, actions: [BillsCongressGov.Action], enrolled: Bool = false) -> BillsStatus {
         let stored = BillsStatus(stage: stage)
         let latest = BillsStatus(latestAction: latestAction)
         if latest == .law || actions.contains(where: { BillsStatus(latestAction: $0.text) == .law }) { return .law }
+        // It stays vetoed until both chambers have passed it again. The record calls it a law on that day.
+        if actions.contains(where: \.isVeto) { return .vetoed }
         // The stored "enacted" stage also covers presentment before a signature.
         if latestAction?.localizedCaseInsensitiveContains("presented to president") == true { return .both }
         if stored == .law { return .law }
@@ -95,7 +97,10 @@ extension BillPage {
         // Referral to the second chamber does not undo passage in the first. The newest step comes first.
         if let chamber = actions.lazy.compactMap(\.passedBy).first { return chamber == .house ? .passedHouse : .passedSenate }
         if stored == .passedOne { return stored }
-        return latest == .progress ? stored : latest
+        // The last step can be a hearing on a bill that has left the committee.
+        if latest == .committee, actions.lazy.compactMap(\.sendsToCommittee).first == false { return .progress }
+        // The stored stage is from last night, and "committee" also covers a bill that a committee has reported.
+        return latestAction != nil ? latest : stage == "committee" ? .progress : stored
     }
 
     var statusWord: String {
@@ -107,6 +112,7 @@ extension BillPage {
         case .passedOne: "Passed one chamber"
         case .committee: "In committee"
         case .introduced: "Introduced"
+        case .vetoed: "Vetoed by the President"
         case .failed: "Failed"
         case .progress: "In progress"
         }
@@ -119,14 +125,19 @@ extension BillPage {
     }
 
     /// "Passed the House. Senate is next."
-    var standing: String {
-        guard key.congress >= FloorWeb.currentCongress() else { return statusWord }
-        switch status {
-        case .passedHouse where !singleChamber: return "\(statusWord). Senate is next."
-        case .passedSenate where !singleChamber: return "\(statusWord). House is next."
-        case .both where needsPresident: return "\(statusWord). The President is next."
-        default: return statusWord
-        }
+    var standing: String { next.map { "\(statusWord). \($0) is next." } ?? statusWord }
+
+    /// Who has to act now. Only with every step in hand, because one that is missing can be the very step that comes next.
+    private var next: String? {
+        guard hasAllActions, key.congress >= FloorWeb.currentCongress() else { return nil }
+        if status == .both { return needsPresident ? "The President" : nil }
+        guard status == .passedHouse || status == .passedSenate, !singleChamber,
+              let last = actions.first(where: { $0.votedBy != nil }), let chamber = last.passedBy else { return nil }
+        // The other chamber, unless it has voted already. When the second one has changed the bill, the first votes again.
+        let isSentBack = chamber != key.chamber
+            && last.text?.range(of: #"\b(as amended|with (an )?amendments?)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        guard isSentBack || !actions.contains(where: { $0.votedBy != nil && $0.votedBy != chamber }) else { return nil }
+        return chamber == .house ? Chamber.senate.label : Chamber.house.label
     }
 
     /// The ⓘ beside it. A resolution the President never gets is done once it is agreed to, and is no law.
@@ -140,11 +151,11 @@ extension BillPage {
         let chambers: [Chamber] = key.chamber == .house ? [.house, .senate] : [.senate, .house]
         for chamber in chambers where !singleChamber || chamber == key.chamber {
             let passed = chamber == .house ? BillsStatus.passedHouse : .passedSenate
-            let reached = status == .law || status == .both || status == passed || actions.contains { $0.passedBy == chamber }
+            let reached = [.law, .both, .vetoed, passed].contains(status) || actions.contains { $0.passedBy == chamber }
             result.append(.init(label: chamber.label, reached: reached))
         }
         if needsPresident {
-            result.append(.init(label: "President", reached: status == .law || actions.contains {
+            result.append(.init(label: "President", reached: status == .law || status == .vetoed || actions.contains {
                 $0.text?.localizedCaseInsensitiveContains("presented to president") == true
             }))
         }

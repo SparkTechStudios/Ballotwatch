@@ -389,6 +389,8 @@ struct BillPage {
     /// No summary yet, and Congress.gov's is still on its way.
     let summaryPending: Bool
     let actionsPartial: Bool
+    /// Every official step is in, also the one that Congress.gov calls the last.
+    let hasAllActions: Bool
     let cosponsorsPartial: Bool
     let actions: [BillsCongressGov.Action]
     let cosponsors: [BillsCongressGov.Person]
@@ -671,7 +673,9 @@ final class BillDetailModel: ObservableObject {
         let detail = parts.detail
         guard detail != nil || db != nil else { return nil }
 
-        let latestAction = detail?.latestAction?.text
+        let latestAction = detail?.latestAction?.text ?? parts.actions.first?.text
+        let hasAllActions = parts.received.contains(.actions) && !parts.actionsPartial
+            && (latestAction == nil || parts.actions.contains { $0.text?.trimmed == latestAction?.trimmed })
         let title = [detail?.title, db?.title].compactMap { $0?.trimmed }
             .first { BillKey.isRealTitle($0, for: key) && !$0.isEmpty } ?? key.display
 
@@ -706,7 +710,7 @@ final class BillDetailModel: ObservableObject {
             sponsor: sponsor,
             summaryParagraphs: paragraphs,
             summaryPending: paragraphs.isEmpty && parts.pending.contains(.summaries),
-            actionsPartial: parts.actionsPartial, cosponsorsPartial: parts.cosponsorsPartial,
+            actionsPartial: parts.actionsPartial, hasAllActions: hasAllActions, cosponsorsPartial: parts.cosponsorsPartial,
             actions: BillPage.timeline(parts.actions),
             cosponsors: parts.cosponsors,
             committees: committees,

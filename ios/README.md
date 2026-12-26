@@ -119,9 +119,10 @@ BallotWatch/
   current Congress from Congress.gov's live bill list. If that list fails, or
   its first page takes more than 5 seconds (`BillsCongressGov.listTimeout`;
   the other `BillsCongressGov` requests wait 20), the tab shows the database
-  copy instead. A bill page shows the database copy once Congress.gov has had
-  4 seconds (`BillDetailModel.congressGovBudget`), and fills in Congress.gov's
-  timeline, cosponsors, committees and text as they arrive. A visit cut short
+  copy instead. A bill page shows the database copy as soon as it is there
+  (`BillDetailModel.congressGovBudget` is zero), and fills in Congress.gov's
+  timeline, cosponsors, committees and text as they arrive. Who acts next is
+  said only once every step is in. A visit cut short
   (the sponsor opened over the page) keeps what arrived, and the next one asks
   only for the rest. Both follow the Congress in session
   (`FloorWeb.currentCongress`), the 120th from noon in Washington on 2027-01-03.
