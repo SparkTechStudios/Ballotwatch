@@ -29,6 +29,7 @@ describe('where a bill stands, by its official steps', () => {
     expect(standing('hconres', [senate, house], { isEnrolled: true })).toEqual(says('both'))
     expect(standing('s', [step('On motion to suspend the rules and pass the bill Failed by the Yeas and Nays: (2/3 required): 264 - 133 (Roll no. 72).', 'H37300'), no, senate])).toEqual(says('passedSenate')) // S. 2503
     expect(standing('hconres', [step('Failed of passage in Senate by Yea-Nay Vote. 49 - 50.'), house])).toEqual(says('failed')) // H. Con. Res. 89
+    expect(standing('sjres', [step('Message received in Senate: Returned to the Senate pursuant to the provisions of H.Res. 212.'), senate])).toEqual(says('passedSenate')) // S.J. Res. 3
   })
 
   it('knows a law by any of its steps, and a veto until then', () => {

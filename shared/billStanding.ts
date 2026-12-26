@@ -93,7 +93,8 @@ export function billStanding({ type, lastAction, actions, hasAllActions, isEnrol
 }): { status: BillStatus; next: Chamber | 'President' | null } {
   // The two come in answers of their own, and one can be older. The steps are not when they know the last action.
   const areNewer = !lastAction || actions.some(({ text }) => text?.trim() === lastAction.trim());
-  const known = statusOf((areNewer && actions[0]?.text) || lastAction, actions, isEnrolled);
+  const latest = (areNewer && actions[0]?.text) || lastAction;
+  const known = statusOf(latest, actions, isEnrolled);
   const hasEveryStep = hasAllActions && areNewer;
   const status = known === 'reportFiled' && hasEveryStep ? 'progress' : known;
   const said = (next: Chamber | 'President' | null) => ({ status, next });
@@ -103,7 +104,8 @@ export function billStanding({ type, lastAction, actions, hasAllActions, isEnrol
 
   const last = actions.find(votedBy);
   const chamber = last && passedBy(last);
-  if (!chamber) return said(null);
+  // The House returned S.J. Res. 3 to the Senate without a vote.
+  if (!chamber || words(latest)('returned to the house', 'returned to the senate')) return said(null);
   const isSentBack = chamber !== (type.startsWith('h') ? 'House' : 'Senate') && /\b(as amended|with (an )?amendments?)\b/i.test(last.text ?? '');
   if (!isSentBack && actions.some((action) => votedBy(action) && votedBy(action) !== chamber)) return said(null);
   return said(chamber === 'House' ? 'Senate' : 'House');
