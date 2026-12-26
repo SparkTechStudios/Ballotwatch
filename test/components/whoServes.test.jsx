@@ -18,7 +18,7 @@ vi.mock('../../src/services/district', async (original) => ({
 vi.mock('../../src/services/memberTerms', () => ({ getServices: mocks.services }))
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: mocks.byDistrict, findMembersForAddress: mocks.byAddress, getMemberContact: async () => ({}) }))
 vi.mock('../../src/services/congress', () => ({ getAllCurrentMembers: mocks.everybody }))
-vi.mock('../../src/services/userService', () => ({
+vi.mock('../../src/services/userService', () => ({ addressesNow: () => '',
   getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
 }))
 vi.mock('@vercel/analytics', () => ({ track: mocks.track }))
