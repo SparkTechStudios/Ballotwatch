@@ -65,25 +65,29 @@ struct MembersScreen: View {
 
     private var pageMasthead: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(model.all.count) members and delegates in the \(MembersCongress.ordinal(MembersCongress.current)) Congress. The bars show how many seats each party holds.")
+            Text(model.note ?? "\(model.all.count) members and delegates in the \(MembersCongress.ordinal(CongressAPI.currentCongress)) Congress. The bars show how many seats each party holds.")
                 .font(Typo.inter(15))
                 .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 24) {
-                CompositionBlock(
-                    name: "House", total: 435, majority: 218,
-                    counts: model.composition.house,
-                    note: "\(model.composition.delegates) non-voting delegate\(model.composition.delegates == 1 ? "" : "s") listed in roster"
-                )
-                CompositionBlock(
-                    name: "Senate", total: 100, majority: 51,
-                    counts: model.composition.senate, note: nil
-                )
+            // While a new Congress is still being filled in, a missing member
+            // is no empty seat.
+            if model.note == nil {
+                VStack(alignment: .leading, spacing: 24) {
+                    CompositionBlock(
+                        name: "House", total: 435, majority: 218,
+                        counts: model.composition.house,
+                        note: "\(model.composition.delegates) non-voting delegate\(model.composition.delegates == 1 ? "" : "s") listed in roster"
+                    )
+                    CompositionBlock(
+                        name: "Senate", total: 100, majority: 51,
+                        counts: model.composition.senate, note: nil
+                    )
+                }
+                .padding(16)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.surface))
+                .padding(.top, 16)
             }
-            .padding(16)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.surface))
-            .padding(.top, 16)
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
@@ -385,6 +389,7 @@ private struct MemberCard: View {
 /// lists).
 struct MemberRow: View {
     let member: Politician
+    let status: MemberService.Status
     var districtOverride: String?
     @Environment(\.theme) private var theme
 
@@ -400,7 +405,7 @@ struct MemberRow: View {
                         .foregroundStyle(theme.text)
                         .lineLimit(1)
                     HStack(spacing: Space.xs) {
-                        Text(member.chamber.memberTitle)
+                        Text(MembersSeats.role(member, status))
                             .font(Typo.caption)
                             .foregroundStyle(theme.textSecondary)
                         PartyTag(
@@ -477,12 +482,12 @@ final class MembersModel: ObservableObject {
     @Published var chip: Chip = .all { didSet { visibleCount = Self.pageSize } }
     @Published private(set) var visibleCount = MembersModel.pageSize
 
-    /// The web lists Congress.gov's current members; once that list is in,
-    /// the Supabase roster is narrowed to it so former members and
-    /// mid-Congress departures don't inflate the seat counts.
-    var all: [Politician] {
-        guard enrichment.count > 400 else { return roster }
-        return roster.filter { enrichment[$0.id] != nil }
+    /// Those who serve. The Supabase roster also holds people who have left.
+    var all: [Politician] { roster.filter { enrichment[$0.id] != nil } }
+
+    /// What to say while a new Congress is still being filled in.
+    var note: String? {
+        CongressAPI.isNew() && all.count < CongressAPI.fullList ? MemberService.newCongressNote(CongressAPI.currentCongress) : nil
     }
 
     var states: [String] { Array(Set(all.map(\.state))).sorted() }
@@ -561,14 +566,30 @@ final class MembersModel: ObservableObject {
 
     func load() async {
         state = .loading
-        async let enrichmentTask = MembersRosterEnrichment.fetch()
+        let congress = CongressAPI.currentCongress
+        async let listTask = MembersRosterEnrichment.fetch(congress: congress)
+        async let servicesTask = MembersCongressTerm.services()
         do {
-            roster = try await BallotWatchAPI.allPoliticians()
+            let people = try await BallotWatchAPI.allPoliticians()
+            let services = await servicesTask
+            // Who serves by our own dates shows at once, Congress.gov's list
+            // when it is in.
+            if enrichment.isEmpty { list([], congress: congress, services: services) }
+            roster = people
+            let listed = await listTask
+            guard listed.count >= CongressAPI.fullList || !services.isEmpty else {
+                state = .failed("The list of current members did not load.")
+                return
+            }
+            list(listed, congress: congress, services: services)
             state = .loaded
         } catch {
             state = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
-        let extra = await enrichmentTask
-        if !extra.isEmpty { enrichment = extra }
+    }
+
+    private func list(_ listed: [CongressAPI.MemberSummary], congress: Int, services: [String: MemberService]) {
+        let serving = CongressAPI.putRight(listed, congress: congress, isFull: listed.count >= CongressAPI.fullList, services: services)
+        enrichment = Dictionary(serving.map { ($0.bioguideID, .init(district: $0.district, sortName: $0.name)) }, uniquingKeysWith: { a, _ in a })
     }
 }

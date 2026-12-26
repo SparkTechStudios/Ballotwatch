@@ -307,11 +307,11 @@ function ChamberPage() {
                 </span>
               </>
             ) : hoveredDesk ? (
-              <span className="chamber-readout-meta">Desk {hoveredDesk.desk_id} · unassigned</span>
+              <span className="chamber-readout-meta">Desk {hoveredDesk.desk_id} · no senator on record</span>
             ) : (
               isMobile
                 ? 'Tap any desk to read its history.'
-                : 'Click any desk to read its history. Hover to see the senator who currently holds it.'
+                : `Click any desk to read its history. Hover to see the senator who ${desks.some((d) => d.serving) ? 'currently holds' : 'held'} it.`
             )}
           </p>
         )}
@@ -346,6 +346,7 @@ function ChamberPage() {
         <DeskLineagePanel
           desk={selectedDesk}
           politician={selectedDesk.politician}
+          congress={congress}
           onClose={handleDrawerClose}
           isMobile={isMobile}
         />

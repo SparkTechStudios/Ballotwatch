@@ -3,14 +3,16 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { representativesSignupHref } from '../config/cta'
-import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../services/district'
+import { getCongressionalDistrict, getDistrictFromAddress, memberListNote, US_STATES } from '../services/district'
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
+import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import { pendingZip, forgetZip } from '../services/lookupZip'
 import ZipLookup from './ZipLookup'
 import LookupStudy from './LookupStudy'
@@ -62,8 +64,12 @@ export default function GuestRepresentativeLookup() {
     if (addressMode) document.getElementById('street')?.focus()
   }, [hash, key, addressMode])
 
+  // The people it found are not in office any more once a new Congress begins.
+  const congress = useSeatedCongress()
+  const over = result && result.congress !== congress
+
   function showMatch(match, prompted) {
-    setResult(match)
+    setResult({ ...match, note: memberListNote(), congress: getSeatedCongress() })
     const type = seatFound(match.members, match.delegate)
     if (type) recordPilotMatch(type, prompted)
     countLookup(match.zipOnly ? 'zip' : 'address', type)
@@ -180,12 +186,15 @@ export default function GuestRepresentativeLookup() {
     </>
   )
 
-  const people = result && (
+  const people = over ? (
+    <section className="representatives-results"><p role="alert">{LOOK_AGAIN}</p></section>
+  ) : result && (
     <section className="representatives-results" aria-labelledby="guest-lookup-results">
       <h2 id="guest-lookup-results" tabIndex={-1} ref={resultsHeading}>{result.zipOnly && !result.district ? 'Your Senators' : 'Your Representatives'}</h2>
       {result.district != null && !result.delegate && (
         <p className="results-subtitle">{result.state} · {result.district === '0' ? 'At-large district' : `District ${result.district}`}</p>
       )}
+      {result.note && <p className="results-subtitle">{result.note}</p>}
       {!result.zipOnly && result.district == null && <p>We couldn’t match this address to a House district. Check the address or use the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>}
       {result.district != null && !result.members.some(member => member.chamber === 'house') && (
         <p>We couldn’t find a current House member for this district. Check the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>
@@ -195,7 +204,7 @@ export default function GuestRepresentativeLookup() {
           {result.members.map(member => (
             <li key={member.bioguideId}>
               <img src={congressImageUrl(member.bioguideId)} width="450" height="550" alt="" onError={(e) => handleMemberPhotoError(e, member.bioguideId, (img) => { img.style.visibility = 'hidden' })} />
-              <span><b>{displayName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
+              <span><b>{displayName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.state === 'PR' ? 'Resident Commissioner' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
               <RecordLink bioguideId={member.bioguideId} name={displayName(member.name)} onClick={recordPilotRecordClick} />
             </li>
           ))}

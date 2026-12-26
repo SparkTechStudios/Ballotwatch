@@ -2,9 +2,11 @@ import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from './supabase.js'
 import { officialRollCallUrl } from './rollCallResult.js'
+import { getRoster } from './roster.js'
 import { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
 import { isNamedBallot } from '../../shared/namedBallot.js'
+import { houseSeatTitle } from '../../shared/memberRecord.js'
 
 export { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 
@@ -258,7 +260,14 @@ async function getAllCurrentMembers() {
     offset += batch.length
   }
 
-  return members.filter((member) => member.bioguideId && member.name)
+  // Congress.gov's flag can be days late, so our own roster has the last word
+  // on who serves, and in which seat.
+  const roster = await getRoster().catch(() => null)
+  return members.filter((member) => member.bioguideId && member.name).flatMap((member) => {
+    const known = roster?.byId.get(member.bioguideId)
+    if (!known) return [member]
+    return known.serving ? [{ ...member, chamber: known.chamber, state: known.state, district: known.district && Number(known.district) }] : []
+  })
 }
 
 async function resolveBriefingTarget(target) {
@@ -460,9 +469,11 @@ export async function buildCivicBriefing({ target }) {
     getSponsoredLegislation(member.bioguideId, 5).catch(() => []),
   ])
 
+  const title = houseSeatTitle(member.state)
   const office = member.chamber === 'senate'
     ? `${member.state} senator`
-    : `${member.state}-${member.district || 'AL'} representative`
+    : title !== 'Representative' ? `${member.state} ${title}`
+      : `${member.state}-${member.district || 'AL'} representative`
   const party = member.party ? `${member.party}-${member.state}` : member.state
   const summary = [
     `${member.name} is currently listed as a ${office} in the Congress.gov member directory.`,

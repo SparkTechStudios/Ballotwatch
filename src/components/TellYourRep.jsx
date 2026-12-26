@@ -14,6 +14,7 @@ import {
 } from '../utils/tellYourRepDraft'
 import { getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
+import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { BRAND } from '../config/brand'
@@ -27,6 +28,7 @@ import '../styles/TellYourRep.css'
 // member's bioguide id, and that a lookup ended (services/lookupCount.js).
 
 const CHAMBER_NAME = { house: 'House', senate: 'Senate' }
+const SHORT_TITLE = { Senator: 'Sen.', Representative: 'Rep.', Delegate: 'Del.' }
 
 function countEvent(name, ref, bioguideId) {
   try {
@@ -50,7 +52,8 @@ function nonEmpty(obj) {
   return Object.fromEntries(Object.entries(obj || {}).filter(([, v]) => v != null && v !== ''))
 }
 
-export default function TellYourRep({ context, members }) {
+/** `offered`: false when nobody can write to this member. A letter that is open already stays. */
+export default function TellYourRep({ context, members, offered = true }) {
   const uid = useId()
   const panelId = `${uid}-panel`
   const headingId = `${uid}-heading`
@@ -62,7 +65,7 @@ export default function TellYourRep({ context, members }) {
   const pageMembers = Array.isArray(members) && members.length ? members : null
   const constituent = !pageMembers
 
-  const [open, setOpen] = useState(() => typeof window !== 'undefined' && window.location?.hash === '#tell-your-rep')
+  const [open, setOpen] = useState(() => offered && typeof window !== 'undefined' && window.location?.hash === '#tell-your-rep')
   const [lookup, setLookup] = useState({ status: 'idle' })
   const [found, setFound] = useState([])
   const [showLocationForm, setShowLocationForm] = useState(false)
@@ -145,7 +148,7 @@ export default function TellYourRep({ context, members }) {
       const result = await findMembersForAddress(address)
       if (!mounted.current) return
       if (!result || !result.members.length) {
-        setLookup({ status: 'error', message: "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
+        setLookup({ status: 'error', message: (result && memberListNote()) || "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
         setShowLocationForm(true)
         setStatus('No members found for that location.')
         whenSeen(() => countLookup(by, null))
@@ -154,7 +157,7 @@ export default function TellYourRep({ context, members }) {
       const sorted = sortForContext(result.members, context)
       setFound(sorted)
       setSelectedId(sorted[0].bioguideId)
-      setLookup({ status: 'ready', state: result.state, district: result.district })
+      setLookup({ status: 'ready', state: result.state, district: result.district, note: memberListNote() })
       setShowLocationForm(false)
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
       if (save) {
@@ -200,8 +203,8 @@ export default function TellYourRep({ context, members }) {
       .catch(() => { if (mounted.current) setContacts((c) => ({ ...c, [id]: { status: 'error' } })) })
   }, [open, selected])
 
-  // Rebuild the outline when the member changes. Keep the person's edits:
-  // only replace text that is still the untouched outline.
+  // Rebuild the outline when the member changes, or moves to another seat. Keep
+  // the person's edits: only replace text that is still the untouched outline.
   useEffect(() => {
     if (!selected) return
     const origin = typeof window !== 'undefined' ? window.location.origin : ''
@@ -210,7 +213,7 @@ export default function TellYourRep({ context, members }) {
     setText((current) => (!current || current === scaffold ? next : current))
     setCopyState('idle')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, context?.ref, context?.result, context?.sourceUrl, context?.title, constituent])
+  }, [selectedId, selected && `${memberTitle(selected)} ${seatLabel(selected)}`, context?.ref, context?.result, context?.sourceUrl, context?.title, constituent])
 
   // Count "draft opened" once per member per page view. Reference and
   // bioguide id only: no text, no address, no user id.
@@ -280,7 +283,7 @@ export default function TellYourRep({ context, members }) {
 
   const renderMember = (m) => (
     <>
-      <span className="tyr-member-name">{memberTitle(m) === 'Senator' ? 'Sen.' : 'Rep.'} {displayName(m.name)}</span>
+      <span className="tyr-member-name">{SHORT_TITLE[memberTitle(m)] || memberTitle(m)} {displayName(m.name)}</span>
       <span className="tyr-member-seat">{seatLabel(m)}</span>
       {describeVote(m) && (
         <span className={`tyr-member-vote tyr-vote-${String(voteFor(context, m) || 'none').toLowerCase().replace(/\s+/g, '-')}`}>
@@ -315,6 +318,7 @@ export default function TellYourRep({ context, members }) {
             ))}
           </fieldset>
         )}
+        {!pageMembers && lookup.status === 'ready' && lookup.note && <p className="tyr-muted">{lookup.note}</p>}
         {!pageMembers && lookup.status === 'ready' && lookup.district == null && (
           <p className="tyr-muted">We matched your state but not your House district. Add your street address to include your House member.</p>
         )}
@@ -468,6 +472,8 @@ export default function TellYourRep({ context, members }) {
       </div>
     )
   }
+
+  if (!offered && !open) return null
 
   return (
     <section className="tyr" id="tell-your-rep" aria-label="Tell your representative">

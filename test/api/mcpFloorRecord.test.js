@@ -77,7 +77,9 @@ describe('get_floor_schedule', () => {
 })
 
 describe('get_member_record', () => {
+  afterEach(() => vi.useRealTimers())
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') })
     db.reset()
     _resetEtlMetaCache()
     roster.getRoster.mockReset()
@@ -87,8 +89,8 @@ describe('get_member_record', () => {
   function seed() {
     db.responses.politicians = { data: { id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: '11', party: 'Democratic', photo_url: null } }
     db.responses.member_congress_terms = { data: [
-      { congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null },
-      { congress: 118, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2023-01-03', term_end: '2025-01-03' },
+      { congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null, source: 'congress_gov+congress_legislators' },
+      { congress: 118, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2023-01-03', term_end: '2025-01-03', source: 'congress_gov+congress_legislators' },
     ] }
     db.responses.member_stats = { data: { congress: 119, total_votes: 400, yea_count: 250, nay_count: 120, present_count: 2, not_voting_count: 28 } }
     db.responses.votes = { data: [
@@ -107,17 +109,15 @@ describe('get_member_record', () => {
     db.responses.etl_metadata = { data: { value: '2026-09-19T10:00:00Z' } }
   }
 
-  it('returns the record card facts with a verified start, absolute URLs and no campaign-finance data', async () => {
+  it('returns the record card facts with how long they serve, absolute URLs and no campaign-finance data', async () => {
     seed()
-    const recent = db.responses.votes
-    db.responses.votes = (call) => call.ops.some(([method, field]) => method === 'gte' && field === 'voted_at')
-      ? { data: [{ voted_at: '2025-02-17' }] }
-      : recent
     const out = await getMemberRecord({ bioguide_id: 'p000197' })
     expect(out).toMatchObject({
       bioguide_id: 'P000197', name: 'Nancy Pelosi', party: 'Democratic', chamber: 'house', state: 'CA', district: '11',
       serving: true,
-      serving_since: '2025-01-03',
+      serving_since: '2023-01-03',   // the first day without a break
+      served_until: null,
+      service: 'Serving since 2023, 3 years in Congress.',
       this_congress: { congress: 119, roll_calls: 400, votes_cast: 372, not_voting: 28, not_voting_pct: 7 },
       recorded_votes: 812,
       canonical: 'https://www.ballotwatch.io/politician/P000197-nancy-pelosi/record',
@@ -144,11 +144,7 @@ describe('get_member_record', () => {
     expect(out.recent_votes[1]).toMatchObject({ position: 'Nay', result: null, bill: null, source_url: 'https://clerk.house.gov/Votes/2026249' })
     // The card never reads campaign-finance tables.
     expect(db.tables().some((t) => /fec|donor|contribution|donation/i.test(t))).toBe(false)
-    expect(db.ops('votes', 'limit')).toEqual([['limit', RECORD_VOTE_READ], ['limit', 1]])
-    expect(db.calls.filter((call) => call.table === 'votes')[1].ops).toEqual([
-      ['select', 'voted_at'], ['eq', 'politician_id', 'P000197'], ['gte', 'voted_at', '2025-01-03'],
-      ['order', 'voted_at', { ascending: true }], ['limit', 1],
-    ])
+    expect(db.ops('votes', 'limit')).toEqual([['limit', RECORD_VOTE_READ]])
   })
 
   it('names the bill from the roll call when the vote row has none, and reports serving as unknown when the roster cannot be read', async () => {
@@ -162,19 +158,21 @@ describe('get_member_record', () => {
     ] }
     const out = await getMemberRecord({ bioguide_id: 'P000197' })
     expect(out.serving).toBeNull()
-    expect(out.serving_since).toBeNull()
     expect(out.recent_votes[0]).toMatchObject({
       description: 'Suspension',
       bill: { id: '119-hr-4464', label: 'H.R. 4464', title: 'Preventive Health Savings Act', canonical: 'https://www.ballotwatch.io/bill/119/hr/4464' },
     })
   })
 
-  it('withholds the term start when the first vote is 46 days later', async () => {
+  it('gives no start when nobody has checked the dates, and the last day of somebody who left', async () => {
     seed()
-    db.responses.votes = [{ data: [], count: 0 }, { data: [{ voted_at: '2025-02-18' }] }]
-    const out = await getMemberRecord({ bioguide_id: 'P000197' })
-    expect(out.serving).toBe(true)
-    expect(out.serving_since).toBeNull()
+    const row = { congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null, source: 'congress_gov' }
+    db.responses.member_congress_terms = { data: [row] }
+    expect(await getMemberRecord({ bioguide_id: 'P000197' })).toMatchObject({ serving: true, serving_since: null, served_until: null, service: null })
+
+    roster.getRoster.mockResolvedValue({ byId: new Map([['P000197', { id: 'P000197', serving: false }]]) })
+    db.responses.member_congress_terms = { data: [{ ...row, term_end: '2026-09-20' }] }
+    expect(await getMemberRecord({ bioguide_id: 'P000197' })).toMatchObject({ serving: false, serving_since: null, served_until: '2026-09-20', service: 'Served from 2025 to September 20, 2026.' })
   })
 
   it('says a new Senate tie is tied and withholds a named House ballot position', async () => {

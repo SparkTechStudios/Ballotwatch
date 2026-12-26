@@ -40,6 +40,9 @@ import { PLACEHOLDER_TITLE_RE } from './utils.js';
 import { parseRollCallId, saneTally, tallyFromStats, deriveResult, rollCallPath, officialRollCallUrl as sharedOfficialRollCallUrl } from '../api/_lib/rollCallResult.js';
 // @ts-ignore -- untyped JS module
 import { isMissingCandidate, unnamedAbsences } from '../shared/namedBallot.js';
+import { memberService, votesSinceLeaving } from '../shared/memberService.js';
+// @ts-ignore -- untyped JS module
+import { getSeatedCongress } from '../shared/congressCalendar.js';
 import {
   OPEN_DATA_TABLES,
   OPEN_DATA_FORMATS,
@@ -384,8 +387,8 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
   const files: FileEntry[] = [];
   const notes: string[] = [];
 
-  // 1. member_terms (and the open current-Congress term for each member).
-  const currentTerm = new Map<string, Row>();
+  // 1. member_terms (and every member's rows, to say who serves).
+  const termsOf = new Map<string, Row[]>();
   {
     const w = new ScopedWriters(outDir, 'member_terms', congress);
     for await (const page of paginate(client, 'member_congress_terms',
@@ -393,23 +396,26 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
       { orderBy: ['bioguide_id', 'congress', 'term_start'], pageSize })) {
       for (const t of page) {
         await w.write({ ...t, term_start: dateOnly(t.term_start), term_end: dateOnly(t.term_end), district: emptyToNull(t.district), caucus: emptyToNull(t.caucus) }, false);
-        if (Number(t.congress) === congress && !t.term_end) {
-          const prev = currentTerm.get(String(t.bioguide_id));
-          if (!prev || String(t.term_start) > String(prev.term_start)) currentTerm.set(String(t.bioguide_id), t);
-        }
+        const id = String(t.bioguide_id);
+        termsOf.set(id, [...(termsOf.get(id) ?? []), t]);
       }
     }
     files.push(...(await w.close()));
     log(`member_terms: ${w.all.rows}`);
   }
 
-  // 2. members.
+  // 2. members. Who serves is decided by the rule every page uses. From
+  // midnight UTC until noon Eastern on January 3 of an odd year, "the current
+  // Congress" of these files has not begun: nobody serves in it yet.
   {
+    const begun = getSeatedCongress(now) >= currentCongress(now);
+    const back = await votesSinceLeaving(client, termsOf, now);
     const w = new ScopedWriters(outDir, 'members', congress);
     for await (const page of paginate(client, 'politicians', 'id, name, chamber, state, district, party, photo_url', { orderBy: ['id'], pageSize })) {
       for (const p of page) {
         const id = String(p.id);
-        const term = currentTerm.get(id);
+        const { status, seat } = memberService(termsOf.get(id), now, back.get(id));
+        const term = seat as Row | null;
         await w.write({
           bioguide_id: id,
           name: p.name,
@@ -418,8 +424,8 @@ export async function exportOpenData(opts: ExportOptions): Promise<Manifest> {
           district: emptyToNull(term ? term.district : p.district),
           party: term?.party ?? p.party,
           caucus: emptyToNull(term?.caucus),
-          serving_current_congress: Boolean(term),
-          current_term_start: term ? dateOnly(term.term_start) : null,
+          serving_current_congress: status === 'unknown' || !begun ? null : status === 'serving',
+          current_term_start: term && begun && status === 'serving' ? dateOnly(term.term_start) : null,
           photo_url: emptyToNull(p.photo_url),
           profile_url: `${SITE_ORIGIN}/politician/${id}`,
           source_url: `https://www.congress.gov/member/${id}`,

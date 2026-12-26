@@ -66,40 +66,68 @@ enum CongressAPI {
         }
     }
 
-    private struct MemberListResponse: Decodable {
+    struct MemberListResponse: Decodable {
         struct Pagination: Decodable { let count: Int? }
         let members: [MemberSummary]
         let pagination: Pagination?
     }
 
-    /// Members currently serving a given state, and the Congress whose list
-    /// that is. `currentMember=true` keeps former members out.
-    static func members(state: String) async throws -> (congress: Int, members: [MemberSummary]) {
-        let congress = try await latestListed(congress: currentCongress) {
-            try await memberList("member/congress/\($0)", limit: 1).pagination?.count ?? 0
-        }
-        return (congress, try await memberList("member/congress/\(congress)/\(state)", limit: 250).members)
+    /// 535 seats and six delegates, less a few empty ones. A shorter list is
+    /// still being filled: Congress.gov can take a day or more after January 3.
+    static let fullList = 500
+
+    /// The first 60 days of a Congress, in which that can be so.
+    static func isNew(at now: Date = Date()) -> Bool {
+        sitting(at: now.addingTimeInterval(-60 * 86_400)) < sitting(at: now)
     }
 
-    /// The Congress, or the previous one while the new list is being filled:
-    /// Congress.gov can take a day or more after January 3 to list a new
-    /// Congress's members, and half a list names the wrong people or nobody.
-    /// 535 seats and six delegates, less a few empty ones, as on the web in
+    /// Members of a state in the Congress that sits now, and whether
+    /// Congress.gov has listed that whole Congress yet. `currentMember=true`
+    /// keeps former members out.
+    static func members(
+        state: String, now: Date = Date()
+    ) async throws -> (congress: Int, members: [MemberSummary], isFull: Bool) {
+        let congress = sitting(at: now), list = "member/congress/\(congress)"
+        guard isNew(at: now) else { return (congress, try await memberList("\(list)/\(state)", limit: 250).members, true) }
+        // While nobody is listed in a Congress yet, Congress.gov takes 5 to 15
+        // seconds to say so, or gives no answer. Then our own dates go on alone.
+        async let members = try? memberList("\(list)/\(state)", limit: 250, wait: 8).members
+        async let count = try? memberList(list, limit: 1, wait: 8).pagination?.count
+        guard let listed = await members, let total = await count else { return (congress, [], false) }
+        return (congress, listed, total >= fullList)
+    }
+
+    /// Congress.gov's list can be days late. The dates we keep ourselves put it
+    /// right: nobody who has left this Congress stays on it, and until it is
+    /// full, members it does not have yet are added. Same as `putRight` in
     /// src/services/memberList.js.
-    static func latestListed(congress: Int, count: (Int) async throws -> Int) async throws -> Int {
-        guard congress > 119 else { return congress }
-        return try await count(congress) < 500 ? congress - 1 : congress
+    static func putRight(
+        _ listed: [MemberSummary], congress: Int, isFull: Bool, services: [String: MemberService]
+    ) -> [MemberSummary] {
+        let here = listed.filter { member in
+            guard let service = services[member.bioguideID], service.status == .left else { return true }
+            return service.seat?.congress != congress
+        }
+        guard !isFull else { return here }
+        let known = Set(here.map(\.bioguideID))
+        return here + services.filter { $0.value.status == .serving && !known.contains($0.key) }.map { id, service in
+            MemberSummary(bioguideID: id, name: "", partyName: nil, state: service.seat?.state,
+                          district: service.seat?.district.flatMap(Int.init), depiction: nil, terms: nil)
+        }
     }
 
-    private static func memberList(_ path: String, limit: Int) async throws -> MemberListResponse {
+    static func memberList(
+        _ path: String, limit: Int, offset: Int = 0, wait: TimeInterval = 60
+    ) async throws -> MemberListResponse {
         var components = URLComponents(
             url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false
         )!
         components.queryItems = [
             .init(name: "currentMember", value: "true"),
             .init(name: "limit", value: String(limit)),
+            .init(name: "offset", value: String(offset)),
         ]
-        let (data, response) = try await URLSession.shared.data(from: components.url!)
+        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: components.url!, timeoutInterval: wait))
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw PostgRESTError.http(
                 status: (response as? HTTPURLResponse)?.statusCode ?? -1,
@@ -142,9 +170,6 @@ enum CongressAPI {
         }
 
         var party: Party { Party(raw: partyHistory?.last?.partyName) }
-
-        /// First year of the earliest term on record — "serving since 2013".
-        var servingSince: Int? { terms?.item?.compactMap(\.startYear).min() }
     }
 
     private struct MemberDetailResponse: Decodable { let member: MemberDetail }

@@ -38,7 +38,7 @@ const indexHtml = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
 
 function seed() {
   db.responses.politicians = { data: { id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: null, party: 'Democratic', photo_url: null } }
-  db.responses.member_congress_terms = { data: [{ congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null }] }
+  db.responses.member_congress_terms = { data: [{ congress: 119, chamber: 'house', state: 'CA', district: '11', party: 'D', term_start: '2025-01-03', term_end: null, source: 'congress_gov+congress_legislators' }] }
   db.responses.member_stats = { data: { congress: 119, total_votes: 676, yea_count: 256, nay_count: 355, present_count: 4, not_voting_count: 61 } }
   db.responses.votes = { count: 676, data: [{ roll_call_id: 'house-119-2-295', position: 'Nay', voted_at: '2026-09-03', source_url: 'https://clerk.house.gov/Votes/2026295', bill_id: '119-hr-4795', bills: { id: '119-hr-4795', title: 'Water Resources Development Act of 2026' } }] }
   db.responses.roll_calls = { data: [{ id: 'house-119-2-295', question: 'On Passage', description: null, bill_id: '119-hr-4795' }] }
@@ -63,6 +63,9 @@ function metas(html, key) {
 }
 
 describe('record card link preview (prerendered HTML)', () => {
+  // The member in it serves in the 119th Congress.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
     db.reset(); _resetEtlMetaCache()
     process.env.PRERENDER_SHELL_FROM_ORIGIN = '1'
@@ -122,8 +125,11 @@ describe('record share image (api/og.js)', () => {
   })
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-  it('renders the member card at 1200x630 and caches it for a day', async () => {
+  it('renders the member card at 1200x630 and caches it for a day, but never into the next Congress', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-03T16:50:00Z') })
     og.record.mockResolvedValue(record)
+    expect((await ogHandler(req())).headers.get('cache-control')).toBe('public, s-maxage=600, stale-while-revalidate=0')
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
     const res = await ogHandler(req())
     expect(og.record).toHaveBeenCalledWith('P000197')
     expect(og.drawn.opts).toMatchObject({ width: 1200, height: 630 })

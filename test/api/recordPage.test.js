@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
 import { shell } from '../fixtures/pages.js'
 
@@ -41,6 +41,10 @@ function makeRes() {
   }
 }
 const req = (query, accept = 'text/html') => ({ headers: { host: 'www.ballotwatch.io', 'x-forwarded-proto': 'https', accept }, query })
+
+// These members sit in the 119th Congress, whatever day the tests run on.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('record in 60 seconds: loader', () => {
   beforeEach(reset)
@@ -181,8 +185,9 @@ describe('record in 60 seconds: share image data', () => {
     mock.responses.etl_metadata = { data: { value: '2026-10-02T12:12:53Z' } }
     const r = await fetchRecordCardData('p000197', mock)
     expect(r).toMatchObject({ name: 'Nancy Pelosi', district: '11', stats: { total: 676, cast: 615, notVoting: 61 }, updatedAt: '2026-10-02T12:12:53Z' })
+    // votes: the day of the last one, because somebody who votes again has not left.
     // roll_calls: whether a missed vote was an election of the Speaker without names (shared/latestMemberStats.js).
-    expect([...new Set(mock.tables())].sort()).toEqual(['etl_metadata', 'member_congress_terms', 'member_stats', 'politicians', 'roll_calls'])
+    expect([...new Set(mock.tables())].sort()).toEqual(['etl_metadata', 'member_congress_terms', 'member_stats', 'politicians', 'roll_calls', 'votes'])
     expect(await fetchRecordCardData('bad id', mock)).toBeNull()
   })
 })

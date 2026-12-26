@@ -52,8 +52,10 @@ struct MyRepScreen: View {
         .onAppear { model.apply(prefill) }
         .task(id: userData.place) { await loadReps() }
         .onChange(of: scenePhase) { _, phase in
-            // Open or asleep since before a new Congress was sworn in.
-            guard phase == .active, let congress = userData.place?.congress, congress < CongressAPI.currentCongress else { return }
+            // Open or asleep since before a new Congress was sworn in, or
+            // since a day on which its members were not all known yet.
+            guard phase == .active, let congress = userData.place?.congress,
+                  congress < CongressAPI.currentCongress || model.note != nil else { return }
             Task { await loadReps(force: true) }
         }
         .task(id: userData.followedMembers) {
@@ -232,7 +234,7 @@ struct MyRepScreen: View {
                 .padding(.bottom, 16)
             VStack(spacing: 12) {
                 ForEach(model.favorites) { member in
-                    MyRepCard(politician: member, district: nil)
+                    MyRepCard(politician: member, district: nil, status: model.services[member.id]?.status ?? .unknown)
                 }
             }
         }
@@ -274,6 +276,14 @@ struct MyRepScreen: View {
                     partyKey
                         .padding(.bottom, 20)
 
+                    if let note = model.note {
+                        Text(note)
+                            .font(Typo.inter(15.2))
+                            .foregroundStyle(theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 20)
+                    }
+
                     if !model.house.isEmpty {
                         section("House of Representatives", term: "representative") {
                             ForEach(model.house) { rep in
@@ -289,15 +299,17 @@ struct MyRepScreen: View {
                         }
                     }
 
-                    section("U.S. Senate", term: "senator") {
-                        if model.senate.isEmpty {
-                            Text("No senators found for your state.")
-                                .font(Typo.inter(15.2))
-                                .foregroundStyle(theme.textSecondary)
-                                .padding(.vertical, 16)
-                        } else {
-                            ForEach(model.senate) { rep in
-                                MyRepCard(politician: rep.politician, district: nil)
+                    if !model.senate.isEmpty || model.note == nil {
+                        section("U.S. Senate", term: "senator") {
+                            if model.senate.isEmpty {
+                                Text("No senators found for your state.")
+                                    .font(Typo.inter(15.2))
+                                    .foregroundStyle(theme.textSecondary)
+                                    .padding(.vertical, 16)
+                            } else {
+                                ForEach(model.senate) { rep in
+                                    MyRepCard(politician: rep.politician, district: nil)
+                                }
                             }
                         }
                     }
@@ -407,6 +419,8 @@ private struct MyRepField: View {
 struct MyRepCard: View {
     let politician: Politician
     let district: String?
+    /// The members a lookup finds all serve. Somebody followed may have left.
+    var status = MemberService.Status.serving
     @EnvironmentObject private var userData: UserData
     @Environment(\.theme) private var theme
 
@@ -427,7 +441,7 @@ struct MyRepCard: View {
                         .foregroundStyle(theme.text)
                         .lineLimit(1)
                         .padding(.bottom, 4)
-                    Text(politician.chamber.memberTitle.uppercased())
+                    Text(MembersSeats.role(politician, status).uppercased())
                         .font(Typo.inter(12))
                         .tracking(0.5)
                         .foregroundStyle(theme.textSecondary)
@@ -504,7 +518,10 @@ final class MyRepModel: ObservableObject {
     @Published private(set) var repsError: String?
     @Published private(set) var house: [Rep] = []
     @Published private(set) var senate: [Rep] = []
+    /// What to say while a new Congress is still being filled in.
+    @Published private(set) var note: String?
     @Published private(set) var favorites: [Politician] = []
+    @Published private(set) var services: [String: MemberService] = [:]
 
     private let location = LocationProvider()
     private var loadedPlace: UserData.SavedPlace?
@@ -592,7 +609,7 @@ final class MyRepModel: ObservableObject {
         callOffLookup()
         kept = nil
         street = ""; city = ""; state = ""; zip = ""
-        house = []; senate = []; error = nil; repsError = nil; loadedPlace = nil
+        house = []; senate = []; note = nil; error = nil; repsError = nil; loadedPlace = nil
     }
 
     /// "Representing 123 Main St, Cheyenne, WY 82001", from what was typed,
@@ -697,20 +714,24 @@ final class MyRepModel: ObservableObject {
         loadedPlace = saved
         house = []
         senate = []
+        note = nil
 
         do {
             // The roster in Supabase is the source for identity and photos;
             // Congress.gov supplies the district each House member holds.
             async let rosterTask = BallotWatchAPI.politicians(state: saved.state)
             async let congressTask = CongressAPI.members(state: saved.state)
+            async let servicesTask = MembersCongressTerm.services(state: saved.state)
 
             let roster = try await rosterTask
             // Without it no House member can be named, so a failure says so.
-            let listed = try await congressTask
+            let (congress, listed, isFull) = try await congressTask
+            let members = CongressAPI.putRight(listed, congress: congress, isFull: isFull, services: await servicesTask)
             guard mine == load else { return nil }
             // Never a district on other lines than the members were elected on.
-            (house, senate) = Self.reps(in: roster, listed: listed.members, district: saved.on(congress: listed.congress).district)
-            return listed.congress
+            (house, senate) = Self.reps(in: roster, listed: members, district: saved.on(congress: congress).district)
+            note = isFull ? nil : MemberService.newCongressNote(congress)
+            return congress
         } catch {
             guard mine == load else { return nil }
             repsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -740,6 +761,7 @@ final class MyRepModel: ObservableObject {
 
     func loadFavorites(ids: Set<String>) async {
         guard !ids.isEmpty else { favorites = []; return }
+        async let servicesTask = MembersCongressTerm.services(ids: Array(ids))
         var found: [Politician] = []
         await withTaskGroup(of: Politician?.self) { group in
             for id in ids {
@@ -747,6 +769,7 @@ final class MyRepModel: ObservableObject {
             }
             for await member in group { if let member { found.append(member) } }
         }
+        services = await servicesTask
         favorites = found.sorted { $0.name < $1.name }
     }
 }

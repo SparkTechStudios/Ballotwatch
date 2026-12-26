@@ -98,28 +98,20 @@ enum DistrictLookup {
         return try await censusLookup(components)
     }
 
-    /// The lines follow the member list, not the clock: Congress.gov can take
-    /// a day or more after January 3 to list a state's new members, and old
-    /// members on new lines name the wrong person.
+    /// The lines of the Congress that sits now, whose members the app names.
     private static func censusLookup(_ components: URLComponents) async throws -> DistrictResult {
         let sitting = CongressAPI.currentCongress
         let asked = vintage(congress: sitting)
         var found = try await censusLookup(components, vintage: asked)
         // Only now is the state known, and it can need the other set of lines.
-        let listed: Int
-        do {
-            listed = sitting < 120 ? sitting : try await CongressAPI.members(state: found.state).congress
-        } catch {
-            throw DistrictLookupError.network(error)
-        }
-        let needed = vintage(congress: listed, state: found.state)
+        let needed = vintage(congress: sitting, state: found.state)
         if needed != asked {
             try Task.checkCancellation()
             let again = try await censusLookup(components, vintage: needed)
             guard again.state == found.state else { throw DistrictLookupError.noMatch }
             found = again
         }
-        found.congress = listed
+        found.congress = sitting
         return found
     }
 

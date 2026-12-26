@@ -1,7 +1,7 @@
 {
   "name": "political-voting-tracker",
   "private": true,
-  "version": "0.16.2",
+  "version": "0.16.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -24,6 +24,7 @@
     "etl:backfill-sponsors": "npx tsx etl/backfillSponsorAndRoutings.ts --phase a",
     "etl:backfill-historical-routings": "npx tsx etl/backfillSponsorAndRoutings.ts --phase b",
     "etl:compute-survival": "npx tsx etl/computeCommitteeSurvival.ts",
+    "etl:member-terms": "npx tsx etl/memberTerms.ts",
     "forecast:provenance": "tsx etl/forecast/runProvenanceAudit.ts etl/forecast/fixtures/provenance-118.json",
     "test": "vitest run",
     "test:db": "supabase test db",

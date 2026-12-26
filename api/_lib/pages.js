@@ -9,7 +9,8 @@ import { memberGate, rollCallGate, billGate, explanationMatchesBill, isPlacehold
 import { getDataUpdatedAt } from './etlMeta.js'
 import { MAX_ROLL_CALL_ROWS, EXPLANATION_MODEL, EXPLANATION_PROMPT_VERSION, congressGovMemberUrl, bioguideUrl } from './site.js'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
-import { shapeMemberRecord, houseDistrict, newestVotes, RECORD_VOTE_READ } from '../../shared/memberRecord.js'
+import { shapeMemberRecord, seatOf, newestVotes, RECORD_VOTE_READ } from '../../shared/memberRecord.js'
+import { memberService, TERM_COLUMNS, termSpan } from '../../shared/memberService.js'
 import { loadMembersIndex, groupMembers } from '../../shared/membersIndex.js'
 import { partyBreaks } from '../../shared/partyBreaks.js'
 import { ballotVotes, candidateOf, isNamedBallot, namedBallotResult, readCandidateCount, shapeBallot, withCandidate, withCandidateCounts, withholdUnnamed } from '../../shared/namedBallot.js'
@@ -103,13 +104,16 @@ function boundedBills(id) {
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
 }
 
+const memberTerms = (id) => supabaseAdmin.from('member_congress_terms').select(TERM_COLUMNS).eq('bioguide_id', id)
+  .order('congress', { ascending: false }).order('term_start', { ascending: false })
+
 export async function getMemberPage(bioguideId) {
   const id = String(bioguideId || '').toUpperCase()
   if (!/^[A-Z]\d{6}$/.test(id)) return null
 
   const [memberRes, termsRes, statsRes, votesRes, updatedAt, bills] = await Promise.all([
     supabaseAdmin.from('politicians').select('id, name, chamber, state, district, party, photo_url, updated_at').eq('id', id).maybeSingle(),
-    supabaseAdmin.from('member_congress_terms').select('congress, chamber, state, district, party, term_start, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
+    memberTerms(id),
     latestMemberStats(supabaseAdmin, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count, party_loyalty_pct'),
     withCandidate((extra) => supabaseAdmin.from('votes')
       .select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
@@ -140,24 +144,17 @@ export async function getMemberPage(bioguideId) {
   const voteCount = votesRes.count ?? votes.length
   const gate = memberGate({ voteCount })
 
-  // politicians.district is often null for House members; the current term
-  // carries the seat. Prefer the newest open term, then the newest term.
-  const termList = terms || []
-  const currentTerm = termList.find((t) => !t.term_end) || termList[0] || null
-  const district = member.chamber === 'house'
-    ? houseDistrict(member.state, member.district ?? currentTerm?.district ?? null)
-    : null
+  const service = memberService(terms, new Date(), votes[0]?.voted_at)
 
   return {
     kind: 'member',
     id: member.id,
     name: member.name,
-    chamber: member.chamber,
-    state: member.state,
-    district: district == null ? null : String(district),
+    ...seatOf(member, service),
     party: member.party,
     photo_url: member.photo_url,
-    terms: terms || [],
+    service,
+    terms: (terms || []).map(({ source, ...t }) => ({ ...t, span: termSpan({ ...t, source }, service) })),
     stats: stats || null,
     voteCount,
     votes: shown.map((v) => ({
@@ -186,7 +183,7 @@ export async function getRecordPage(bioguideId) {
 
   const [memberRes, termsRes, statsRes, votesRes, updatedAt] = await Promise.all([
     supabaseAdmin.from('politicians').select('id, name, chamber, state, district, party, photo_url').eq('id', id).maybeSingle(),
-    supabaseAdmin.from('member_congress_terms').select('congress, chamber, state, district, party, term_start, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
+    memberTerms(id),
     latestMemberStats(supabaseAdmin, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
     withCandidate((extra) => supabaseAdmin.from('votes')
       .select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })

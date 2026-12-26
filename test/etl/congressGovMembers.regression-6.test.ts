@@ -1,5 +1,7 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchMembersForCongress } from '../../etl/sources/congressGovMembers'
+import { fetchMembersForCongress, loadMemberCongressTerms } from '../../etl/sources/congressGovMembers'
+import { seeded, startPostgres } from './termsDatabase'
 
 // Regression: ISSUE-006 — the historical importer selected the first chamber
 // in a member's full career, labeling Sanders's Senate years as House service
@@ -66,5 +68,21 @@ describe('Congress.gov historical chamber regression', () => {
     expect(sandersHouse.terms[0]).toMatchObject({ chamber: 'house', district: '0' })
     expect(sandersSenate.terms[0]).toMatchObject({ chamber: 'senate', district: null })
     expect(pepperHouse.terms[0]).toMatchObject({ chamber: 'house', district: '14' })
+  })
+})
+
+// etl/memberTerms.ts keeps the dates of these rows. A second run of the
+// backfill used to write over them: every start back to January 3, no ends.
+describe('loading members of a Congress a second time', () => {
+  it('adds only the members who have no row in that Congress', async () => {
+    const left = { bioguide_id: 'H001104', congress: 119, chamber: 'senate', state: 'OH', district: null, party: 'R', term_start: '2025-01-21', term_end: '2026-12-15', source: 'congress_gov+congress_legislators' }
+    const d = await seeded(await startPostgres(), { terms: [left], politicians: [] })
+    const fresh = (bioguide_id: string) => ({ bioguide_id, congress: 119, term_start: '2025-01-03', chamber: 'senate' as const, state: 'OH', district: null, party: 'R', caucus: null, term_end: null, reason_for_end: null, source: 'congress_gov' })
+
+    expect(await loadMemberCongressTerms(d.db, [fresh('H001104'), fresh('M001242')])).toBe(2)
+    const rows = await d.rows('member_congress_terms')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject(left)
+    expect(rows[1]).toMatchObject({ bioguide_id: 'M001242', term_start: '2025-01-03' })
   })
 })

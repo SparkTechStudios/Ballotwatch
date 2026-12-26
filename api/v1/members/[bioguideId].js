@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../../_lib/supabase.js'
 import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../../_lib/response.js'
 import { logUsage } from '../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../_lib/etlMeta.js'
+import { withService } from '../../_lib/service.js'
 import { congressGovMemberUrl } from '../../_lib/site.js'
 
 async function route(req) {
@@ -27,11 +28,17 @@ async function route(req) {
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')
   }
 
+  const [found] = await withService([member]).catch(() => [])
+  if (!found) {
+    logUsage(auth.key, `/v1/members/${bioguideId}`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch member', 500, 'QUERY_ERROR')
+  }
+
   logUsage(auth.key, `/v1/members/${bioguideId}`, 'GET', 200, Date.now() - start)
 
   const sourceUrl = congressGovMemberUrl(member.id)
   return jsonResponse({
-    data: { ...member, source_url: sourceUrl },
+    data: { ...found, source_url: sourceUrl },
     meta: { api_version: 'v1', source_url: sourceUrl, data_updated_at: await getDataUpdatedAt() },
   }, 200, { Link: `<${sourceUrl}>; rel="canonical"` })
 }
