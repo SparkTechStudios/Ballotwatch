@@ -36,7 +36,7 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
         clock.now = clock.detailFailsAt
         throw new Error('Congress API error: 503 Service Unavailable')
       }
-      return { bill: { title: 'Detailed Act', introducedDate: '2026-01-05' } }
+      return { bill: { congress: 119, type: 'HR', number: endpoint.split('/').at(-1), title: 'Detailed Act', introducedDate: '2026-01-05' } }
     }
     if (/\/(committees|cosponsors)$/.test(endpoint)) return { committees: [], cosponsors: [] }
     if (/\/summaries$/.test(endpoint)) return { summaries: [] }

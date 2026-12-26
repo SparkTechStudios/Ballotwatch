@@ -7,7 +7,7 @@ import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, 
 // thousand bills a night, three requests each, in no particular order: 25 of the
 // run's 45 minutes. It also read only the first 20 cosponsors of each.
 
-const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, broken: '', slow: 0 }))
+const api = vi.hoisted(() => ({ calls: [] as [endpoint: string, params: any][], cosponsors: 2, withdrew: 0, lost: 0, list: [] as any[], detail: {} as Record<string, unknown>, answer: undefined as unknown, broken: '', slow: 0 }))
 const LIST = [
   { congress: 119, type: 'HR', number: '4', title: 'Bare Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Introduced in House' } },
   { congress: 119, type: 'HR', number: '3', title: 'New Act', introducedDate: '2026-12-24', updateDate: '2026-12-25', latestAction: { text: 'Referred to the House Committee on Agriculture.' } },
@@ -37,7 +37,9 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
       const all = Array.from({ length: api.cosponsors }, member)
       return { cosponsors: all.slice(api.lost).slice(params.offset ?? 0).slice(0, Math.min(params.limit ?? 20, 250)), pagination: { count: all.length - api.withdrew, countIncludingWithdrawnCosponsors: all.length } }
     }
-    return { bill: { ...(DETAILS[endpoint] ?? { title: 'Any Act' }), ...api.detail } }
+    if (api.answer) return api.answer
+    const [, , congress, type, number] = endpoint.split('/')
+    return { bill: { congress: Number(congress), type: type.toUpperCase(), number, title: 'Any Act', introducedDate: '2026-12-01', updateDate: '2026-12-24T08:00:00Z', sponsors: [{ bioguideId: 'A000375' }], ...DETAILS[endpoint], ...api.detail } }
   },
 }))
 
@@ -63,7 +65,7 @@ const night = async (day: string, list: Map<string, ListedBill>, options: Extrac
 const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
   new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
 
-beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, withdrew: 0, lost: 0, list: LIST, detail: {}, answer: undefined, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -128,6 +130,26 @@ it('reads the committees and cosponsors of a bill whose details fail, and dates 
   const { bills, routings, cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, ...FILES })
   expect([bills.length, routings.length, cosponsors.length]).toEqual([2, 1, 2])
   expect(dates.get('119-hr-3')).toBe(Date.parse('2026-12-25T00:00:00Z') - 0.5)
+})
+
+// Every bill has a title, a sponsor, a day of introduction and a date. What a record without them says of the rest is not known.
+const RECORD = { congress: 119, type: 'HR', number: '3', updateDate: '2026-12-25T05:01:00Z' }
+it.each([
+  ['is empty', { bill: {} }, 1],
+  ['is about nothing', {}, 1],
+  ['is about another bill', { bill: { ...RECORD, number: '33', title: 'Other Act', introducedDate: '2025-05-05', sponsors: [{ bioguideId: 'Z000001' }] } }, 1],
+  ['has a date and nothing else', { bill: { updateDate: RECORD.updateDate } }, 1],
+  ['lacks its sponsor', { bill: { ...RECORD, title: 'New Act', introducedDate: '2026-12-24' } }, 0],
+  ['lacks its date', { bill: { ...RECORD, updateDate: undefined, title: 'New Act', introducedDate: '2026-12-24', sponsors: [{ bioguideId: 'A000375' }] } }, 0],
+])('never takes a bill for whole when the answer %s', async (_what, answer, errors) => {
+  const list = listOf(['HR', 3, '2026-12-25'])
+  api.answer = answer
+  const first = await night('2026-12-26', list)
+  expect([first.bills[0].title === 'Other Act', first.cosponsors.length, first.stats.errors.length]).toEqual([false, 2, errors])
+  api.answer = undefined
+  expect((await night('2026-12-27', list)).bills[0].sponsor_bioguide_id).toBe('A000375')
+  await night('2026-12-28', list)
+  expect(asked()).toEqual([])
 })
 
 it('starts no request after the time limit, not even for the rest of a list', async () => {

@@ -759,7 +759,7 @@ async function upsertVotes(
  * Primary key is (bill_id, committee_code, COALESCE(subcommittee_code, '')).
  * Caller is responsible for ensuring bills are loaded FIRST (FK constraint).
  */
-async function upsertBillCommitteeRoutings(
+export async function upsertBillCommitteeRoutings(
   supabase: SupabaseClient,
   routings: BillCommitteeRouting[]
 ): Promise<LoadOperationResult> {
@@ -819,7 +819,7 @@ async function upsertBillCommitteeRoutings(
  *
  * Primary key is (bill_id, bioguide_id). Caller ensures bills loaded first.
  */
-async function upsertBillCosponsors(
+export async function upsertBillCosponsors(
   supabase: SupabaseClient,
   cosponsors: BillCosponsor[]
 ): Promise<LoadOperationResult> {
@@ -871,7 +871,7 @@ async function upsertBillCosponsors(
  *
  * Quarterly review picks up the top entries to add to committees.ts.
  */
-async function upsertUnknownCommitteeCodes(
+export async function upsertUnknownCommitteeCodes(
   supabase: SupabaseClient,
   codes: Array<{ committee_code: string; subcommittee_code: string | null }>
 ): Promise<LoadOperationResult> {

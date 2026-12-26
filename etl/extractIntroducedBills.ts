@@ -338,7 +338,9 @@ export async function extractIntroducedBills(
           ),
           3, 1000, retryInTime
         );
-        d = detail.bill;
+        const { bill } = detail;
+        if (!bill?.type || generateBillId(bill.congress, bill.type, bill.number) !== id) throw new Error('an answer without the bill');
+        d = bill;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         // Falls back to list data; one detail failure isn't fatal.
@@ -359,12 +361,16 @@ export async function extractIntroducedBills(
           stats.detailed++;
         }
 
+        // Each of the 21,053 bills of December 2026 had these four. A record without one
+        // of them is not all of it, and whatever else it lacks says nothing.
+        const complete = Boolean(changed && d?.title && d.introducedDate && d.sponsors?.length);
+
         // Optional sub-fetches, unless the detail says that there are none. The daily
         // ETL keeps these on; the historical bill backfill can disable them so bill
         // visibility is not blocked by much larger routing/cosponsor call volume.
-        let whole = Boolean(d) && includeCommittees && includeCosponsors;
+        let whole = complete && includeCommittees && includeCosponsors;
         const listOf = async <T extends CommitteeItem | CosponsorItem>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<T[] | null> => {
-          if (d && !d[name]) return null;
+          if (complete && !d?.[name]) return null;
           try {
             const { all, said } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
             if (![d?.[name], ...said].every((says) => addsUp(all, says))) whole = false;
