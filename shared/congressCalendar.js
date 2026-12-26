@@ -10,6 +10,13 @@ export function getCurrentCongress(now = new Date()) {
   return getCurrentCongressForDate(now)
 }
 
+// The Congress whose members sit at `now`. Terms change at noon Eastern on
+// January 3 of odd years, 17 hours after the calendar above rolls over.
+const NOON_EASTERN_MS = 17 * 60 * 60 * 1000
+export function getSeatedCongress(now = new Date()) {
+  return getCurrentCongressForDate(new Date(now.getTime() - NOON_EASTERN_MS))
+}
+
 // Each Congress has two sessions, one a year. On January 1 and 2 of an odd
 // year the old Congress is still in its second one.
 export function getCurrentSession(now = new Date()) {
