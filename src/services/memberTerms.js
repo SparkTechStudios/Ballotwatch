@@ -47,35 +47,30 @@ export async function getCurrentTermForMember(bioguideId) {
  *
  * Read twice before giving up. Then it is empty and `unread` is true: nobody
  * can say whether they left. `lastVote` is for memberService: the day of a
- * vote long after they left, if there is one.
+ * vote long after they left, if there is one. Without that answer nobody can
+ * say so either.
  *
  * @returns {Promise<Array<Object>>} Term rows in chronological order.
  */
 export async function getAllTermsForMember(bioguideId) {
   if (!bioguideId) return []
-  const ask = () => supabase
-    .from('member_congress_terms')
-    .select('*')
-    .eq('bioguide_id', bioguideId)
-    .order('congress', { ascending: true })
-    .order('term_start', { ascending: true })
-  let { data, error } = await ask()
-  if (error) ({ data, error } = await ask())
-  if (error) {
+  const ask = async () => {
+    const { data, error } = await supabase
+      .from('member_congress_terms')
+      .select('*')
+      .eq('bioguide_id', bioguideId)
+      .order('congress', { ascending: true })
+      .order('term_start', { ascending: true })
+    if (error) throw new Error(error.message)
+    const rows = data ?? []
+    const votes = await votesSinceLeaving(supabase, new Map([[bioguideId, rows]]))
+    return Object.assign(rows, { lastVote: votes.get(bioguideId) ?? null })
+  }
+  try {
+    return await ask().catch(ask)
+  } catch (error) {
     console.warn('[memberTerms] getAllTermsForMember failed', error.message)
     return Object.assign([], { unread: true })
-  }
-  const votes = await sinceLeaving(new Map([[bioguideId, data ?? []]]))
-  return Object.assign(data ?? [], { lastVote: votes.get(bioguideId) ?? null })
-}
-
-// Without an answer the dates stand alone: they say who left.
-async function sinceLeaving(rowsById) {
-  try {
-    return await votesSinceLeaving(supabase, rowsById)
-  } catch (error) {
-    console.warn('[memberTerms] later votes could not be read', error.message)
-    return new Map()
   }
 }
 
@@ -84,30 +79,36 @@ async function sinceLeaving(rowsById) {
  * service. For the members named in `ids`, or for everybody with a term in the
  * Congress that sits now or the one before it.
  *
- * Read twice before giving up. Then it is empty and `unread` is true: nobody
- * can say who left.
+ * Read twice before giving up. Then `unread` is true and nobody in it has
+ * left: without the dates it is empty, and without the votes nobody can say
+ * whether somebody whose dates have ended is back.
  *
  * @returns {Promise<Map<string, Object>>}
  */
 export async function getServices(ids = null) {
   const terms = () => supabase.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`)
   const seated = getSeatedCongress()
-  const ask = () => Promise.all(ids
-    ? [terms().in('bioguide_id', ids).order('congress', { ascending: false })]
-    : [seated - 1, seated].map((congress) => terms().eq('congress', congress)))
-  const failedIn = (answers) => answers.find(({ error }) => error)
-  let answers = await ask()
-  if (failedIn(answers)) answers = await ask()
-  if (failedIn(answers)) {
-    console.warn('[memberTerms] getServices failed', failedIn(answers).error.message)
+  const ask = async () => {
+    const answers = await Promise.all(ids
+      ? [terms().in('bioguide_id', ids).order('congress', { ascending: false })]
+      : [seated - 1, seated].map((congress) => terms().eq('congress', congress)))
+    const rows = new Map()
+    for (const { data, error } of answers) {
+      if (error) throw new Error(error.message)
+      for (const row of data ?? []) rows.set(row.bioguide_id, [...(rows.get(row.bioguide_id) ?? []), row])
+    }
+    const later = () => votesSinceLeaving(supabase, rows)
+    const votes = await later().catch(later).catch((error) => { console.warn('[memberTerms]', error.message) })
+    const services = [...rows].map(([id, own]) => [id, memberService(own, new Date(), votes?.get(id))])
+    if (votes) return new Map(services)
+    return Object.assign(new Map(services.filter(([, { status }]) => status !== 'left')), { unread: true })
+  }
+  try {
+    return await ask().catch(ask)
+  } catch (error) {
+    console.warn('[memberTerms] getServices failed', error.message)
     return Object.assign(new Map(), { unread: true })
   }
-  const rows = new Map()
-  for (const row of answers.flatMap(({ data }) => data ?? [])) {
-    rows.set(row.bioguide_id, [...(rows.get(row.bioguide_id) ?? []), row])
-  }
-  const votes = await sinceLeaving(rows)
-  return new Map([...rows].map(([id, own]) => [id, memberService(own, new Date(), votes.get(id))]))
 }
 
 /**

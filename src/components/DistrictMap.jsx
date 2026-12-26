@@ -65,7 +65,7 @@ function DistrictMap() {
   const [zoom, setZoom] = useState(1)
   const [center, setCenter] = useState([-96, 38])
 
-  // App starts the page again when a new Congress begins: other members, and other lines.
+  // Again in a new Congress (EachCongress in App): other members, and other lines.
   useEffect(() => {
     loadMembers()
   }, [])

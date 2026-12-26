@@ -34,7 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Past terms no longer say "to present".
 - Somebody who moved to the other chamber, or to another district, is offered in the seat they hold now while Congress.gov still lists the old one (Kevin Hern).
 - A member who comes back and votes before the list has them is not called former.
-- Every page that is open when the Congress changes, at noon on January 3 of an odd year, starts again with the new one, and so does a list that is being read. No copy of a page or of an API answer is handed out after that moment.
+- A page that is open when the Congress changes, at noon on January 3 of an odd year, changes with it: the lists, the map, record cards and member pages read again, and a lookup asks the reader to look again. A letter that is being written stays as it is. A list that is being read starts again. No copy of a page, a share image or an API answer from before that moment is handed out after it.
+- Until somebody's new seat is confirmed, pages, cards and the API give no House district for them. In nine states the lines of the new Congress are others.
 - Delegates are called Delegate, and Puerto Rico's member Resident Commissioner, on pages, on cards, in letters and in the iPhone app. A seat for a whole state or territory no longer reads "DC-0".
 - Campaign money also loads on the pages of delegates.
 

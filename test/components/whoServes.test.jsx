@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 import fixture from '../fixtures/memberService.json'
@@ -161,6 +161,46 @@ describe('the letter tool', () => {
     expect(letter()).toMatch(/^Dear Delegate Norton,/)
     fireEvent.click(screen.getAllByRole('radio')[1])
     expect(letter()).toMatch(/^Dear Resident Commissioner Hernández,/)
+  })
+})
+
+describe('a lookup that is open when the Congress changes', () => {
+  const AGAIN = 'A new Congress has begun. Look again to see who represents you now.'
+  const turn = () => {
+    vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  }
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-03T16:59:50Z') }) })
+
+  it('no longer offers the people it found, keeps what was typed and counts nothing', async () => {
+    mocks.geocode.mockResolvedValue({ state: 'WA', district: '7' })
+    mocks.byDistrict.mockResolvedValue([cantwell])
+    show(<GuestRepresentativeLookup />, { zipLookup: { city: 'Seattle', state: 'WA', zip: '98101' } })
+    fireEvent.change(screen.getByLabelText('Street address'), { target: { value: '1 Main St' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find my reps' }))
+    await screen.findByText(/Maria Cantwell/)
+    expect(mocks.track).toHaveBeenCalledTimes(1)
+    turn()
+    expect(screen.queryByText(/Maria Cantwell/)).toBeNull()
+    expect(screen.getByRole('alert').textContent).toBe(AGAIN)
+    expect(screen.getByLabelText('Street address').value).toBe('1 Main St')
+    expect(mocks.track).toHaveBeenCalledTimes(1)
+  })
+
+  it('does the same on the saved page, and asks again who of the favorites serves', async () => {
+    mocks.address.mockReturnValue(HOME)
+    mocks.favorites.mockReturnValue([cantwell])
+    mocks.geocode.mockResolvedValue({ state: 'WA', district: '7' })
+    mocks.house.mockResolvedValue(null)
+    mocks.senators.mockResolvedValue([{ ...cantwell, name: 'Murray, Patty', bioguideId: 'M001111' }])
+    show(<MyPolitician />)
+    await screen.findByText(/Patty Murray|Murray, Patty/)
+    expect(mocks.track).toHaveBeenCalledTimes(1)
+    turn()
+    expect(screen.queryByText(/Patty Murray|Murray, Patty/)).toBeNull()
+    expect(screen.getByText(AGAIN)).toBeTruthy()
+    await waitFor(() => expect(mocks.services).toHaveBeenCalledTimes(2))
+    expect(mocks.track).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -11,6 +11,7 @@ import { countLookup, countLookupError, seatFound } from '../services/lookupCoun
 import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { displayName } from '../utils/tellYourRepDraft'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
+import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import { pendingZip, forgetZip } from '../services/lookupZip'
 import ZipLookup from './ZipLookup'
 import LookupStudy from './LookupStudy'
@@ -61,6 +62,17 @@ export default function GuestRepresentativeLookup() {
     if (hash === '#street') setAddressMode(true)
     if (addressMode) document.getElementById('street')?.focus()
   }, [hash, key, addressMode])
+
+  // The people it found are not in office any more once a new Congress begins.
+  const congress = useSeatedCongress()
+  const lookedUpIn = useRef(congress)
+  useEffect(() => {
+    if (lookedUpIn.current === congress) return
+    lookedUpIn.current = congress
+    if (!result) return
+    setResult(null)
+    setError(LOOK_AGAIN)
+  }, [congress, result])
 
   function showMatch(match, prompted) {
     setResult({ ...match, note: memberListNote() })

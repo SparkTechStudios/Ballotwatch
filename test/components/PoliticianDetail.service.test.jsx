@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import fixture from '../fixtures/memberService.json'
@@ -21,7 +21,6 @@ vi.mock('../../src/components/VotingRecordSummary', () => ({ default: () => null
 vi.mock('../../src/components/VotingPatternAnalysis', () => ({ default: () => null }))
 
 import PoliticianDetail from '../../src/components/PoliticianDetail'
-import EachCongress from '../../src/components/EachCongress'
 
 const office = { addressInformation: { officeAddress: '1 Test Office Building', phoneNumber: '(202) 555-0100' }, officialWebsiteUrl: 'https://office.example.gov/' }
 const congressTerm = (chamber, congress, stateCode, district) => ({ chamber: chamber === 'senate' ? 'Senate' : 'House of Representatives', congress, stateCode, district, startYear: 1789 + (congress - 1) * 2 })
@@ -48,7 +47,7 @@ async function open(name, { rows, now, expect: _ }, answer = {}) {
   const { container } = render(
     <HelmetProvider>
       <MemoryRouter initialEntries={[`/politician/${person.id}`]}>
-        <EachCongress><Routes><Route path="/politician/:bioguideId" element={<PoliticianDetail />} /></Routes></EachCongress>
+        <Routes><Route path="/politician/:bioguideId" element={<PoliticianDetail />} /></Routes>
       </MemoryRouter>
     </HelmetProvider>,
   )
@@ -149,7 +148,7 @@ describe('the page of somebody who serves', () => {
 describe('the page while nobody can say', () => {
   it('says so in the first hours of a Congress, and offers no office', async () => {
     const page = await open('Dina Titus', caseNamed('After noon, the import ran with a list that has no new terms yet: Dina Titus'))
-    expect(page.seat).toBe("U.S. House, Nevada's 1st district · Democrat")
+    expect(page.seat).toBe('U.S. House, Nevada · Democrat')
     expect(page.service).toBe('The 120th Congress began January 3, 2027. We are still updating who serves in it.')
     expect(page.all).not.toMatch(/[Ff]ormer/)
     expect(page.history.at(-1)).toBe('2025 to 2027 | 119th Congress | House · D · NV-1')
@@ -196,7 +195,7 @@ describe('the page around a change that the dates do not have yet', () => {
     expect(page.service).toBe('We could not check just now whether Jon Husted has left office in the last few days.')
   })
 
-  it('starts again at noon on January 3, without the office of the Congress before', async () => {
+  it('drops the office of the Congress before at noon on January 3, and finds the new one', async () => {
     PEOPLE['Barry Moore'] = { id: 'M001212', last: 'Moore', party: 'Republican', state: 'Alabama', term: congressTerm('house', 119, 'AL', 1) }
     const page = await open('Barry Moore', { rows: [row(119, null)], now: '2027-01-03T16:59:59Z' })
     expect(page.all).toContain('Write to Representative Moore')
@@ -205,5 +204,30 @@ describe('the page around a change that the dates do not have yet', () => {
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     expect(page.container.textContent).not.toContain('Write to Representative Moore')
     expect(await screen.findByRole('button', { name: 'Write to Senator Moore' })).toBeTruthy()
+  })
+
+  it('leaves a letter that is being written alone at that moment', async () => {
+    PEOPLE['Katie Boyd Britt'] = { id: 'B001319', last: 'Britt', party: 'Republican', state: 'Alabama', term: congressTerm('senate', 119, 'AL') }
+    const senator = { chamber: 'senate', district: null }
+    await open('Katie Boyd Britt', { rows: [row(119, null, senator)], now: '2027-01-03T16:59:59Z' })
+    fireEvent.click(screen.getByRole('button', { name: 'Write to Senator Britt' }))
+    const box = () => screen.getByRole('textbox', { name: /Your message/ })
+    fireEvent.change(box(), { target: { value: 'My own words' } })
+    terms.mockClear()
+    vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await waitFor(() => expect(terms).toHaveBeenCalledTimes(1))
+    expect(box().value).toBe('My own words')
+  })
+
+  it('keeps the page when the new Congress cannot be read yet', async () => {
+    const page = await open('Barry Moore', { rows: [row(119, null)], now: '2027-01-03T16:59:59Z' })
+    details.mockRejectedValue(new Error('timeout'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await waitFor(() => expect(page.container.textContent).toContain('We are still updating who serves in it.'))
+    expect(page.container.textContent).toContain('Barry Moore')
+    expect(page.container.textContent).not.toMatch(/Write to|could not load/)
   })
 })

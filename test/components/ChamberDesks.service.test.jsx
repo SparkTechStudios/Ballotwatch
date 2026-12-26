@@ -24,6 +24,7 @@ let tables
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') })
   tables = {
+    votes: [],
     congress_metadata: [{ congress: 119, fidelity_tier: 'partial' }],
     senate_desks: [1, 49, 51, ...others.map((o) => o.desk)].map((desk_id) => ({ desk_id, side: 'R', arc: 1, position: desk_id, famous_name: null })),
     senate_desk_assignments: [seat(1, 'C001035'), seat(49, 'A000383'), seat(51, 'H001104'), ...others.map((o) => seat(o.desk, o.id))],

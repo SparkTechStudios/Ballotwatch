@@ -161,14 +161,15 @@ describe('somebody who serves', () => {
 describe('while nobody can say', () => {
   it('the first hours of a Congress call nobody former and nobody a member of it', async () => {
     const s = await surfaces(PEOPLE.titus, '2027-01-03T17:00:00Z')
-    expect(s.kicker).toBe('U.S. House, Nevada&#39;s 1st district')
+    // No district: the lines of the new Congress can be others.
+    expect(s.kicker).toBe('U.S. House, Nevada')
     expect(s.service).toBe(NOTE)
     expect(s.history[0]).toBe('119th Congress · House · NV-1 · 2025 to 2027')
-    expect(s.person.description).toMatch(/^Dina Titus, U\.S\. House, Nevada district 1\. /)
-    expect(s.recordSeat).toBe('Nevada district 1 · House')
+    expect(s.person.description).toMatch(/^Dina Titus, U\.S\. House, Nevada\. /)
+    expect(s.recordSeat).toBe('Nevada · House')
     expect(s.recordLine).toBe(NOTE)
-    expect(s.markdown).toContain(`- Seat: House, NV-1\n- ${NOTE}\n`)
-    expect(s.card).toContain('Democrat · House · Nevada district 1')
+    expect(s.markdown).toContain(`- Seat: House, NV\n- ${NOTE}\n`)
+    expect(s.card).toContain('Democrat · House · Nevada')
     for (const key of ['jobTitle', 'workLocation', 'memberOf']) expect(s.person).not.toHaveProperty(key)
     for (const copy of [s.page, s.recordPage, s.markdown, s.recordMarkdown, s.card]) expect(copy).not.toMatch(/former|Serving|Senator|Representative/)
 
@@ -201,6 +202,18 @@ describe('while nobody can say', () => {
     expect(s.recordLine).toBe('')
     expect(s.history.slice(0, 2)).toEqual(['119th Congress · House · DC', '118th Congress · House · DC'])
   })
+})
+
+it('the share image calls nobody former who votes again after two years', async () => {
+  vi.setSystemTime(new Date('2027-01-03T22:00:00Z'))
+  const gone = { ...PEOPLE.titus, rows: [{ congress: 118, chamber: 'house', state: 'NV', district: '1', party: 'D', term_start: '2023-01-03', term_end: '2025-01-03', source: 'congress_legislators' }] }
+  const card = async (voted_at) => {
+    seed(gone)
+    db.responses.votes = { data: { voted_at } }
+    return text(renderRecordCard({}, await fetchRecordCardData(gone.id, db)))
+  }
+  expect(await card('2024-12-20')).toContain('Former Representative')
+  expect(await card('2027-01-03')).toContain('Democrat · House · Nevada')
 })
 
 describe('the members index', () => {

@@ -72,7 +72,6 @@ function App() {
       <Navigation />
       <main className="main-content">
         <AccessGate>
-        <EachCongress>
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Landing />} />
@@ -114,13 +113,13 @@ function App() {
           {/* Public list of every member with a recorded vote, server-rendered by api/prerender.js. */}
           <Route path="/incoming-congress" element={<IncomingCongress />} />
           <Route path="/incoming-congress/:slug" element={<IncomingProfile />} />
-          <Route path="/members" element={<MembersIndex />} />
+          <Route path="/members" element={<EachCongress><MembersIndex /></EachCongress>} />
           <Route path="/bills" element={<BillsPage />} />
           <Route path="/bill/:congress/:billType/:number" element={<BillDetail />} />
           {/* The param is the whole segment, "P000197-nancy-pelosi"; the pages read the id with bioguideFromSegment. */}
           <Route path="/politician/:bioguideId" element={<PoliticianDetail />} />
           {/* "Record in 60 seconds" card, server-rendered by api/prerender.js. */}
-          <Route path="/politician/:bioguideId/record" element={<MemberRecord />} />
+          <Route path="/politician/:bioguideId/record" element={<EachCongress><MemberRecord /></EachCongress>} />
           {/* One roll call: the tally, the derived result, every member's vote.
               Server-rendered first by api/prerender.js; React takes over here. */}
           <Route path="/vote/:congress/:chamber/:session/:roll" element={<RollCallPage />} />
@@ -143,7 +142,7 @@ function App() {
             </>
           )}
           <Route path="/shutdown-tracker" element={<ShutdownTracker />} />
-          <Route path="/map" element={<DistrictMap />} />
+          <Route path="/map" element={<EachCongress><DistrictMap /></EachCongress>} />
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/blog/:slug" element={<ArticlePage />} />
 
@@ -155,7 +154,6 @@ function App() {
           <Route path="/compare" element={<DonationComparison />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-        </EachCongress>
         </AccessGate>
       </main>
       <ClosingCta />

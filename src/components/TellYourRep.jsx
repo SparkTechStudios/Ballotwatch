@@ -52,7 +52,8 @@ function nonEmpty(obj) {
   return Object.fromEntries(Object.entries(obj || {}).filter(([, v]) => v != null && v !== ''))
 }
 
-export default function TellYourRep({ context, members }) {
+/** `offered`: false when nobody can write to this member. A letter that is open already stays. */
+export default function TellYourRep({ context, members, offered = true }) {
   const uid = useId()
   const panelId = `${uid}-panel`
   const headingId = `${uid}-heading`
@@ -471,6 +472,8 @@ export default function TellYourRep({ context, members }) {
       </div>
     )
   }
+
+  if (!offered && !open) return null
 
   return (
     <section className="tyr" id="tell-your-rep" aria-label="Tell your representative">

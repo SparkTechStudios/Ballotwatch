@@ -40,11 +40,13 @@ const NOW_LISTED = [
 let terms
 let lists
 let down // true, or how many reads of our own tables still fail
+let noVotes // whether later votes of those who left cannot be read
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') })
   for (const kind of ['log', 'warn', 'error']) vi.spyOn(console, kind).mockImplementation(() => {})
   down = false
+  noVotes = false
   terms = [LEFT_CO4, ...washington(119, '2025-01-03'), smith(119, '2025-01-03')]
   lists = { 119: [...others(520), ...NOW_LISTED], 120: [] }
   mocks.get.mockReset().mockImplementation(async (path, { params }) => {
@@ -59,7 +61,8 @@ beforeEach(() => {
         const url = new URL(input)
         const table = url.pathname.split('/').at(-1)
         const only = (column) => url.searchParams.get(column)?.replace(/^(eq|in)\.\(?|\)$/g, '').split(',')
-        const rows = { member_congress_terms: terms, politicians: PROFILES }[table]
+        if (table === 'votes' && noVotes) return Response.json({ message: 'timeout' }, { status: 500 })
+        const rows = { member_congress_terms: terms, politicians: PROFILES, votes: [] }[table]
         return Response.json(rows.filter((r) => ['congress', 'id'].every((c) => !only(c) || only(c).includes(String(r[c])))))
       },
     },
@@ -88,6 +91,11 @@ describe('who a lookup offers', () => {
   it('is nobody who left, though Congress.gov still lists them', async () => {
     expect(await lookUp('CO', '4')).toEqual({ house: null, senators: [], note: '' })
     expect((await everybody()).map((m) => m.bioguideId)).toEqual(['C000127', 'M001111', 'S000510'])
+  })
+
+  it('is also who left while nobody can say whether they are back, and says so', async () => {
+    noVotes = true
+    expect(await lookUp('CO', '4')).toEqual({ house: 'Boebert, Lauren', senators: [], note: UNREAD })
   })
 
   it('is everybody else on the list', async () => {

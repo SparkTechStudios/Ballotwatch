@@ -21,15 +21,16 @@ export async function fetchRecordCardData(bioguideId, supabase = db()) {
   const id = String(bioguideId || '').toUpperCase()
   if (!/^[A-Z]\d{6}$/.test(id)) return null
 
-  const [memberRes, termsRes, statsRes, metaRes] = await Promise.all([
+  const [memberRes, termsRes, statsRes, metaRes, lastVoteRes] = await Promise.all([
     supabase.from('politicians').select('id, name, chamber, state, district, party').eq('id', id).maybeSingle(),
     supabase.from('member_congress_terms').select(TERM_COLUMNS).eq('bioguide_id', id),
     latestMemberStats(supabase, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
     supabase.from('etl_metadata').select('value').eq('key', 'last_successful_run').maybeSingle(),
+    supabase.from('votes').select('voted_at').eq('politician_id', id).order('voted_at', { ascending: false }).limit(1).maybeSingle(),
   ])
   // Any failed read throws, so og.jsx serves its short-lived fallback card
   // instead of caching a real member's card as "0 votes" for a day.
-  for (const res of [memberRes, termsRes, statsRes, metaRes]) {
+  for (const res of [memberRes, termsRes, statsRes, metaRes, lastVoteRes]) {
     if (res?.error) throw new Error(res.error.message || 'record card query failed')
   }
   const member = memberRes.data
@@ -41,7 +42,7 @@ export async function fetchRecordCardData(bioguideId, supabase = db()) {
     member,
     terms: terms || [],
     stats: stats || null,
-    votes: [],
+    votes: lastVoteRes.data ? [lastVoteRes.data] : [], // for its day only: who votes again has not left
     voteCount: stats?.total_votes ?? 0,
     updatedAt: meta?.value || null,
   })

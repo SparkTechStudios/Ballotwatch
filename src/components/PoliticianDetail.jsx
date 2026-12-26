@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { getMemberDetails } from '../services/congress'
 import { getAllTermsForMember } from '../services/memberTerms'
@@ -25,6 +25,7 @@ import { ordinalCongress, partyLetter, recordSeatTitle, seatLine, seatOf, seatPl
 import { memberService, serviceSentence, termSpan } from '../../shared/memberService.js'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/PoliticianDetail.css'
+import { useSeatedCongress } from '../utils/useSeatedCongress'
 import Term, { InfoDot } from './Term'
 
 // Same feature flag as the BillsPage filter pills: both surfaces depend on
@@ -47,6 +48,7 @@ function PoliticianDetail() {
   const [error, setError] = useState(null)
   const [imageError, setImageError] = useState(false)
   const [faqFacts, setFaqFacts] = useState(null)
+  const congress = useSeatedCongress()
 
   // Tally sentence and FAQ: the same text as the server's FAQPage JSON-LD.
   useEffect(() => {
@@ -56,15 +58,19 @@ function PoliticianDetail() {
       .then((facts) => { if (active) setFaqFacts(facts) })
       .catch((err) => console.warn('[PoliticianDetail] Tally unavailable:', err.message))
     return () => { active = false }
-  }, [bioguideId])
+  }, [bioguideId, congress])
 
+  // Read again when a new Congress begins, behind the page: a letter that is
+  // being written stays.
+  const shown = useRef(null)
   useEffect(() => {
-    fetchMemberData()
-  }, [bioguideId])
+    fetchMemberData(shown.current === bioguideId)
+    shown.current = bioguideId
+  }, [bioguideId, congress])
 
-  const fetchMemberData = async () => {
+  const fetchMemberData = async (again) => {
     try {
-      setLoading(true)
+      if (!again) setLoading(true)
       const [memberData, termRows] = await Promise.all([
         getMemberDetails(bioguideId),
         getAllTermsForMember(bioguideId),
@@ -75,7 +81,7 @@ function PoliticianDetail() {
       setLoading(false)
       fetchDonations(memberData)
     } catch (err) {
-      setError('We could not load this profile. Try again.')
+      if (!again) setError('We could not load this profile. Try again.')
       console.error('[PoliticianDetail] Error loading member:', err)
       setLoading(false)
     }
@@ -187,7 +193,8 @@ function PoliticianDetail() {
   const { chamber, state: stateAbbr, district } = seatOf({
     chamber: formatChamberName(currentTerm?.chamber).toLowerCase(),
     state: toStateAbbr(member.state || currentTerm?.stateCode),
-    district: currentTerm?.district,
+    // District lines belong to one Congress.
+    district: Number(currentTerm?.congress) === service.seated ? currentTerm.district : null,
   }, service)
   const seat = { chamber, state: stateAbbr, district, service }
   const seatCongress = service.seat?.congress ?? currentTerm?.congress
@@ -317,7 +324,8 @@ function PoliticianDetail() {
             <SponsorActivityBadge bioguideId={bioguideId} />
           )}
           <YouWroteNotes member={bioguideId} />
-          {hasOffice && <TellYourRep
+          <TellYourRep
+            offered={hasOffice}
             context={{
               kind: 'member',
               ref: memberRef(bioguideId),
@@ -334,7 +342,7 @@ function PoliticianDetail() {
               officialWebsiteUrl: member.officialWebsiteUrl,
               phone: member.addressInformation?.phoneNumber,
             }]}
-          />}
+          />
         </div>
         <dl className="pol-meta-grid">
           {chamber && (

@@ -18,6 +18,7 @@ import {
   getFavorites
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
+import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import '../styles/MyPolitician.css'
 import Term from './Term'
 
@@ -41,6 +42,8 @@ function MyPolitician() {
   // The newest lookup. Clearing the address or leaving the page ends the one
   // that is running: it shows nothing and is not counted.
   const lookup = useRef(0)
+  const congress = useSeatedCongress()
+  const lookedUpIn = useRef(congress)
 
   useEffect(() => {
     setFavorites(getFavorites())
@@ -51,7 +54,18 @@ function MyPolitician() {
     let ended = false
     getServices(favorites.map((fav) => fav.bioguideId)).then((found) => { if (!ended) setServices(found) })
     return () => { ended = true }
-  }, [favorites])
+  }, [favorites, congress])
+
+  // The people it found are not in office any more once a new Congress begins.
+  useEffect(() => {
+    if (lookedUpIn.current === congress) return
+    lookedUpIn.current = congress
+    if (!houseRep && !senators.length) return
+    setHouseRep(null)
+    setSenators([])
+    setHasSearched(false)
+    setError(LOOK_AGAIN)
+  }, [congress, houseRep, senators])
 
   useEffect(() => {
     if (savedAddress?.street && savedAddress?.state) {

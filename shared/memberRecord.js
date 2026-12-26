@@ -151,10 +151,11 @@ export function shapeRecordVote(v, rollCall, rcStats) {
 
 // The seat somebody holds, or held last. It comes from their terms once the
 // dates say which that is, and from their profile until then: that one has no
-// district, so the newest term supplies it.
+// district, so a term in the Congress that sits now supplies it. An older one
+// cannot: district lines change.
 export function seatOf(member, service) {
-  const { seat, status } = service
-  const from = status === 'unknown' ? { ...member, district: member.district ?? seat?.district } : seat
+  const { seat, status, seated } = service
+  const from = status === 'unknown' ? { ...member, district: member.district ?? (Number(seat?.congress) === seated ? seat.district : null) } : seat
   const district = from.chamber === 'house' ? houseDistrict(from.state, from.district) : null
   return { chamber: from.chamber, state: from.state, district }
 }

@@ -24,3 +24,6 @@ export function useSeatedCongress() {
   }, [congress])
   return congress
 }
+
+/** What a lookup says instead of the people it found before that moment. */
+export const LOOK_AGAIN = 'A new Congress has begun. Look again to see who represents you now.'

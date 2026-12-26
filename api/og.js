@@ -187,7 +187,7 @@ export default async function handler(request) {
         return void 0;
       });
       element = record ? renderRecordCard(assets, record) : renderFallback(assets);
-      cache = record ? withinCongress(CACHE_OK, new Date(), began) : CACHE_FALLBACK;
+      cache = record ? CACHE_OK : CACHE_FALLBACK;
     } else {
       const billId = url.searchParams.get("bill");
       const data = billId ? await withTimeout(fetchCardData(billId), DATA_TIMEOUT_MS, "bill") : null;
@@ -201,7 +201,7 @@ export default async function handler(request) {
       fonts: assets.fonts
     }).arrayBuffer(), DRAW_TIMEOUT_MS, "drawing");
     if (!image.byteLength) throw new Error("empty image");
-    return new Response(image, { status: 200, headers: { "content-type": "image/png", "cache-control": cache } });
+    return new Response(image, { status: 200, headers: { "content-type": "image/png", "cache-control": withinCongress(cache, new Date(), began) } });
   } catch (err) {
     console.error("[og] render failed:", err.message);
     assetCache = null;
