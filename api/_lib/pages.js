@@ -422,10 +422,13 @@ export async function getHomeVotes() {
   const recent = shaped.slice(0, HOME_RECENT)
   await Promise.all(recent.map(count))
   // The latest vote is the newest one with a count, by yes and no or by name.
+  // An election whose names are not in yet (an import writes the roll call
+  // first) has no count, and then nothing before it may pass for the latest.
   let latest = null
   for (const r of shaped) {
     if (!recent.includes(r)) await count(r)
     if (r.tally || r.candidates) { latest = r; break }
+    if (isNamedBallot(r.question)) break
   }
   if (latest?.tally) latest.partyBreaks = await latestPartyBreaks(latest.id)
   return { latest, recent }

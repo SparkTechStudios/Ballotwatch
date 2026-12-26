@@ -87,7 +87,7 @@ export function ballotVotes(ballot, votes) {
 
 /** The error of a read that named `candidate` before migration 20261226110000 added it. */
 export const isMissingCandidate = (error) =>
-  Boolean(error) && (error.code === '42703' || error.code === 'PGRST204' || /candidate/i.test(error.message || ''))
+  Boolean(error) && (error.code === '42703' || error.code === 'PGRST204' || /column\b.*\bcandidate\b.*does not exist|could not find\b.*\bcandidate\b.*column/i.test(error.message || ''))
 
 /**
  * `candidate` arrives with migration 20261226110000. Where it is missing, or

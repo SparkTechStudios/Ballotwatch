@@ -258,13 +258,27 @@ describe('the home page and This Week', () => {
     // Nobody is said to have broken with their party on a vote by name.
     expect(home.latest).not.toHaveProperty('partyBreaks')
 
-    // A newer yes and no leads again, and so does one while the names are not in.
-    for (const [rows, passageAt] of [[ELECTED, '2025-01-07'], [UNREPAIRED, '2024-12-20']]) {
-      seedTwo(rows, passageAt)
-      home = await pages()
-      expect(home.latest).toMatchObject({ id: 'house-119-1-9', tally: { yea: 215, nay: 210 } })
-      expect(home.md).toContain('- Tally: 215 yea, 210 nay')
-      expect(home.md).not.toContain('Votes by name')
+    // A newer yes and no leads again.
+    seedTwo(ELECTED, '2025-01-07')
+    home = await pages()
+    expect(home.latest).toMatchObject({ id: 'house-119-1-9', tally: { yea: 215, nay: 210 } })
+    expect(home.md).toContain('- Tally: 215 yea, 210 nay')
+    expect(home.md).not.toContain('Votes by name')
+  })
+
+  // An import saves the roll call first and its votes after it.
+  it('have no latest vote while the names of the newest election are not in', async () => {
+    const calls = [3, 2].map((roll) => ({ id: `house-119-1-${roll}`, bill_id: null, question: QUESTION, description: null, voted_at: '2025-01-03', official_result: OFFICIAL_WORD }))
+    const passage = { ...calls[0], id: 'house-118-2-500', question: 'On Passage', voted_at: '2024-12-20', official_result: 'Passed' }
+    for (const rows of [[], UNREPAIRED]) {
+      seedLatest((c) => ({ data: c.ops.some(([op, k, v]) => op === 'eq' && k === 'roll_call_id' && v === 'house-119-1-3') ? rows.filter((r) => r.position === 'Candidate') : NO_MAJORITY }))
+      db.responses.roll_calls = { data: [...calls, passage] }
+      db.responses.roll_call_stats = { data: [{ roll_call_id: passage.id, rep_yea: 215, dem_nay: 210 }] }
+      const votes = await getHomeVotes()
+      expect(votes.latest).toBeNull()
+      expect(votes.recent.map((r) => [r.roll, r.result])).toEqual([[3, null], [2, 'No one elected'], [500, 'Passed']])
+      const data = { votes, schedule: { weeks: [] }, updatedAt: null }
+      expect(renderHomePage(shell, data) + homeMarkdown(data)).not.toMatch(/Latest Recorded Vote/i)
     }
   })
 
