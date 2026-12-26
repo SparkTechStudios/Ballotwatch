@@ -1,166 +1,6 @@
 import SwiftUI
 
-// Small pieces shared by the Bills desk (/bills) and the bill page, ported
-// from BillsPage.css and BillDetail.css. Sizes are the CSS px values.
-
-enum BillsCSS {
-    /// Inter's natural line height is ~1.21em; CSS `line-height` adds the rest
-    /// as leading. SwiftUI can only add, so tighter values clamp to 0.
-    static func leading(_ size: CGFloat, _ lineHeight: CGFloat, natural: CGFloat = 1.21) -> CGFloat {
-        max(0, size * lineHeight - size * natural)
-    }
-}
-
-extension Theme {
-    /// `--success-subtle` etc.: the color at 8% (12% in dark mode).
-    func subtle(_ color: Color) -> Color { color.opacity(scheme == .dark ? 0.12 : 0.08) }
-}
-
-// MARK: - Loading / error (`.bills-page-loading`, `.bill-detail-loading`)
-
-/// The web spinner: a 34px ring in --rule with an accent top arc.
-struct BillsSpinner: View {
-    var size: CGFloat = 34
-    var lineWidth: CGFloat = 3
-    @State private var spinning = false
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(theme.border, lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: 0.25)
-                .stroke(theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt))
-                .rotationEffect(.degrees(spinning ? 360 : 0))
-                .animation(.linear(duration: 0.8).repeatForever(autoreverses: false), value: spinning)
-        }
-        .frame(width: size, height: size)
-        .onAppear { spinning = true }
-        .accessibilityHidden(true)
-    }
-}
-
-/// Inline spinner of `.loading-spinner-small`: 13px, current color.
-struct BillsSmallSpinner: View {
-    var color: Color
-    @State private var spinning = false
-
-    var body: some View {
-        Circle()
-            .trim(from: 0, to: 0.75)
-            .stroke(color, lineWidth: 2)
-            .frame(width: 13, height: 13)
-            .rotationEffect(.degrees(spinning ? 360 : 0))
-            .animation(.linear(duration: 0.7).repeatForever(autoreverses: false), value: spinning)
-            .onAppear { spinning = true }
-            .accessibilityHidden(true)
-    }
-}
-
-struct BillsPageLoading: View {
-    let label: String
-    var mono = true
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(spacing: 16) {
-            BillsSpinner()
-            Group {
-                if mono {
-                    Text(label.uppercased())
-                        .font(Typo.mono(12))
-                        .webTracking(0.08, size: 12)
-                        .foregroundStyle(theme.textMuted)
-                } else {
-                    Text(label)
-                        .font(Typo.inter(16))
-                        .foregroundStyle(theme.textSecondary)
-                }
-            }
-            .accessibilityLabel(label)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 32)
-        .padding(.vertical, 96)
-    }
-}
-
-/// `.error-message` box plus the page's primary retry button.
-struct BillsPageError: View {
-    let message: String
-    let buttonTitle: String
-    let action: () -> Void
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(spacing: 16) {
-            Text(message)
-                .font(Typo.inter(15))
-                .foregroundStyle(theme.error)
-                .multilineTextAlignment(.center)
-                .padding(20)
-                .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 4).fill(theme.subtle(theme.error)))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.error, lineWidth: 1))
-            Button(buttonTitle, action: action)
-                .buttonStyle(PrimaryButtonStyle(fullWidth: false))
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 80)
-    }
-}
-
-// MARK: - Select pill (`.filter-pill`)
-
-/// A native `<select>` styled as the web's filter pill: 46pt tall, hairline
-/// box, mono 12px, chevron at the right. Sized to its widest option, as a
-/// select is.
-struct BillsSelectPill<Value: Hashable>: View {
-    let accessibilityLabel: String
-    let options: [(value: Value, label: String)]
-    @Binding var selection: Value
-    @Environment(\.theme) private var theme
-
-    private var currentLabel: String {
-        options.first { $0.value == selection }?.label ?? ""
-    }
-
-    var body: some View {
-        Menu {
-            Picker(accessibilityLabel, selection: $selection) {
-                ForEach(options, id: \.value) { option in
-                    Text(option.label).tag(option.value)
-                }
-            }
-        } label: {
-            ZStack(alignment: .leading) {
-                // Every option, hidden, so the pill takes the widest width.
-                ForEach(options, id: \.value) { option in
-                    Text(option.label).hidden()
-                }
-                Text(currentLabel).foregroundStyle(theme.text)
-            }
-            .font(Typo.inter(14, 500))
-            .lineLimit(1)
-            .padding(.leading, 14)
-            .padding(.trailing, 30)
-            .frame(height: 36)
-            .background(Capsule().fill(theme.surface))
-            .overlay(Capsule().stroke(theme.border, lineWidth: 0.5))
-            .overlay(alignment: .trailing) {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(theme.textMuted)
-                    .padding(.trailing, 12)
-            }
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(currentLabel)
-    }
-}
-
-// MARK: - InfoTip (dotted underline, tap for the explanation)
+// Small pieces shared by the Bills tab and the bill page.
 
 // MARK: - Party helpers
 
@@ -191,6 +31,7 @@ struct BillProgressStop: Identifiable, Equatable {
     var id: String { label }
 }
 
+/// Where a bill stands: one bar per step, filled when the step is reached.
 struct BillProgressTrack: View {
     let stops: [BillProgressStop]
     @Environment(\.theme) private var theme
@@ -198,14 +39,15 @@ struct BillProgressTrack: View {
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 6))
         layout {
             ForEach(stops) { stop in
-                VStack(alignment: .leading, spacing: 8) {
-                    Capsule().fill(stop.reached ? theme.accent : theme.dim).frame(height: 6)
+                VStack(alignment: .leading, spacing: 10) {
+                    Capsule().fill(stop.reached ? theme.accent : theme.dim).frame(height: 12)
                     Text(stop.label).plainType(.meta)
                         .foregroundStyle(stop.reached ? theme.ink : theme.ink3)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .ignore)
@@ -226,7 +68,7 @@ extension BillPage {
     }
 
     static func readableName(_ raw: String) -> String {
-        let name = raw.replacingOccurrences(of: #"^(Rep\.|Sen\.)\s*|\s*\[[^\]]+\]\s*$"#,
+        let name = raw.replacingOccurrences(of: #"^(Rep|Sen|Del|Rescom)\.\s*|\s*\[[^\]]+\]\s*$"#,
                                             with: "", options: .regularExpression).trimmed
         let parts = name.components(separatedBy: ",").map(\.trimmed)
         guard parts.count >= 2, !parts[1].isEmpty else { return name }
@@ -238,21 +80,27 @@ extension BillPage {
         return readableName(person.displayName)
     }
 
-    static func status(latestAction: String?, stage: String?, actions: [BillsCongressGov.Action]) -> BillsStatus {
+    /// `enrolled`: there is a text called "Enrolled Bill", which is what both chambers passed, word for word. Without
+    /// one, the second chamber has changed the bill, or that text is still to come.
+    static func status(latestAction: String?, stage: String?, actions: [BillsCongressGov.Action], enrolled: Bool = false) -> BillsStatus {
         let stored = BillsStatus(stage: stage)
         let latest = BillsStatus(latestAction: latestAction)
-        let history = actions.compactMap(\.text).map { BillsStatus(latestAction: $0) }
-        if latest == .law || history.contains(.law) { return .law }
+        if latest == .law || actions.contains(where: { BillsStatus(latestAction: $0.text) == .law }) { return .law }
+        // It stays vetoed until both chambers have passed it again. The record calls it a law on that day.
+        if actions.contains(where: \.isVeto) { return .vetoed }
         // The stored "enacted" stage also covers presentment before a signature.
         if latestAction?.localizedCaseInsensitiveContains("presented to president") == true { return .both }
         if stored == .law { return .law }
         if stored == .failed { return .failed }
-        if stored == .both || latest == .both { return .both }
+        if stored == .both || latest == .both || enrolled { return .both }
         if latest == .passedHouse || latest == .passedSenate { return latest }
-        // Referral to the second chamber does not undo passage in the first.
-        if let passage = history.first(where: { $0 == .passedHouse || $0 == .passedSenate }) { return passage }
-        if stored == .passedOne || stored == .floor { return stored }
-        return latest == .progress ? stored : latest
+        // Referral to the second chamber does not undo passage in the first. The newest step comes first.
+        if let chamber = actions.lazy.compactMap(\.passedBy).first { return chamber == .house ? .passedHouse : .passedSenate }
+        if stored == .passedOne { return stored }
+        // The last step can be a hearing on a bill that has left the committee.
+        if latest == .committee, actions.lazy.compactMap(\.isInCommittee).first == false { return .progress }
+        // The stored stage is from last night, and "committee" also covers a bill that a committee has reported.
+        return latestAction != nil ? latest : stage == "committee" ? .progress : stored
     }
 
     var statusWord: String {
@@ -264,7 +112,7 @@ extension BillPage {
         case .passedOne: "Passed one chamber"
         case .committee: "In committee"
         case .introduced: "Introduced"
-        case .floor: "Awaiting a floor vote"
+        case .vetoed: "Vetoed by the President"
         case .failed: "Failed"
         case .progress: "In progress"
         }
@@ -276,16 +124,29 @@ extension BillPage {
             && !title.localizedCaseInsensitiveContains("amendment to the Constitution")
     }
 
-    var statusDetail: String {
-        guard key.congress >= FloorWeb.currentCongress() else { return key.display }
-        let next: String?
-        switch status {
-        case .passedHouse where !singleChamber: next = "Senate is next"
-        case .passedSenate where !singleChamber: next = "House is next"
-        case .both where needsPresident: next = "President is next"
-        default: next = nil
-        }
-        return [next, key.display].compactMap { $0 }.joined(separator: " · ")
+    /// "Passed the House. Senate is next." Nobody is once that Congress is over.
+    func standing(in congress: Int = FloorWeb.currentCongress()) -> String {
+        guard key.congress >= congress, let next else { return statusWord }
+        return "\(statusWord). \(next) is next."
+    }
+
+    /// Who has to act now. Only with every step in hand, because one that is missing can be the very step that comes next.
+    private var next: String? {
+        guard hasAllActions else { return nil }
+        if status == .both { return needsPresident ? "The President" : nil }
+        guard status == .passedHouse || status == .passedSenate, !singleChamber,
+              let last = actions.first(where: { $0.votedBy != nil }), let chamber = last.passedBy else { return nil }
+        // The other chamber, unless it has voted already. When the second one has changed the bill, the first votes again.
+        let isSentBack = chamber != key.chamber
+            && last.text?.range(of: #"\b(as amended|with (an )?amendments?)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        guard isSentBack || !actions.contains(where: { $0.votedBy != nil && $0.votedBy != chamber }) else { return nil }
+        return chamber == .house ? Chamber.senate.label : Chamber.house.label
+    }
+
+    /// The ⓘ beside it. A resolution the President never gets is done once it is agreed to, and is no law.
+    var standingTerm: String {
+        let passed: [BillsStatus] = [.both, .passedHouse, .passedSenate, .passedOne]
+        return passed.contains(status) && !needsPresident ? "resolution" : status.glossaryTerm
     }
 
     var stops: [BillProgressStop] {
@@ -293,12 +154,11 @@ extension BillPage {
         let chambers: [Chamber] = key.chamber == .house ? [.house, .senate] : [.senate, .house]
         for chamber in chambers where !singleChamber || chamber == key.chamber {
             let passed = chamber == .house ? BillsStatus.passedHouse : .passedSenate
-            let reached = status == .law || status == .both || status == passed
-                || actions.contains { BillsStatus(latestAction: $0.text) == passed }
+            let reached = [.law, .both, .vetoed, passed].contains(status) || actions.contains { $0.passedBy == chamber }
             result.append(.init(label: chamber.label, reached: reached))
         }
         if needsPresident {
-            result.append(.init(label: "President", reached: status == .law || actions.contains {
+            result.append(.init(label: "President", reached: status == .law || status == .vetoed || actions.contains {
                 $0.text?.localizedCaseInsensitiveContains("presented to president") == true
             }))
         }

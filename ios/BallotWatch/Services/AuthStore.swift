@@ -132,9 +132,7 @@ final class AuthStore: ObservableObject {
         }
         guard let parsed = Self.parseSession(data) else {
             // Sign-up with email confirmation on returns a user but no session.
-            throw AuthError.message(
-                "Check your email to confirm your account, then sign in."
-            )
+            throw AuthError.confirmEmail
         }
         session = parsed
         Keychain.saveSession(parsed)
@@ -206,11 +204,13 @@ final class AuthStore: ObservableObject {
 
 enum AuthError: LocalizedError {
     case message(String)
+    case confirmEmail
     case unknown
 
     var errorDescription: String? {
         switch self {
         case .message(let text): return text
+        case .confirmEmail: return "Check your email to confirm your account, then sign in."
         case .unknown: return "Something went wrong."
         }
     }
