@@ -760,7 +760,7 @@ export async function upsertBillCommitteeRoutings(
           logger.error('Routings upsert error', error);
         }
       } else {
-        result.count += data?.length || batch.length;
+        result.count += data?.length ?? batch.length;
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
