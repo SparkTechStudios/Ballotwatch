@@ -6,7 +6,7 @@ import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { IS_PUBLIC_RECORD_PREVIEW } from '../config/features'
 import { claimHeldAddress } from '../services/userService'
-import { countSignIn, countSignUp } from '../utils/measure'
+import { countSignIn, countSignUp, countSignUpOpened } from '../utils/measure'
 import SEO from './SEO'
 import AgreeToTerms from './AgreeToTerms'
 import { TERMS_UPDATED } from './TermsPage'
@@ -97,6 +97,15 @@ function Auth() {
     setMessage('')
   }, [location.search, location.key])
 
+  // Counted once each time the form opens for somebody to fill in, so not for a
+  // reader who has an account and is only sent on. Not again when `nextPath`
+  // changes: "Sign in" in the footer changes it just before the form goes.
+  const signUpOpen = mode === 'signup' && !authLoading && !user
+  useEffect(() => {
+    if (signUpOpen) countSignUpOpened(nextPath)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signUpOpen])
+
   const switchMode = (next) => {
     setMode(next)
     setError('')
@@ -145,7 +154,7 @@ function Auth() {
         }
       } else {
         const { data, error } = await signUp(email, password, nextPath)
-        if (!error) countSignUp(data?.user)
+        if (!error) countSignUp(data?.user, nextPath)
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {

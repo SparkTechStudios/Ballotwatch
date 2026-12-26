@@ -193,7 +193,7 @@ describe('information pages', () => {
   it('privacy notice says Tell your rep text is not sent or stored', () => {
     const { container } = renderAt('/privacy', <PrivacyPage />)
     expect(container.textContent).toMatch(/Tell your rep messages are never sent to or stored by us/)
-    expect(container.textContent).toMatch(/Last updated: December 25, 2026/)
+    expect(container.textContent).toMatch(/Last updated: December 26, 2026/)
   })
 
   it('privacy notice is accurate about accounts and the ZIP lookup', () => {
@@ -225,12 +225,12 @@ describe('information pages', () => {
 // truth; the source scan fails when code adds one the notice doesn't mention.
 const TRACKED_EVENTS = [
   'real_visit', 'lookup_first', 'lookup_returned', 'lookup_again', 'lookup_no_match', 'lookup_error',
-  'signed_up', 'signed_in', 'bill_shared',
+  'signup_opened', 'signed_up', 'signed_in', 'bill_shared',
   'draft_opened', 'contact_page_opened', 'message_sent_confirmed', 'record_shared',
   'rep_pilot_start', 'rep_pilot_record_clicked', 'rep_pilot_result',
 ]
 const SESSION_KEYS = ['shutdownBannerDismissed', 'bw-pending-zip', 'bw-recovery']
-const STORAGE_KEYS = ['userData', 'bw-lookup-week', 'bw-counted-account', 'bw-agreed-terms', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'bw-representative-pilot-v1']
+const STORAGE_KEYS = ['userData', 'bw-lookup-week', 'bw-first-lookup-week', 'bw-counted-account', 'bw-agreed-terms', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'bw-representative-pilot-v1']
 
 function sourceFiles(dir) {
   const out = []
@@ -250,6 +250,8 @@ describe('privacy notice matches what the code does', () => {
     const { getByTestId } = renderAt('/privacy', <PrivacyPage />)
     const analytics = getByTestId('analytics-events').textContent
     for (const name of TRACKED_EVENTS) expect(analytics).toContain(name)
+    expect(analytics).toMatch(/lookup_returned also carries how many weeks/)
+    expect(analytics).toMatch(/what kind of page you made it .* never which bill, vote or member/)
   })
 
   it('every event name sent from src/ is in the reviewed list (and so on the page)', () => {

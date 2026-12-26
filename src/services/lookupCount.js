@@ -1,10 +1,13 @@
 import { measure } from '../utils/measure'
 
 // BallotWatch's main number is how many people come back in a later week to look
-// up who represents them. This browser remembers only the week of its last
-// lookup, and an event says only which of the three this one was. Weeks start on
-// Monday, UTC, because that is how `npm run traffic` can read them.
+// up who represents them. This browser remembers only the weeks of its first and
+// its last lookup. An event says only which of the three this one was, and a
+// return how many weeks ago the first one was. lookup_first and lookup_returned
+// together are the people of a week: a browser sends at most one of them a week.
+// Weeks start on Monday, UTC, because that is how `npm run traffic` can read them.
 const LOOKUP_WEEK_KEY = 'bw-lookup-week'
+const FIRST_LOOKUP_KEY = 'bw-first-lookup-week'
 const WEEK = 7 * 24 * 60 * 60 * 1000
 const A_MONDAY = Date.UTC(2026, 0, 5)
 
@@ -23,17 +26,21 @@ export function countLookup(by, found) {
   const count = () => {
     const week = String(Math.floor((Date.now() - A_MONDAY) / WEEK))
     let last = week
+    let first = week
     try {
       const saved = localStorage.getItem(LOOKUP_WEEK_KEY)
       localStorage.setItem(LOOKUP_WEEK_KEY, week)
       last = saved
+      // A browser counted before the first week was kept has only its last one.
+      first = localStorage.getItem(FIRST_LOOKUP_KEY) ?? saved ?? week
+      localStorage.setItem(FIRST_LOOKUP_KEY, first)
     } catch {
       // A browser that cannot remember this week would count the same return
       // again and again, so its lookups never count as a first or a return.
     }
     if (last === null) measure('lookup_first', { by, found })
     else if (last === week) measure('lookup_again', { by, found })
-    else measure('lookup_returned', { by, found })
+    else measure('lookup_returned', { by, found, weeks: Math.max(1, week - first) }) // a clock can have run ahead
   }
   // Two tabs can finish a lookup at the same moment. Where the browser can do
   // that, one waits for the other; where it cannot or will not, count right away.

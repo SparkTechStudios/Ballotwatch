@@ -107,6 +107,16 @@ describe('AuthCallback', () => {
     expect(authMock.exchangeCodeForSession).toHaveBeenCalledTimes(2) // once each time the page opened
   })
 
+  it('counts an account made with Google after a lookup as one of those', async () => {
+    localStorage.clear(); track.mockReset()
+    const now = new Date().toISOString()
+    authMock.exchangeCodeForSession.mockResolvedValue({ data: { session: { provider_token: 't', user: { created_at: now, last_sign_in_at: now } } }, error: null })
+    renderAt('/auth/callback?code=c&next=%2Fmy-representative%3Fkept%3Dmine')
+    expect(await screen.findByText('Representative destination')).toBeInTheDocument()
+    expect(track.mock.calls).toEqual([['signed_up', { method: 'google', from: 'lookup' }]])
+    localStorage.clear()
+  })
+
   it('ignores tokens in the URL hash and shows an error', async () => {
     authMock.getSession.mockResolvedValue({ data: { session: null }, error: null })
     renderAt('/auth/callback#access_token=crafted-token&refresh_token=crafted-refresh')
