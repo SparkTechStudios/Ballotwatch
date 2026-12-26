@@ -93,9 +93,12 @@ function billChamber(bill) {
   return 'unknown'
 }
 
+const billKey = (bill) => `${bill.congress}-${String(bill.type).toLowerCase()}-${bill.number}`
+
 function BillsPage() {
   const navigate = useNavigate()
   const [bills, setBills] = useState([])
+  const [found, setFound] = useState(false) // the loaded bills are the answer to a search
   const [trendingBills, setTrendingBills] = useState([])
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
@@ -115,12 +118,16 @@ function BillsPage() {
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  // Set when the live Congress.gov list failed and the current-Congress view
-  // fell back to the database copy, so "Load more" pages through the same source.
-  const [liveListFailed, setLiveListFailed] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+  // The list on the screen comes from the database copy, so "Load more" pages
+  // through the same source.
+  const [listFromDb, setListFromDb] = useState(false)
   // When the live list last failed. Filter changes inside the cooldown go
   // straight to the database instead of waiting out another upstream timeout.
   const liveFailedAt = useRef(0)
+  // Counts the lists asked for. An answer that comes after the reader has asked
+  // for another list is dropped.
+  const listAsked = useRef(0)
 
   // Client-side facets over the loaded result set.
   const [statusFacet, setStatusFacet] = useState('all')   // 'all' | status key
@@ -150,6 +157,10 @@ function BillsPage() {
   }, [])
 
   const LIMIT = 20
+  // Congress.gov sorts its list by when it last touched a bill's page, not by
+  // when something happened to the bill: on December 25, 2026 the newest action
+  // stood 324th. So this many are read before "Latest action" puts them in order.
+  const LIVE_LIMIT = 500
 
   useEffect(() => {
     if (!congressFilter || isSearching) return
@@ -159,8 +170,12 @@ function BillsPage() {
   useEffect(() => {
     if (!congressFilter || !isSearching) return
     const term = searchTerm.trim()
+    const asked = ++listAsked.current
+    const current = () => asked === listAsked.current
 
     setSearching(true)
+    setLoadingMore(false)
+    setMoreFailed(false)
     const handle = setTimeout(async () => {
       try {
         const results = await searchBillsInDb({
@@ -172,28 +187,37 @@ function BillsPage() {
           cosponsorBioguideId: cosponsorFilter?.bioguideId || null,
           limit: 100,
         })
+        if (!current()) return
         setBills(results)
+        setFound(true)
         setHasMore(false)
         setOffset(results.length)
         setError(null)
       } catch (err) {
+        if (!current()) return
         console.error('[BillsPage] Search failed:', err)
         setError(`Search failed: ${err.message || 'Unknown error'}`)
       } finally {
-        setSearching(false)
+        if (current()) setSearching(false)
       }
     }, 300)
     return () => clearTimeout(handle)
   }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching])
 
+  // A new list, or the next part of the one on the screen.
   const fetchBills = async (reset = false) => {
+    const asked = reset ? ++listAsked.current : listAsked.current
+    const current = () => asked === listAsked.current
     try {
       if (reset) {
         setLoading(true)
+        setSearching(false)
+        setLoadingMore(false)
         setOffset(0)
       } else {
         setLoadingMore(true)
       }
+      setMoreFailed(false)
 
       const currentOffset = reset ? 0 : offset
 
@@ -206,40 +230,62 @@ function BillsPage() {
       })
 
       let newBills
+      let wanted = LIMIT
+      let useDb = true
       const liveCoolingDown = Date.now() - liveFailedAt.current < LIVE_RETRY_COOLDOWN_MS
-      if (usesArchiveBrowse || (!reset && liveListFailed) || (reset && liveCoolingDown)) {
+      if (usesArchiveBrowse || (!reset && listFromDb) || (reset && liveCoolingDown)) {
         newBills = await browseDb()
       } else {
         try {
           newBills = (await searchBills({
             congress: selectedCongress,
             billType: billTypeFilter !== 'all' ? billTypeFilter : null,
-            limit: LIMIT,
+            limit: LIVE_LIMIT,
             offset: currentOffset,
           })).bills || []
+          wanted = LIVE_LIMIT
         } catch (liveErr) {
+          if (!current()) return
+          liveFailedAt.current = Date.now()
+          // The database copy is in another order, so it cannot go on where
+          // the live list stopped: bills would be missing or stand there twice.
+          if (!reset) {
+            console.warn('[BillsPage] Congress.gov bill list failed:', liveErr.response?.status || liveErr.message)
+            setMoreFailed(true)
+            return
+          }
           // Congress.gov is slow or down (the proxy answers 504 after its
           // upstream timeout). The ETL keeps the current Congress in the
           // database too, so show that copy instead of an error.
           console.warn('[BillsPage] Congress.gov bill list failed; using the database copy:', liveErr.response?.status || liveErr.message)
-          liveFailedAt.current = Date.now()
         }
         // A successful but empty list can briefly lag the ETL copy.
-        const useDb = !newBills || (reset && newBills.length === 0)
-        if (useDb) newBills = await browseDb()
-        setLiveListFailed(useDb)
+        useDb = !newBills || (reset && newBills.length === 0)
+        if (useDb) {
+          newBills = await browseDb()
+          wanted = LIMIT
+        }
       }
+      if (!current()) return
 
+      setListFromDb(useDb)
       if (reset) {
         setBills(newBills)
+        setFound(false)
+        setShown(LIMIT)
       } else {
-        setBills((prev) => [...prev, ...newBills])
+        // The live list moves while it is read: a bill can come a second time.
+        setBills((prev) => {
+          const have = new Set(prev.map(billKey))
+          return [...prev, ...newBills.filter((bill) => !have.has(billKey(bill)))]
+        })
       }
 
-      setHasMore(newBills.length === LIMIT)
+      setHasMore(newBills.length === wanted)
       setOffset(currentOffset + newBills.length)
       setError(null)
     } catch (err) {
+      if (!current()) return
       console.error('[BillsPage] Error loading bills:', err)
       let errorMessage
       if (err.response?.status === 401 || err.response?.status === 403) {
@@ -251,8 +297,10 @@ function BillsPage() {
       }
       setError(errorMessage)
     } finally {
-      setLoading(false)
-      setLoadingMore(false)
+      if (current()) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
     }
   }
 
@@ -296,7 +344,17 @@ function BillsPage() {
     return sorted
   }, [bills, statusFacet, policyFacet, chamberFacet, sortKey])
 
-  const handleLoadMore = () => fetchBills(false)
+  // "Load more" shows the next rows of what was read, then reads on. With a
+  // filter on the loaded bills it only shows them.
+  const [shown, setShown] = useState(LIMIT)
+  useEffect(() => setShown(LIMIT), [congressFilter, billTypeFilter, statusFacet, policyFacet, chamberFacet, sortKey])
+  const canReadOn = hasMore && statusFacet === 'all' && !policyFacet && !chamberFacet
+  const visibleBills = found ? displayedBills : displayedBills.slice(0, shown)
+  const handleLoadMore = async () => {
+    const list = listAsked.current
+    if (shown + LIMIT > displayedBills.length && canReadOn) await fetchBills(false)
+    if (list === listAsked.current) setShown((n) => Math.min(n, displayedBills.length) + LIMIT)
+  }
 
   const resetAll = () => {
     setSearchTerm('')
@@ -493,7 +551,7 @@ function BillsPage() {
         <main className="results">
           <div className="results-bar">
             <div className="results-count">
-              Showing <b>{displayedBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
+              Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
               {searchTerm && <span className="results-filter"> matching "{searchTerm}"</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
               {cosponsorFilter && <span className="results-filter"> cosponsored by <b>{cosponsorFilter.name}</b></span>}
@@ -513,7 +571,7 @@ function BillsPage() {
           {displayedBills.length > 0 ? (
             <>
               <div className="bill-list">
-                {displayedBills.map((bill, index) => (
+                {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}
                     bill={bill}
@@ -522,8 +580,9 @@ function BillsPage() {
                 ))}
               </div>
 
-              {hasMore && !isSearching && statusFacet === 'all' && !policyFacet && !chamberFacet && (
+              {!isSearching && (visibleBills.length < displayedBills.length || canReadOn) && (
                 <div className="load-more">
+                  {moreFailed && <p role="status">Congress.gov did not answer. Try again in a moment.</p>}
                   <button onClick={handleLoadMore} disabled={loadingMore} className="btn-outline">
                     {loadingMore ? (<><span className="loading-spinner-small"></span> Loading...</>) : 'Load more bills'}
                   </button>

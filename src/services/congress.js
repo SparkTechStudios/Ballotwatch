@@ -5,7 +5,7 @@ import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
 
-import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, installProxyPaths } from './apiProxy'
+import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
 // Requests go through the same-origin proxy, which adds the API key server-side.
 const BASE_URL = CONGRESS_PROXY_BASE
@@ -400,7 +400,7 @@ export const getRecentBills = async (limit = 20) => {
     const response = await congressApi.get('/bill', {
       params: {
         limit,
-        sort: 'updateDate+desc'
+        sort: LAST_UPDATED_FIRST
       }
     })
     const bills = response.data.bills || []
@@ -602,19 +602,24 @@ function canonicalBillId(bill) {
   return `${bill.congress}-${type}-${bill.number}`
 }
 
+const chunksOf = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
 async function enrichBillsWithSponsorsFromDb(bills) {
   const ids = [...new Set(bills.map(canonicalBillId).filter(Boolean))]
   if (ids.length === 0) return bills
 
   try {
-    const { data, error } = await supabase
-      .from('bills')
-      .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
-      .in('id', ids)
+    // The ids travel in the address, so a long list goes out in parts.
+    const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
+      const { data, error } = await supabase
+        .from('bills')
+        .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
+        .in('id', part)
+      if (error) throw error
+      return data || []
+    }))
 
-    if (error) throw error
-
-    const sponsorsByBill = new Map((data || []).map((row) => [row.id, row]))
+    const sponsorsByBill = new Map(parts.flat().map((row) => [row.id, row]))
     return bills.map((bill) => {
       const row = sponsorsByBill.get(canonicalBillId(bill))
       const sponsor = row?.sponsor_bioguide_id
@@ -637,17 +642,26 @@ async function enrichBillsWithSponsorsFromDb(bills) {
 }
 
 const searchBillsInFlight = new Map()
+const billListsInFlight = new Map()
+const PER_REQUEST = 250
+
+// The Bills page opens with the notable bills and its own list, which begin
+// with the same 250 bills. Whoever asks second gets the same answer.
+function getBillList(endpoint, { limit, offset = 0 }) {
+  const key = `${endpoint} ${limit} ${offset}`
+  if (!billListsInFlight.has(key)) {
+    const request = congressApi.get(endpoint, { params: { limit, offset, sort: LAST_UPDATED_FIRST } })
+    billListsInFlight.set(key, request)
+    const clear = () => billListsInFlight.delete(key)
+    request.then(clear, clear)
+  }
+  return billListsInFlight.get(key)
+}
 
 async function fetchBillsSearch(options = {}) {
   try {
     const { query, congress = getCurrentCongress(), billType, limit = 20, offset = 0 } = options
     const normalizedBillType = billType?.toLowerCase()
-
-    const params = {
-      limit,
-      offset,
-      sort: 'updateDate+desc'
-    }
 
     let endpoint = '/bill'
 
@@ -659,8 +673,13 @@ async function fetchBillsSearch(options = {}) {
       endpoint = `/bill/${congress}/${normalizedBillType}`
     }
 
-    const response = await congressApi.get(endpoint, { params })
-    let bills = response.data.bills || []
+    // Congress.gov gives 250 at most per request, so a longer list comes in parts.
+    const parts = await Promise.all(
+      Array.from({ length: Math.ceil(limit / PER_REQUEST) }, (_, i) => i * PER_REQUEST).map((start) =>
+        getBillList(endpoint, { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start })),
+    )
+    const [response] = parts
+    let bills = parts.flatMap((part) => part.data.bills || [])
 
     if (normalizedBillType && !congress) {
       bills = bills.filter((bill) => bill.type?.toLowerCase() === normalizedBillType)
@@ -865,9 +884,7 @@ let _notableBillsCongress = null
 const NOTABLE_CACHE_TTL = 30 * 60 * 1000
 
 async function fetchNotableBills(congress) {
-  const response = await congressApi.get(`/bill/${congress}`, {
-    params: { limit: 250, sort: 'updateDate+desc' }
-  })
+  const response = await getBillList(`/bill/${congress}`, { limit: PER_REQUEST })
   const bills = response.data.bills || []
 
   // Score and sort

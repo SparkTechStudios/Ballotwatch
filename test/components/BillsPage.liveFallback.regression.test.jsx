@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -158,5 +158,119 @@ describe('BillsPage at the new Congress boundary', () => {
     expect(await screen.findByText('New Congress Bill')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Congress' })).toHaveValue('120')
     expect(screen.getByRole('option', { name: /119th Congress/ })).toBeInTheDocument()
+  })
+})
+
+// Regression: "Latest action" opened with bills whose last action was a year
+// old. The list was sorted, but only the 20 bills whose pages Congress.gov had
+// touched last (December 25, 2026).
+describe('BillsPage sorted by latest action', () => {
+  const live = (from, to, acted) => Array.from({ length: to - from + 1 }, (_, i) => ({
+    congress: 119, type: 'HR', number: from + i, title: `Live Bill ${from + i}`,
+    latestAction: { actionDate: acted(from + i), text: 'Referred to the Committee on the Judiciary.' },
+  }))
+  const rows = () => document.querySelector('.bill-list').children
+  // By its words: looking 500 rows through for a role takes seconds.
+  const more = () => screen.queryByText('Load more bills')
+
+  it('puts the newest action first however deep it stands, shows 20 rows at a time and then reads on', async () => {
+    services.searchBills
+      .mockResolvedValueOnce({ bills: live(1, 500, (n) => (n === 349 ? '2026-12-24' : n <= 20 ? '2025-06-04' : '2026-11-30')) })
+      .mockResolvedValueOnce({ bills: live(501, 501, () => '2026-01-05') })
+
+    renderPage()
+    await screen.findByText('Live Bill 349')
+    expect(services.searchBills).toHaveBeenCalledWith(expect.objectContaining({ limit: 500, offset: 0 }))
+    expect(rows()).toHaveLength(20)
+    expect(rows()[0].textContent).toContain('Live Bill 349')
+    expect(screen.queryByText('Live Bill 1')).toBeNull()
+
+    for (let shown = 40; shown <= 500; shown += 20) {
+      fireEvent.click(more())
+      expect(rows()).toHaveLength(shown)
+    }
+    expect(services.searchBills).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(more())
+    await waitFor(() => expect(rows()).toHaveLength(501))
+    expect(services.searchBills).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 500, offset: 500 }))
+    expect(more()).toBeNull()
+  })
+})
+
+// Value: protects=the list a reader asked for last, whole and without another list's rows;
+//   fails_when=an answer that comes late is added to it, or a database page follows a live one;
+//   why_new=the list now loads 500 bills, so answers take longer; seam=the two bill services
+describe('BillsPage when answers come late or not at all', () => {
+  const live = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ congress: 119, type: 'HR', number: from + i, title: `Live Bill ${from + i}` }))
+  const senate = [{ congress: 119, type: 'S', number: 1, title: 'Senate Bill 1' }, { congress: 119, type: 'S', number: 2, title: 'Senate Bill 2' }]
+  const titles = () => [...document.querySelectorAll('.bill-title')].map((el) => el.textContent)
+  const later = () => { let answer, fail; const promise = new Promise((a, f) => { answer = a; fail = f }); return { promise, answer, fail } }
+  const more = () => fireEvent.click(screen.getByText('Load more bills'))
+  const showAll = () => { while (titles().length < 500) more() }
+  const search = (value) => fireEvent.change(document.querySelector('.bills-desk input[type="search"], .bills-desk input[type="text"]'), { target: { value } })
+  const pause = (ms) => act(() => new Promise((r) => setTimeout(r, ms)))
+
+  it('adds nothing of the old list to the new one', async () => {
+    const old = later()
+    services.searchBills
+      .mockResolvedValueOnce({ bills: live(1, 500) })
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ bills: senate })
+    renderPage()
+    await screen.findByText('Live Bill 1')
+    showAll()
+    more()
+    fireEvent.change(screen.getByRole('combobox', { name: /type/i }), { target: { value: 's' } })
+    await screen.findByText('Senate Bill 1')
+    await act(async () => old.answer({ bills: live(501, 520) }))
+    expect(titles()).toEqual(['Senate Bill 1', 'Senate Bill 2'])
+    expect(screen.queryByText('Load more bills')).toBeNull()
+  })
+
+  it('adds nothing of the list to a search, shows no unasked rows before the answer, and forgets the search when it is cleared', async () => {
+    const old = later()
+    services.searchBills.mockResolvedValueOnce({ bills: live(1, 500) }).mockReturnValueOnce(old.promise)
+    services.searchBillsInDb.mockResolvedValue(dbPage(7, 1))
+    renderPage()
+    await screen.findByText('Live Bill 1')
+    showAll()
+    more()
+    search('water')
+    await screen.findByText('Database Bill 7')
+    await act(async () => old.answer({ bills: live(501, 503) }))
+    expect(titles()).toEqual(['Database Bill 7'])
+
+    services.searchBills.mockResolvedValue({ bills: live(1, 500) })
+    search('')
+    await screen.findByText('Live Bill 1')
+    services.searchBillsInDb.mockClear()
+    search('wa')
+    expect(titles()).toHaveLength(20)
+    search('')
+    await pause(350)
+    expect(services.searchBillsInDb).not.toHaveBeenCalled()
+    expect(titles()).toHaveLength(20)
+    expect(screen.queryByText(/searching/)).toBeNull()
+  })
+
+  it('keeps the live list as it is when the next part does not come, and goes on from there', async () => {
+    services.searchBills
+      .mockResolvedValueOnce({ bills: live(1, 500) })
+      .mockRejectedValueOnce(timeout504())
+      .mockResolvedValueOnce({ bills: live(500, 503) })
+    renderPage()
+    await screen.findByText('Live Bill 1')
+    showAll()
+    more()
+    expect(await screen.findByText('Congress.gov did not answer. Try again in a moment.')).toBeInTheDocument()
+    expect(titles()).toHaveLength(500)
+    expect(services.searchBillsInDb).not.toHaveBeenCalled()
+
+    more()
+    await waitFor(() => expect(titles()).toHaveLength(503))
+    expect(services.searchBills).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 500 }))
+    expect(new Set(titles()).size).toBe(503) // 500 came twice, because the list had moved
+    expect(screen.queryByText(/did not answer/)).toBeNull()
   })
 })
