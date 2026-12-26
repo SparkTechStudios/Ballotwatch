@@ -274,9 +274,9 @@ final class BillDetailModelTests: XCTestCase {
         let senate = Step(actionDate: nil, text: "Passed/agreed to in Senate: Resolution agreed to in Senate without amendment by Voice Vote.", actionCode: "17000")
         let message = Step(actionDate: nil, text: "Message on Senate action sent to the House.", actionCode: nil)
         let law = Step(actionDate: nil, text: "Became Public Law No: 119-151.", actionCode: "36000")
-        func standing(_ number: String, latest: Step, steps: [Step]?, isCut: Bool = false, enrolled: Bool?) async throws -> String? {
+        func standing(_ number: String, latest: Step, count: Int? = nil, steps: [Step]?, isCut: Bool = false, enrolled: Bool?) async throws -> String? {
             var stubs = try self.sources(congressGovDelay: .zero, db: dbBill(stage: "unknown"))
-            let detail = try decode(BillsCongressGov.Detail.self, #"{"title": "Clean Water Restoration Act", "latestAction": {"text": "\#(latest.text!)"}}"#)
+            let detail = try decode(BillsCongressGov.Detail.self, #"{"title": "Clean Water Restoration Act", "latestAction": {"text": "\#(latest.text!)"}, "actions": {"count": \#(count ?? steps?.count ?? 3)}}"#)
             let texts = try decode([BillsCongressGov.TextVersion].self, enrolled == true ? #"[{"type": "Enrolled Bill"}]"# : #"[{"type": "Introduced in House"}]"#)
             stubs.detail = { _ in detail }
             stubs.actions = { _ in
@@ -310,8 +310,11 @@ final class BillDetailModelTests: XCTestCase {
         said = try await standing("hr-26", latest: house, steps: [house], isCut: true, enrolled: false)
         XCTAssertEqual(said, "Passed the House")
         // The Senate has just voted, and the steps are from before that.
-        said = try await standing("hr-26", latest: message, steps: [house], enrolled: false)
+        said = try await standing("hr-26", latest: message, count: 3, steps: [house], enrolled: false)
         XCTAssertEqual(said, "Passed the House")
+        // S. 4668: these words stand at October 5 and at December 21. The House passed it, and the Senate agreed, between them.
+        said = try await standing("s-4668", latest: message, count: 9, steps: [message, senate], enrolled: false)
+        XCTAssertEqual(said, "Passed the Senate")
     }
 
     /// Neither source has the bill: the error shows.
@@ -523,7 +526,10 @@ final class BillDetailPresentationTests: XCTestCase {
             ("s-1383", [step("Passed/agreed to in House: On passage Passed by the Yeas and Nays: 218 - 213 (Roll no. 69).", "8000"), senate], "Passed the House"),
             ("s-2503", [no, senate], "Passed the Senate"),
             ("hr-26", [house], "Passed the House. Senate is next."), // the House has changed its own bill
-            ("sres-120", [senate], "Passed the Senate")
+            ("sres-120", [senate], "Passed the Senate"),
+            ("sjres-3", [step("Message received in Senate: Returned to the Senate pursuant to the provisions of H.Res. 212."), senate], "Passed the Senate"),
+            // The record had this step for some days, by mistake. The bill never left its committee.
+            ("hr-2280", [step("Presented to President.", "28000"), step("Referred to the Committee on Science, Space, and Technology.", "H11100")], "Passed both chambers")
         ] {
             let id = "\(FloorWeb.currentCongress())-\(number)"
             let status = BillPage.status(latestAction: actions[0].text, stage: "unknown", actions: actions)

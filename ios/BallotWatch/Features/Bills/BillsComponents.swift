@@ -133,13 +133,16 @@ extension BillPage {
     /// Who has to act now. Only with every step in hand, because one that is missing can be the very step that comes next.
     private var next: String? {
         guard hasAllActions else { return nil }
-        if status == .both { return needsPresident ? "The President" : nil }
+        let haveBothVoted = Set(actions.compactMap(\.votedBy)).count == 2
+        if status == .both { return haveBothVoted && needsPresident ? "The President" : nil }
+        // The House returned S.J. Res. 3 to the Senate without a vote.
         guard status == .passedHouse || status == .passedSenate, !singleChamber,
-              let last = actions.first(where: { $0.votedBy != nil }), let chamber = last.passedBy else { return nil }
+              let last = actions.first(where: { $0.votedBy != nil }), let chamber = last.passedBy,
+              actions.first?.text?.localizedCaseInsensitiveContains("returned to the \(chamber.rawValue)") != true else { return nil }
         // The other chamber, unless it has voted already. When the second one has changed the bill, the first votes again.
         let isSentBack = chamber != key.chamber
             && last.text?.range(of: #"\b(as amended|with (an )?amendments?)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
-        guard isSentBack || !actions.contains(where: { $0.votedBy != nil && $0.votedBy != chamber }) else { return nil }
+        guard isSentBack || !haveBothVoted else { return nil }
         return chamber == .house ? Chamber.senate.label : Chamber.house.label
     }
 
