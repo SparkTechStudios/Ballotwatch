@@ -1,6 +1,9 @@
 /**
  * Backfill Sponsor + Routings (one-time)
  *
+ * Do not run phase A any more: etl/billFacts.ts keeps these facts right every
+ * night, and this script does not know how new they are.
+ *
  * Two phases (per plan):
  *
  *   Phase A (current Congress only, ~1.5K bills):

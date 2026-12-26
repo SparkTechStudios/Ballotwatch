@@ -34,7 +34,7 @@ import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
 import { syncMemberTerms } from './memberTerms.js';
-import { isNewCongress, rememberDates, syncBillFacts } from './billFacts.js';
+import { isNewCongress, readDates, rememberDates, syncBillFacts } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -414,7 +414,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // failure here must not break the vote pipeline, so it's fully isolated.
     logger.info('=== INTRODUCED BILLS PHASE ===');
     let introPayload: TransformedData | null = null;
-    let introDates = new Map<string, number>();
+    let introDates = { dates: new Map<string, number>(), whole: new Map<string, number>() };
     try {
       const introDeadline = timeLimitsOn()
         ? Math.min(Date.now() + minutesFromEnv('ETL_INTRO_BILLS_BUDGET_MINUTES', 25) * 60_000, jobDeadline)
@@ -423,6 +423,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         congress: billCongress,
         list,
         inFiles,
+        // Without them every bill is asked for again.
+        known: await readDates(billsDb, billCongress).catch(() => undefined),
         deadline: introDeadline,
       });
       const introBills = new Map<string, Bill>();
@@ -444,7 +446,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         billCosponsors: intro.cosponsors,
         unknownCommitteeCodes: intro.unknownCommitteeCodes,
       };
-      introDates = intro.dates;
+      introDates = intro;
 
       logger.info('Introduced bills merged', intro.stats);
       if (intro.stats.errors.length > 0) {
@@ -469,6 +471,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       reportValidation(introPayload, result);
       logger.info('=== LOAD PHASE (bills) ===');
       try {
+        // First, so that tomorrow's files put nothing older in the place of what gets there.
+        if (!config.dryRun) await rememberDates(billsDb, billCongress, introDates.dates, { part: true });
         const billsLoad = await loadToSupabase(introPayload, config);
         billsLoadErrors = billsLoad.errors.length;
         result.loadResult = combineLoadResults(loadResult, billsLoad);
@@ -478,8 +482,10 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
           routingsUpserted: billsLoad.billCommitteeRoutingsUpserted ?? 0,
           cosponsorsUpserted: billsLoad.billCosponsorsUpserted ?? 0,
         });
-        // So that tomorrow's files put nothing older in their place.
-        if (!config.dryRun && !billsLoadErrors) await rememberDates(billsDb, billCongress, introDates);
+        // After an error, or when this cannot be saved, they are only asked for again.
+        if (!config.dryRun && !billsLoadErrors) {
+          await rememberDates(billsDb, billCongress, introDates.whole).catch((error) => logger.warn('Bills: not marked as read', error));
+        }
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);
         billsLoadErrors = 1;

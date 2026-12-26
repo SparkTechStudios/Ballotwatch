@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
   events: [] as string[],
   votesDeadline: null as null | number,
   listOptions: null as null | { congress: number; deadline?: number },
-  introOptions: null as null | { congress: number; deadline?: number; inFiles?: Set<string>; list?: unknown },
+  introOptions: null as null | { congress: number; deadline?: number; inFiles?: Set<string>; known?: unknown; list?: unknown },
   filesOptions: null as null | { congress: number; deadline?: number; list?: unknown },
   list: new Map([['119-hr-1', { title: 'Listed Act' }]]),
   listFails: false,
@@ -34,6 +34,10 @@ const state = vi.hoisted(() => ({
   introBillId: '119-hr-9612',
   billsLoaded: null as null | Map<string, Record<string, unknown>>,
   dates: null as null | Map<string, number>,
+  whole: null as null | Map<string, number>,
+  known: new Map([['119-hr-1', 5]]),
+  knownFails: false,
+  wholeFails: false,
 }))
 
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
@@ -99,7 +103,7 @@ vi.mock('../../etl/extractIntroducedBills.js', () => ({
         sponsor_bioguide_id: 'A000375', sponsor_name: 'Jodey Arrington', sponsor_party: 'R',
         sponsor_state: 'TX', legislative_stage: 'passed_one',
       }],
-      routings: [], cosponsors: [], unknownCommitteeCodes: [], dates: new Map([[state.introBillId, 7]]),
+      routings: [], cosponsors: [], unknownCommitteeCodes: [], dates: new Map([[state.introBillId, 7], ['119-hr-2', 8]]), whole: new Map([[state.introBillId, 7]]),
       stats: { listed: 1, inFiles: 0, detailed: 1, emitted: 1, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
     }
   },
@@ -142,9 +146,14 @@ vi.mock('../../etl/billFacts.js', async (importOriginal) => ({
     if (state.filesFail) throw new Error('nothing written: BILLSTATUS-119-hr.zip is not there')
     return new Set(['119-hr-1'])
   },
-  rememberDates: async (_db: unknown, congress: number, dates: Map<string, number>) => {
-    state.events.push(`dates ${congress}`)
-    state.dates = dates
+  readDates: async () => {
+    if (state.knownFails) throw new Error('etl_metadata: down')
+    return state.known
+  },
+  rememberDates: async (_db: unknown, congress: number, dates: Map<string, number>, { part = false } = {}) => {
+    state.events.push(`dates ${congress}${part ? ' in part' : ''}`)
+    if (!part && state.wholeFails) throw new Error('etl_metadata: down')
+    state[part ? 'dates' : 'whole'] = dates
   },
 }))
 vi.mock('../../etl/fetchCRS.js', () => ({
@@ -201,6 +210,8 @@ describe('daily ETL with a slow Congress.gov', () => {
     state.introFails = false
     state.termsFail = false
     state.filesFail = false
+    state.knownFails = false
+    state.wholeFails = false
     state.votesLoadErrors = []
     state.billsLoad = 'ok'
     state.marked = 0
@@ -228,6 +239,7 @@ describe('daily ETL with a slow Congress.gov', () => {
       'bill list 119',
       'bill files 119',
       'introduced bills',
+      'dates 119 in part',
       'load bills',
       'dates 119',
       'crs',
@@ -254,7 +266,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'dates 119', 'crs', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'dates 119 in part', 'load bills', 'dates 119', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
@@ -266,7 +278,10 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.filesOptions).toMatchObject({ congress: 119 })
     expect(state.introOptions!.inFiles).toEqual(new Set(['119-hr-1']))
     // So that the next files put nothing older in the place of what came over the API.
-    expect(state.dates).toEqual(new Map([['119-hr-9612', 7]]))
+    expect(state.dates).toEqual(new Map([['119-hr-9612', 7], ['119-hr-2', 8]]))
+    // Number 2 was read in part, and is asked for again.
+    expect(state.whole).toEqual(new Map([['119-hr-9612', 7]]))
+    expect(state.introOptions!.known).toBe(state.known)
     // One list for both.
     expect(state.filesOptions!.list).toBe(state.list)
     expect(state.introOptions!.list).toBe(state.list)
@@ -285,10 +300,10 @@ describe('daily ETL with a slow Congress.gov', () => {
 
   // The last bills of the 119th Congress are signed in January 2027.
   it.each([
-    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'dates 119'], 119],
-    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
-    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
-    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120'], 120],
+    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'dates 119 in part', 'load bills', 'dates 119'], 119],
+    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'dates 120 in part', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'dates 120 in part', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'dates 120 in part', 'load bills', 'dates 120'], 120],
   ])('at %s it reads the bills of the Congress that sits, and in its first weeks those of the one before', async (now, events, sitting) => {
     vi.setSystemTime(new Date(now))
     const { runETLPipeline } = await import('../../etl/run.js')
@@ -318,7 +333,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     const at = state.events.indexOf('bill files 119')
-    expect(state.events.slice(at, at + 3)).toEqual(['bill files 119', 'introduced bills', 'load bills'])
+    expect(state.events.slice(at, at + 4)).toEqual(['bill files 119', 'introduced bills', 'dates 119 in part', 'load bills'])
     expect(state.events.at(-1)).toBe('pre-warm')
     expect(state.introOptions!.inFiles).toBeUndefined()
     expect(state.marked).toBe(1)
@@ -334,6 +349,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.marked).toBe(1)
     expect(result.success).toBe(false)
     expect(result.errors).toContain('Routings upsert error: timeout')
+    // Whatever is missing now is asked for again tomorrow.
     expect(state.events).not.toContain('dates 119')
   })
 
@@ -346,6 +362,26 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.marked).toBe(1)
     expect(result.success).toBe(false)
     expect(result.errors).toContain('Bills load: fetch failed')
+    expect(state.events).not.toContain('dates 119')
+  })
+
+  it('is a good run when only the mark at the end cannot be saved', async () => {
+    state.wholeFails = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    expect(result).toMatchObject({ success: true, errors: [] })
+    expect(state.events.at(-1)).toBe('pre-warm')
+  })
+
+  it('asks for every bill when it cannot read what it remembers', async () => {
+    state.knownFails = true
+    const { runETLPipeline } = await import('../../etl/run.js')
+    const result = await runETLPipeline(options)
+
+    expect(state.introOptions!.known).toBeUndefined()
+    expect(state.events).toContain('load bills')
+    expect(result.success).toBe(true)
   })
 
   it('loads the votes it has when the fetch is cut short, but keeps the marker where it was and fails', async () => {

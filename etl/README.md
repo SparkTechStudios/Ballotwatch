@@ -325,27 +325,26 @@ npx tsx --env-file=.env etl/billFacts.ts --undo <file>   # take that back
 Looking needs `SUPABASE_URL` and any key that can read; writing needs
 `SUPABASE_SERVICE_ROLE_KEY`. Do not write while the daily run is going. It never
 puts nothing in the place of a fact, and never touches a summary; a second run
-changes nothing. It deletes one kind of row: a cosponsor or a committee whose day
-is before the day of the bill's record, and who is not in it. Congress corrects its
-record. On December 18, 2025 H.R. 4935 got a cosponsor under another member's
-name.
+changes nothing. It never deletes a row either. Congress does correct its record: on
+December 18, 2025 H.R. 4935 got a cosponsor under another member's name. Such a row
+stays, and the log names it ("not in the files, left as they are").
 
 Every change moves the date of a bill's record (`updateDate`): it did for all 327
 bills that changed between the files of December 25 and 26, 2026, and no date went
 back. `etl_metadata` keeps, under `bill_dates_119`, the date of the record that each
 bill's rows come from, from the files or from the API. A bill whose record in the
-files is older than that is left as it is, and the API step asks for it if it
-changed in the last days. The dates are written after the rows, so a run that broke
-off reads everything again.
+files is older than that is left as it is, and the API step asks for it. The dates
+are written before the rows, half a millisecond early, and exactly once all rows are
+there. So when a run breaks off, or a part of a bill could not be read, the same
+record is still new to the next run, and an older one is not.
 
 It stops with nothing written (`reasonToStop`) when a file is missing, cut
 off, of another Congress or lacks more than a tenth of the bills we have had for
-two weeks, when more than 25 bills would get another sponsor, when more than 50
-rows would be deleted, and at night also when it would write more than two busy
-weeks do (5,000 bills, 10,000 cosponsors, 2,000 committees). The log then says to
-run the look. A bill whose XML cannot be read, or that has a date that does not
-exist, stays as it is and is named. More than ten in one file, and the file is
-wrong.
+two weeks, when more than 25 bills would get another sponsor, and at night also when
+it would write more than two busy weeks do (5,000 bills, 10,000 cosponsors, 2,000
+committees). The log then says to run the look. A bill whose XML cannot be read, or
+that has a date that does not exist, stays as it is and is named. More than ten in
+one file, and the file is wrong.
 
 A new Congress has no files in its first days, and small ones after that. For 60
 days that is no error, and the API step brings every new bill. In the same 60 days
@@ -408,12 +407,13 @@ providers stops starting new work by a deadline:
    minute and may take ten. A failure is a warning. In the first 60 days of a
    Congress, steps 5 and 6 run again after step 7, for the Congress before it.
 7. Bring what the files do not have yet (`extractIntroducedBills.ts`): the details,
-   committees and cosponsors of the listed bills that changed in the last three days
-   and are not in the files. No new Congress.gov request starts after 25 minutes
-   (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed request is not retried past
-   it. Bills listed but not yet detailed are written with list-only data, and the
-   next files have the rest. When step 6 failed, every bill of the three days is
-   one the files lack.
+   committees and cosponsors of the listed bills that are not in the files, every
+   night until all of a bill has been read since it last changed. Bills of which
+   something is missing come first, then the newest changes. In the first days of a
+   Congress, and when step 6 failed, no bill is in the files. No new Congress.gov
+   request starts after 25 minutes (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed
+   request is not retried past it. Bills after the first 1,000 are written with
+   what the list has.
 8. CRS summaries, then explanation pre-warm (its own 17-minute budget).
    Neither starts a new bill after the job deadline, 50 minutes after the run
    began (`ETL_JOB_BUDGET_MINUTES`).

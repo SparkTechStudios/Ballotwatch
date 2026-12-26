@@ -21,6 +21,7 @@
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { rememberDates } from './billFacts.js';
 import { extractIntroducedBills } from './extractIntroducedBills.js';
 import type {
   Bill,
@@ -454,6 +455,7 @@ async function backfillOneType(
     includeCosponsors: opts.includeCosponsors,
   });
 
+  await rememberDates(supabase, congress, intro.dates, { part: true });
   logger.info(`Loading ${intro.bills.length} bills in ${WRITE_BATCH_SIZE}-row batches...`);
   const billResult = await upsertBillsForBackfill(supabase, intro.bills);
   if (billResult.errors.length > 0) {

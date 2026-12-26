@@ -9,9 +9,8 @@
  * stage come from Congress.gov's own list of the day (listBills in
  * extractIntroducedBills.ts). This step reads the eight files one after another,
  * compares them with the database and writes only what differs. It fills gaps and
- * corrects, and it takes out a cosponsor or a committee that Congress's record does
- * not have any more. It never puts nothing in the place of a fact: what the files do
- * not have stays as it is.
+ * corrects. It never deletes a row, and it never puts nothing in the place of a
+ * fact: what the files do not have stays as it is.
  *
  * The nightly run (etl/run.ts) does this by itself, for the Congress that sits.
  * The bills the files lack come from the Congress.gov API right after it. The
@@ -67,7 +66,7 @@ const keyOf = (table: Table, row: Row) => KEYS[table].map((column) => row[column
 // =============================================================================
 
 export type Stored = Record<Table, Map<string, Row>> & {
-  /** When Congress last changed its record of each bill, in the record that our rows come from. */
+  /** When Congress last changed its record of each bill, in the record that our rows come from (rememberDates). */
   dates: Map<string, number>;
 };
 
@@ -96,7 +95,7 @@ async function readTable(db: SupabaseClient, table: Table, congress: number): Pr
 
 const datesKey = (congress: number) => `bill_dates_${congress}`;
 
-async function readDates(db: SupabaseClient, congress: number): Promise<Map<string, number>> {
+export async function readDates(db: SupabaseClient, congress: number): Promise<Map<string, number>> {
   return retry(async () => {
     const { data, error } = await db.from('etl_metadata').select('value').eq('key', datesKey(congress)).maybeSingle();
     if (error) throw new Error(`etl_metadata: ${error.message}`);
@@ -112,11 +111,20 @@ async function writeDates(db: SupabaseClient, congress: number, dates: ReadonlyM
   });
 }
 
-/** Remembers how new the records are that were just written. Only after the rows, so that a run that broke off reads them all again. */
-export async function rememberDates(db: SupabaseClient, congress: number, dates: ReadonlyMap<string, number>): Promise<void> {
-  if (!dates.size) return;
+/**
+ * Remembers how new the records are that our rows come from: before the rows are
+ * written with `part`, and without it once all of them are there. Half a millisecond
+ * less stands for a part, because a run can break off and a list can fail: the same
+ * record is then still new to us, and an older one never takes the place of the rows
+ * that got there. A whole record settles what a part left open.
+ */
+export async function rememberDates(db: SupabaseClient, congress: number, dates: ReadonlyMap<string, number>, { part = false } = {}): Promise<void> {
+  if (!dates.size || congress < FIRST_CONGRESS) return;
   const known = await readDates(db, congress);
-  for (const [id, date] of dates) known.set(id, Math.max(date, known.get(id) ?? 0));
+  for (const [id, date] of dates) {
+    const before = known.get(id) ?? 0;
+    known.set(id, part ? Math.max(date - 0.5, before) : Number.isInteger(before) ? Math.max(date, before) : date);
+  }
   await writeDates(db, congress, known);
 }
 
@@ -142,8 +150,6 @@ export interface Plan {
   /** How many bills each file holds. A type without a file is not in it. */
   files: Map<BillType, number>;
   changes: Record<Table, Change[]>;
-  /** Stored rows that are older than the bill's file and not in it. */
-  gone: Record<Table, Row[]>;
   same: Record<Table, number>;
   /** Stored, and not in the files that were read. Left as they are. */
   unlisted: Record<Table, string[]>;
@@ -196,7 +202,6 @@ export async function makePlan(
     congress,
     files: new Map(),
     changes: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
-    gone: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
     same: { bills: 0, bill_cosponsors: 0, bill_committee_routings: 0 },
     unlisted: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
     unreadable: [],
@@ -205,7 +210,6 @@ export async function makePlan(
     dates: new Map(),
   };
   const listed = new Set<string>();
-  const days = new Map<string, string>();
   for (const type of BILL_TYPES) {
     if (Date.now() >= deadline) throw new Error(`the time for this step was over before the file of ${type}`);
     const zip = await fetchBillFile(congress, type, { fetchFile, deadline });
@@ -223,7 +227,6 @@ export async function makePlan(
           continue;
         }
         if (bill.updated > known) plan.dates.set(bill.id, bill.updated);
-        days.set(bill.id, washingtonDate(new Date(bill.updated)));
         const rows = rowsOf(bill, stored, list);
         for (const table of TABLES) {
           for (const row of rows[table]) {
@@ -242,24 +245,18 @@ export async function makePlan(
   }
   for (const table of TABLES) {
     for (const [key, row] of stored[table]) {
-      if (listed.has(`${table} ${key}`) || plan.older.has(row[KEYS[table][0]]!) || !plan.files.has(typeOf(key))) continue;
-      // Congress corrects its record: on December 18, 2025 a member signed H.R. 4935 and was entered under
-      // another member's name. So an entry from before the day of the bill's record, and not in it, was taken off.
-      const day = row.cosponsored_at ?? row.referred_at;
-      if (table !== 'bills' && day && day < (days.get(row.bill_id!) ?? '')) plan.gone[table].push(row);
-      else plan.unlisted[table].push(key);
+      if (!listed.has(`${table} ${key}`) && !plan.older.has(row[KEYS[table][0]]!) && plan.files.has(typeOf(key))) plan.unlisted[table].push(key);
     }
   }
   return plan;
 }
 
 const typeOf = (key: string) => key.split('-')[1] as BillType;
-const rowsIn = (plan: Plan) => TABLES.reduce((n, table) => n + plan.changes[table].length + plan.gone[table].length, 0);
+const rowsIn = (plan: Plan) => TABLES.reduce((n, table) => n + plan.changes[table].length, 0);
 
-/** How many rows of the plan are not in the database as they should be. */
+/** How many rows of the plan the database does not have. */
 export const leftToDo = (plan: Plan, stored: Stored) =>
-  TABLES.reduce((n, table) => n + plan.changes[table].filter(({ row }) => compare(table, row, stored[table].get(keyOf(table, row)) ?? null)).length +
-    plan.gone[table].filter((row) => stored[table].has(keyOf(table, row))).length, 0);
+  TABLES.reduce((n, table) => n + plan.changes[table].filter(({ row }) => compare(table, row, stored[table].get(keyOf(table, row)) ?? null)).length, 0);
 
 // =============================================================================
 // THE BRAKES
@@ -282,8 +279,6 @@ const MOST_IN_A_NIGHT: Record<Table, number> = { bills: 5_000, bill_cosponsors: 
 const MOST_CORRECTIONS = 25;
 // Six numbers that were set aside and never used are all we have that the files lack.
 const MOST_GONE = 10;
-// In December 2026, 3 cosponsors of 31,552 and 24 committees of 7,574, after two years.
-const MOST_TAKEN_OFF = 50;
 
 /** Why this plan cannot be right, or null. A plan with a reason is never written. */
 export function reasonToStop(plan: Plan, stored: Stored, { nightly, now }: { nightly: boolean; now: Date }): string | null {
@@ -299,8 +294,6 @@ export function reasonToStop(plan: Plan, stored: Stored, { nightly, now }: { nig
       }
     }
   }
-  const takenOff = TABLES.reduce((n, table) => n + plan.gone[table].length, 0);
-  if (takenOff > MOST_TAKEN_OFF) return `it would take out ${takenOff} cosponsors and committees`;
   const replaced = (column: string) => plan.changes.bills.filter(({ row, was }) => was?.[column] && was[column] !== row[column]).length;
   if (replaced('sponsor_bioguide_id') > MOST_CORRECTIONS) return `it would give ${replaced('sponsor_bioguide_id')} bills another sponsor`;
   if (nightly && replaced('introduced_at') > MOST_CORRECTIONS) {
@@ -354,36 +347,30 @@ function unknownCodes(plan: Plan): Row[] {
 /**
  * Bills before their cosponsors and committees, which point at them. The list of
  * unknown committees comes first: they are known by the new rows of this plan, so
- * a run that broke off after those would never name them. The dates come last.
+ * a run that broke off after those would never name them. So do the dates.
  */
 export async function writePlan(db: SupabaseClient, plan: Plan): Promise<void> {
-  const outside = TABLES.flatMap((table) => [...plan.changes[table].map(({ row }) => row), ...plan.gone[table]].map((row) => row[KEYS[table][0]]!))
-    .find((id) => !id.startsWith(`${plan.congress}-`));
+  const outside = TABLES.flatMap((table) => plan.changes[table].map(({ row }) => row[KEYS[table][0]]!)).find((id) => !id.startsWith(`${plan.congress}-`));
   if (outside) throw new Error(`nothing written: ${outside} is not a bill of Congress ${plan.congress}`);
+  await rememberDates(db, plan.congress, plan.dates, { part: true });
   const codes = unknownCodes(plan);
   if (codes.length) {
     const { error } = await db.from('unknown_committee_codes').upsert(codes, { onConflict: 'committee_code,subcommittee_code', ignoreDuplicates: true });
     if (error) throw new Error(`unknown_committee_codes: ${error.message}`);
   }
   for (const table of TABLES) await save(db, table, plan.changes[table].map((c) => c.row));
-  for (const table of TABLES) {
-    for (const row of plan.gone[table]) {
-      await retry(async () => {
-        let query = db.from(table).delete();
-        for (const column of KEYS[table]) query = row[column] === null ? query.is(column, null) : query.eq(column, row[column]);
-        const { error } = await query;
-        if (error) throw new Error(`${table}: ${error.message}`);
-      });
-    }
+  try {
+    await rememberDates(db, plan.congress, plan.dates);
+  } catch (error) {
+    // Everything is written. The next run only compares these bills once more.
+    logger.warn(`Bill files: ${(error as Error).message}`);
   }
-  await rememberDates(db, plan.congress, plan.dates);
 }
 
-const some = (names: string[]) => `${names.slice(0, 5).join(', ')}${names.length > 5 ? `, and ${names.length - 5} more` : ''}`;
+const some = (names: string[], most = 5) => `${names.slice(0, most).join(', ')}${names.length > most ? `, and ${names.length - most} more` : ''}`;
 const counts = (plan: Plan, table: Table) => {
   const added = plan.changes[table].filter((c) => !c.was).length;
-  const gone = plan.gone[table].map((row) => keyOf(table, row));
-  return `${added} new, ${plan.changes[table].length - added} changed${gone.length ? `, ${gone.length} taken out because Congress's record does not have them (${gone.join(', ')})` : ''}`;
+  return `${added} new, ${plan.changes[table].length - added} changed`;
 };
 
 /**
@@ -410,7 +397,7 @@ export async function syncBillFacts(
   if (plan.unreadable.length) logger.warn(`Bill files: ${plan.unreadable.length} bills cannot be read and stay as they are: ${plan.unreadable.join('; ')}`);
   if (plan.older.size) logger.warn(`Bill files: ${plan.older.size} bills stay as they are, because the files have an older record of them than we do: ${some([...plan.older])}`);
   for (const table of ['bill_cosponsors', 'bill_committee_routings'] as const) {
-    if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table])}`);
+    if (plan.unlisted[table].length) logger.info(`Bill files: ${plan.unlisted[table].length} rows of ${table} are not in the files, left as they are: ${some(plan.unlisted[table], 100)}`);
   }
   return new Set([...plan.read].filter((id) => !plan.older.has(id)));
 }
@@ -438,8 +425,7 @@ export function reportPlan(plan: Plan, stored: Stored): string {
         `(${keyOf(table, row)}: ${was![column] ?? 'empty'} -> ${row[column] ?? 'empty'})`);
     }
     line(plan.same[table], 'already right');
-    if (plan.gone[table].length) line(plan.gone[table].length, `to take out, because Congress's record does not have them: ${plan.gone[table].map((row) => keyOf(table, row)).join(', ')}`);
-    if (plan.unlisted[table].length) line(plan.unlisted[table].length, `not in the files, left as they are: ${some(plan.unlisted[table])}`);
+    if (plan.unlisted[table].length) line(plan.unlisted[table].length, `not in the files, left as they are: ${some(plan.unlisted[table], 100)}`);
   }
   lines.push('');
   line(unknownCodes(plan).length, 'committees for the list of those without a line in our glossary (unknown_committee_codes)');
@@ -456,7 +442,7 @@ export interface Undo {
   congress: number;
   /** How new the records behind the rows were. */
   dates: Record<string, number>;
-  /** Every changed row as it was, and every row taken out. */
+  /** Every changed row as it was. */
   was: Record<Table, Row[]>;
   /** The bills that get new rows, and when the newest row before those was added. */
   added: Record<(typeof GROWING)[number], { after: string | null; bills: string[] }>;
@@ -464,7 +450,7 @@ export interface Undo {
 
 export async function undoFor(db: SupabaseClient, plan: Plan): Promise<Undo> {
   const was = {} as Undo['was'];
-  for (const table of TABLES) was[table] = [...plan.changes[table].flatMap((c) => (c.was ? [c.was] : [])), ...plan.gone[table]];
+  for (const table of TABLES) was[table] = plan.changes[table].flatMap((c) => (c.was ? [c.was] : []));
   const added = {} as Undo['added'];
   for (const table of GROWING) {
     const { data, error } = await db.from(table).select('created_at').order('created_at', { ascending: false, nullsFirst: false }).limit(1);
@@ -478,10 +464,9 @@ export async function undoFor(db: SupabaseClient, plan: Plan): Promise<Undo> {
 }
 
 /**
- * Takes a fill back: added cosponsors and committees go, rows that were taken out
- * return, and changed rows get their old values. Bills that were missing stay,
- * because votes may point at them, and so do the new lines in the list of committees
- * our glossary does not know.
+ * Takes a fill back: added cosponsors and committees go, and changed rows get
+ * their old values. Bills that were missing stay, because votes may point at them,
+ * and so do the new lines in the list of committees our glossary does not know.
  */
 export async function undo(db: SupabaseClient, { congress, dates, was, added }: Undo): Promise<void> {
   for (const table of GROWING) {

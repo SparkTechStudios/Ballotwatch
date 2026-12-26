@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { extractIntroducedBills, listBills } from '../../etl/extractIntroducedBills'
+import { readDates, rememberDates } from '../../etl/billFacts'
+import { extractIntroducedBills, listBills, type ExtractIntroducedBillsOptions, type ListedBill } from '../../etl/extractIntroducedBills'
 
 // Until December 2026 this step asked Congress.gov for the details of up to a
 // thousand bills a night, three requests each, in no particular order: 25 of the
@@ -41,7 +42,24 @@ const config = { congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's',
 const IN_FILES = new Set(['119-hr-1', '119-hr-2'])
 const asked = () => api.calls.map(([endpoint]) => endpoint).filter((e) => !/^\/bill\/119\/[a-z]+$/.test(e))
 
-beforeEach(() => { Object.assign(api, { cosponsors: 2, list: LIST, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
+/** One night of etl/run.ts without files, with what the nights before remembered. */
+const memory = { value: '{}' }
+const db = { from: () => ({
+  select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: memory, error: null }) }) }),
+  upsert: async ({ value }: { value: string }) => { memory.value = value; return { error: null } },
+}) } as never
+const night = async (day: string, list: Map<string, ListedBill>, options: ExtractIntroducedBillsOptions = {}) => {
+  vi.setSystemTime(new Date(`${day}T06:10:00Z`))
+  api.calls.length = 0
+  const read = await extractIntroducedBills(config, { congress: 119, list, inFiles: new Set(), known: await readDates(db, 119), ...options })
+  await rememberDates(db, 119, read.dates, { part: true })
+  await rememberDates(db, 119, read.whole)
+  return read
+}
+const listOf = (...bills: Array<[type: string, number: number, updateDate: string]>) =>
+  new Map(bills.map(([type, number, updateDate]) => [`119-${type.toLowerCase()}-${number}`, { ...LIST[0], type, number, updateDate } as unknown as ListedBill]))
+
+beforeEach(() => { memory.value = '{}'; Object.assign(api, { cosponsors: 2, list: LIST, broken: '', slow: 0 }); api.calls.length = 0; vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T06:10:00Z') }) })
 afterEach(() => { vi.useRealTimers() })
 
 it('asks for the details of the bills the files lack, and for no others', async () => {
@@ -59,12 +77,12 @@ it('asks for the details of the bills the files lack, and for no others', async 
   expect(cosponsors.map((c) => [c.bill_id, c.bioguide_id])).toEqual([['119-hr-3', 'M000000'], ['119-hr-3', 'M000001']])
 })
 
-it('lists what changed in the last three days, newest first', async () => {
+it('lists what changed in the last 100 days, newest first', async () => {
   await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
   const lists = api.calls.filter(([endpoint]) => /^\/bill\/119\/[a-z]+$/.test(endpoint))
   expect(lists.map(([endpoint]) => endpoint.split('/').at(-1))).toEqual(['hr', 's', 'hres', 'sres', 'hjres', 'sjres', 'hconres', 'sconres'])
   // With a plus sign instead of the space, Congress.gov sorts by nothing and says nothing.
-  expect(lists[0][1]).toEqual({ sort: 'updateDate desc', limit: 250, offset: 0, fromDateTime: '2026-12-22T06:10:00Z', toDateTime: '2026-12-25T06:10:00Z' })
+  expect(lists[0][1]).toEqual({ sort: 'updateDate desc', limit: 250, offset: 0, fromDateTime: '2026-09-16T06:10:00Z', toDateTime: '2026-12-25T06:10:00Z' })
 })
 
 it('reads every cosponsor, not the first 20', async () => {
@@ -75,14 +93,22 @@ it('reads every cosponsor, not the first 20', async () => {
 })
 
 // For the next night: a file with an older record of the bill must not take its place.
-it('says how new the record of a bill is, but only when all of it was read', async () => {
-  const datesOf = async () => Object.fromEntries((await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })).dates)
-  const [three, four] = ['2026-12-25T05:01:00Z', '2026-12-25T04:00:00Z'].map(Date.parse)
-  expect(await datesOf()).toEqual({ '119-hr-3': three, '119-hr-4': four })
-  for (const part of ['/committees', '/cosponsors']) {
-    api.broken = part
-    expect(await datesOf()).toEqual({ '119-hr-4': four })
-  }
+it('says how new each record is, and which ones were read whole', async () => {
+  vi.setSystemTime(new Date('2026-12-26T06:10:00Z'))
+  const read = () => extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  const [four, three] = [['119-hr-4', Date.parse('2026-12-25T04:00:00Z')], ['119-hr-3', Date.parse('2026-12-25T05:01:00Z')]] as const
+  expect(await read()).toMatchObject({ dates: new Map([four, three]), whole: new Map([four, three]) })
+  api.broken = '/cosponsors'
+  const part = await read()
+  expect(part).toMatchObject({ dates: new Map([four, three]), whole: new Map([four]) })
+  expect([part.routings.length, part.cosponsors.length]).toEqual([1, 0])
+})
+
+it('reads the committees and cosponsors of a bill whose details fail, and dates them by the list', async () => {
+  api.broken = '/hr/3'
+  const { bills, routings, cosponsors, dates, whole } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES })
+  expect([bills.length, routings.length, cosponsors.length]).toEqual([2, 1, 2])
+  expect([dates.get('119-hr-3'), whole.has('119-hr-3')]).toEqual([Date.parse('2026-12-25T00:00:00Z'), false])
 })
 
 it('starts no request after the time limit, not even for the rest of a list', async () => {
@@ -92,18 +118,51 @@ it('starts no request after the time limit, not even for the rest of a list', as
   const { cosponsors, dates } = await extractIntroducedBills(config, { congress: 119, inFiles: IN_FILES, deadline: Date.now() + 11_500 })
   expect(api.calls.filter(([endpoint]) => endpoint.endsWith('/cosponsors')).map(([, params]) => params.offset)).toEqual([0])
   expect(cosponsors).toEqual([])
-  expect([...dates.keys()]).toEqual(['119-hr-4'])
+  expect([...dates.keys()]).toEqual(['119-hr-4', '119-hr-3'])
 })
 
-it.each([['a new Congress has none yet', new Map()], ['they could not be read', undefined]])('asks for every bill of these days when %s', async (_why, inFiles) => {
+it.each([['a new Congress has none yet', new Set<string>()], ['they could not be read', undefined]])('asks for every bill when %s', async (_why, inFiles) => {
   const { stats } = await extractIntroducedBills(config, { congress: 119, inFiles })
   expect(stats).toMatchObject({ listed: 4, inFiles: 0, detailed: 4, emitted: 4 })
 })
 
-it('takes the list of the whole Congress as it was read, and asks only for what changed in these days', async () => {
+it('takes the newest changes of all kinds of bills first, when there is no time for all', async () => {
+  const list = listOf(['HR', 7, '2026-12-20'], ['HR', 8, '2026-12-02'], ['S', 9, '2026-12-24'], ['SRES', 10, '2026-12-19'])
+  const { stats } = await night('2026-12-25', list, { maxDetailCalls: 3 })
+  expect(asked()).toEqual(['/bill/119/s/9', '/bill/119/hr/7', '/bill/119/sres/10'])
+  expect(stats).toMatchObject({ listed: 4, detailed: 3, emitted: 4 })
+  // The next night has time for the fourth: nothing changed on the others.
+  await night('2026-12-26', list, { maxDetailCalls: 3 })
+  expect(asked()).toEqual(['/bill/119/hr/8'])
+})
+
+// Congress.gov answered 504 for whole days in December 2026.
+it('asks first for a bill of which a part could not be read, until it could', async () => {
+  api.broken = '/cosponsors'
+  expect((await night('2027-01-10', listOf(['HR', 3, '2026-12-25'], ['S', 1, '2027-01-09']))).cosponsors).toEqual([])
+  api.broken = ''
+  // Number 1 changed later, and there is time for one.
+  const later = listOf(['HR', 3, '2026-12-25'], ['S', 1, '2027-01-10'])
+  expect((await night('2027-01-11', later, { maxDetailCalls: 1 })).cosponsors).toHaveLength(2)
+  await night('2027-01-12', later, { maxDetailCalls: 1 })
+  expect(asked()).toEqual(['/bill/119/s/1'])
+})
+
+it('asks again for a bill that changed after it was read, also on the same day', async () => {
+  // Number 3 changed at 05:01 on December 25. The list has the day only.
+  await night('2026-12-25', listOf(['HR', 3, '2026-12-25']))
+  api.cosponsors = 5
+  expect((await night('2026-12-26', listOf(['HR', 3, '2026-12-25']))).cosponsors).toHaveLength(5)
+  const { stats, bills } = await night('2026-12-27', listOf(['HR', 3, '2026-12-25']))
+  expect([stats.unchanged, bills, asked()]).toEqual([1, [], []])
+  await night('2026-12-28', listOf(['HR', 3, '2026-12-27']))
+  expect(asked()[0]).toBe('/bill/119/hr/3')
+})
+
+it('takes the list of the whole Congress as it was read, and leaves out what did not change in 100 days', async () => {
   const { bills: list } = await listBills(config, { congress: 119 })
   api.calls.length = 0
-  const { stats } = await extractIntroducedBills(config, { congress: 119, list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-12-21' }]]), inFiles: IN_FILES })
+  const { stats } = await extractIntroducedBills(config, { congress: 119, list: new Map([...list, ['119-hr-5', { ...LIST[0], number: 5, updateDate: '2026-09-15' }]]), inFiles: IN_FILES })
   expect(asked()).toHaveLength(4)
   expect(api.calls).toHaveLength(4)
   expect(stats).toMatchObject({ listed: 5, inFiles: 2, detailed: 2, emitted: 2 })
