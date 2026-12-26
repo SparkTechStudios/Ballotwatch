@@ -642,7 +642,21 @@ async function enrichBillsWithSponsorsFromDb(bills) {
 }
 
 const searchBillsInFlight = new Map()
+const billListsInFlight = new Map()
 const PER_REQUEST = 250
+
+// The Bills page opens with the notable bills and its own list, which begin
+// with the same 250 bills. Whoever asks second gets the same answer.
+function getBillList(endpoint, { limit, offset = 0 }) {
+  const key = `${endpoint} ${limit} ${offset}`
+  if (!billListsInFlight.has(key)) {
+    const request = congressApi.get(endpoint, { params: { limit, offset, sort: LAST_UPDATED_FIRST } })
+    billListsInFlight.set(key, request)
+    const clear = () => billListsInFlight.delete(key)
+    request.then(clear, clear)
+  }
+  return billListsInFlight.get(key)
+}
 
 async function fetchBillsSearch(options = {}) {
   try {
@@ -662,9 +676,7 @@ async function fetchBillsSearch(options = {}) {
     // Congress.gov gives 250 at most per request, so a longer list comes in parts.
     const parts = await Promise.all(
       Array.from({ length: Math.ceil(limit / PER_REQUEST) }, (_, i) => i * PER_REQUEST).map((start) =>
-        congressApi.get(endpoint, {
-          params: { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start, sort: LAST_UPDATED_FIRST },
-        })),
+        getBillList(endpoint, { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start })),
     )
     const [response] = parts
     let bills = parts.flatMap((part) => part.data.bills || [])
@@ -872,9 +884,7 @@ let _notableBillsCongress = null
 const NOTABLE_CACHE_TTL = 30 * 60 * 1000
 
 async function fetchNotableBills(congress) {
-  const response = await congressApi.get(`/bill/${congress}`, {
-    params: { limit: 250, sort: LAST_UPDATED_FIRST }
-  })
+  const response = await getBillList(`/bill/${congress}`, { limit: PER_REQUEST })
   const bills = response.data.bills || []
 
   // Score and sort

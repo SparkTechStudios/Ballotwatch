@@ -155,7 +155,9 @@ export async function searchBillsInDb({
   }
 
   // Order + pagination last (these return a non-filterable transform builder).
-  q = q.order('introduced_at', { ascending: false, nullsFirst: false })
+  // The id settles the order of bills introduced on the same day, or a bill
+  // could be on two pages and another on none.
+  q = q.order('introduced_at', { ascending: false, nullsFirst: false }).order('id', { ascending: true })
   if (offset > 0) {
     q = q.range(offset, offset + limit - 1)
   } else {

@@ -143,4 +143,16 @@ describe('Congress bills request fan-out regression', () => {
     expect(bills.map((b) => b.number)).toEqual(Array.from({ length: 300 }, (_, i) => 501 + i))
     expect(bills.at(-1).sponsors[0].fullName).toBe('119-hr-800')
   })
+
+  it('opens with one request for the first 250 bills, for the notable bills and the list together', async () => {
+    mocks.supabaseIn.mockResolvedValue({ data: [], error: null })
+    mocks.axiosGet.mockImplementation(async (path) => {
+      await new Promise((r) => setTimeout(r, 20))
+      return { data: path === '/bill/119' ? { bills: [{ congress: 119, type: 'HR', number: 1, title: 'x' }] } : { summaries: [] } }
+    })
+    const now = new Date('2026-12-06T13:00:00Z') // past the 30 minutes the test above filled
+    const [, { bills }] = await Promise.all([getTrendingBills(now), new Promise((r) => setTimeout(r, 0)).then(() => searchBills({ congress: 119, limit: 500 }))])
+    expect(mocks.axiosGet.mock.calls.filter(([path]) => path === '/bill/119').map(([, { params }]) => params.offset).sort()).toEqual([0, 250])
+    expect(bills).toHaveLength(2)
+  })
 })
