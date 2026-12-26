@@ -25,8 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
 - Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor. When Congress.gov stops in the middle of a long list, the page still says how many there are.
-- A committee that only held a hearing on a bill is not listed as one the bill was sent to. The import takes out the 24 that were.
-- When Congress takes a name off a bill, so does the import. H.R. 4935 and two more bills had a cosponsor who was entered by mistake.
+- A committee that only held a hearing on a bill is no longer added as one the bill was sent to. The import deletes nothing, so 24 such lines from before stay.
 - 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
 - `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
 - "Load more" in the bills list neither repeats nor skips bills introduced on the same day.
