@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov only for bills the files do not have yet, so it takes about 25 minutes instead of 45.
+- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills the files do not have yet. So it takes about 25 minutes instead of 45.
 - The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
 - Where a member's page as search engines read it, its Markdown and the MCP tools count the bills a member sponsored or cosponsored, they say since when: January 2025.
 - The day a committee got a bill is the day the bill was sent there, in Washington. It used to be the day of the last thing the committee did. A committee keeps its own line when one of its subcommittees has the bill.
@@ -22,7 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
-- Bills have all their cosponsors. We read only the first 20 of each.
+- Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor.
+- A committee that only held a hearing on a bill is not listed as one the bill was sent to.
 - 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
 - `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
 - "Load more" in the bills list neither repeats nor skips bills introduced on the same day.

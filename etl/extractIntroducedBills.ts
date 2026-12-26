@@ -1,29 +1,27 @@
 /**
  * Introduced Bills Extractor
  *
- * Brings what Congress's bulk files do not have yet (billFacts.ts): above all
- * the bills of the last day, straight from Congress.gov's bill-list endpoint and
- * independent of roll-call votes. This lets the app surface bills like
- * "Artificial Intelligence Data Center Moratorium Act" the moment they're
- * introduced — before any vote.
+ * Two things from the Congress.gov API, independent of roll-call votes:
  *
- * Pipeline:
- *   1. For each bill type (hr, s, hres, sres, hjres, sjres, hconres, sconres):
- *      list /bill/{congress}/{type} filtered by updateDate window, paginated.
- *   2. Pass over a bill the files hold as of the same day. When the file is
- *      older, the list has the newest title and stage, and the rest comes with
- *      the next file. For a bill the files lack, fetch
- *      /bill/{congress}/{type}/{number} to get true introducedDate, full title,
- *      sponsor and policyArea, then its committees and cosponsors.
- *   3. Emit Bill[] in the same shape transform.ts produces, so the existing
- *      loader (with its summary/crs_summary/policy_area preservation) handles
- *      upserts unchanged.
+ *   listBills()              Congress.gov's own list of the bills of a Congress, with
+ *                            the title and the last action each has today.
+ *   extractIntroducedBills() everything about the bills that Congress's bulk files
+ *                            do not have yet (billFacts.ts): above all those of the
+ *                            last day. This lets the app surface bills like
+ *                            "Artificial Intelligence Data Center Moratorium Act" the
+ *                            moment they're introduced, before any vote.
+ *
+ * For each bill of the list that changed in the last days and is not in the files,
+ * it fetches /bill/{congress}/{type}/{number} to get the true introducedDate, the
+ * full title, sponsor and policyArea, then its committees and cosponsors. It emits
+ * Bill[] in the same shape transform.ts produces, so the existing loader (with its
+ * summary/crs_summary/policy_area preservation) handles upserts unchanged.
  *
  * Without the files (the first days of a Congress, or a night they could not be
- * read) every bill in the window is one the files lack.
+ * read) every bill that changed in these days is one the files lack.
  *
  * Failure mode: best-effort. Detail fetch errors fall back to list data and
- * are logged but not fatal — the vote pipeline must not regress if this fails.
+ * are logged but not fatal: the vote pipeline must not regress if this fails.
  */
 
 import { getCurrentCongress } from '../shared/congressCalendar.js';
@@ -54,18 +52,19 @@ import { lookupCommittee } from './data/committees.js';
 // days leave room for a night without a run.
 const DAYS_BACK = 3;
 
-// Hard safety caps. The Congress.gov updateDate window can resurface thousands
-// of older bills if anything procedural touches them, so we cap both the list
-// pagination and the per-run detail-call budget.
+// Hard safety caps. Something procedural can touch thousands of older bills in a
+// day, so the detail calls of a run are limited too. The busiest list, hr, had
+// 11,623 bills in December 2026.
 const LIST_PAGE_SIZE = 250;
-const MAX_LIST_PAGES_PER_TYPE = 20;   // up to 5,000 bills per type per run
+const MAX_LIST_PAGES_PER_TYPE = 80;   // up to 20,000 bills per type per run
 const MAX_DETAIL_CALLS = 1000;        // ~3.5 min at the 200 ms global rate limit
 
 // =============================================================================
 // API RESPONSE SHAPES (subset of Congress.gov fields we actually use)
 // =============================================================================
 
-interface BillListItem {
+/** A bill as Congress.gov lists it today. */
+export interface ListedBill {
   congress: number;
   type: string;
   number: number;
@@ -77,8 +76,10 @@ interface BillListItem {
   url?: string;
 }
 
+export type ListedBills = ReadonlyMap<string, ListedBill>;
+
 interface BillListResponse {
-  bills?: BillListItem[];
+  bills?: ListedBill[];
   pagination?: { count?: number; next?: string };
 }
 
@@ -124,7 +125,6 @@ export interface IntroducedBillsResult {
   unknownCommitteeCodes: Array<{ committee_code: string; subcommittee_code: string | null }>;
   stats: {
     listed: number;
-    unique: number;
     inFiles: number;
     detailed: number;
     emitted: number;
@@ -137,10 +137,12 @@ export interface IntroducedBillsResult {
 export interface ExtractIntroducedBillsOptions {
   congress?: number;
   billTypes?: ReadonlyArray<BillType>;
-  /** The day each bill was last updated in the bulk files, by its id (syncBillFacts). */
-  inFiles?: ReadonlyMap<string, string>;
+  /** The list, when it has been read already (listBills). */
+  list?: ListedBills;
+  /** The bills the bulk files have dealt with (syncBillFacts). */
+  inFiles?: ReadonlySet<string>;
   /**
-   * Number of days to include in the updateDate window. Use null for a full
+   * Only bills that changed in this many days. Use null for a full
    * Congress/type listing, which is what the historical bill backfill needs.
    */
   daysBack?: number | null;
@@ -161,13 +163,67 @@ export interface ExtractIntroducedBillsOptions {
 // MAIN
 // =============================================================================
 
+/**
+ * Congress.gov's own list of bills, by our id. Without `daysBack` all bills of the
+ * Congress: some 85 requests at the end of its second year. The list is sorted by
+ * the day of the last change, and it moves while it is read, so a few bills can be
+ * missing. A list that cannot be read to its end gives what it had, and an error.
+ */
+export async function listBills(
+  config: Pick<ETLConfig, 'congressApiKey'>,
+  { congress, billTypes = BILL_TYPES, daysBack = null, maxListPagesPerType = MAX_LIST_PAGES_PER_TYPE, deadline = Number.POSITIVE_INFINITY }:
+    { congress: number } & Pick<ExtractIntroducedBillsOptions, 'billTypes' | 'daysBack' | 'maxListPagesPerType' | 'deadline'>
+): Promise<{ bills: Map<string, ListedBill>; errors: string[] }> {
+  const dateRange = daysBack == null ? null : getDateTimeRange(daysBack);
+  const bills = new Map<string, ListedBill>();
+  const errors: string[] = [];
+  logger.info(`Listing bills: congress=${congress}, ${dateRange ? `window=${dateRange.fromDateTime} → ${dateRange.toDateTime}` : 'full Congress listing'}`);
+
+  for (const type of billTypes) {
+    for (let page = 0; page < maxListPagesPerType; page++) {
+      const offset = page * LIST_PAGE_SIZE;
+      if (Date.now() >= deadline) {
+        errors.push(`list ${type} page ${page}: stopped at the time limit`);
+        logger.warn(`Time limit reached while listing ${type} at offset ${offset}; listing stopped`);
+        return { bills, errors };
+      }
+      let listed: ListedBill[];
+      try {
+        const response = await retry(() =>
+          fetchCongressApi<BillListResponse>(`/bill/${congress}/${type}`, config.congressApiKey, {
+            // A real space. Congress.gov ignores "updateDate+desc" without an error.
+            sort: 'updateDate desc',
+            limit: LIST_PAGE_SIZE,
+            offset,
+            ...dateRange,
+          }),
+          3, 1000, () => Date.now() < deadline
+        );
+        listed = response.bills ?? [];
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        errors.push(`list ${type} page ${page}: ${message}`);
+        logger.warn(`List failed for ${type} at offset ${offset}: ${message}`);
+        break;
+      }
+      for (const b of listed) {
+        if (b.type == null || b.number == null || b.congress !== congress) continue;
+        const id = generateBillId(b.congress, b.type, b.number);
+        if (!bills.has(id)) bills.set(id, b);
+      }
+      if (listed.length < LIST_PAGE_SIZE) break;
+    }
+  }
+  logger.info(`Listed ${bills.size} bills across ${billTypes.length} types`);
+  return { bills, errors };
+}
+
 export async function extractIntroducedBills(
   config: ETLConfig,
   options: ExtractIntroducedBillsOptions = {}
 ): Promise<IntroducedBillsResult> {
   const stats = {
     listed: 0,
-    unique: 0,
     inFiles: 0,
     detailed: 0,
     emitted: 0,
@@ -182,7 +238,6 @@ export async function extractIntroducedBills(
   const congress = options.congress ?? getCurrentCongress();
   const billTypes = options.billTypes ?? BILL_TYPES;
   const daysBack = options.daysBack === undefined ? DAYS_BACK : options.daysBack;
-  const maxListPagesPerType = options.maxListPagesPerType ?? MAX_LIST_PAGES_PER_TYPE;
   const maxDetailCalls = options.maxDetailCalls ?? MAX_DETAIL_CALLS;
   const includeCommittees = options.includeCommittees ?? true;
   const includeCosponsors = options.includeCosponsors ?? true;
@@ -204,75 +259,16 @@ export async function extractIntroducedBills(
       if (rows.length < LIST_PAGE_SIZE) return all;
     }
   };
-  let listingCutShort = false;
-  const dateRange = daysBack == null ? null : getDateTimeRange(daysBack);
+  const changedSince = daysBack == null ? '' : getDateTimeRange(daysBack).fromDateTime.slice(0, 10);
 
-  logger.info(
-    dateRange
-      ? `Extracting introduced bills: congress=${congress}, window=${dateRange.fromDateTime} → ${dateRange.toDateTime}`
-      : `Extracting introduced bills: congress=${congress}, full Congress listing`
-  );
-
-  // -------- Phase 1: list bills per type --------
-  const candidates = new Map<string, BillListItem>();
-
-  for (const type of billTypes) {
-    if (listingCutShort) break;
-    let offset = 0;
-    for (let page = 0; page < maxListPagesPerType; page++) {
-      if (outOfTime()) {
-        listingCutShort = true;
-        stats.errors.push(`list ${type} page ${page}: stopped at the time limit`);
-        logger.warn(`Time limit reached while listing ${type} at offset ${offset}; listing stopped`);
-        break;
-      }
-      const params: Record<string, string | number> = {
-        // A real space. Congress.gov ignores "updateDate+desc" without an error.
-        sort: 'updateDate desc',
-        limit: LIST_PAGE_SIZE,
-        offset,
-      };
-      if (dateRange) {
-        params.fromDateTime = dateRange.fromDateTime;
-        params.toDateTime = dateRange.toDateTime;
-      }
-
-      let response: BillListResponse;
-      try {
-        response = await retry(() =>
-          fetchCongressApi<BillListResponse>(
-            `/bill/${congress}/${type}`,
-            config.congressApiKey,
-            params
-          ),
-          3, 1000, retryInTime
-        );
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        stats.errors.push(`list ${type} page ${page}: ${message}`);
-        logger.warn(`List failed for ${type} at offset ${offset}: ${message}`);
-        break;
-      }
-
-      const bills = response.bills ?? [];
-      if (bills.length === 0) break;
-
-      stats.listed += bills.length;
-      for (const b of bills) {
-        if (b.type == null || b.number == null || b.congress == null) continue;
-        const id = generateBillId(b.congress, b.type, b.number);
-        if (!candidates.has(id)) candidates.set(id, b);
-      }
-
-      if (bills.length < LIST_PAGE_SIZE) break;
-      offset += LIST_PAGE_SIZE;
-    }
+  // -------- Phase 1: the list --------
+  let candidates = options.list;
+  if (!candidates) {
+    const listing = await listBills(config, { congress, billTypes, daysBack, maxListPagesPerType: options.maxListPagesPerType, deadline });
+    candidates = listing.bills;
+    stats.errors.push(...listing.errors);
   }
-
-  stats.unique = candidates.size;
-  logger.info(
-    `Listed ${stats.listed} bill rows, ${stats.unique} unique across ${billTypes.length} types`
-  );
+  stats.listed = candidates.size;
 
   // -------- Phase 2: per-bill detail fetch for true introducedDate + policyArea --------
   const bills: Bill[] = [];
@@ -281,11 +277,11 @@ export async function extractIntroducedBills(
   let skippedForTime = 0;
 
   for (const [id, listItem] of candidates) {
-    const fileFrom = options.inFiles?.get(id);
-    if (fileFrom && fileFrom >= (listItem.updateDate ?? '').slice(0, 10)) {
+    if (options.inFiles?.has(id)) {
       stats.inFiles++;
       continue;
     }
+    if (listItem.updateDate && listItem.updateDate.slice(0, 10) < changedSince) continue;
     const congressNum = listItem.congress;
     const typeLower = listItem.type.toLowerCase();
     const number = listItem.number;
@@ -298,9 +294,7 @@ export async function extractIntroducedBills(
     let billCosponsors: CosponsorItem[] | null = null;
 
     const timeLeft = !outOfTime();
-    if (fileFrom) {
-      // The list says enough, see above.
-    } else if (detailBudget > 0 && timeLeft) {
+    if (detailBudget > 0 && timeLeft) {
       detailBudget--;
       let d: BillDetailResponse['bill'];
       try {
@@ -394,7 +388,7 @@ export async function extractIntroducedBills(
       if (!lookupCommittee(subcommittee_code ?? committee_code)) {
         unknownCommitteeCodes.set(`${committee_code}:${subcommittee_code ?? ''}`, { committee_code, subcommittee_code });
       }
-      routings.push(routing);
+      routings.push({ ...routing, activity_type: routing.activity_type ?? 'referred_to' });
       stats.routingsEmitted++;
     }
     const billRows = cosponsorRows(id, billCosponsors ?? []);

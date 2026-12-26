@@ -3,9 +3,9 @@
  *
  * One zip per Congress and type of bill, eight in all, with one XML file per
  * bill. Free, no key. The Government Publishing Office makes them several times a
- * day from the data behind Congress.gov, so the newest bills are missing for some
- * hours, and now and then a bill is some days behind. For the 119th Congress they
- * were 58 MB in December 2026, 267 MB unpacked.
+ * day from the data behind Congress.gov. The newest bills are missing for some
+ * hours, and on December 25, 2026 one bill in twenty was behind, a few by months.
+ * For the 119th Congress they were 58 MB that month, 267 MB unpacked.
  *
  * billsIn() hands out one bill at a time and unpacks one at a time.
  */
@@ -30,8 +30,6 @@ export interface BillFacts {
   legislative_stage: string;
   cosponsors: BillCosponsor[];
   routings: BillCommitteeRouting[];
-  /** The day Congress.gov last changed the bill, as far as this file knows. */
-  updated: string;
 }
 
 // The largest file, 35 MB, takes a few seconds.
@@ -121,8 +119,19 @@ const child = (e: Element | undefined, ...path: string[]): Element | undefined =
 const value = (e: Element | undefined, ...path: string[]): string | null => xmlText(child(e, ...path)?.text) || null;
 const items = (e: Element | undefined, name: string): Element[] => child(e, name)?.children.filter((c) => c.name === 'item') ?? [];
 
-const day = (date: string | null): string | null => /^\d{4}-\d{2}-\d{2}/.exec(date ?? '')?.[0] ?? null;
-const activities = (e: Element) => items(e, 'activities').map((a) => ({ name: value(a, 'name'), date: value(a, 'date') }));
+/** The day of a date. Throws when there is no such day, because the database would refuse it in the middle of a write. */
+function day(date: string | null): string | null {
+  if (!date) return null;
+  const text = date.slice(0, 10);
+  const parsed = new Date(`${text}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text) throw new Error(`"${date}" is no day`);
+  return text;
+}
+const activities = (e: Element) => items(e, 'activities').map((a) => {
+  const date = value(a, 'date');
+  day(date); // that it exists; which day it was in Washington is for billRows.ts to say
+  return { name: value(a, 'name'), date };
+});
 
 /** The facts of one bill. Throws when it is not a bill of this Congress and type. */
 export function factsOf(xml: string, congress: number, type: BillType): BillFacts {
@@ -160,7 +169,6 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
       activities: activities(c),
       subcommittees: items(c, 'subcommittees').map((s) => ({ systemCode: value(s, 'systemCode'), name: value(s, 'name'), activities: activities(s) })),
     }))),
-    updated: day(value(bill, 'updateDate')) ?? '',
   });
 }
 

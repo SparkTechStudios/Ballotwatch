@@ -477,7 +477,7 @@ URL: https://api.congress.gov/
 
 ## Bill status files (U.S. Government Publishing Office)
 
-For every bill of this Congress: title, sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.
+For every bill of this Congress: sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.
 Cadence: Daily
 URL: https://www.govinfo.gov/bulkdata/BILLSTATUS
 

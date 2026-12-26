@@ -304,8 +304,17 @@ come from the bill status files Congress publishes in bulk on
 https://www.govinfo.gov/bulkdata/BILLSTATUS (free, no key), eight zips with one XML
 file per bill. It reads one zip after another, compares each bill with the
 database and writes only what differs. The nightly run does this for the Congress
-of the day. The first fill is run by hand, and until it has run the nightly run
-writes nothing:
+that sits.
+
+Two facts change in place, and a file can have them wrong for a long time: the title
+and the stage. On December 25, 2026 the files of 1,137 bills were older than what
+Congress.gov listed, one of them by 585 days. So the nightly run takes these two
+from Congress.gov's own list (`listBills` in `extractIntroducedBills.ts`), and a
+bill that is not in the list keeps what we have.
+
+The first fill is run by hand, and until it has run the nightly run writes nothing.
+It has no list, so it fills in a missing title or stage and leaves the others to the
+next night:
 
 ```bash
 npx tsx --env-file=.env etl/billFacts.ts                 # look: counts and examples per kind of change
@@ -321,7 +330,8 @@ summary; a second run changes nothing. It stops with nothing written
 than a tenth of the bills we have had for two weeks, when more than 25 bills would
 get another sponsor, and at night also when it would write more than two busy
 weeks do (5,000 bills, 10,000 cosponsors, 2,000 committees). The log then says
-to run the look.
+to run the look. A bill whose XML cannot be read, or that has a date that does not
+exist, stays as it is and is named; more than ten in a file, and the file is wrong.
 
 A new Congress has no files in its first days, and small ones after that. For 60
 days that is no error, and the API step brings every new bill. The old Congress is
@@ -336,7 +346,10 @@ npx tsx --env-file=.env etl/billFacts.ts --congress 119 --write
 `etl/billRows.ts` has the one rule from Congress.gov's lists of committees and
 cosponsors to our rows, for the files and the API alike. A committee keeps its own
 row when it has subcommittees, `referred_at` is the day it got the bill (in
-Washington), and `activity_type` is the last thing it did.
+Washington), and `activity_type` is the last thing it did. A committee that only
+held a hearing on a bill, or wrote a letter about it, never had it and gets no row.
+The import before 0.16.5 did not tell these apart: 24 of its rows stay, because
+nothing here deletes.
 
 `etl/exportOpenData.ts` writes the open-data snapshot (CC0 1.0): members,
 member terms, bills, cosponsors, roll calls, and votes as gzip CSV and NDJSON,
@@ -378,18 +391,21 @@ providers stops starting new work by a deadline:
    `last_successful_run`.
 4. Bring the dates in `member_congress_terms` in line with the public list of
    members (`memberTerms.ts`). A failure is a warning; the votes are already in.
-5. Compare every bill of this Congress with Congress's bill status files and
-   write what differs (`billFacts.ts`). It takes about a minute and may take ten.
-   A failure is a warning.
-6. List the bills that changed in the last three days, newest first, and bring
-   what the files do not have yet (`extractIntroducedBills.ts`): the details,
-   committees and cosponsors of a bill they lack, and the title and stage of a
-   bill whose file is older. No new Congress.gov request starts after 25 minutes
+5. Read Congress.gov's own list of the bills of the Congress that sits
+   (`listBills` in `extractIntroducedBills.ts`): 88 requests in December 2026, about
+   a minute, at most ten. On January 3 the run before noon is the last one for the
+   old Congress.
+6. Compare every bill with Congress's bill status files and write what differs
+   (`billFacts.ts`), with the title and the stage from the list. It takes about a
+   minute and may take ten. A failure is a warning.
+7. Bring what the files do not have yet (`extractIntroducedBills.ts`): the details,
+   committees and cosponsors of the listed bills that changed in the last three days
+   and are not in the files. No new Congress.gov request starts after 25 minutes
    (`ETL_INTRO_BILLS_BUDGET_MINUTES`), and a failed request is not retried past
    it. Bills listed but not yet detailed are written with list-only data, and the
-   next files have the rest. When step 5 failed, every bill of the three days is
+   next files have the rest. When step 6 failed, every bill of the three days is
    one the files lack.
-7. CRS summaries, then explanation pre-warm (its own 17-minute budget).
+8. CRS summaries, then explanation pre-warm (its own 17-minute budget).
    Neither starts a new bill after the job deadline, 50 minutes after the run
    began (`ETL_JOB_BUDGET_MINUTES`).
 

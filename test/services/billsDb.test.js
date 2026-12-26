@@ -125,6 +125,8 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     )
     expect(cosponsorEq).toBeDefined()
     expect(cosponsorEq.val).toBe('O000172')
+    // Somebody who withdrew is no cosponsor any more.
+    expect(supabaseCalls.filter((c) => c.op === 'is')).toEqual([{ op: 'is', table: 'bills', col: 'bill_cosponsors.withdrawn_at', val: null }])
   })
 
   it('combined sponsor + cosponsor filter (intersection)', async () => {
