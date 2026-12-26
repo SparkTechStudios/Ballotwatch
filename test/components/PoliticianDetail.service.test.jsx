@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import fixture from '../fixtures/memberService.json'
 
 // The member page after React starts. What it says about who serves has to be
@@ -209,7 +209,8 @@ describe('the page around a change that the dates do not have yet', () => {
     vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     expect(page.container.textContent).not.toContain('Write to Representative Moore')
-    expect(await screen.findByRole('button', { name: 'Write to Senator Moore' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Write to Senator Moore' }))
+    expect(screen.getByRole('textbox', { name: /Your message/ }).value).toMatch(/^Dear Senator Moore,/)
   })
 
   it('leaves a letter that is being written alone at that moment', async () => {
@@ -245,6 +246,25 @@ describe('the page around a change that the dates do not have yet', () => {
       expect(container.querySelector('.pol-kicker').textContent, name).toMatch(/^U\.S\. Senator for Alabama/)
       cleanup()
     }
+  })
+
+  it('never shows one member at the address of another, whatever fails at noon', async () => {
+    const person = (id, name) => ({ bioguideId: id, directOrderName: name, state: 'Alabama', currentMember: true, terms: [congressTerm('senate', 119, 'AL')] })
+    vi.setSystemTime(new Date('2027-01-03T16:59:59Z'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    terms.mockResolvedValue([row(119, null)])
+    let answer
+    details.mockResolvedValueOnce(person('M001212', 'Barry Moore')).mockImplementationOnce(() => new Promise((resolve) => { answer = resolve })).mockRejectedValue(new Error('timeout'))
+    const Pages = () => { const go = useNavigate(); return <><button type="button" onClick={() => go('/politician/B001319')}>next</button><PoliticianDetail /></> }
+    render(<HelmetProvider><MemoryRouter initialEntries={['/politician/M001212']}><Routes><Route path="/politician/:bioguideId" element={<Pages />} /></Routes></MemoryRouter></HelmetProvider>)
+    await screen.findByRole('heading', { level: 1, name: 'Barry Moore' })
+    fireEvent.click(screen.getByRole('button', { name: 'next' }))
+    vi.setSystemTime(new Date('2027-01-03T17:00:05Z'))
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.getByText('We could not load this profile. Try again.')).toBeTruthy()
+    await act(async () => { answer(person('B001319', 'Katie Boyd Britt')) })
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Katie Boyd Britt')
   })
 
   it('opens no letter to somebody who left, also from a direct link', async () => {
