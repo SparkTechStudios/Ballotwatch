@@ -35,6 +35,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - From the nightly import: listing every bill touched in the last 100 days, and asking for the details of up to 1,000 of them.
 
+## [0.16.4.1] - 2026-12-26
+
+### Fixed
+
+- A ZIP code in Puerto Rico, Guam, the Virgin Islands, American Samoa or the Northern Mariana Islands names the delegate. The service that knows ZIP codes has none of these places, so the lookup said to check the ZIP code. The MCP server already had the rule.
+- The letter tool names the delegate of the District of Columbia from a ZIP code alone.
+- The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none. When the Census misses a street in a territory, its ZIP code names the delegate.
+- An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
+- A whole address pasted into a ZIP code field is not taken for a ZIP code. The field kept the first five characters, which can be a house number. A pasted ZIP code with four more digits goes in as before.
+- An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
+- On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
+
+### Removed
+
+- The part of the ZIP code lookup that read a ZIP code or a state out of a whole address. Nothing used it, and it could take a house number for a ZIP code.
+
 ## [0.16.4.0] - 2026-12-26
 
 ### Added

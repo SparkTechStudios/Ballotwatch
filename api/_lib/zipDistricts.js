@@ -3,6 +3,8 @@
 // scripts/build-zip-districts.mjs). The table is about 400 KB, so it is
 // imported on first use rather than with every cold start.
 
+export { territoryForZip } from '../../shared/atLargeStates.js'
+
 let index = null
 let tableCongress = null
 
@@ -41,20 +43,4 @@ export async function zipDistricts(zip) {
   if (!/^\d{5}$/.test(z)) return null
   const parts = parseZipParts((await load()).get(z))
   return parts.length ? parts : null
-}
-
-// ZIP ranges that lie wholly inside one territory. Each territory is a single
-// at-large seat, so the ZIP settles it even when the Census has no area for it
-// (PO-box ZIPs such as 96932 in Guam).
-const TERRITORY_ZIPS = [
-  [601, 799, 'PR'], [800, 899, 'VI'], [900, 999, 'PR'],
-  [96799, 96799, 'AS'], [96910, 96932, 'GU'], [96950, 96952, 'MP'],
-]
-
-export function territoryForZip(zip) {
-  const z = String(zip || '').trim().slice(0, 5)
-  if (!/^\d{5}$/.test(z)) return null
-  const n = Number(z)
-  const hit = TERRITORY_ZIPS.find(([from, to]) => n >= from && n <= to)
-  return hit ? hit[2] : null
 }

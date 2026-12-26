@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
-import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
+import { DELEGATE_JURISDICTIONS, hasOneSeat, normalizeCensusDistrict, territoryForZip } from '../../shared/atLargeStates.js'
 import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
 import { isOver, listNote, openMemberList, putRight } from './memberList'
 
@@ -75,79 +75,31 @@ export const US_STATES = [
   { name: 'Wyoming', abbr: 'WY' }
 ]
 
-// Get congressional district from address
-// Uses zip code extraction and state lookup since Census API has CORS issues
-export const getDistrictFromAddress = async (address) => {
+// The state of a ZIP code, and the district where one House seat covers the
+// whole place. Only for a ZIP code on its own: in an address the first five
+// digits can be a house number ("96910 Main St, Portland, OR").
+export const getDistrictFromAddress = async (zip) => {
+  const zipCode = /^(\d{5})(-\d{4})?$/.exec(String(zip).trim())?.[1]
+  if (!zipCode) return null
+  // The service below has no Puerto Rico and no territories.
+  const territory = territoryForZip(zipCode)
+  if (territory) return { state: territory, district: '0' }
+
   try {
-
-    // Extract zip code from address
-    const zipMatch = address.match(/\b(\d{5})(-\d{4})?\b/)
-    if (!zipMatch) {
-      // Try to extract state abbreviation
-      const stateMatch = address.match(/\b([A-Z]{2})\b/)
-      if (stateMatch && US_STATES.find(s => s.abbr === stateMatch[1])) {
-        return {
-          state: stateMatch[1],
-          district: null,
-          needsDistrict: true
-        }
-      }
-      return null
-    }
-
-    const zipCode = zipMatch[1]
-
     // Use Zippopotam.us API (free, CORS-enabled)
-    const response = await axios.get(`https://api.zippopotam.us/us/${zipCode}`)
-
-    if (response.data) {
-      const place = response.data.places?.[0]
-      const stateAbbr = place?.['state abbreviation']
-
-
-      if (stateAbbr) {
-        // We have the state, but need to determine district
-        // For at-large states (1 district), we can auto-select. The list
-        // lives in shared/atLargeStates.js (Montana is not on it).
-        if (isAtLargeState(stateAbbr)) {
-          return {
-            state: stateAbbr,
-            district: '0', // At-large
-            fullAddress: address
-          }
-        }
-
-        // For other states, we'll need the user to select district
-        // But we can pre-fill the state
-        return {
-          state: stateAbbr,
-          district: null,
-          needsDistrict: true,
-          city: place?.['place name']
-        }
-      }
-    }
-
-    // A place without a state is a military address; no place is no answer.
-    if (response.data?.places?.length) return null
-    throw new Error('no place in the answer')
+    const { data } = await axios.get(`https://api.zippopotam.us/us/${zipCode}`)
+    const place = data?.places?.[0]
+    if (!place) throw new Error('no place in the answer')
+    const state = place['state abbreviation']
+    // A place without a state is a military address.
+    if (!state) return null
+    // The list of places with one seat lives in shared/atLargeStates.js
+    // (Montana is not on it). Anywhere else the reader's street decides.
+    return { state, city: place['place name'], ...(hasOneSeat(state) ? { district: '0' } : { district: null, needsDistrict: true }) }
   } catch (error) {
     // Log the message only: the error object carries the lookup URL, which
     // includes the ZIP the reader typed. Never print user input.
     console.error('[District API] Error looking up district:', error?.message || 'unknown error')
-
-    // Fallback: try to extract state from address text
-    const addressUpper = address.toUpperCase()
-    for (const state of US_STATES) {
-      if (addressUpper.includes(state.name.toUpperCase()) || addressUpper.includes(` ${state.abbr} `)) {
-        return {
-          state: state.abbr,
-          district: null,
-          needsDistrict: true
-        }
-      }
-    }
-
     // The service answers 404 for a ZIP code that does not exist. Anything else
     // is a failure of the service, not of what the reader typed.
     if (error.response?.status === 404) return null
@@ -167,7 +119,7 @@ const fipsToState = {
   '39': 'OH', '40': 'OK', '41': 'OR', '42': 'PA', '44': 'RI',
   '45': 'SC', '46': 'SD', '47': 'TN', '48': 'TX', '49': 'UT',
   '50': 'VT', '51': 'VA', '53': 'WA', '54': 'WV', '55': 'WI',
-  '56': 'WY'
+  '56': 'WY', '60': 'AS', '66': 'GU', '69': 'MP', '72': 'PR', '78': 'VI'
 }
 
 // Get representatives by state and district using Congress.gov API
