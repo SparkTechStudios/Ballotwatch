@@ -145,8 +145,12 @@ export async function searchBillsInDb({
       // "-{number}" suffix in id (the bill number portion).
       q = q.or(`title.ilike.%${safe}%,id.ilike.%-${safe}%`)
     } else {
-      // Free-text — title only.
-      q = q.ilike('title', `%${safe}%`)
+      // Words of the title, or a sponsor. A sponsor is stored as "Sen. Warren,
+      // Elizabeth [D-MA]", so each word of the name is looked for by itself.
+      const name = safe.split(/\s+/).filter((word) => word && !/^(rep|sen|representative|senator)\.?$/i.test(word))
+      q = name.length
+        ? q.or(`title.ilike.%${safe}%,and(${name.map((word) => `sponsor_name.ilike.%${word}%`).join(',')})`)
+        : q.ilike('title', `%${safe}%`)
     }
   }
 

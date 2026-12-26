@@ -244,6 +244,12 @@ export interface ExtractedVoteData {
   rawResponse: unknown; // For debugging/logging
 }
 
+/** What a vote in the Senate was about, in the words of the Senate's list. */
+export interface SenateWords {
+  question: string;
+  description: string;
+}
+
 export interface TransformedData {
   politicians: Map<string, Politician>;
   bills: Map<string, Bill>;
@@ -254,6 +260,7 @@ export interface TransformedData {
   // How every listed roll call ended, in the chamber's own word, by roll-call
   // id (VoteExtractReport); emitted only by the votes phase.
   officialResults?: Map<string, string>;
+  senateWords?: Map<string, SenateWords>;
   // Optional bill-enrichment data; emitted only by extractIntroducedBills.
   // Persisted in strict order (bills → routings → cosponsors) per eng-review D19.
   billCommitteeRoutings?: BillCommitteeRouting[];

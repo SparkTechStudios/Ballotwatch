@@ -3,6 +3,17 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.1] - 2026-12-26
+
+### Changed
+
+- The search on the Bills page finds a sponsor by name, as its box always promised. It only looked at titles. Every bill of this Congress has its sponsor since 0.16.5.0.
+
+### Fixed
+
+- Votes on amendments in the Senate say what was asked: "On the Amendment S.Amdt. 6758". The Senate puts the number in a tag of its own, and the import lost the whole question with it, on 173 votes. The next nightly import fills them in, and from then on follows every correction in the Senate's list.
+- Descriptions of Senate votes have "&" where they had "&amp;".
+
 ## [0.16.5.0] - 2026-12-26
 
 ### Added

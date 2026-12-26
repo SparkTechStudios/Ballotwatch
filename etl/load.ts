@@ -23,6 +23,7 @@ import type {
   TransformedData,
   LoadResult,
   ETLConfig,
+  SenateWords,
 } from './types.js';
 import { logger, chunk, preferRealTitle } from './utils.js';
 import { answerWord } from './clerkBallot.js';
@@ -133,6 +134,11 @@ export async function loadToSupabase(
   if (data.officialResults) {
     const saved = await saveOfficialResults(supabase, data.officialResults);
     if (saved.count > 0) logger.info(`Saved the official result of ${saved.count} roll calls`);
+    for (const message of saved.errors) logger.warn(message);
+  }
+  if (data.senateWords) {
+    const saved = await saveSenateWords(supabase, data.senateWords);
+    if (saved.count > 0) logger.info(`Corrected what ${saved.count} Senate votes were about`);
     for (const message of saved.errors) logger.warn(message);
   }
 
@@ -518,6 +524,36 @@ export async function saveOfficialResults(
         .in('id', batch);
       if (error) result.errors.push(`Official results: saving "${word}": ${error.message}`);
       else result.count += count ?? 0;
+    }
+  }
+  return result;
+}
+
+/**
+ * Keeps the question and the description of every Senate vote of this Congress
+ * as the Senate's list has them. The list covers votes loaded earlier too:
+ * until December 2026 the question of 173 votes on amendments was lost,
+ * because it holds a tag of its own (shared/senateVoteList.js).
+ */
+export async function saveSenateWords(
+  supabase: SupabaseClient,
+  words: Map<string, SenateWords>
+): Promise<LoadOperationResult> {
+  const result: LoadOperationResult = { count: 0, errors: [] };
+  for (const batch of chunk([...words.keys()], 100)) {
+    const { data, error } = await supabase.from('roll_calls').select('id, question, description').in('id', batch);
+    if (error) {
+      result.errors.push(`Senate votes: reading roll calls: ${error.message}`);
+      continue;
+    }
+    for (const row of data ?? []) {
+      // Nothing in the list is no reason to forget what is stored.
+      const { question, description } = words.get(row.id)!;
+      const right = { question: question || row.question, description: description || row.description };
+      if (right.question === row.question && right.description === row.description) continue;
+      const { error } = await supabase.from('roll_calls').update(right).eq('id', row.id);
+      if (error) result.errors.push(`Senate votes: saving ${row.id}: ${error.message}`);
+      else result.count += 1;
     }
   }
   return result;

@@ -10,12 +10,12 @@ vi.mock('../../etl/utils.js', async (importOriginal) => ({
   logger: { info: () => {}, warn, error: () => {}, debug: () => {} },
 }))
 const { extractRecentVotes } = await import('../../etl/extractHouseVotes.js')
-const { saveOfficialResults } = await import('../../etl/load.js')
+const { saveOfficialResults, saveSenateWords } = await import('../../etl/load.js')
 
 afterEach(() => { vi.unstubAllGlobals(); warn.mockReset() })
 
 describe('reading the official results', () => {
-  const vote = (roll: number, day: string, result: string) => `<vote><vote_number>${String(roll).padStart(5, '0')}</vote_number><vote_date>${day}</vote_date><question>On the Nomination</question><result>${result}</result><title>A nominee</title></vote>`
+  const vote = (roll: number, day: string, result: string) => `<vote><vote_number>${String(roll).padStart(5, '0')}</vote_number><vote_date>${day}</vote_date><question>On the Amendment <measure>S.Amdt. ${roll}</measure></question><result>${result}</result><title>An amendment</title></vote>`
   const enBloc = '<vote><vote_number>00003</vote_number><vote_date>07-Feb</vote_date><en_bloc><matter><result>Confirmed</result></matter><matter><result>Confirmed</result></matter></en_bloc></vote>'
   const list = (session: number, ...votes: string[]) => `<vote_summary><congress>119</congress><session>${session}</session><votes>${votes.join('')}</votes></vote_summary>`
 
@@ -32,12 +32,17 @@ describe('reading the official results', () => {
       if (url.includes('vote_menu_')) return new Response(list(1, vote(1, '09-Jan', 'Agreed to'), vote(2, '20-Jan', 'Rejected'), enBloc))
       return new Response('', { status: 404 })
     }))
-    const report = { skippedForTime: 0, cutShort: [], officialResults: new Map<string, string>() }
+    const report = { skippedForTime: 0, cutShort: [], officialResults: new Map<string, string>(), senateWords: new Map<string, { question: string; description: string }>() }
     const config = { congressApiKey: 'k', supabaseUrl: 'u', supabaseServiceKey: 's', daysBack: 7, maxVotesPerRun: 10, dryRun: true }
     await extractRecentVotes(config as never, new Date('2026-06-01T06:00:00Z'), undefined, report)
     expect(Object.fromEntries(report.officialResults)).toEqual({
       'house-119-1-2': 'Elected Speaker Name', 'house-119-2-383': 'Agreed to',
       'senate-119-1-1': 'Agreed to', 'senate-119-1-2': 'Rejected', 'senate-119-1-3': 'Confirmed',
+    })
+    expect(Object.fromEntries(report.senateWords)).toEqual({
+      'senate-119-1-1': { question: 'On the Amendment S.Amdt. 1', description: 'An amendment' },
+      'senate-119-1-2': { question: 'On the Amendment S.Amdt. 2', description: 'An amendment' },
+      'senate-119-1-3': { question: '', description: '' },
     })
   })
 })
@@ -92,5 +97,48 @@ describe('saving them', () => {
   it('reports what it could not read or save', async () => {
     expect((await save(client({}, { read: 'down' }), { 'house-119-1-3': 'Passed' })).errors).toEqual(['Official results: reading roll calls: down'])
     expect((await save(client({ 'house-119-1-3': null }, { save: 'denied' }), { 'house-119-1-3': 'Passed' })).errors).toEqual(['Official results: saving "Passed": denied'])
+  })
+})
+
+describe('saving what the Senate voted on', () => {
+  const words = new Map([
+    ['senate-119-2-246', { question: 'On the Amendment S.Amdt. 6758', description: 'Paul Amdt. No. 6758; To improve the bill.' }],
+    ['senate-119-2-251', { question: 'On the Motion to Proceed', description: 'Medicare & Medicaid' }],
+    ['senate-119-2-252', { question: 'On the Nomination', description: '' }],
+    ['senate-119-2-253', { question: 'On the Nomination', description: 'Not loaded yet' }],
+  ])
+  function client(rows: Array<{ id: string; question: string | null; description: string | null }>, failing: { read?: string; save?: string } = {}) {
+    return {
+      rows,
+      from: () => ({
+        select: () => ({ in: async (_: string, ids: string[]) => (failing.read ? { data: null, error: { message: failing.read } } : { data: rows.filter((row) => ids.includes(row.id)).map((row) => ({ ...row })), error: null }) }),
+        update: (values: object) => ({ eq: async (_: string, id: string) => {
+          if (failing.save) return { error: { message: failing.save } }
+          Object.assign(rows.find((row) => row.id === id)!, values)
+          return { error: null }
+        } }),
+      }),
+    }
+  }
+  const stored = () => [
+    { id: 'senate-119-2-246', question: null, description: 'Paul Amdt. No. 6758; To improve the bill.' },
+    { id: 'senate-119-2-251', question: 'On the Motion to Proceed', description: 'Medicare &amp; Medicaid' },
+    { id: 'senate-119-2-252', question: 'On the Nomination', description: 'Somebody, to be a judge' },
+  ]
+
+  it('fills the question of a vote loaded earlier, corrects a text, and forgets nothing', async () => {
+    const db = client(stored())
+    expect(await saveSenateWords(db as never, words)).toEqual({ count: 2, errors: [] })
+    expect(db.rows).toEqual([
+      { id: 'senate-119-2-246', question: 'On the Amendment S.Amdt. 6758', description: 'Paul Amdt. No. 6758; To improve the bill.' },
+      { id: 'senate-119-2-251', question: 'On the Motion to Proceed', description: 'Medicare & Medicaid' },
+      { id: 'senate-119-2-252', question: 'On the Nomination', description: 'Somebody, to be a judge' },
+    ])
+    expect(await saveSenateWords(db as never, words)).toEqual({ count: 0, errors: [] })
+  })
+
+  it('reports what it could not read or save', async () => {
+    expect((await saveSenateWords(client(stored(), { read: 'down' }) as never, words)).errors).toEqual(['Senate votes: reading roll calls: down'])
+    expect((await saveSenateWords(client(stored(), { save: 'denied' }) as never, words)).errors).toEqual(['Senate votes: saving senate-119-2-246: denied', 'Senate votes: saving senate-119-2-251: denied'])
   })
 })

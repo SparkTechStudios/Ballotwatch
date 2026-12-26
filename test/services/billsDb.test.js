@@ -94,6 +94,20 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     answer = []
   })
 
+  it('words find a title or a sponsor, whose name is stored as "Sen. Warren, Elizabeth [D-MA]"', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    const asks = async (query) => {
+      supabaseCalls.length = 0
+      await searchBillsInDb({ query })
+      return supabaseCalls.filter((c) => ['or', 'ilike'].includes(c.op)).map((c) => c.filter ?? `${c.col}.ilike.${c.pattern}`)
+    }
+    expect(await asks('Elizabeth Warren')).toEqual(['title.ilike.%Elizabeth Warren%,and(sponsor_name.ilike.%Elizabeth%,sponsor_name.ilike.%Warren%)'])
+    expect(await asks('Sen. Warren')).toEqual(['title.ilike.%Sen. Warren%,and(sponsor_name.ilike.%Warren%)'])
+    expect(await asks('Warren, Elizabeth (D)')).toEqual(['title.ilike.%Warren  Elizabeth  D %,and(sponsor_name.ilike.%Warren%,sponsor_name.ilike.%Elizabeth%,sponsor_name.ilike.%D%)'])
+    // On the way to "Representative Jackson" this must not bring every bill of the House.
+    expect(await asks('rep')).toEqual(['title.ilike.%rep%'])
+  })
+
   it('plain query → no sponsor filter, no inner join', async () => {
     const { searchBillsInDb } = await import('../../src/services/billsDb')
     await searchBillsInDb({})
@@ -145,8 +159,8 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
       query: 'infrastructure',
       sponsorBioguideId: 'W000817',
     })
-    const ilike = supabaseCalls.find((c) => c.op === 'ilike' && c.col === 'title')
-    expect(ilike).toBeDefined()
+    const byWords = supabaseCalls.find((c) => c.op === 'or')
+    expect(byWords.filter).toContain('title.ilike.%infrastructure%')
     const sponsorEq = supabaseCalls.find((c) => c.op === 'eq' && c.col === 'sponsor_bioguide_id')
     expect(sponsorEq).toBeDefined()
   })
@@ -169,8 +183,9 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
   it('takes other words with a number for words', async () => {
     const { searchBillsInDb } = await import('../../src/services/billsDb')
     await searchBillsInDb({ query: 'agenda 2025', congress: 119 })
-    expect(supabaseCalls.filter((c) => c.op === 'or')).toEqual([])
-    expect(supabaseCalls).toContainEqual(expect.objectContaining({ op: 'ilike', col: 'title', pattern: '%agenda 2025%' }))
+    const { filter } = supabaseCalls.find((c) => c.op === 'or')
+    expect(filter).toContain('title.ilike.%agenda 2025%')
+    expect(filter).not.toContain('id.ilike')
   })
 
   it('keeps the bill type without a Congress', async () => {

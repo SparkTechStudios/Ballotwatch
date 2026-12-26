@@ -4,6 +4,7 @@ import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberI
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
+import { senateVotes } from '../../shared/senateVoteList.js'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -156,32 +157,11 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
   if (!listResponse.ok) throw new Error(`Senate vote list failed: ${listResponse.status}`)
   const listXml = await listResponse.text()
 
-  // Parse vote numbers from XML (most recent first)
-  const voteNumbers = []
-  const voteRegex = /<vote_number>(\d+)<\/vote_number>/g
-  let match
-  while ((match = voteRegex.exec(listXml)) !== null) {
-    voteNumbers.push(match[1])
-  }
+  // Most recent first
+  const entryMap = new Map(senateVotes(listXml).map(e => [e.number, e]))
+  const recentVotes = [...entryMap.keys()].slice(0, Math.min(limit * 2, 30))
 
-  // Parse corresponding questions and results
-  const voteEntries = []
-  const entryRegex = /<vote>\s*<vote_number>(\d+)<\/vote_number>\s*<vote_date>([^<]*)<\/vote_date>\s*<issue>([^<]*)<\/issue>\s*<question>([^<]*)<\/question>\s*<result>([^<]*)<\/result>[^]*?<title>([^<]*)<\/title>\s*<\/vote>/g
-  while ((match = entryRegex.exec(listXml)) !== null) {
-    voteEntries.push({
-      number: match[1],
-      date: match[2].trim(),
-      issue: match[3].trim(),
-      question: match[4].trim(),
-      result: match[5].trim(),
-      title: match[6].trim()
-    })
-  }
-
-  const entryMap = new Map(voteEntries.map(e => [e.number, e]))
-  const recentVotes = voteNumbers.slice(0, Math.min(limit * 2, 30))
-
-  console.log(`[Senate XML] Found ${voteNumbers.length} total votes, checking ${recentVotes.length}`)
+  console.log(`[Senate XML] Found ${entryMap.size} total votes, checking ${recentVotes.length}`)
 
   // Fetch individual vote XMLs in parallel batches to find this member's position
   const memberVotes = []
