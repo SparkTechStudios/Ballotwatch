@@ -256,7 +256,7 @@ struct MethodologyScreen: View {
         ("Bill Titles",
          "Some bills in the record carry placeholder titles that only repeat the bill number. Then the app shows the number alone."),
         ("Your District",
-         "A street address is matched by the U.S. Census Geocoder, which returns the actual congressional district. A ZIP code alone tells only the state, because ZIP codes cross district lines. Then you see your senators, and the app asks for your street address."),
+         "A street address is matched by the U.S. Census Geocoder, which returns the actual congressional district. A ZIP code alone tells only the state or territory, because ZIP codes cross district lines. Where that place has one seat in the House, like Delaware, Puerto Rico and the District of Columbia, the app names who holds it. Anywhere else you see your senators, and the app asks for your street address."),
         ("Members Who Leave",
          "When a member leaves mid-term, their votes stay theirs, not their successor\u{2019}s. Where a successor shares the last name, the votes are told apart by first name and by the dates each of them served."),
         ("What\u{2019}s Missing",
