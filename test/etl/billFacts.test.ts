@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
+import { committeeRoutings, cosponsorRows, type CommitteeItem } from '../../etl/billRows'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
+import { upsertBillCommitteeRoutings, upsertBillCosponsors } from '../../etl/load'
 import { logger } from '../../etl/utils'
 import { bill, changedOn, govinfo, numbered, textOn, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
@@ -145,15 +147,23 @@ describe('the first fill', () => {
     expect((await billRow('119-hr-3924')).title).toBe('Wildfire Risk Evaluation Act')
   })
 
-  it('gives a cosponsor who withdrew the day, and deletes nobody', async () => {
+  // H.R. 4935 has a cosponsor of December 18, 2025, who was first entered under another member's name.
+  it('gives a cosponsor who withdrew the day, and takes out what Congress took off its record', async () => {
+    // The file of this resolution is of August 17, 2026: it cannot know who signed that day or later.
+    await pg.exec(`INSERT INTO bill_cosponsors VALUES ('119-sres-499', 'Z000002', '2026-08-17', NULL, '2026-08-18'), ('119-hr-6', 'Z000003', '2025-02-01', NULL, '2025-02-02');
+      INSERT INTO bill_committee_routings (bill_id, committee_code, subcommittee_code, chamber, referred_at, activity_type) VALUES
+        ('119-hr-3924', 'SSEG00', 'SSEG03', 'Senate', '2026-02-12', 'referred_to'), ('119-hr-3924', 'SSSB00', NULL, 'Senate', '2026-03-18', 'referred_to'), ('118-hr-3625', 'SSSB00', NULL, 'Senate', '2023-06-01', 'referred_to')`)
     const plan = await fill()
-    // Z000001 is in our table and not in the official record.
     expect(await cosponsorsOf('119-sres-499')).toEqual([
-      ['C001047', '2026-07-29', null], ['H000273', '2026-07-13', '2026-07-14'], ['M001242', '2026-07-14', null], ['Z000001', '2026-07-20', null],
+      ['C001047', '2026-07-29', null], ['H000273', '2026-07-13', '2026-07-14'], ['M001242', '2026-07-14', null], ['Z000002', '2026-08-17', null],
     ])
-    expect(plan.unlisted).toEqual({ bills: ['119-hr-6'], bill_cosponsors: ['119-sres-499 Z000001'], bill_committee_routings: [] })
+    expect((await committeesOf('119-hr-3924')).map(([code]) => code)).toEqual(['HSAG00', 'HSII00', 'HSII00', 'HSPW00', 'HSPW00', 'HSSY00'])
+    expect(await committeesOf('118-hr-3625')).toHaveLength(1)
+    expect(plan.unlisted).toEqual({ bills: ['119-hr-6'], bill_cosponsors: ['119-hr-6 Z000003', '119-sres-499 Z000002'], bill_committee_routings: [] })
     expect((await billRow('119-hr-6')).title).toBe('Reserved for the Speaker.')
-    expect(new Set(writes().map((w) => w.method))).toEqual(new Set(['POST']))
+    expect(writes().filter((w) => w.method !== 'POST').map((w) => [w.method, w.table])).toEqual([
+      ['DELETE', 'bill_cosponsors'], ['DELETE', 'bill_committee_routings'], ['DELETE', 'bill_committee_routings'],
+    ])
   })
 
   it('leaves every other Congress alone', async () => {
@@ -180,7 +190,7 @@ describe('the first fill', () => {
   // It is known by the new rows, so a run that broke off after them would never name it.
   it('writes down the subcommittees our glossary does not know, once, before their rows', async () => {
     await fill()
-    expect(writes().map((w) => w.table)).toEqual(['etl_metadata', 'unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings', 'etl_metadata'])
+    expect(writes().filter((w) => w.method === 'POST').map((w) => w.table)).toEqual(['etl_metadata', 'unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings', 'etl_metadata'])
     await fill(files({ hr: [numbered(bill('committees'), 4000)] }))
     expect(await query(pg, 'SELECT committee_code, subcommittee_code, occurrence_count FROM unknown_committee_codes ORDER BY 1')).toEqual([
       { committee_code: 'HSII00', subcommittee_code: 'HSII10', occurrence_count: 1 },
@@ -195,13 +205,15 @@ describe('the first fill', () => {
     const saved = JSON.parse(JSON.stringify(await undoFor(db, plan)))
     await writePlan(db, plan)
     expect(await everything()).not.toEqual(before)
+    expect(await cosponsorsOf('119-sres-499')).toHaveLength(3)
     expect(Object.keys(await datesOf())).toHaveLength(7)
     await undo(db, saved)
     expect(await datesOf()).toEqual({ '119-hr-6': 1 })
     const after = await everything()
-    // A bill that was missing stays.
+    // A bill that was missing stays, and a row that was taken out is back as a new one.
     expect(after.bills.filter((b) => b.id === '119-s-5172')).toHaveLength(1)
-    expect({ ...after, bills: after.bills.filter((b) => b.id !== '119-s-5172') }).toEqual(before)
+    const known = (rows: any[]) => rows.map((r) => (r.bioguide_id === 'Z000001' ? { ...r, created_at: null } : r))
+    expect({ ...after, bills: after.bills.filter((b) => b.id !== '119-s-5172'), cosponsors: known(after.cosponsors) }).toEqual({ ...before, cosponsors: known(before.cosponsors) })
   })
 
   it('says beforehand what it will do', async () => {
@@ -210,8 +222,8 @@ describe('the first fill', () => {
     expect(text).toContain('Files of Congress 119: 6 bills (hr 2, s 2, hres 0, sres 1, hjres 0, sjres 1, hconres 0, sconres 0)')
     expect(text).toMatch(/bills: 6 stored\n +1  new\n +5  changed\n/)
     expect(text).toMatch(/ introduced_at: 2 filled in, 1 corrected \(119-hr-3625: 2025-06-03 -> 2025-05-29\)/)
+    expect(text).toMatch(/ 1  to take out, because Congress's record does not have them: 119-sres-499 Z000001/)
     expect(text).toMatch(/ 1  not in the files, left as they are: 119-hr-6/)
-    expect(text).toMatch(/ 1  not in the files, left as they are: 119-sres-499 Z000001/)
     expect(writes()).toEqual([])
   })
 })
@@ -232,12 +244,33 @@ describe('a night', () => {
   it('writes what differs, and says which bills it has dealt with', async () => {
     await fill()
     sent.length = 0
+    // Congress puts another name in the place of a wrong one.
     const signed = bill('ordinary').replace('<bioguideId>H001099</bioguideId>', '<bioguideId>H009999</bioguideId>')
     const read = await night({ ...PUBLISHED, '119-hr': zipOf(signed, bill('committees')) })
     expect([...read]).toEqual(['119-hr-3625', '119-hr-3924', '119-s-5957', '119-s-5172', '119-sres-499', '119-sjres-48'])
     expect(writes().map((w) => [w.method, w.table, w.rows])).toEqual([
       ['POST', 'bill_cosponsors', [{ bill_id: '119-hr-3625', bioguide_id: 'H009999', cosponsored_at: '2026-01-27', withdrawn_at: null }]],
+      ['DELETE', 'bill_cosponsors', []],
     ])
+    expect((await cosponsorsOf('119-hr-3625')).map(([id]) => id)).toEqual(['G000596', 'G000603', 'H009999'])
+  })
+
+  // In December 2026 every entry in the files had its name. A damaged record must not cost us a row that is right.
+  it.each([
+    ['has no cosponsors', /<cosponsors>[\s\S]*<\/cosponsors>/],
+    ['does not say who a cosponsor is', '<bioguideId>H001099</bioguideId>'],
+    ['does not say which committee had it', '<systemCode>hssy00</systemCode>'],
+    ['does not say what a committee did', /(?<=<systemCode>hssy00[^]{1,200}<item>\s*)<name>Referred To<\/name>/],
+    ['has no steps of a committee', /(?<=<systemCode>hssy00[^]{1,200})<activities>[^]*?<\/activities>/],
+    ['has no steps of a committee and its subcommittee', /(?<=<systemCode>hspw13<[^]{1,500})<activities>[^]*?<\/activities>/g],
+  ])('takes nobody out for a record that %s', async (_, lost) => {
+    await fill()
+    const before = await everything()
+    const damaged = [bill('ordinary'), bill('committees')].map((xml) => xml.replace(lost, ''))
+    expect(damaged).not.toEqual([bill('ordinary'), bill('committees')])
+    // A newer record, so that it counts.
+    await night({ ...PUBLISHED, '119-hr': zipOf(...damaged.map((xml) => changedOn(xml, '2026-12-23'))) })
+    expect(await everything()).toEqual(before)
   })
 
   // On December 25, 2026 H.R. 5688 had another title in the files, and 36 bills an older stage.
@@ -408,8 +441,9 @@ describe('a night', () => {
 
 describe('the brakes', () => {
   const nothing: Stored = { dates: new Map(), bills: new Map(), bill_cosponsors: new Map(), bill_committee_routings: new Map() }
-  const planOf = (changes: Partial<Plan['changes']>, congress = 119): Plan => ({
+  const planOf = (changes: Partial<Plan['changes']>, congress = 119, gone: Partial<Plan['gone']> = {}): Plan => ({
     congress, files: new Map(TYPES.map((t) => [t as any, 1])), changes: { bills: [], bill_cosponsors: [], bill_committee_routings: [], ...changes },
+    gone: { bills: [], bill_cosponsors: [], bill_committee_routings: [], ...gone },
     same: { bills: 0, bill_cosponsors: 0, bill_committee_routings: 0 }, unlisted: { bills: [], bill_cosponsors: [], bill_committee_routings: [] },
     unreadable: [], read: new Set(), older: new Set(), dates: new Map(),
   })
@@ -430,6 +464,13 @@ describe('the brakes', () => {
     expect(stop(planOf({ bills: times(26, other) }), false)).toBe('it would give 26 bills another sponsor')
     // Filling in a sponsor is no correction.
     expect(stop(planOf({ bills: times(4_000, { ...other, was: { sponsor_bioguide_id: null } }) }), true)).toBeNull()
+  })
+
+  it('stop a file whose bills have lost their cosponsors or committees', () => {
+    expect(stop(planOf({}, 119, { bill_cosponsors: times(26, {}), bill_committee_routings: times(24, {}) }), true)).toBeNull()
+    for (const nightly of [true, false]) {
+      expect(stop(planOf({}, 119, { bill_cosponsors: times(27, {}), bill_committee_routings: times(24, {}) }), nightly)).toBe('it would take out 51 cosponsors and committees')
+    }
   })
 
   it('want a look before many bills get another day of introduction', () => {
@@ -471,6 +512,102 @@ describe('January 2027', () => {
     expect(await query(pg, `SELECT count(*)::int AS n FROM bills WHERE id LIKE '120-%'`)).toEqual([{ n: 401 }])
     expect((await billRow('119-hr-3625')).sponsor_bioguide_id).toBeNull()
   })
+})
+
+// A server of Congress.gov that is behind has the list from before somebody withdrew. Its counts then differ from the record's. Or an answer lacks a day.
+it('takes nothing back for what a list that is not whole does not have', async () => {
+  await fill()
+  const before = await cosponsorsOf('119-sres-499')
+  const [who, signed, withdrawn] = before.find(([, , day]) => day)!
+  const load = (isWhole: boolean, ...items: Array<[id: string, signed?: string, withdrawn?: string]>) =>
+    upsertBillCosponsors(db, cosponsorRows('119-sres-499', items.map(([bioguideId, sponsorshipDate, sponsorshipWithdrawnDate]) => ({ bioguideId, sponsorshipDate, sponsorshipWithdrawnDate })), isWhole))
+  const now = async (id = who) => (await cosponsorsOf('119-sres-499')).find(([each]) => each === id)
+  await load(false, [who, signed], ['Z000998', '2026-12-01'], ['Z000999', '2026-12-01', '2026-12-20'])
+  expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], ['Z000999', '2026-12-01', '2026-12-20']])
+  // H.R. 9336: two withdrew on one day, and the answer had only one of them.
+  await load(false, ['Z000998', '2026-12-01', '2026-12-21'])
+  expect(await now('Z000998')).toEqual(['Z000998', '2026-12-01', '2026-12-21'])
+  await load(true, ['Z000998', '2026-12-01'])
+  await load(false, [who, undefined, withdrawn], ['Z000998'])
+  expect([await now(), await now('Z000998')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null]])
+  // Who is in it twice signed on again, and can have withdrawn again.
+  for (const again of [[[who, signed, withdrawn], [who, '2026-12-22']], [[who, '2026-12-22'], [who, signed, withdrawn]], [[who, signed, withdrawn], [who]]] as any[]) {
+    await load(false, ...again)
+    expect(await now()).toEqual([who, signed, withdrawn])
+  }
+  // A whole list counts as it is.
+  await load(true, [who, '2026-12-22'], [who, signed, withdrawn])
+  expect(await now()).toEqual([who, '2026-12-22', null])
+  await load(true, [who, signed])
+  expect(await now()).toEqual([who, signed, null])
+})
+
+// Congress lists the steps newest first. S.Con.Res. 22 went to a committee and was discharged eleven seconds later.
+it('says of a committee what its entry says; the rest stays as it is stored, and is as the old import had it where nothing is', async () => {
+  await fill()
+  const sent = { name: 'Referred To', date: '2026-12-01T14:05:00Z' }, markup = { name: 'Markup By', date: '2026-12-08T15:00:00Z' }, reported = { name: 'Reported By', date: '2026-12-10T15:00:00Z' }
+  const load = (code: string, entry: CommitteeItem) => upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', [{ systemCode: code, name: 'Agriculture', chamber: 'House', ...entry }]))
+  const now = async (code: string) => (await committeesOf('119-hr-3924')).filter(([each]) => each === code).map((row) => row.slice(2))
+  /** What the entry makes of a stored [2026-12-01, markup], and what of nothing. */
+  const lacking: Array<[entry: CommitteeItem, stored: [string, string], fresh: [string | null, string]]> = [
+    [{ activities: [{ name: 'Reported By' }, markup, sent] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+    [{ activities: [reported, markup, { name: 'Referred To' }] }, ['2026-12-01', 'reported_by'], ['2026-12-10', 'reported_by']],
+    [{ activities: [{ date: reported.date }, sent] }, ['2026-12-01', 'markup'], ['2026-12-01', 'referred_to']],
+    [{ activities: [reported, markup, { date: sent.date }] }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+    [{ activities: [{ ...sent, date: '2026-12-12T15:00:00Z' }, reported, { date: sent.date }] }, ['2026-12-01', 'referred_to'], ['2026-12-12', 'referred_to']],
+    [{ activities: [{ date: '2026-12-02T15:00:00Z' }] }, ['2026-12-02', 'markup'], ['2026-12-02', 'referred_to']],
+    [{ activities: [{ date: '2026-12-05T15:00:00Z' }, { name: 'Hearings By', date: '2026-11-20T15:00:00Z' }] }, ['2026-12-01', 'markup'], ['2026-12-05', 'referred_to']],
+    [{ activities: undefined }, ['2026-12-01', 'markup'], [null, 'referred_to']],
+    [{ activities: null as any }, ['2026-12-01', 'markup'], [null, 'referred_to']],
+    [{ activities: [reported, markup, sent], chamber: undefined, name: undefined }, ['2026-12-01', 'reported_by'], ['2026-12-01', 'reported_by']],
+  ]
+  for (const [i, [entry, stored, fresh]] of lacking.entries()) {
+    await load(`HSBB0${i}`, { activities: [markup, sent] })
+    for (const _night of [1, 2]) {
+      await load(`HSAA0${i}`, entry)
+      await load(`HSBB0${i}`, entry)
+      expect([await now(`HSAA0${i}`), await now(`HSBB0${i}`)]).toEqual([[fresh], [stored]])
+    }
+    await load(`HSAA0${i}`, { activities: [reported, markup, sent] })
+    expect(await now(`HSAA0${i}`)).toEqual([['2026-12-01', 'reported_by']])
+  }
+  expect(await query(pg, `SELECT count(*)::int AS n FROM bill_committee_routings WHERE committee_code LIKE 'HSBB%' AND committee_name = 'Agriculture' AND chamber = 'House'`)).toEqual([{ n: lacking.length }])
+})
+
+// Senator Warnock signed S. 1383 twice and withdrew twice. Here it is a senator of another resolution.
+it('takes no old signature for the last one when a file lacks the day of the last one', async () => {
+  const again = '<item><bioguideId>H000273</bioguideId><sponsorshipDate>2026-08-03</sponsorshipDate><sponsorshipWithdrawnDate>2026-08-05</sponsorshipWithdrawnDate></item>'
+  const twice = bill('withdrawn').replace('</cosponsors>', `${again}</cosponsors>`), damaged = twice.replace('<sponsorshipDate>2026-08-03</sponsorshipDate>', '')
+  // The newest record in a file counts as read in part anyway, so there is a newer one here.
+  const published = (xml: string) => ({ ...PUBLISHED, '119-sres': zipOf(xml, numbered(bill('withdrawn'), 500).replaceAll('2026-08-17', '2026-08-19')) })
+  const now = async () => [(await cosponsorsOf('119-sres-499')).find(([id]) => id === 'H000273'), Number.isInteger((await datesOf())['119-sres-499'])]
+  await fill(published(damaged))
+  expect(await now()).toEqual([['H000273', '2026-07-13', null], false]) // as it was stored
+  await fill(published(twice))
+  expect(await now()).toEqual([['H000273', '2026-08-03', '2026-08-05'], true])
+  const right = await everything()
+  await fill(published(damaged))
+  expect([await everything(), await now()]).toEqual([right, [['H000273', '2026-08-03', '2026-08-05'], true]])
+})
+
+// S. 282 with its newest step without the words "Reported By". Its committee has a subcommittee.
+it('does the same with a damaged record in a file, and leaves the bill to the API', async () => {
+  const damaged = (which: 'committees' | 'ordinary', lost: RegExp) => bill(which).replace(lost, '$1')
+  const published = { ...PUBLISHED, '119-hr': zipOf(
+    damaged('ordinary', /(<systemCode>hsfa00[^]*?)<activities>[^]*?<\/activities>/),
+    damaged('committees', /(<systemCode>hsii00[^]*?<\/subcommittees>\s*<activities>\s*<item>\s*)<name>Markup By<\/name>/),
+  ) }
+  const now = async () => [await committeesOf('119-hr-3625'), (await committeesOf('119-hr-3924')).filter(([code, sub]) => code === 'HSII00' && !sub)]
+  const right = [[['HSFA00', null, '2025-05-29', 'referred_to']], [['HSII00', null, '2025-06-11', 'markup']]]
+  await fill(published)
+  expect(await now()).toEqual([[['HSFA00', null, null, 'referred_to']], [['HSII00', null, '2025-06-11', null]]])
+  // The newest record in a file counts as read in part anyway. That is the other one.
+  const isRead = async () => Number.isInteger((await datesOf())['119-hr-3625'])
+  expect(await isRead()).toBe(false)
+  await fill()
+  expect([await now(), await isRead()]).toEqual([right, true])
+  await fill(published)
+  expect([await now(), await isRead()]).toEqual([right, true])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,
