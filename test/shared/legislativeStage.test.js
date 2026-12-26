@@ -3,7 +3,6 @@ import {
   deriveLegislativeStage,
   stageToLabel,
   classifyLatestAction,
-  isInCommittee,
 } from '../../shared/legislativeStage'
 
 describe('deriveLegislativeStage', () => {
@@ -30,13 +29,15 @@ describe('deriveLegislativeStage', () => {
     ['Placed on the Calendar No. 12.', 'floor'],
     ['Motion to recommit offered.', 'floor'],
     ['Cloture motion presented in Senate.', 'floor'],
+    ['Reported by the Committee on Transportation and Infrastructure. H. Rept. 119-320.', 'floor'],
+    ['Senate Committee on Finance discharged by Unanimous Consent.', 'floor'],
     // H.R. 4366 and S.J. Res. 98 in December 2026: something passed, but not the bill.
     ['Rule H. Res. 988 passed House.', 'floor'],
     ['Point of order that the measure is not entitled to expedited procedures under 50 U.S.C. 1546(a) raised against the measure agreed to in Senate by Yea-Nay Vote. 50 - 50. Record Vote Number: 9.', 'floor'],
 
     // committee
-    ['Reported by Committee on Energy and Commerce. H.R. 1234.', 'committee'],
     ['Ordered to be Reported in the nature of a substitute', 'committee'],
+    ['Ordered to be Reported by the Yeas and Nays: 50 - 0.', 'committee'],
     ['Markup held by Committee on Judiciary.', 'committee'],
     ['Committee consideration began.', 'committee'],
 
@@ -79,26 +80,6 @@ describe('deriveLegislativeStage', () => {
     // silently regress it.
     expect(deriveLegislativeStage('Passed House and Passed Senate without amendment.')).toBe('passed_both')
   })
-})
-
-// Real last actions of December 2026. The iPhone app has the same list (BillDetailTests.swift).
-describe('isInCommittee', () => {
-  it.each([
-    ['Referred to the House Committee on Appropriations.', true],
-    ['Referred sequentially to the Committee on Commerce, Science, and Transportation, and if not reported by that day, the committee is discharged.', true],
-    ['Ordered to be Reported in the Nature of a Substitute (Amended) by Voice Vote.', true],
-    ['Committee on the Judiciary. Ordered to be reported without amendment favorably.', true],
-    ['Subcommittee on Energy and Mineral Resources Discharged', true],
-    ['Motion to discharge Senate Committee on Foreign Relations rejected by Yea-Nay Vote. 47 - 53.', true],
-    ['Committee on Small Business and Entrepreneurship. Hearings held.', true],
-    ['Rules Committee Resolution H. Res. 1377 Reported to House. Rule provides for consideration of H.R. 1181 and H.R. 9022.', false],
-    ['By Senator Cotton from Select Committee on Intelligence filed written report. Report No. 119-51. Minority views filed.', false],
-    ['Reported by the Committee on Transportation and Infrastructure. H. Rept. 119-320.', false],
-    ['Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.', false],
-    ['Senate Committee on Environment and Public Works discharged by Unanimous Consent.', false],
-    ['Placed on the Union Calendar, Calendar No. 581.', false],
-    [null, false],
-  ])('%s: %s', (text, expected) => expect(isInCommittee(text)).toBe(expected))
 })
 
 describe('stageToLabel', () => {

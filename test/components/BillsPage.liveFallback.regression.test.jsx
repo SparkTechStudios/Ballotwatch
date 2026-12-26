@@ -110,10 +110,15 @@ describe('BillsPage when Congress.gov is unavailable', () => {
     services.searchBills.mockResolvedValue({ bills: [
       live(4366, 'Rule H. Res. 988 passed House.'), live(26, 'Passed House.'),
       live(9022, 'Rules Committee Resolution H. Res. 1377 Reported to House.'), live(3168, 'Ordered to be Reported by Voice Vote.'),
+      // A committee filed its report after the President had signed the bill. Our database knows that it is a law.
+      { ...live(1043, 'By Senator Lee from Committee on Energy and Natural Resources filed written report.'), legislative_stage: 'enacted' },
+      { ...live(27, 'Passed House.'), legislative_stage: 'referred' },
     ] })
     renderPage()
     await screen.findByText('Live Bill 4366')
-    expect([...document.querySelectorAll('.bill-status')].map((el) => el.textContent)).toEqual(['In progress', 'Passed House', 'In progress', 'In committee'])
+    expect([...document.querySelectorAll('.bill-status')].map((el) => el.textContent)).toEqual([
+      'In progress', 'Passed House', 'In progress', 'In committee', 'Became law', 'Passed House',
+    ])
   })
 
   it('keeps paging through the database after falling back', async () => {

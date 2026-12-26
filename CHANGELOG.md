@@ -5,15 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.16.5.4] - 2026-12-26
 
+### Changed
+
+- A bill's page says where the bill stands by all its official steps, with the same rules as the iPhone app (`shared/billStanding.ts`). It went by the last action alone. So 822 bills that one chamber has passed no longer say "In committee" or "In progress" while the other one has them, 686 resolutions say that their chamber passed them, and H.R. 131 and H.R. 504 say "Vetoed by the President".
+- "Awaiting Senate", "awaiting House" and "awaiting President" are only said of somebody who has not voted yet, or has to vote again on what the other chamber changed, and only when all steps have arrived.
+
 ### Fixed
 
-- A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. So did bills whose committee had just filed its report. They say "In progress" now, and a bill its committee has ordered to be reported, but not reported yet, says "In committee".
-- H.R. 3377 and H.R. 7194 became private laws and say "Became law". The nightly import counts a private law as enacted too.
-- The description of a notable bill in the Bills page's data for search engines is its official summary or, without one, its last action in Congress's own words. The sentences written for each kind of action could be untrue, like "A cloture vote has been invoked" when the Senate had voted against it.
+- A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. A bill that its committee has ordered to be reported, but not reported yet, says "In committee" in every list.
+- A law stays a law, whatever is filed about it later: H.R. 1043 (Public Law 119-68) and H.R. 2400 (Public Law 119-151) said "In committee" and "In progress". The nightly import knows a law by its number in Congress's files. The two private laws, H.R. 3377 and H.R. 7194, are counted too.
+- A bill that its committee has reported, or let go, has the stage `floor` in our database, as one on a calendar has. Five bills had the stage `committee`.
 
 ### Removed
 
-- Those written sentences. No page showed them.
+- The sentences about notable bills in the Bills page's data for search engines, picked by a word in the last action. Some were untrue, like "A cloture vote has been invoked" when the Senate had voted against it. No page showed them. Where there is an official summary, it stays.
 
 ## [0.16.5.3] - 2026-12-26
 

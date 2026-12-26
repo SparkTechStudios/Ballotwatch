@@ -171,7 +171,8 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
     sponsor_name: sponsor?.fullName ?? null,
     sponsor_party: sponsor?.party ?? null,
     sponsor_state: sponsor?.state ?? null,
-    legislative_stage: deriveLegislativeStage(value(bill, 'latestAction', 'text')),
+    // A law stays one, whatever is filed about it later (H.R. 1043).
+    legislative_stage: items(bill, 'laws').length > 0 ? 'enacted' : deriveLegislativeStage(value(bill, 'latestAction', 'text')),
     cosponsors: cosponsorRows(id, cosponsors, cosponsors.every(isWholeCosponsor)),
     routings: committeeRoutings(id, committees),
     whole: isWholeBill({ title, introducedDate, sponsors: [sponsor] }) && cosponsors.every(isWholeCosponsor) && committees.every(isWholeCommittee),

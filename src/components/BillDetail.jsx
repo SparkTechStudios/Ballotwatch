@@ -16,7 +16,7 @@ import { billRef, congressGovBillUrl, formatDate as formatLongDate } from '../ut
 import { SHOW_BILL_ALERTS } from '../config/features'
 import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
-import { isAboutItsRule, isInCommittee } from '../../shared/legislativeStage'
+import { billStanding } from '../../shared/billStanding'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
@@ -29,6 +29,18 @@ const SHOW_ROUTING_PANEL = import.meta.env.VITE_BILLS_SHOW_ROUTING_PANEL === 'tr
 
 // The newest steps that show before "Show more".
 const ACTIONS_SHOWN = 5
+
+const STATUS = {
+  law: { label: 'Became law', cls: 'status-enacted', term: 'enacted' },
+  vetoed: { label: 'Vetoed by the President', cls: 'status-progress', term: 'veto' },
+  failed: { label: 'Failed', cls: 'status-progress' },
+  both: { label: 'Passed House and Senate', cls: 'status-passed-both', term: 'passedBoth' },
+  passedHouse: { label: 'Passed House', cls: 'status-passed', term: 'passed' },
+  passedSenate: { label: 'Passed Senate', cls: 'status-passed', term: 'passed' },
+  committee: { label: 'In committee', cls: 'status-committee', term: 'committee' },
+  introduced: { label: 'Introduced', cls: 'status-introduced', term: 'introduced' },
+  progress: { label: 'In progress', cls: 'status-progress' },
+}
 
 // Congress.gov writes "Sen. Cruz, Ted [R-TX]". The seat is printed once, as
 // its own word beside the name (district kept).
@@ -178,7 +190,7 @@ function BillDetail() {
       setError(null)
 
       setTalliesLoading(true)
-      getVoteTalliesFromActions(actionsData)
+      getVoteTalliesFromActions(actionsData.slice(0, 20))
         .then(tallies => setVoteTallies(tallies))
         .catch(err => console.error('Error loading vote tallies:', err))
         .finally(() => setTalliesLoading(false))
@@ -196,24 +208,14 @@ function BillDetail() {
 
   const getStatusInfo = () => {
     if (!bill) return { label: 'Loading', cls: 'status-progress' }
-    const latest = bill.latestAction?.text || ''
-    const text = isAboutItsRule(latest) ? '' : latest.toLowerCase()
-    // H.Res. and S.Res. need one chamber, H.Con.Res. and S.Con.Res. need both, and none of them goes to the President.
     const type = billType.toLowerCase()
-    const isSimple = type === 'hres' || type === 'sres'
-    const isResolution = isSimple || type === 'hconres' || type === 'sconres'
-    if (/became (public|private) law|signed by president/.test(text)) {
-      return { label: 'Became law', cls: 'status-enacted', term: 'enacted' }
-    }
-    if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
-      return { label: `Passed House and Senate${isResolution ? '' : ' · awaiting President'}`, cls: 'status-passed-both', term: isResolution ? 'resolution' : 'passedBoth' }
-    }
-    const term = isResolution ? 'resolution' : 'passed'
-    if (text.includes('passed house')) return { label: `Passed House${isSimple ? '' : ' · awaiting Senate'}`, cls: 'status-passed', term }
-    if (text.includes('passed senate')) return { label: `Passed Senate${isSimple ? '' : ' · awaiting House'}`, cls: 'status-passed', term }
-    if (isInCommittee(text)) return { label: 'In committee', cls: 'status-committee', term: 'committee' }
-    if (text.includes('introduced')) return { label: 'Introduced', cls: 'status-introduced', term: 'introduced' }
-    return { label: 'In progress', cls: 'status-progress' }
+    const { status, next } = billStanding({
+      type, lastAction: bill.latestAction?.text, actions, isEnrolled: textVersions.some((text) => text.type === 'Enrolled Bill'),
+    })
+    const { label, cls, term } = STATUS[status]
+    // H.Res. and S.Res. need one chamber, H.Con.Res. and S.Con.Res. need both, and none of them goes to the President.
+    const isResolution = ['hres', 'sres', 'hconres', 'sconres'].includes(type) && cls.startsWith('status-passed')
+    return { label: next ? `${label} · awaiting ${next}` : label, cls, term: isResolution ? 'resolution' : term }
   }
 
   const partyAbbrev = (party) => {
@@ -300,7 +302,7 @@ function BillDetail() {
               name: sponsor.fullName || `${sponsor.firstName} ${sponsor.lastName}`
             }
           }),
-          ...(bill.latestAction?.text?.toLowerCase().includes('became public law') && {
+          ...(status.term === 'enacted' && {
             legislationPassedBy: 'United States Congress'
           })
         }}

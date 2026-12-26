@@ -242,6 +242,14 @@ describe('a night', () => {
     ])
   })
 
+  // H.R. 1043 is Public Law 119-68. A committee filed its report five days after that, and the list says so.
+  it('knows a law by its number, whatever the last action says', async () => {
+    const law = bill('ordinary').replace('<introducedDate>', '<laws><item><type>Public Law</type><number>119-68</number></item></laws><introducedDate>')
+    expect(law).not.toBe(bill('ordinary'))
+    await night(files({ hr: [law] }), { list: listOf({ '119-hr-3625': ['NED Act', 'By Senator Lee from Committee on Energy and Natural Resources filed written report.'] }) })
+    expect((await billRow('119-hr-3625')).legislative_stage).toBe('enacted')
+  })
+
   // On December 25, 2026 H.R. 5688 had another title in the files, and 36 bills an older stage.
   it('takes the title and the stage from Congress.gov\'s list, so an old file never puts back what was corrected', async () => {
     await fill()

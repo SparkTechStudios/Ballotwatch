@@ -594,7 +594,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
     const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
       const { data, error } = await supabase
         .from('bills')
-        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, ${COSPONSOR_COUNT}`)
+        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, ${COSPONSOR_COUNT}`)
         .is('cosponsors.withdrawn_at', null)
         .in('id', part)
       if (error) throw error
@@ -615,7 +615,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
       return {
         ...bill,
         sponsors: sponsor ? [sponsor] : (bill.sponsors || []),
-        ...(row ? { cosponsors: cosponsorCount(row) } : {}),
+        ...(row ? { cosponsors: cosponsorCount(row), legislative_stage: row.legislative_stage } : {}),
       }
     })
   } catch (error) {
@@ -747,7 +747,8 @@ export const getBillCommittees = async (congress, billType, billNumber) => {
 
 export const getBillActions = async (congress, billType, billNumber) => {
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`)
+    // All of them: no bill of the 119th Congress has more than 114, and 20 come without a limit.
+    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: 250 } })
     return response.data.actions || []
   } catch (error) {
     console.error('Error fetching bill actions:', error)
@@ -932,7 +933,7 @@ function buildHeadline(title) {
   return capped.length > 80 ? capped.slice(0, 77) + '...' : capped
 }
 
-async function generateBillEditorial(title, latestAction, type, number, congress) {
+async function generateBillEditorial(title, type, number, congress) {
   congress ??= getCurrentCongress()
   const cacheKey = `nb_editorial_${congress}_${type}${number}`
   const cached = nbCacheGet(cacheKey)
@@ -955,11 +956,10 @@ async function generateBillEditorial(title, latestAction, type, number, congress
       }
     }
   } catch {
-    // CRS summary not available: the last action it is.
+    // CRS summary not available: the headline alone.
   }
 
-  // Without a summary, the last action in the record's own words.
-  const result = { headline, whyItMatters: latestAction && `Last action: ${latestAction}` }
+  const result = { headline }
   nbCacheSet(cacheKey, result)
   return result
 }
@@ -983,7 +983,6 @@ export const getTrendingBills = async (now = new Date()) => {
         bills.map(async (bill) => {
           const editorial = await generateBillEditorial(
             bill.title,
-            bill.latestAction?.text,
             bill.type,
             bill.number,
             bill.congress

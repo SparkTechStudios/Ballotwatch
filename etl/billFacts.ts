@@ -7,7 +7,8 @@
  * They come from Congress's own bulk files (sources/billStatusFiles.ts), but for
  * two that change and that the files can have wrong for months: the title and the
  * stage come from Congress.gov's own list of the day (listBills in
- * extractIntroducedBills.ts). This step reads the eight files one after another,
+ * extractIntroducedBills.ts). Only a law is known by its number in the files. This
+ * step reads the eight files one after another,
  * compares them with the database and writes only what differs. It fills gaps and
  * corrects, and it never puts nothing in the place of a fact: what the files do not
  * have stays as it is. A cosponsor or a committee is taken out when Congress.gov,
@@ -167,7 +168,7 @@ function rowsOf(bill: BillFacts, stored: Stored, list?: ListedBills): Record<Tab
   const was = stored.bills.get(bill.id);
   // Without the list nobody can tell whether the file or our row is newer. So ours stays.
   const listed = list?.get(bill.id);
-  const stage = listed ? deriveLegislativeStage(listed.latestAction?.text) : was?.legislative_stage ?? bill.legislative_stage;
+  const stage = bill.legislative_stage === 'enacted' ? 'enacted' : listed ? deriveLegislativeStage(listed.latestAction?.text) : was?.legislative_stage ?? bill.legislative_stage;
   const { cosponsors, routings, updated: _, whole: __, ...facts } = bill;
   return {
     bills: [{

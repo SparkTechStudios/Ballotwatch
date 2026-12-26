@@ -12,7 +12,7 @@ import {
 } from '../utils/congressUtil'
 import SponsorFilterPill from './SponsorFilterPill'
 import { InfoDot } from './Term'
-import { isAboutItsRule, isInCommittee } from '../../shared/legislativeStage'
+import { lastActionStatus } from '../../shared/billStanding'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillsPage.css'
 
@@ -59,24 +59,22 @@ const STATUS_BY_STAGE = {
   dead: { key: 'progress', label: 'Failed or vetoed', cls: 'st-progress' },
 }
 
+const STATUS_BY_LAST_ACTION = {
+  law: STATUS_BY_STAGE.enacted,
+  both: STATUS_BY_STAGE.passed_both,
+  passedHouse: { key: 'passed', label: 'Passed House', cls: 'st-passed' },
+  passedSenate: { key: 'passed', label: 'Passed Senate', cls: 'st-passed' },
+  committee: STATUS_BY_STAGE.committee,
+  introduced: STATUS_BY_STAGE.introduced,
+  progress: STATUS_BY_STAGE.floor,
+}
+
 function getBillStatus(bill) {
-  if (!bill.latestAction?.text && STATUS_BY_STAGE[bill.legislative_stage]) {
-    return STATUS_BY_STAGE[bill.legislative_stage]
-  }
-  const latest = bill.latestAction?.text || ''
-  if (isAboutItsRule(latest)) return STATUS_BY_STAGE.floor
-  const text = latest.toLowerCase()
-  if (/became (public|private) law|signed by president/.test(text)) {
-    return { key: 'law', label: 'Became law', cls: 'st-law' }
-  }
-  if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
-    return { key: 'both', label: 'Passed House and Senate', cls: 'st-both' }
-  }
-  if (text.includes('passed house')) return { key: 'passed', label: 'Passed House', cls: 'st-passed' }
-  if (text.includes('passed senate')) return { key: 'passed', label: 'Passed Senate', cls: 'st-passed' }
-  if (isInCommittee(latest)) return { key: 'committee', label: 'In committee', cls: 'st-committee' }
-  if (text.includes('introduced')) return { key: 'introduced', label: 'Introduced', cls: 'st-introduced' }
-  return { key: 'progress', label: 'In progress', cls: 'st-progress' }
+  const latest = bill.latestAction?.text
+  const stored = STATUS_BY_STAGE[bill.legislative_stage]
+  // A law stays one, whatever is filed about it later (H.R. 1043).
+  if (stored && (!latest || stored.key === 'law')) return stored
+  return STATUS_BY_LAST_ACTION[lastActionStatus(latest)]
 }
 
 const STATUS_FACETS = [
