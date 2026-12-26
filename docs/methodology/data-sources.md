@@ -45,9 +45,10 @@ the files can be behind: on December 26, 2026 the record of 180 bills was, half 
 them by two months or more.
 
 Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
-both and writes what differs. It fills gaps and corrects, and it never deletes. It
-remembers how new the record of each bill was and never goes back to an older one.
-What changed since the files saw it comes from the Congress.gov API the same night
+both and writes what differs. It fills gaps, corrects, and takes out a cosponsor
+or a committee that the official record does not have any more. It remembers how new
+the record of each bill was and never goes back to an older one. What changed since
+the files saw it comes from the Congress.gov API the same night
 (`etl/extractIntroducedBills.ts`).
 
 Caveat: the day a committee got a bill is the day in Washington. A committee that
