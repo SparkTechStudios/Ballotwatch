@@ -35,6 +35,7 @@ import {
   getSessionNumber,
   formatRollCallId,
   logger,
+  MAX_VOTE_TEXT,
 } from './utils.js';
 import { answerWord, type Answer } from './clerkBallot.js';
 // @ts-ignore -- untyped JS module
@@ -397,15 +398,15 @@ function transformRollCall(
   const session = sessionOf(voteDetail, year);
   const id = formatRollCallId(chamber, voteDetail.congress, session, voteDetail.rollNumber);
 
-  // Cap upstream text at 4000 chars. Congress.gov has historically returned
+  // Cap upstream text (MAX_VOTE_TEXT). Congress.gov has historically returned
   // multi-KB description blobs; uncapped storage inflates row size and slows
-  // dashboard reads. 4000 chars covers every reasonable question + description
+  // dashboard reads. The cap covers every reasonable question + description
   // and rejects malformed responses.
   const truncate = (s: string | undefined): string | null => {
     if (!s) return null;
     const trimmed = s.trim();
     if (!trimmed) return null;
-    return trimmed.length > 4000 ? trimmed.slice(0, 4000) : trimmed;
+    return trimmed.slice(0, MAX_VOTE_TEXT);
   };
 
   return {

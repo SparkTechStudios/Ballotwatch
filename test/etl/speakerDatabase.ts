@@ -107,7 +107,7 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
       const where: string[] = []
       for (const [key, value] of url.searchParams) {
         if (['select', 'order', 'limit', 'offset'].includes(key)) continue
-        where.push(key === 'or' ? `(${value.slice(1, -1).split(',').map((rule) => test(rule.split('.')[0], rule.slice(rule.indexOf('.') + 1))).join(' OR ')})` : test(key, value))
+        where.push(key === 'or' ? `(${value.slice(1, -1).split(/,(?![^(]*\))/).map((rule) => test(rule.split('.')[0], rule.slice(rule.indexOf('.') + 1))).join(' OR ')})` : test(key, value))
       }
       const order = (url.searchParams.get('order') ?? '').replace(/\.nullslast/g, ' NULLS LAST').replace(/\./g, ' ')
       const limit = Math.min(Number(url.searchParams.get('limit') ?? MOST_ROWS), MOST_ROWS)

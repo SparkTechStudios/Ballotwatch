@@ -260,6 +260,9 @@ export function generateBillId(congress: number, type: string, number: number): 
   return `${congress}-${normalizedType}-${number}`;
 }
 
+/** The longest question or description of a vote that is stored. The longest real one is far below. */
+export const MAX_VOTE_TEXT = 4000;
+
 /**
  * Canonical formatter for roll_call_id and roll_calls.id.
  *

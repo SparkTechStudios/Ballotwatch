@@ -39,6 +39,16 @@ describe('politicianMatches — regression from AllPoliticians', () => {
   it('rejects non-prefix substrings', () => {
     expect(politicianMatches(POLITICIANS[2], 'onnell')).toBe(false)
   })
+  it('finds a name with accents however it is typed', () => {
+    for (const typed of ['velazquez', 'Velázquez', 'nydia vela']) expect(politicianMatches({ name: 'Nydia Velázquez' }, typed)).toBe(true)
+    expect(politicianMatches({ name: 'Ben Lujan' }, 'Luján')).toBe(true)
+  })
+  it('knows the short form of a first name, as the MCP server does', () => {
+    for (const name of ['Charles Schumer', 'Schumer, Charles E.']) expect(politicianMatches({ name }, 'chuck schumer')).toBe(true)
+    expect(politicianMatches({ firstName: 'Michael', lastName: 'Lawler', name: 'Lawler, Michael' }, 'Mike Law')).toBe(true)
+    // A last name has none: this is not Jim.
+    expect(politicianMatches({ name: 'John James' }, 'jim')).toBe(false)
+  })
   it('handles hyphenated names', () => {
     expect(politicianMatches(POLITICIANS[3], 'ocasio')).toBe(true)
   })

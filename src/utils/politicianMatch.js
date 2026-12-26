@@ -1,11 +1,13 @@
+import { nameTokens, sameGivenName } from '../../shared/memberNames.js';
+
 /**
  * Politician name matcher — shared by AllPoliticians and the
  * BillsPage sponsor filter pill autocomplete.
  *
  * Extracted from src/utils/searchFilter.js to consolidate the matching
- * logic in one place. Behavior preserved: each search word must prefix
- * at least one name part (first name, last name, or any whitespace-split
- * token of the full "Last, First" name string). Word order does not matter.
+ * logic in one place. Each search word must prefix at least one name part
+ * (first name, last name, or any word of the full name), or be a short form
+ * of the first name. Word order and accents do not matter.
  *
  * Examples (regression test fixtures):
  *   "Sand Ber"  → matches "Sanders, Bernard"
@@ -19,27 +21,16 @@
  *   { first_name, last_name, name }  (Supabase shape)
  */
 
-function nameParts(politician) {
-  const firstName = (politician?.firstName || politician?.first_name || '').toLowerCase();
-  const lastName = (politician?.lastName || politician?.last_name || '').toLowerCase();
-  const fullName = (politician?.name || '').toLowerCase();
-  return [
-    firstName,
-    lastName,
-    ...fullName.split(/[\s,]+/).filter(Boolean),
-  ];
-}
-
 /**
  * Does the politician match the search term?
  * Returns true on empty/whitespace search (no filter applied).
  */
 export function politicianMatches(politician, searchTerm) {
-  if (!searchTerm || !searchTerm.trim()) return true;
-  const words = searchTerm.toLowerCase().trim().split(/[\s,]+/).filter(Boolean);
-  if (words.length === 0) return true;
-  const parts = nameParts(politician);
-  return words.every(word => parts.some(part => part.startsWith(word)));
+  const { firstName, first_name, lastName, last_name, name } = politician ?? {};
+  const parts = [firstName, first_name, lastName, last_name, name].flatMap(nameTokens);
+  // "Chuck" is Charles Schumer. A name is "Last, First" or "First Last".
+  const [given] = nameTokens(firstName || first_name || /,(.*)/.exec(name ?? '')?.[1] || name);
+  return nameTokens(searchTerm).every(word => parts.some(part => part.startsWith(word)) || sameGivenName(given, word));
 }
 
 /**
