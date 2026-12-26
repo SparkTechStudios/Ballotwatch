@@ -15,7 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The first 250 bills are asked for once, not twice.
 - A bill that Congress.gov gives twice stands in the list and in the counts once.
 - "Try again" after a search that failed searches again. It used to show the ordinary list under the search term.
-- Searching for a bill by its number finds it as people write it ("H.R. 4821"), and the bill type counts under "All Congresses" too.
+- Searching for a bill by its number finds it as people write it ("H.R. 4821"), and no other bill whose number begins the same way. The bill type counts under "All Congresses" too.
+- The page names the order the bills are in. Bills from the database copy and from a search have no latest action, so they stand by the day they were introduced, and the menu says "Recently introduced".
+- "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
+- A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
 
 ## [0.16.1.4] - 2026-12-26
 

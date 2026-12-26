@@ -132,10 +132,10 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     expect(orFilter.filter).toContain('id.ilike')
   })
 
-  it.each([['H.R. 4821', 'hr-4821'], ['h.r.4821', 'hr-4821'], ['S 4214', 's-4214'], ['H. J. Res. 5', 'hjres-5'], ['hconres-12', 'hconres-12']])('finds a bill by its number as people write it: %s', async (query, id) => {
+  it.each([['H.R. 4821', 'hr-4821'], ['h.r.4821', 'hr-4821'], ['S 4214', 's-4214'], ['H. J. Res. 5', 'hjres-5'], ['hconres-12', 'hconres-12']])('finds a bill by its number as people write it, and no other number or type: %s', async (query, id) => {
     const { searchBillsInDb } = await import('../../src/services/billsDb')
     await searchBillsInDb({ query, congress: 119 })
-    expect(supabaseCalls.find((c) => c.op === 'or').filter).toContain(`id.ilike.%${id}%`)
+    expect(supabaseCalls.find((c) => c.op === 'or').filter.split(',').at(-1)).toBe(`id.ilike.%-${id}`)
   })
 
   it('takes other words with a number for words', async () => {

@@ -129,10 +129,10 @@ export async function searchBillsInDb({
     const idMatch = billIdPattern(safe)
 
     if (idMatch) {
-      // Structured bill-ID search ("S 4214" → match %s-4214% in id) plus title
-      // fallback so a query like "S 1" still surfaces bills whose title
-      // happens to contain that string.
-      q = q.or(`title.ilike.%${safe}%,id.ilike.%${idMatch}%`)
+      // Structured bill-ID search ("S 4214" → the ids that end in -s-4214, and
+      // not S. 42140 or H.Res. 4214) plus title fallback so a query like "S 1"
+      // still surfaces bills whose title happens to contain that string.
+      q = q.or(`title.ilike.%${safe}%,id.ilike.%-${idMatch}`)
     } else if (/^\d+$/.test(safe)) {
       // Pure number — match either a number-anywhere-in-title or
       // "-{number}" suffix in id (the bill number portion).
