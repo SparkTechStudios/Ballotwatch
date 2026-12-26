@@ -92,7 +92,7 @@ export function postgrest(db: PGlite, sent: Sent[] = []): typeof fetch {
     let sql: string
     let count = 'count(*)'
     if (method === 'POST') {
-      const rows = JSON.parse(String(init.body))
+      const rows = [JSON.parse(String(init.body))].flat()
       sent.push({ method, table, rows })
       args.push(JSON.stringify(rows))
       const columns = Object.keys(Object.assign({}, ...rows)).map((c) => `"${c}"`)

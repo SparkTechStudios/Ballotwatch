@@ -11,7 +11,7 @@ describe('one bill', () => {
   it('has its sponsor, cosponsors, committee and dates', () => {
     expect(factsOf(bill('ordinary'), 119, 'hr')).toEqual({
       id: '119-hr-3625',
-      updated: '2026-01-28',
+      updated: Date.parse('2026-01-28T09:05:39Z'),
       title: 'To prohibit the allocation of funds to the National Endowment for Democracy.',
       introduced_at: '2025-05-29',
       policy_area: 'International Affairs',
@@ -27,7 +27,7 @@ describe('one bill', () => {
       ],
       routings: [{
         bill_id: '119-hr-3625', committee_code: 'HSFA00', committee_name: 'Foreign Affairs Committee', subcommittee_code: null, subcommittee_name: null,
-        chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to', steps: ['referred_to'],
+        chamber: 'House', referred_at: '2025-05-29', activity_type: 'referred_to',
       }],
     })
   })
@@ -135,7 +135,7 @@ describe('a file', () => {
     expect(both).toHaveLength(11)
   })
 
-  it.each([['a cosponsor', '<sponsorshipDate>2025-06-03<', '<sponsorshipDate>2026-02-31<'], ['a committee', /<activities>(\s*)<item>(\s*)<name>Referred To<\/name>(\s*)<date>[^<]*/, '<activities>$1<item>$2<name>Referred To</name>$3<date>2026-02-31T10:00:00Z'], ['the bill', '<introducedDate>2025-05-29<', '<introducedDate>soon<']])('leaves out a bill whose date for %s does not exist', (_, was, is) => {
+  it.each([['a cosponsor', '<sponsorshipDate>2025-06-03<', '<sponsorshipDate>2026-02-31<'], ['a committee', /<activities>(\s*)<item>(\s*)<name>Referred To<\/name>(\s*)<date>[^<]*/, '<activities>$1<item>$2<name>Referred To</name>$3<date>2026-02-31T10:00:00Z'], ['the bill', '<introducedDate>2025-05-29<', '<introducedDate>soon<'], ['its last change', '<updateDate>2026-01-28T09:05:39Z<', '<updateDate><']])('leaves out a bill whose date for %s does not exist', (_, was, is) => {
     const damaged = bill('ordinary').replace(was, is)
     expect(damaged).not.toBe(bill('ordinary'))
     const unreadable: string[] = []

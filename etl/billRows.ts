@@ -49,17 +49,17 @@ function activityType(name: string | null | undefined): string | null {
  * for 402 of 34,459 entries, and never the day in the bill's own history.
  */
 function whatHappened(activities: CommitteeActivity[] = []) {
-  if (!activities.length) return { referred_at: null, activity_type: null, steps: [] };
+  if (!activities.length) return { referred_at: null, activity_type: null };
   const newestFirst = [...activities].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-  const steps = newestFirst.flatMap((a) => activityType(a.name) ?? []);
-  if (!steps.length) return null;
+  const last = newestFirst.map((a) => activityType(a.name)).find(Boolean);
+  if (!last) return null;
   const dated = newestFirst.filter((a) => a.date);
   const sent = dated.filter((a) => /^referred/i.test(a.name ?? '')).at(-1) ?? dated.at(-1);
-  return { referred_at: sent ? washingtonDate(new Date(sent.date!)) as string : null, activity_type: steps[0], steps };
+  return { referred_at: sent ? washingtonDate(new Date(sent.date!)) as string : null, activity_type: last };
 }
 
-/** One row for each committee that had the bill, and one for each such subcommittee, with all its steps, the last one first. */
-export function committeeRoutings(billId: string, committees: CommitteeItem[]): Array<BillCommitteeRouting & { steps: string[] }> {
+/** One row for each committee that had the bill, and one for each such subcommittee. */
+export function committeeRoutings(billId: string, committees: CommitteeItem[]): BillCommitteeRouting[] {
   return committees.flatMap((c) => {
     if (!c.systemCode) return [];
     const committee = {

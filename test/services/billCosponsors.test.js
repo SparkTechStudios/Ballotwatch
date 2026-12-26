@@ -17,9 +17,10 @@ describe('getBillCosponsors', () => {
   // the bill's page showed those 20 as all of them.
   it('reads every page', async () => {
     get.mockImplementation(async (_url, { params }) => ({ data: { cosponsors: members(params.offset, params.offset ? 92 : 250) } }))
-    const all = await getBillCosponsors('119', 'hr', '2102')
-    expect(all).toHaveLength(342)
-    expect(new Set(all.map((c) => c.bioguideId)).size).toBe(342)
+    const { cosponsors, complete } = await getBillCosponsors('119', 'hr', '2102')
+    expect(cosponsors).toHaveLength(342)
+    expect(new Set(cosponsors.map((c) => c.bioguideId)).size).toBe(342)
+    expect(complete).toBe(true)
     expect(get.mock.calls).toEqual([
       ['/bill/119/hr/2102/cosponsors', { params: { limit: 250, offset: 0 } }],
       ['/bill/119/hr/2102/cosponsors', { params: { limit: 250, offset: 250 } }],
@@ -33,11 +34,13 @@ describe('getBillCosponsors', () => {
       { bioguideId: 'B000002', sponsorshipDate: '2025-04-01' },
       { bioguideId: 'C000003', sponsorshipDate: '2025-02-01', sponsorshipWithdrawnDate: '2025-05-01' },
     ] } })
-    expect((await getBillCosponsors('119', 'hr', '1')).map((c) => c.bioguideId)).toEqual(['A000001', 'B000002'])
+    expect((await getBillCosponsors('119', 'hr', '1')).cosponsors.map((c) => c.bioguideId)).toEqual(['A000001', 'B000002'])
   })
 
-  it('is empty when Congress.gov does not answer', async () => {
-    get.mockRejectedValue(new Error('502'))
-    expect(await getBillCosponsors('119', 'hr', '1')).toEqual([])
+  it('keeps what came when Congress.gov stops answering, and says that it is not all', async () => {
+    get.mockResolvedValueOnce({ data: { cosponsors: members(0, 250) } }).mockRejectedValue(new Error('504'))
+    const { cosponsors, complete } = await getBillCosponsors('119', 'hr', '2102')
+    expect([cosponsors.length, complete]).toEqual([250, false])
+    expect(await getBillCosponsors('119', 'hr', '1')).toEqual({ cosponsors: [], complete: false })
   })
 })

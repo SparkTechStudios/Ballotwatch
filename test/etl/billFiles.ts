@@ -24,6 +24,9 @@ const fields = (...values: [value: number, bytes: 2 | 4][]) => Buffer.concat(val
   return field
 }))
 
+/** The same bill, last changed on another day. */
+export const changedOn = (xml: string, date: string) => xml.replace(/<updateDate>[^<]*</, `<updateDate>${date}T12:00:00Z<`)
+
 /** A zip as Congress publishes it: sizes and checksums stand after each entry, and in the list at the end. */
 export function zipOf(...bills: string[]): Buffer {
   const entries: Buffer[] = []

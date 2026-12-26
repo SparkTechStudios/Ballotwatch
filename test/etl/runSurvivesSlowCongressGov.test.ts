@@ -33,6 +33,7 @@ const state = vi.hoisted(() => ({
   misread: false,
   introBillId: '119-hr-9612',
   billsLoaded: null as null | Map<string, Record<string, unknown>>,
+  dates: null as null | Map<string, number>,
 }))
 
 vi.mock('../../etl/utils.js', async (importOriginal) => ({
@@ -98,7 +99,7 @@ vi.mock('../../etl/extractIntroducedBills.js', () => ({
         sponsor_bioguide_id: 'A000375', sponsor_name: 'Jodey Arrington', sponsor_party: 'R',
         sponsor_state: 'TX', legislative_stage: 'passed_one',
       }],
-      routings: [], cosponsors: [], unknownCommitteeCodes: [],
+      routings: [], cosponsors: [], unknownCommitteeCodes: [], dates: new Map([[state.introBillId, 7]]),
       stats: { listed: 1, inFiles: 0, detailed: 1, emitted: 1, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
     }
   },
@@ -140,6 +141,10 @@ vi.mock('../../etl/billFacts.js', async (importOriginal) => ({
     state.filesOptions = options
     if (state.filesFail) throw new Error('nothing written: BILLSTATUS-119-hr.zip is not there')
     return new Set(['119-hr-1'])
+  },
+  rememberDates: async (_db: unknown, congress: number, dates: Map<string, number>) => {
+    state.events.push(`dates ${congress}`)
+    state.dates = dates
   },
 }))
 vi.mock('../../etl/fetchCRS.js', () => ({
@@ -224,6 +229,7 @@ describe('daily ETL with a slow Congress.gov', () => {
       'bill files 119',
       'introduced bills',
       'load bills',
+      'dates 119',
       'crs',
       'pre-warm',
     ])
@@ -248,7 +254,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     const result = await runETLPipeline(options)
 
     expect(state.events.filter((event) => !event.startsWith('stats')))
-      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'crs', 'pre-warm'])
+      .toEqual(['extract votes', 'load votes', 'marker', 'member terms', 'bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'dates 119', 'crs', 'pre-warm'])
     expect(result.success).toBe(true)
     expect(result.errors).toEqual(['Member terms: nothing written: it would end the terms of 30 members'])
   })
@@ -259,6 +265,8 @@ describe('daily ETL with a slow Congress.gov', () => {
 
     expect(state.filesOptions).toMatchObject({ congress: 119 })
     expect(state.introOptions!.inFiles).toEqual(new Set(['119-hr-1']))
+    // So that the next files put nothing older in the place of what came over the API.
+    expect(state.dates).toEqual(new Map([['119-hr-9612', 7]]))
     // One list for both.
     expect(state.filesOptions!.list).toBe(state.list)
     expect(state.introOptions!.list).toBe(state.list)
@@ -277,10 +285,10 @@ describe('daily ETL with a slow Congress.gov', () => {
 
   // The last bills of the 119th Congress are signed in January 2027.
   it.each([
-    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'load bills'], 119],
-    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'bill list 119', 'bill files 119'], 120],
-    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'bill list 119', 'bill files 119'], 120],
-    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills'], 120],
+    ['2027-01-03T06:00:00Z', ['bill list 119', 'bill files 119', 'introduced bills', 'load bills', 'dates 119'], 119],
+    ['2027-01-03T17:30:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-03T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120', 'bill list 119', 'bill files 119'], 120],
+    ['2027-03-05T06:00:00Z', ['bill list 120', 'bill files 120', 'introduced bills', 'load bills', 'dates 120'], 120],
   ])('at %s it reads the bills of the Congress that sits, and in its first weeks those of the one before', async (now, events, sitting) => {
     vi.setSystemTime(new Date(now))
     const { runETLPipeline } = await import('../../etl/run.js')
@@ -326,6 +334,7 @@ describe('daily ETL with a slow Congress.gov', () => {
     expect(state.marked).toBe(1)
     expect(result.success).toBe(false)
     expect(result.errors).toContain('Routings upsert error: timeout')
+    expect(state.events).not.toContain('dates 119')
   })
 
   it('carries on past a bills write that throws: CRS and pre-warm run and the votes are marked fresh', async () => {

@@ -20,8 +20,8 @@ import { generateBillId, retry, type BillType } from '../utils.js';
 /** What the files say about one bill. Null where they say nothing. */
 export interface BillFacts {
   id: string;
-  /** The day of the last change the file knows of. */
-  updated: string | null;
+  /** When Congress last changed this record, in milliseconds. */
+  updated: number;
   title: string;
   introduced_at: string | null;
   policy_area: string | null;
@@ -144,14 +144,15 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
   const shown = items(bill, 'titles').find((t) => value(t, 'titleType') === 'Display Title');
   const title = value(shown, 'title') ?? value(bill, 'title');
   const number = Number(value(bill, 'number'));
-  if (!number || !title) throw new Error('it has no number or no title');
+  const updated = Date.parse(value(bill, 'updateDate') ?? '');
+  if (!number || !title || !updated) throw new Error('it has no number, no title or no date of its last change');
   const id = generateBillId(congress, type, number);
   const [sponsor] = items(bill, 'sponsors');
   // A copy: V8 cuts a string out of another by pointing into it, so a title alone
   // would keep the whole XML of its bill in memory.
   return structuredClone({
     id,
-    updated: day(value(bill, 'updateDate')),
+    updated,
     title,
     introduced_at: day(value(bill, 'introducedDate')),
     policy_area: value(bill, 'policyArea', 'name'),

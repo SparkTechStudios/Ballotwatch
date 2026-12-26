@@ -46,7 +46,8 @@ months.
 
 Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
 both and writes what differs. It fills gaps, corrects, and takes out a cosponsor
-or a committee that the official record does not have any more. A bill that is
+or a committee that the official record does not have any more. It remembers how new
+the record of each bill was and never goes back to an older one. A bill that is
 not in the files yet comes from the Congress.gov API the same night
 (`etl/extractIntroducedBills.ts`).
 
