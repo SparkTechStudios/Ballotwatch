@@ -28,6 +28,9 @@ describe('deriveLegislativeStage', () => {
     ['Placed on the Calendar No. 12.', 'floor'],
     ['Motion to recommit offered.', 'floor'],
     ['Cloture motion presented in Senate.', 'floor'],
+    // H.R. 4366 and S.J. Res. 98 in December 2026: something passed, but not the bill.
+    ['Rule H. Res. 988 passed House.', 'floor'],
+    ['Point of order that the measure is not entitled to expedited procedures under 50 U.S.C. 1546(a) raised against the measure agreed to in Senate by Yea-Nay Vote. 50 - 50. Record Vote Number: 5.', 'floor'],
 
     // committee
     ['Reported by Committee on Energy and Commerce. H.R. 1234.', 'committee'],

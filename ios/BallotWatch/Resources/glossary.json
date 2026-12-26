@@ -55,6 +55,7 @@
     "referred",
     "reported",
     "passed",
+    "passedBoth",
     "enacted",
     "veto",
     "officialSummary",
@@ -200,7 +201,7 @@
     "bill": {
       "term": "Bill",
       "group": "bills",
-      "def": "A proposed law. It becomes law only if both the House and the Senate pass the same text and the President signs it (or Congress overrides a veto)."
+      "def": "A proposed law. It becomes law when both the House and the Senate pass the same text and the President signs it or lets it become law without signing, or when Congress overrides a veto."
     },
     "billNumber": {
       "term": "Bill number",
@@ -235,17 +236,22 @@
     "passed": {
       "term": "Passed",
       "group": "bills",
-      "def": "One chamber voted to approve the bill. It still has to pass the other chamber and be signed before it becomes law."
+      "def": "One chamber voted to approve the bill. To become law, the same text has to pass both chambers and go to the President."
+    },
+    "passedBoth": {
+      "term": "Passed both chambers",
+      "group": "bills",
+      "def": "The House and the Senate passed the same text. A bill then goes to the President, who can sign it, veto it, or let it become law without signing."
     },
     "enacted": {
       "term": "Became law",
       "group": "bills",
-      "def": "Both chambers passed the bill and the President signed it, or Congress overrode a veto. It is now federal law. Also called enacted."
+      "def": "Both chambers passed the bill, and the President signed it or let it become law without signing, or Congress overrode a veto. It is now federal law. Also called enacted."
     },
     "veto": {
       "term": "Veto",
       "group": "bills",
-      "def": "The President's refusal to sign a bill. Congress can still make it law if two-thirds of both the House and the Senate vote to override."
+      "def": "The President's formal rejection of a bill. Congress can still make it law if two-thirds of both the House and the Senate vote to override."
     },
     "officialSummary": {
       "term": "Official summary",
@@ -325,12 +331,12 @@
     "filibuster": {
       "term": "Filibuster",
       "group": "procedure",
-      "def": "In the Senate, debate can go on until 60 senators vote to end it. Using that rule to delay or block a vote is called a filibuster."
+      "def": "In the Senate, debate on a bill can go on until 60 senators vote to end it. Using that rule to delay or block a vote is called a filibuster."
     },
     "cloture": {
       "term": "Cloture",
       "group": "procedure",
-      "def": "A Senate vote to end debate so the Senate can move to a final vote. It usually needs 60 of 100 votes, which is why many bills need 60 senators, not 51."
+      "def": "A Senate vote to end debate so the Senate can move to a final vote. On a bill it usually needs 60 of 100 votes, which is why many bills need 60 senators, not 51. On a nomination a simple majority is enough."
     },
     "motionToProceed": {
       "term": "Motion to proceed",

@@ -5,6 +5,7 @@ import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
 import { senateVotes } from '../../shared/senateVoteList.js'
+import { isAboutItsRule } from '../../shared/legislativeStage'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -935,8 +936,9 @@ function buildHeadline(title) {
 // Template-based "why it matters" from the latest action text
 function buildTemplateBlurb(latestAction, title) {
   const action = (latestAction || '').toLowerCase()
+  if (isAboutItsRule(action)) return 'The House has agreed on how to debate it. The vote on the bill comes next.'
   if (action.includes('became public law') || action.includes('signed by president')) {
-    return 'Signed into law — this legislation is now in effect and will be implemented by federal agencies.'
+    return 'Now a law. Federal agencies put it into effect.'
   }
   if (action.includes('passed house') && action.includes('passed senate')) {
     return 'Passed both chambers of Congress and is heading to the President\'s desk for signature.'

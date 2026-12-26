@@ -13,7 +13,7 @@ export const CIVICS_PRIMER = [
   },
   {
     title: 'You have three people there.',
-    body: 'One representative for your district, and two senators for your whole state. Your address is enough to find all three.',
+    body: 'One representative for your district, and two senators for your whole state. Your address is enough to find all three. The District of Columbia and each territory have one delegate, and no senators.',
     term: 'district',
     image: '/gov/primer-reps.jpg',
     alt: 'The empty House chamber, with its rows of seats',
@@ -34,7 +34,7 @@ export const CIVICS_PRIMER = [
   },
   {
     title: 'It becomes law in three steps.',
-    body: 'The House passes it, the Senate passes the same text, and the President signs it. A veto can be overridden by two-thirds of both.',
+    body: 'The House passes it, the Senate passes the same text, and the President signs it or lets it become law without signing. A veto can be overridden by two-thirds of both.',
     term: 'enacted',
     image: '/gov/primer-law.jpg',
     alt: 'President Lyndon Johnson signing the Civil Rights Act in 1964',
