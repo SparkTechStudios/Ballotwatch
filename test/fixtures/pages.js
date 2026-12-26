@@ -70,7 +70,6 @@ export const bill = {
   legislative_stage: 'enacted',
   sponsor: null,
   crs_summary: null,
-  summary: null,
   oneLiner: null,
   explanationDiscarded: true,
   source_url: 'https://www.congress.gov/bill/119th-congress/house-bill/1',

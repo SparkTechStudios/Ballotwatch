@@ -1,7 +1,7 @@
 {
   "name": "political-voting-tracker",
   "private": true,
-  "version": "0.16.3",
+  "version": "0.16.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,7 +18,6 @@
     "etl:dry-run": "npx tsx etl/run.ts --dry-run",
     "agents:report": "node scripts/agent-report.mjs",
     "traffic": "node scripts/traffic-report.mjs",
-    "etl:enrich": "npx tsx etl/run.ts --enrich-only",
     "etl:verbose": "npx tsx etl/run.ts --verbose",
     "alerts:run": "tsx etl/runBillAlerts.ts",
     "etl:backfill-sponsors": "npx tsx etl/backfillSponsorAndRoutings.ts --phase a",

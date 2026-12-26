@@ -3,19 +3,18 @@
  * ETL Pipeline Runner
  *
  * Main entry point for the vote tracking ETL pipeline.
- * Orchestrates the Extract → Transform → Load → Enrich workflow.
+ * Orchestrates the Extract → Transform → Load workflow.
  *
  * Usage:
  *   npx ts-node etl/run.ts                    # Run full pipeline
  *   npx ts-node etl/run.ts --dry-run          # Preview without writing to DB
- *   npx ts-node etl/run.ts --enrich-only      # Only run AI enrichment
  *   npx ts-node etl/run.ts --days 30          # Fetch last 30 days of votes
  *
  * Environment Variables:
  *   CONGRESS_API_KEY         - Required: Congress.gov API key
  *   SUPABASE_URL             - Required: Supabase project URL
  *   SUPABASE_SERVICE_ROLE_KEY - Required: Supabase service role key
- *   OPENAI_API_KEY           - Optional: For AI bill summaries (or ANTHROPIC_API_KEY)
+ *   OPENAI_API_KEY           - Optional: For the explanations written from a bill's text
  *   ETL_DAYS_BACK            - Optional: Days of history to fetch (default: 7)
  *   ETL_MAX_VOTES            - Optional: Max votes per run (default: 100)
  *   ETL_DRY_RUN              - Optional: Set to 'true' for dry run mode
@@ -31,7 +30,6 @@ import { extractRecentVotes, type VoteExtractReport } from './extractHouseVotes.
 import { extractIntroducedBills } from './extractIntroducedBills.js';
 import { transformVoteData, validateTransformedData, getTransformStats } from './transform.js';
 import { loadToSupabase, checkTablesExist, getExistingCounts, mergeIntroducedBill } from './load.js';
-import { enrichBillsWithSummaries } from './enrichBillsWithAI.js';
 import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
@@ -44,22 +42,22 @@ import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 interface CLIOptions {
   dryRun: boolean;
-  enrichOnly: boolean;
   backfillExplanations: boolean;
-  skipEnrich: boolean;
   skipPrewarm: boolean;
   days: number;
   verbose: boolean;
 }
 
-function parseArgs(): CLIOptions {
-  const args = process.argv.slice(2);
+const OPTIONS = ['--dry-run', '--backfill-explanations', '--skip-prewarm', '--verbose', '-v', '--days'];
+
+export function parseArgs(args = process.argv.slice(2)): CLIOptions {
+  // A command from an old note, such as --enrich-only, must not start the whole import.
+  const unknown = args.find((a) => a.startsWith('-') && !OPTIONS.includes(a));
+  if (unknown) throw new Error(`"${unknown}" is not an option of the import (${OPTIONS.join(', ')}). Nothing was started.`);
 
   const options: CLIOptions = {
     dryRun: args.includes('--dry-run'),
-    enrichOnly: args.includes('--enrich-only'),
     backfillExplanations: args.includes('--backfill-explanations'),
-    skipEnrich: args.includes('--skip-enrich'),
     skipPrewarm: args.includes('--skip-prewarm'),
     days: 7,
     verbose: args.includes('--verbose') || args.includes('-v'),
@@ -207,17 +205,6 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     // Log existing counts
     const existingCounts = await getExistingCounts(config);
     logger.info('Existing records in database', existingCounts);
-
-    // Run enrichment only if requested
-    if (options.enrichOnly) {
-      logger.info('Running AI enrichment only...');
-      const enrichResult = await enrichBillsWithSummaries(config);
-      logger.info('Enrichment complete', enrichResult);
-      result.success = enrichResult.errors.length === 0;
-      result.errors = enrichResult.errors;
-      result.endTime = new Date();
-      return result;
-    }
 
     // Run long-form explanation backfill only (skips extract/transform/load).
     // Used by the etl-backfill-explanations.yml workflow to drain the
@@ -477,21 +464,6 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     }
 
     // ===========================================
-    // ENRICH PHASE (Optional - AI summaries)
-    // ===========================================
-    if (!options.skipEnrich) {
-      logger.info('=== ENRICH PHASE ===');
-      const enrichResult = await enrichBillsWithSummaries(config, undefined, jobDeadline);
-      logger.info('Enrichment complete', enrichResult);
-
-      if (enrichResult.errors.length > 0) {
-        result.errors.push(...enrichResult.errors.slice(0, 5));
-      }
-    } else {
-      logger.info('Skipping AI enrichment (--skip-enrich flag)');
-    }
-
-    // ===========================================
     // PRE-WARM PHASE (Long-form bill_explanations)
     // ===========================================
     // Last on purpose: it is the only open-ended phase, so it should absorb
@@ -570,8 +542,6 @@ async function main(): Promise<void> {
 
   logger.info('Starting ETL pipeline...', {
     dryRun: options.dryRun,
-    enrichOnly: options.enrichOnly,
-    skipEnrich: options.skipEnrich,
     skipPrewarm: options.skipPrewarm,
     days: options.days,
     verbose: options.verbose,
@@ -579,8 +549,8 @@ async function main(): Promise<void> {
 
   // The daily run ends itself shortly after its deadline (see
   // WATCHDOG_GRACE_MINUTES), so GitHub never cancels it mid-write. The
-  // AI-only and explanation-backfill modes are long by design and have none.
-  if (!options.enrichOnly && !options.backfillExplanations && timeLimitsOn()) {
+  // explanation backfill is long by design and has none.
+  if (!options.backfillExplanations && timeLimitsOn()) {
     const limitMinutes = minutesFromEnv('ETL_JOB_BUDGET_MINUTES', 50) + WATCHDOG_GRACE_MINUTES;
     setTimeout(() => {
       console.error(`\n✗ ETL pipeline still running ${limitMinutes} minutes in; stopping it before the workflow limit`);

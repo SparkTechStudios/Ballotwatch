@@ -17,7 +17,7 @@ describe('indexGate', () => {
   })
 
   it('discards an explanation cached under a different title (the H.R. 1 bug)', () => {
-    const bill = { title: 'An act to provide for reconciliation pursuant to title II of H. Con. Res. 14.', crs_summary: null, summary: null }
+    const bill = { title: 'An act to provide for reconciliation pursuant to title II of H. Con. Res. 14.', crs_summary: null }
     expect(explanationMatchesBill({ explanationTitle: 'For the People Act of 2025', oneLiner: 'The For the People Act of 2025 is a piece of legislation' }, bill)).toBe(false)
     expect(explanationMatchesBill({ explanationTitle: bill.title, oneLiner: 'This Act provides for reconciliation.' }, bill)).toBe(true)
   })

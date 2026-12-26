@@ -151,7 +151,7 @@ describe('pages loaders', () => {
   it('discards a cached explanation written for a different title and keeps one that matches', async () => {
     const billRow = {
       id: '119-hr-1', title: 'An act to provide for reconciliation pursuant to title II of H. Con. Res. 14.',
-      introduced_at: '2025-07-04', summary: null, crs_summary: null, policy_area: null,
+      introduced_at: '2025-07-04', crs_summary: null, policy_area: null,
       source_url: 'https://www.congress.gov/bill/119th-congress/house-bill/1',
       sponsor_bioguide_id: 'A000375', sponsor_name: 'Jodey Arrington', sponsor_party: 'R', sponsor_state: 'TX',
       legislative_stage: 'enacted', updated_at: '2026-09-01',
@@ -161,7 +161,7 @@ describe('pages loaders', () => {
       { id: 'house-119-1-190', question: 'On Passage', voted_at: '2025-07-03' },
       { id: 'senate-119-1-262', question: 'On Passage', voted_at: '2025-07-01' },
     ] }
-    db.responses.bill_explanations = { data: { paragraphs: ['The For the People Act of 2025 is a piece of legislation aimed at expanding voting access.'], bill_title: 'For the People Act of 2025' } }
+    db.responses.bill_explanations = { data: { explanation: 'The For the People Act of 2025 is a piece of legislation aimed at expanding voting access.', bill_title: 'For the People Act of 2025', source_kind: 'bill-text' } }
     db.responses.roll_call_stats = { data: [
       { roll_call_id: 'house-119-1-190', dem_yea: 0, dem_nay: 212, rep_yea: 218, rep_nay: 2, ind_yea: 0, ind_nay: 0 },
       { roll_call_id: 'senate-119-1-262', dem_yea: 0, dem_nay: 47, rep_yea: 60, rep_nay: 3, ind_yea: 0, ind_nay: 0 },   // 110 in a 100-seat chamber: corrupt
@@ -172,7 +172,7 @@ describe('pages loaders', () => {
     expect(bill).toMatchObject({ kind: 'bill', id: '119-hr-1', label: 'H.R. 1', congress: '119', billType: 'hr', number: '1' })
     expect(bill.oneLiner).toBeNull()
     expect(bill.explanationDiscarded).toBe(true)
-    expect(bill.summary).toBeNull()
+    expect(bill.explanation).toBeNull()
     expect(bill.indexable).toBe(true)          // a recorded vote is enough
     expect(bill.sponsor).toEqual({ id: 'A000375', name: 'Jodey Arrington', party: 'R', state: 'TX' })
     expect(bill.rollCalls[0]).toEqual({ id: 'house-119-1-190', chamber: 'House', question: 'On Passage', voted_at: '2025-07-03', tally: { yea: 218, nay: 214 }, result: 'Passed', resultKind: 'passed' })
@@ -184,12 +184,12 @@ describe('pages loaders', () => {
     reset()
     db.responses.bills = { data: { ...billRow, crs_summary: 'Provides for reconciliation.' } }
     db.responses.roll_calls = { data: [] }
-    db.responses.bill_explanations = { data: { paragraphs: ['This Act provides for budget reconciliation.', 'It changes taxes.'], key_points: ['Cuts taxes'], bill_title: billRow.title, source_kind: 'bill-text', source_label: 'Enrolled Bill', source_date: null, source_url: 'https://www.congress.gov/119/bills/hr1/BILLS-119hr1enr.htm' } }
+    db.responses.bill_explanations = { data: { explanation: 'This Act provides for budget reconciliation.', paragraphs: ['This Act provides for budget reconciliation.', 'It changes taxes.'], key_points: ['Cuts taxes'], bill_title: billRow.title, source_kind: 'bill-text', source_label: 'Enrolled Bill', source_date: null, source_url: 'https://www.congress.gov/119/bills/hr1/BILLS-119hr1enr.htm' } }
     const kept = await getBillPage('119-hr-1')
     expect(kept.oneLiner).toBe('This Act provides for budget reconciliation.')
     expect(kept.explanation).toEqual({ summary: 'This Act provides for budget reconciliation.', paragraphs: ['It changes taxes.'], keyPoints: ['Cuts taxes'], source: { kind: 'bill-text', label: 'Enrolled Bill', date: null, url: 'https://www.congress.gov/119/bills/hr1/BILLS-119hr1enr.htm' } })
     expect(kept.explanationDiscarded).toBe(false)
-    expect(kept.summary).toBe('Provides for reconciliation.')
+    expect(kept.crs_summary).toBe('Provides for reconciliation.')
     expect(kept.rollCalls).toEqual([])
     expect(kept.indexable).toBe(true)          // a summary alone is enough
     expect(db.tables()).not.toContain('roll_call_stats')

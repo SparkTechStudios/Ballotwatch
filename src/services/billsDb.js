@@ -57,7 +57,6 @@ function mapRow(row) {
     title: row.title,
     introducedDate: row.introduced_at,
     policyArea: row.policy_area ? { name: row.policy_area } : null,
-    summary: row.summary,
     sourceUrl: row.source_url,
     sponsors: sponsor ? [sponsor] : [],
     legislative_stage: row.legislative_stage || null,
@@ -100,7 +99,7 @@ export async function searchBillsInDb({
   offset = 0,
 }) {
   const baseSelect =
-    'id, title, introduced_at, policy_area, summary, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage'
+    'id, title, introduced_at, policy_area, source_url, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage'
 
   let q
   if (cosponsorBioguideId) {

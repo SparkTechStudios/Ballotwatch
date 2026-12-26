@@ -49,7 +49,6 @@ vi.mock('../../etl/load.js', async (importOriginal) => ({
 }))
 vi.mock('../../etl/memberTerms.js', () => ({ syncMemberTerms: async () => null }))
 vi.mock('../../etl/fetchCRS.js', () => ({ fetchCRSSummaries: async () => ({ errors: [] }) }))
-vi.mock('../../etl/enrichBillsWithAI.js', () => ({ enrichBillsWithSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/computeStats.js', () => ({ computeMemberStats: async () => ({ membersProcessed: 0, errors: [] }) }))
 vi.mock('../../etl/preWarmBillExplanations.js', () => ({ preWarmBillExplanations: async () => ({ scanned: 0, errors: [] }) }))
 vi.mock('@supabase/supabase-js', () => ({
@@ -92,9 +91,7 @@ const introduced = (id, title) => ({
 
 const options = {
   dryRun: false,
-  enrichOnly: false,
   backfillExplanations: false,
-  skipEnrich: true,
   skipPrewarm: true,
   days: 7,
   verbose: false,

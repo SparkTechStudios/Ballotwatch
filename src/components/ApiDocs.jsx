@@ -69,7 +69,9 @@ const ENDPOINTS = [
       "bill": {
         "id": "119-hr-1234",
         "title": "Affordable Insulin Act",
-        "crs_summary": "...",
+        "crs_summary": null,
+        "summary": "This bill would ...",
+        "summary_source": "ai-bill-text",
         "policy_area": "Health"
       }
     }
@@ -101,7 +103,7 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/bills',
-    description: 'List bills with filters for policy area, date range, and keyword search.',
+    description: 'List bills with filters for policy area, date range, and keyword search. A bill’s summary is the official one, or one sentence AI wrote from the bill’s text. summary_source says which.',
     params: [
       { name: 'policy_area', type: 'string', description: 'Filter by policy area (e.g., Health, Defense)' },
       { name: 'search', type: 'string', description: 'Keyword search in bill titles' },
@@ -115,14 +117,25 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/bills/:id',
-    description: 'Get a single bill with full details, CRS summary, AI summary, and related articles.',
+    description: 'Get a single bill with full details, its summary, and related articles. summary_source is "crs" for the official summary. Every value that starts with "ai-" was written by AI.',
     params: [],
     example: '/api/v1/bills/119-hr-1234',
+    response: `{
+  "data": {
+    "id": "119-hr-1234",
+    "title": "Affordable Insulin Act",
+    "crs_summary": null,
+    "summary": "This bill would ...",
+    "summary_source": "ai-bill-text",
+    "policy_area": "Health",
+    "articles": []
+  }
+}`,
   },
   {
     method: 'GET',
     path: '/api/v1/votes',
-    description: 'List roll call votes with enriched member and bill data.',
+    description: 'List roll call votes with enriched member and bill data. bill_summary_source says who wrote bill_summary.',
     params: [
       { name: 'chamber', type: 'string', description: '"house" or "senate"' },
       { name: 'date_from', type: 'date', description: 'Filter by vote date' },

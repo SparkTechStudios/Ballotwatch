@@ -43,7 +43,7 @@ export function explanationMatchesBill({ explanationTitle, oneLiner }, bill) {
   // when there is no stored title to compare.
   const act = extractActName(oneLiner)
   if (!act) return true
-  const haystack = norm([bill.title, bill.crs_summary, bill.summary, bill.canonical_summary].filter(Boolean).join(' \n '))
+  const haystack = norm([bill.title, bill.crs_summary, bill.canonical_summary].filter(Boolean).join(' \n '))
   return haystack.includes(norm(act))
 }
 
