@@ -66,7 +66,7 @@ const keyOf = (table: Table, row: Row) => KEYS[table].map((column) => row[column
 // =============================================================================
 
 export type Stored = Record<Table, Map<string, Row>> & {
-  /** When Congress last changed its record of each bill, in the record that our rows come from. */
+  /** When Congress last changed its record of each bill, in the record that our rows come from (rememberDates). */
   dates: Map<string, number>;
 };
 
@@ -95,7 +95,7 @@ async function readTable(db: SupabaseClient, table: Table, congress: number): Pr
 
 const datesKey = (congress: number) => `bill_dates_${congress}`;
 
-async function readDates(db: SupabaseClient, congress: number): Promise<Map<string, number>> {
+export async function readDates(db: SupabaseClient, congress: number): Promise<Map<string, number>> {
   return retry(async () => {
     const { data, error } = await db.from('etl_metadata').select('value').eq('key', datesKey(congress)).maybeSingle();
     if (error) throw new Error(`etl_metadata: ${error.message}`);
@@ -112,14 +112,19 @@ async function writeDates(db: SupabaseClient, congress: number, dates: ReadonlyM
 }
 
 /**
- * Remembers how new the records are whose rows are about to be written. Before the
- * rows, because a run can break off: then the same records are read again, and an
- * older one never takes the place of the rows that got there.
+ * Remembers how new the records are that our rows come from: before the rows are
+ * written with `part`, and without it once all of them are there. Half a millisecond
+ * less stands for a part, because a run can break off and a list can fail: the same
+ * record is then still new to us, and an older one never takes the place of the rows
+ * that got there. A whole record settles what a part left open.
  */
-export async function rememberDates(db: SupabaseClient, congress: number, dates: ReadonlyMap<string, number>): Promise<void> {
+export async function rememberDates(db: SupabaseClient, congress: number, dates: ReadonlyMap<string, number>, { part = false } = {}): Promise<void> {
   if (!dates.size || congress < FIRST_CONGRESS) return;
   const known = await readDates(db, congress);
-  for (const [id, date] of dates) known.set(id, Math.max(date, known.get(id) ?? 0));
+  for (const [id, date] of dates) {
+    const before = known.get(id) ?? 0;
+    known.set(id, part ? Math.max(date - 0.5, before) : Number.isInteger(before) ? Math.max(date, before) : date);
+  }
   await writeDates(db, congress, known);
 }
 
@@ -347,13 +352,19 @@ function unknownCodes(plan: Plan): Row[] {
 export async function writePlan(db: SupabaseClient, plan: Plan): Promise<void> {
   const outside = TABLES.flatMap((table) => plan.changes[table].map(({ row }) => row[KEYS[table][0]]!)).find((id) => !id.startsWith(`${plan.congress}-`));
   if (outside) throw new Error(`nothing written: ${outside} is not a bill of Congress ${plan.congress}`);
-  await rememberDates(db, plan.congress, plan.dates);
+  await rememberDates(db, plan.congress, plan.dates, { part: true });
   const codes = unknownCodes(plan);
   if (codes.length) {
     const { error } = await db.from('unknown_committee_codes').upsert(codes, { onConflict: 'committee_code,subcommittee_code', ignoreDuplicates: true });
     if (error) throw new Error(`unknown_committee_codes: ${error.message}`);
   }
   for (const table of TABLES) await save(db, table, plan.changes[table].map((c) => c.row));
+  try {
+    await rememberDates(db, plan.congress, plan.dates);
+  } catch (error) {
+    // Everything is written. The next run only compares these bills once more.
+    logger.warn(`Bill files: ${(error as Error).message}`);
+  }
 }
 
 const some = (names: string[], most = 5) => `${names.slice(0, most).join(', ')}${names.length > most ? `, and ${names.length - most} more` : ''}`;

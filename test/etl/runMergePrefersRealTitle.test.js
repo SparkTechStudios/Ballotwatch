@@ -49,7 +49,7 @@ vi.mock('../../etl/load.js', async (importOriginal) => ({
   },
 }))
 vi.mock('../../etl/memberTerms.js', () => ({ syncMemberTerms: async () => null }))
-vi.mock('../../etl/billFacts.js', () => ({ isNewCongress: () => false, syncBillFacts: async () => new Set(), rememberDates: async () => {} }))
+vi.mock('../../etl/billFacts.js', () => ({ isNewCongress: () => false, syncBillFacts: async () => new Set(), readDates: async () => new Map(), rememberDates: async () => {} }))
 vi.mock('../../etl/fetchCRS.js', () => ({ fetchCRSSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/computeStats.js', () => ({ computeMemberStats: async () => ({ membersProcessed: 0, errors: [] }) }))
 vi.mock('../../etl/preWarmBillExplanations.js', () => ({ preWarmBillExplanations: async () => ({ scanned: 0, errors: [] }) }))

@@ -179,7 +179,7 @@ describe('the first fill', () => {
   // It is known by the new rows, so a run that broke off after them would never name it.
   it('writes down the subcommittees our glossary does not know, once, before their rows', async () => {
     await fill()
-    expect(writes().map((w) => w.table)).toEqual(['etl_metadata', 'unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings'])
+    expect(writes().map((w) => w.table)).toEqual(['etl_metadata', 'unknown_committee_codes', 'bills', 'bill_cosponsors', 'bill_committee_routings', 'etl_metadata'])
     await fill(files({ hr: [numbered(bill('committees'), 4000)] }))
     expect(await query(pg, 'SELECT committee_code, subcommittee_code, occurrence_count FROM unknown_committee_codes ORDER BY 1')).toEqual([
       { committee_code: 'HSII00', subcommittee_code: 'HSII10', occurrence_count: 1 },
@@ -319,10 +319,30 @@ describe('a night', () => {
     await expect(night(files({ hr: [bill('committees')], sres: [newer] }))).rejects.toThrow('bill_committee_routings: ')
     const half = await cosponsorsOf('119-sres-499')
     expect(half).toContainEqual(['C001047', '2026-07-29', null])
+    // Half a millisecond early, because not all of it is there.
+    const recorded = Date.parse('2026-08-17T21:25:40Z')
+    expect((await datesOf())['119-sres-499']).toBe(recorded - 0.5)
     await pg.exec('ALTER TABLE bill_committee_routings DROP CONSTRAINT broken')
     await night(files({ hr: [bill('committees')], sres: [older] }))
     expect(await cosponsorsOf('119-sres-499')).toEqual(half)
     expect(await committeesOf('119-hr-3924')).toHaveLength(6)
+    expect([...await night(files({ sres: [newer] }))]).toEqual(['119-sres-499'])
+    expect((await datesOf())['119-sres-499']).toBe(recorded)
+  })
+
+  it('says only that it read a bill in part when the dates cannot be saved at the end', async () => {
+    const { plan } = await look()
+    const { from } = db
+    let saved = 0
+    const failing = vi.spyOn(db, 'from').mockImplementation((table: string) => {
+      const real = from.call(db, table) as any
+      return table === 'etl_metadata' ? { select: real.select.bind(real), upsert: (...args: any[]) => (saved++ ? Promise.resolve({ error: { message: 'down' } }) : real.upsert(...args)) } as any : real
+    })
+    await writePlan(db, plan)
+    failing.mockRestore()
+    expect(vi.mocked(logger.warn).mock.calls.flat().join()).toContain('Bill files: etl_metadata: down')
+    expect(leftToDo((await look()).plan, await readStored(db, 119))).toBe(0)
+    expect((await datesOf())['119-sres-499'] % 1).toBe(0.5)
   })
 
   it('writes nothing when it cannot remember how new the records are', async () => {
@@ -339,6 +359,12 @@ describe('a night', () => {
     // An older date never takes the place of a newer one.
     await rememberDates(db, 119, new Map([['119-hr-3625', 5], ['119-hr-1', 7]]))
     expect(await datesOf()).toEqual({ '119-hr-3625': Date.parse('2026-12-24T12:00:00Z'), '119-hr-1': 7 })
+    // Read in part: the list had a later day, that of the text. The whole record says when it was.
+    await rememberDates(db, 119, new Map([['119-hr-2', 20]]), { part: true })
+    await rememberDates(db, 119, new Map([['119-hr-2', 12]]), { part: true })
+    expect((await datesOf())['119-hr-2']).toBe(19.5)
+    await rememberDates(db, 119, new Map([['119-hr-2', 12]]))
+    expect((await datesOf())['119-hr-2']).toBe(12)
     // Of the Congresses before, nobody keeps these facts.
     await rememberDates(db, 118, new Map([['118-hr-3625', 7]]))
     expect(await datesOf(118)).toEqual({})
