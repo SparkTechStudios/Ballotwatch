@@ -40,31 +40,30 @@ describe('where a bill stands, by its official steps', () => {
     const vetoed = [step('Vetoed by President.', '31000'), step('Presented to President.', '28000'), senate, house]
     expect(standing('hr', [step('The Chair directed the Clerk to notify the Senate of the action of the House.'), ...vetoed], { isEnrolled: true })).toEqual(says('vetoed'))
     expect(standing('hr', vetoed.slice(1), { isEnrolled: true })).toEqual(says('both', 'President'))
-    expect(standing('hr', vetoed.slice(1), { isEnrolled: true, lastAction: 'Vetoed by President.', countInBill: 9 })).toEqual(says('vetoed'))
   })
 
-  it('names nobody when a step can be missing, or when the Congress is over', () => {
-    expect(standing('hr', [], { countInBill: 9, lastAction: 'Presented to President.' })).toEqual(says('both'))
-    expect(standing('hr', [senate, house], { count: 9, countInBill: 9, isEnrolled: true })).toEqual(says('both'))
-    // The last action is there, and its step is still to come.
-    expect(standing('hr', [house], { lastAction: 'Message on Senate action sent to the House.' })).toEqual(says('passedHouse'))
+  it('names nobody when the Congress is over, or when the steps do not show both votes', () => {
     expect(standing('hr', [house], { isOver: true })).toEqual(says('passedHouse')) // H.R. 2 of the 118th Congress
     // The record had this step at H.R. 2280 for some days, by mistake. The bill never left its committee.
-    expect(standing('hr', [step('Presented to President.', '28000'), step('Referred to the Committee on Science, Space, and Technology.', 'H11100')])).toEqual(says('both'))
+    const [presented, referred] = [step('Presented to President.', '28000'), step('Referred to the Committee on Science, Space, and Technology.', 'H11100')]
+    expect(standing('hr', [presented, referred])).toEqual(says('both'))
   })
 
-  // Real bills, with one of the two answers from days before.
-  it('goes by the newer answer when the bill and its steps are not of the same moment', () => {
+  // Real bills. The page asks for the bill and for its steps, and one answer can be missing, cut off or from days before.
+  it.each([
+    ['all steps are missing', [], { lastAction: 'Presented to President.', countInBill: 9 }, 'both'],
+    ['some are missing', [senate, house], { count: 9, countInBill: 9 }, 'passedSenate'],
     // S. 4668: these words stand at October 5 and at December 21. The House passed it, and the Senate agreed, between them.
-    const message = step('Message on Senate action sent to the House.')
-    expect(standing('s', [message, senate], { countInBill: 9 })).toEqual(says('passedSenate'))
-    // H.R. 706: the House passed it a day after somebody had asked for a quorum.
-    const objected = step('At the conclusion of debate, the chair put the question on the motion to suspend the rules. Mr. Green (TN) objected to the vote on the grounds that a quorum was not present. Further proceedings on the motion were postponed.', 'H37210')
-    expect(standing('hr', [house, objected], { lastAction: objected.text, countInBill: 1 })).toEqual(says('passedHouse'))
-    expect(standing('hr', [objected])).toEqual(says('progress'))
-    // H. Res. 580 failed on July 15 and passed on July 16. Not all of its steps came.
-    const passed = step('Passed/agreed to in House: On agreeing to the resolution Agreed to by recorded vote: 217 - 212 (Roll no. 198).', '8000')
-    expect(standing('hres', [passed], { lastAction: 'Failed of passage/not agreed to in House On agreeing to the resolution Failed by recorded vote: 196 - 223 (Roll no. 195).', countInBill: 9, count: 16 })).toEqual(says('passedHouse'))
+    ['the steps are older', [step('Message on Senate action sent to the House.'), senate], { countInBill: 9 }, 'progress'],
+    // H. Res. 580 failed on July 15 and passed on July 16.
+    ['the bill is older', [house, step('Failed of passage/not agreed to in House', '9000')], { lastAction: 'Failed of passage/not agreed to in House', countInBill: 1 }, 'progress'],
+    // H.R. 7640 is on the calendar.
+    ['the bill is older', [step('Placed on the Union Calendar, Calendar No. 465.')], { lastAction: 'Ordered to be Reported (Amended) by the Yeas and Nays: 22 - 11.', count: 8, countInBill: 5 }, 'progress'],
+    // H.R. 2280, after Congress had taken back the wrong step.
+    ['a step was taken back', [step('Presented to President.'), step('Referred to the Committee on Science, Space, and Technology.')], { lastAction: 'Referred to the Committee on Science, Space, and Technology.', countInBill: 1 }, 'committee'],
+    ['the last action has no step yet', [house], { lastAction: 'Message on Senate action sent to the House.' }, 'progress'],
+  ])('goes by the last action alone when %s', (_, actions, given, status) => {
+    expect(standing('hr', actions, { isEnrolled: true, ...given })).toEqual(says(status))
   })
 
   it('says no more than that a report was filed, until it knows the steps before', () => {
@@ -80,7 +79,6 @@ describe('where a bill stands, by its official steps', () => {
     // S. 1555 is on the calendar, and its committee held another hearing. S. Res. 65 was written by one and sent to another.
     expect(standing('s', [step('Committee on Small Business and Entrepreneurship. Hearings held.'), reported, referred])).toEqual(says('progress'))
     expect(standing('sres', [referred, reported])).toEqual(says('committee'))
-    expect(standing('sres', [reported], { lastAction: referred.text, countInBill: 9 })).toEqual(says('committee'))
     // One committee has reported H.R. 3168, and in July another one ordered it to be reported.
     const ordered = step('Ordered to be Reported in the Nature of a Substitute (Amended) by Voice Vote.')
     expect(standing('hr', [ordered, reported, ordered, referred])).toEqual(says('committee'))

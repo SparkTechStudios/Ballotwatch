@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- A bill's page says where the bill stands by all its official steps, with the same rules as the iPhone app (`shared/billStanding.ts`). It went by the last action alone. So 822 bills that one chamber has passed no longer say "In committee" or "In progress" while the other one has them, 686 resolutions say that their chamber passed them, and H.R. 131 and H.R. 504 say "Vetoed by the President".
+- A bill's page says where the bill stands by all its official steps, with the same rules as the iPhone app (`shared/billStanding.ts`). It went by the last action alone, and still does when a step is missing or one of Congress.gov's two answers is older. So 822 bills that one chamber has passed no longer say "In committee" or "In progress" while the other one has them, 686 resolutions say that their chamber passed them, and H.R. 131 and H.R. 504 say "Vetoed by the President".
 - "Awaiting Senate", "awaiting House" and "awaiting President" are only said of somebody who has not voted yet, or has to vote again on what the other chamber changed, only when all steps have arrived, and only until the Congress of the bill is over.
 
 ### Fixed
