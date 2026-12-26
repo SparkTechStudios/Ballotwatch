@@ -93,7 +93,12 @@ function billChamber(bill) {
   return 'unknown'
 }
 
+// The live list moves while its parts are read, so a bill can come twice.
 const billKey = (bill) => `${bill.congress}-${String(bill.type).toLowerCase()}-${bill.number}`
+const onlyOnce = (bills) => {
+  const seen = new Set()
+  return bills.filter((bill) => !seen.has(billKey(bill)) && seen.add(billKey(bill)))
+}
 
 function BillsPage() {
   const navigate = useNavigate()
@@ -102,6 +107,7 @@ function BillsPage() {
   const [trendingBills, setTrendingBills] = useState([])
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
+  const [searchTry, setSearchTry] = useState(0) // "Try again" after a search that failed
   const [error, setError] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [defaultCongress, setDefaultCongress] = useState(null)
@@ -202,7 +208,7 @@ function BillsPage() {
       }
     }, 300)
     return () => clearTimeout(handle)
-  }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching])
+  }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching, searchTry])
 
   // A new list, or the next part of the one on the screen.
   const fetchBills = async (reset = false) => {
@@ -270,15 +276,11 @@ function BillsPage() {
 
       setListFromDb(useDb)
       if (reset) {
-        setBills(newBills)
+        setBills(onlyOnce(newBills))
         setFound(false)
         setShown(LIMIT)
       } else {
-        // The live list moves while it is read: a bill can come a second time.
-        setBills((prev) => {
-          const have = new Set(prev.map(billKey))
-          return [...prev, ...newBills.filter((bill) => !have.has(billKey(bill)))]
-        })
+        setBills((prev) => onlyOnce([...prev, ...newBills]))
       }
 
       setHasMore(newBills.length === wanted)
@@ -356,6 +358,12 @@ function BillsPage() {
     if (list === listAsked.current) setShown((n) => Math.min(n, displayedBills.length) + LIMIT)
   }
 
+  const tryAgain = () => {
+    if (!isSearching) { fetchBills(true); return }
+    setError(null)
+    setSearchTry((n) => n + 1)
+  }
+
   const resetAll = () => {
     setSearchTerm('')
     setCongressFilter(null)
@@ -380,7 +388,7 @@ function BillsPage() {
     return (
       <div className="bills-page-error">
         <div className="error-message">{error}</div>
-        <button className="retry-button btn-primary" onClick={() => fetchBills(true)}>Try again</button>
+        <button className="retry-button btn-primary" onClick={tryAgain}>Try again</button>
       </div>
     )
   }
@@ -552,10 +560,10 @@ function BillsPage() {
           <div className="results-bar">
             <div className="results-count">
               Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
-              {searchTerm && <span className="results-filter"> matching "{searchTerm}"</span>}
+              {searchTerm && !searching && <span className="results-filter"> matching "{searchTerm}"</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
               {cosponsorFilter && <span className="results-filter"> cosponsored by <b>{cosponsorFilter.name}</b></span>}
-              {searching && <span className="results-filter"> · searching...</span>}
+              {searching && <span className="results-filter"> · searching{searchTerm && ` for "${searchTerm}"`}...</span>}
             </div>
             <label className="results-sort">
               Sort
@@ -570,7 +578,8 @@ function BillsPage() {
 
           {displayedBills.length > 0 ? (
             <>
-              <div className="bill-list">
+              {/* Until the answer is here these are still the bills from before. */}
+              <div className="bill-list" aria-busy={searching}>
                 {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}

@@ -642,20 +642,22 @@ async function enrichBillsWithSponsorsFromDb(bills) {
 }
 
 const searchBillsInFlight = new Map()
-const billListsInFlight = new Map()
+const billLists = new Map()
 const PER_REQUEST = 250
 
 // The Bills page opens with the notable bills and its own list, which begin
-// with the same 250 bills. Whoever asks second gets the same answer.
+// with the same 250 bills. Whoever asks second gets the same answer, also when
+// that is a moment after the first has it.
+const SAME_ANSWER_MS = 30_000
 function getBillList(endpoint, { limit, offset = 0 }) {
   const key = `${endpoint} ${limit} ${offset}`
-  if (!billListsInFlight.has(key)) {
+  if (!billLists.has(key)) {
     const request = congressApi.get(endpoint, { params: { limit, offset, sort: LAST_UPDATED_FIRST } })
-    billListsInFlight.set(key, request)
-    const clear = () => billListsInFlight.delete(key)
-    request.then(clear, clear)
+    billLists.set(key, request)
+    const forget = () => billLists.delete(key)
+    request.then(() => setTimeout(forget, SAME_ANSWER_MS), forget)
   }
-  return billListsInFlight.get(key)
+  return billLists.get(key)
 }
 
 async function fetchBillsSearch(options = {}) {

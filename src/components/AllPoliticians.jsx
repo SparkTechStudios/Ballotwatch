@@ -6,8 +6,9 @@ import SEO from './SEO'
 import { getAllCurrentMembers } from '../services/congress'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { filterMembersByName } from '../utils/searchFilter'
-import { getLeadershipTitle, isLeadership } from '../data/leadership'
+import { getLeadershipTitle, hasLeadership, isLeadership } from '../data/leadership'
 import { toStateAbbr, toStateName } from '../utils/states'
+import { useTermStarted } from '../utils/useTermStarted'
 import { getRosterComposition, isNonVotingDelegate } from '../utils/congressRoster'
 import '../styles/AllPoliticians.css'
 import Term from './Term'
@@ -129,6 +130,7 @@ function AllPoliticians() {
   const [stateFilter, setStateFilter] = useState('all')
   const [chip, setChip] = useState('all') // all | leadership | house | senate
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const termStarted = useTermStarted() // the leaders change with the Congress, also on a page left open
 
   useEffect(() => {
     const fetchMembers = async () => {
@@ -181,7 +183,7 @@ function AllPoliticians() {
 
     filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
     return filtered
-  }, [allMembers, searchTerm, chamberFilter, partyFilter, stateFilter, chip])
+  }, [allMembers, searchTerm, chamberFilter, partyFilter, stateFilter, chip, termStarted])
 
   // Reset paging whenever the result set changes.
   useEffect(() => { setVisibleCount(PAGE_SIZE) }, [searchTerm, chamberFilter, partyFilter, stateFilter, chip])
@@ -213,7 +215,7 @@ function AllPoliticians() {
 
   const CHIPS = [
     { key: 'all', label: 'All' },
-    { key: 'leadership', label: 'Leadership' },
+    ...(hasLeadership() ? [{ key: 'leadership', label: 'Leadership' }] : []),
     { key: 'house', label: 'House' },
     { key: 'senate', label: 'Senate' },
   ]

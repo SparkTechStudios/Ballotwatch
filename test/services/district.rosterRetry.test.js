@@ -7,6 +7,9 @@ vi.mock('axios', () => ({
 
 import { getHouseRepForDistrict, getSenatorsForState } from '../../src/services/district'
 
+// In the first days of a Congress the lookup may ask for the old one too. The date stands still before them.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
+
 describe('Congress.gov roster cache', () => {
   it('shares the first request and lets a lookup recover after that request fails', async () => {
     get.mockRejectedValueOnce(new Error('temporary upstream failure'))

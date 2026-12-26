@@ -273,4 +273,36 @@ describe('BillsPage when answers come late or not at all', () => {
     expect(new Set(titles()).size).toBe(503) // 500 came twice, because the list had moved
     expect(screen.queryByText(/did not answer/)).toBeNull()
   })
+
+  it('has a bill once that came in two parts of the first 500, with the newest action on top', async () => {
+    const acted = (bill, n) => ({ ...bill, latestAction: { actionDate: n === 250 ? '2026-12-24' : '2026-01-01', text: 'x' } })
+    services.searchBills.mockResolvedValueOnce({ bills: [...live(1, 250), ...live(250, 499)].map((b) => acted(b, b.number)) }).mockResolvedValueOnce({ bills: [] })
+    renderPage()
+    await screen.findByText('Live Bill 250')
+    expect(titles().filter((t) => t === 'Live Bill 250')).toHaveLength(1)
+    expect(document.querySelector('.results-count').textContent).toContain('of 499 loaded')
+    // 500 came, so there can be more.
+    expect(screen.getByText('Load more bills')).toBeInTheDocument()
+  })
+
+  it('searches again after a search that failed, and never calls the bills from before a match', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    services.searchBills.mockResolvedValue({ bills: live(1, 30) })
+    services.searchBillsInDb.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(dbPage(7, 1))
+    renderPage()
+    await screen.findByText('Live Bill 1')
+    search('water')
+    const count = () => document.querySelector('.results-count').textContent
+    expect(count()).toContain('searching for "water"')
+    expect(count()).not.toContain('matching')
+    expect(document.querySelector('.bill-list').getAttribute('aria-busy')).toBe('true')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    await screen.findByText('Database Bill 7')
+    expect(services.searchBillsInDb).toHaveBeenCalledTimes(2)
+    expect(services.searchBills).toHaveBeenCalledTimes(1)
+    expect(titles()).toEqual(['Database Bill 7'])
+    expect(count()).toContain('matching "water"')
+    expect(document.querySelector('.bill-list').getAttribute('aria-busy')).toBe('false')
+  })
 })
