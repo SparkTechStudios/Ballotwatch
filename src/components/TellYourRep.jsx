@@ -144,8 +144,6 @@ export default function TellYourRep({ context, members, offered = true }) {
   const resolve = async (address, { save }) => {
     const by = !save ? 'saved' : address.street ? 'address' : 'zip'
     setLookup({ status: 'loading' })
-    // Nobody from the place before stays selected, also when this lookup fails.
-    setFound([])
     setStatus('Finding your members of Congress…')
     try {
       const result = await findMembersForAddress(address)
@@ -234,7 +232,6 @@ export default function TellYourRep({ context, members, offered = true }) {
     e.preventDefault()
     const z = zip.trim()
     if (!/^\d{5}$/.test(z)) {
-      setFound([])
       setLookup({ status: 'error', message: 'Enter a 5-digit ZIP code.' })
       setStatus('Enter a 5-digit ZIP code.')
       zipRef.current?.focus()
