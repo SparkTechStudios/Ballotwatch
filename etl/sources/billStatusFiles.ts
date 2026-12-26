@@ -20,6 +20,8 @@ import { generateBillId, retry, type BillType } from '../utils.js';
 /** What the files say about one bill. Null where they say nothing. */
 export interface BillFacts {
   id: string;
+  /** The day of the last change the file knows of. */
+  updated: string | null;
   title: string;
   introduced_at: string | null;
   policy_area: string | null;
@@ -149,6 +151,7 @@ export function factsOf(xml: string, congress: number, type: BillType): BillFact
   // would keep the whole XML of its bill in memory.
   return structuredClone({
     id,
+    updated: day(value(bill, 'updateDate')),
     title,
     introduced_at: day(value(bill, 'introducedDate')),
     policy_area: value(bill, 'policyArea', 'name'),

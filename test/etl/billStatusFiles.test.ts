@@ -11,6 +11,7 @@ describe('one bill', () => {
   it('has its sponsor, cosponsors, committee and dates', () => {
     expect(factsOf(bill('ordinary'), 119, 'hr')).toEqual({
       id: '119-hr-3625',
+      updated: '2026-01-28',
       title: 'To prohibit the allocation of funds to the National Endowment for Democracy.',
       introduced_at: '2025-05-29',
       policy_area: 'International Affairs',
