@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
 - A whole address pasted into a ZIP code field is not taken for a ZIP code. The field kept the first five characters, which can be a house number. A pasted ZIP code with four more digits goes in as before.
 - An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
-- After a ZIP code was corrected, the street address form does not start with the city and the state of the old one.
+- After a ZIP code was corrected, the street address form does not start with the city, the state and the members of the old one.
 - On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
 
 ### Removed

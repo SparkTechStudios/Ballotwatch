@@ -151,8 +151,10 @@ export default function GuestRepresentativeLookup() {
         setRequest({ zip: value })
       }}
       onAddress={value => {
-        // The city and the state belong to the ZIP code that was looked up.
-        setForm(current => value && value !== current.zip ? { ...current, city: '', state: '', zip: value } : { ...current, zip: value })
+        // The city, the state and the people found belong to the ZIP code that was looked up.
+        const other = value && value !== form.zip
+        if (other) setResult(null)
+        setForm({ ...form, ...(other ? { city: '', state: '' } : {}), zip: value })
         setError('')
         setAddressMode(true)
       }}
