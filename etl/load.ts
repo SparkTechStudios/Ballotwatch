@@ -116,7 +116,7 @@ export async function loadToSupabase(
   result.errors.push(...rollCallResult.errors);
 
   logger.info(`Loading ${data.votes.length} votes...`);
-  const voteResult = await upsertVotes(supabase, data.votes);
+  const voteResult = await upsertVotes(supabase, data.votes, rollCallResult.failed);
   result.votesInserted = voteResult.count;
   result.errors.push(...voteResult.errors);
 
@@ -181,6 +181,11 @@ export async function loadToSupabase(
 interface LoadOperationResult {
   count: number;
   errors: string[];
+}
+
+interface RollCallResult extends LoadOperationResult {
+  /** The roll calls that were not saved. */
+  failed: Set<string>;
 }
 
 /**
@@ -419,8 +424,8 @@ async function upsertBills(
 async function upsertRollCalls(
   supabase: SupabaseClient,
   rollCalls: RollCall[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
+): Promise<RollCallResult> {
+  const result: RollCallResult = { count: 0, errors: [], failed: new Set() };
 
   if (rollCalls.length === 0) {
     return result;
@@ -429,6 +434,7 @@ async function upsertRollCalls(
   const batches = chunk(rollCalls, 100);
 
   for (const batch of batches) {
+    const failed = () => batch.forEach((r) => result.failed.add(r.id));
     try {
       // Build each upsert payload with only the columns we have data for.
       // Omitted keys preserve the existing value on conflict.
@@ -453,6 +459,7 @@ async function upsertRollCalls(
         .select();
 
       if (error) {
+        failed();
         if (error.code === '23503') {
           result.errors.push(`Roll calls FK error: ${error.message}`);
           logger.error('Roll calls foreign key error', error);
@@ -464,6 +471,7 @@ async function upsertRollCalls(
         result.count += data?.length || batch.length;
       }
     } catch (error) {
+      failed();
       const message = error instanceof Error ? error.message : String(error);
       result.errors.push(`Roll calls batch error: ${message}`);
       logger.error('Roll calls batch error', error);
@@ -626,7 +634,8 @@ async function ballotOnRecord(supabase: SupabaseClient, ballot: Vote[]): Promise
  */
 async function upsertVotes(
   supabase: SupabaseClient,
-  votes: Vote[]
+  votes: Vote[],
+  unsavedRollCalls: Set<string> = new Set()
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
 
@@ -639,6 +648,15 @@ async function upsertVotes(
     const byName = batch.some((v) => v.position === 'Candidate');
     try {
       if (byName) {
+        // Without its roll call a ballot is on no page, and the one before it
+        // would look like the last. The next run saves both.
+        const id = batch[0].roll_call_id;
+        if (id && unsavedRollCalls.has(id)) {
+          const problem = `Votes: ${id} was not saved, because its roll call was not`;
+          result.errors.push(problem);
+          logger.error(problem);
+          continue;
+        }
         const before = await ballotOnRecord(supabase, batch);
         if ('problem' in before) {
           result.errors.push(before.problem);
