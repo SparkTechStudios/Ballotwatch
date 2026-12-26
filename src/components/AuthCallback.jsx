@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
-import AgreeToTerms from './AgreeToTerms'
 import SEO from './SEO'
 import { safeNextPath } from '../utils/safeNextPath'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { markRecovery } from '../utils/recovery'
 import { claimHeldAddress } from '../services/userService'
 import { countSignIn } from '../utils/measure'
-import { declineAgreement, needsAgreement, recordAgreement } from '../utils/agreement'
 import '../styles/Auth.css'
 
 // The client uses the PKCE flow, so the only valid callback carries ?code=.
@@ -35,39 +33,18 @@ function AuthCallback() {
   const location = useLocation()
   const [error, setError] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
-  const [asking, setAsking] = useState(null) // what "Agree" does, while the terms are open
   const next = safeNextPath(new URLSearchParams(location.search).get('next'), DEFAULT_SIGNED_IN_PATH)
   const signInHref = /^\/auth(?:[/?#]|$)/i.test(next) ? '/auth' : `/auth?next=${encodeURIComponent(next)}`
 
   useEffect(() => {
     let cancelled = false
 
-    // `fresh` is the session this page's own code gave, or null when the reader
-    // was signed in here already. Nothing is saved or counted for a new Google
-    // account before its owner has agreed to the terms.
-    const enter = async (session, fresh, agreed) => {
-      if (needsAgreement(session.user)) {
-        if (!agreed) {
-          if (!cancelled) setAsking(() => () => enter(session, fresh, true))
-          return
-        }
-        await recordAgreement()
-      }
-      if (fresh) claimHeldAddress(next)
-      if (fresh?.user && !isResetPath(next)) countSignIn(fresh)
-      if (cancelled) return
-      // Only a reset link that signed the reader in here opens the password form.
-      if (fresh && isResetPath(next)) markRecovery()
-      navigate(next, { replace: true })
-    }
-
     ;(async () => {
       const params = new URLSearchParams(location.search)
       const hash = hashParams(location.hash)
       const code = params.get('code')
       const providerError = authError(params) || authError(hash)
-      const agreed = params.get('agreed') === '1'
-      let fresh = null
+      let signedIn = null
 
       try {
         // The provider's text is attacker-controllable (anyone can craft the
@@ -84,19 +61,24 @@ function AuthCallback() {
               if (cancelled) return
               // Never for a password reset: the session here may belong to
               // someone else, and the reset page would change their password.
-              if (existing && !isResetPath(next)) { await enter(existing, null, agreed); return }
+              if (existing && !isResetPath(next)) { navigate(next, { replace: true }); return }
               setNeedsSignIn(true)
               return
             }
             throw exchangeError
           }
-          fresh = data?.session || {}
+          claimHeldAddress(next)
+          signedIn = data?.session
         }
 
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         if (sessionError) throw sessionError
         if (!session) throw new Error('Sign-in did not finish. Please try again.')
-        await enter(session, fresh, agreed)
+        if (signedIn && !isResetPath(next)) countSignIn(signedIn)
+        if (cancelled) return
+        // Only a reset link that signed the reader in here opens the password form.
+        if (code && isResetPath(next)) markRecovery()
+        navigate(next, { replace: true })
       } catch (err) {
         if (!cancelled) setError(err.message || 'Sign-in could not be completed.')
       }
@@ -104,19 +86,6 @@ function AuthCallback() {
 
     return () => { cancelled = true }
   }, [location.search, location.hash, navigate, next])
-
-  const agree = () => {
-    setAsking(null)
-    asking().catch(() => setError('Your answer could not be saved. Please try again.'))
-  }
-
-  const decline = () => {
-    setAsking(null)
-    declineAgreement().then(
-      () => navigate(signInHref, { replace: true }),
-      () => setError('The account Google opened here could not be deleted. Sign in again to try once more, or write to us from the contact page.'),
-    )
-  }
 
   // Most readers pass through here. When the page has to stop one, its history
   // entry says so, and Measurement.jsx counts it like any other page.
@@ -158,7 +127,6 @@ function AuthCallback() {
           <div className="auth-message" role="status">Checking your session.</div>
         )}
       </div>
-      {asking && <AgreeToTerms onAgree={agree} onClose={decline} />}
     </div>
   )
 }

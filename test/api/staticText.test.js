@@ -14,7 +14,16 @@ import { PRIVACY_UPDATED } from '../../src/components/PrivacyPage.jsx'
 
 describe('generated info-page text', () => {
   it('matches the page components (run node scripts/build-static-text.mjs)', async () => {
-    expect(readFileSync(resolve(process.cwd(), STATIC_TEXT_FILE), 'utf8')).toBe(await build())
+    const file = readFileSync(resolve(process.cwd(), STATIC_TEXT_FILE), 'utf8')
+    // /open names the files of the current Congress. Read it in the Congress it
+    // was written in; every build writes it anew.
+    const congress = Number(/bills-(\d+)\.csv/.exec(file)[1])
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(1787 + 2 * congress, 5, 1) })
+    try {
+      expect(file).toBe(await build())
+    } finally {
+      vi.useRealTimers()
+    }
   }, 60000)
 
   it('covers every static info page between the generated text and the data builders', () => {

@@ -50,6 +50,7 @@ const signUp = () => { submit(); agree() }
 const settled = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {
+  localStorage.removeItem('bw-agreed-terms')
   auth.user = null
   auth.loading = false
   auth.signIn = vi.fn()
@@ -340,22 +341,42 @@ describe('Auth: agreeing to the terms', () => {
     open.mockRestore()
   })
 
-  it('asks before a Google sign-up too, and never on signing in', async () => {
-    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
-    auth.signInWithGoogle.mockResolvedValue({ error: null })
+  it('never asks on signing in with email', async () => {
     auth.signIn.mockResolvedValue({ error: { message: 'Invalid login credentials' } })
     renderAt('/auth')
     fill()
     submit()
     expect(screen.queryByRole('dialog')).toBeNull()
     await screen.findByRole('alert')
+  })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
-    fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
+  // Google makes an account for whoever has none, also under "Sign in".
+  it.each(['/auth', '/auth?mode=signup'])('asks before Google can make an account (%s), and once agreed no more on signing in', async (path) => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
+    auth.signInWithGoogle.mockResolvedValue({ error: null })
+    const google = async () => fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
+    renderAt(path)
+    await google()
+    expect(auth.signInWithGoogle).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await google()
     expect(auth.signInWithGoogle).not.toHaveBeenCalled()
     agree()
-    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledExactlyOnceWith('/my-representative', { agreed: true }))
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledTimes(1))
     expect(auth.signUp).not.toHaveBeenCalled()
+    cleanup()
+
+    renderAt('/auth')
+    await google()
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledTimes(2))
+    cleanup()
+
+    // Newer terms are asked for again.
+    localStorage.setItem('bw-agreed-terms', 'January 1, 2020')
+    renderAt('/auth')
+    await google()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(auth.signInWithGoogle).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -383,8 +404,9 @@ describe('Auth: Google provider gating', () => {
     const btn = await screen.findByRole('button', { name: /Continue with Google/ })
     expect(fetch).toHaveBeenCalledWith('https://proj.supabase.co/auth/v1/settings', { headers: { apikey: 'anon-key' } })
     fireEvent.click(btn)
+    agree()
     expect((await screen.findByRole('alert')).textContent).toBe('Provider is not enabled')
-    expect(auth.signInWithGoogle).toHaveBeenCalledWith('/map', { agreed: false })
+    expect(auth.signInWithGoogle).toHaveBeenCalledWith('/map')
   })
 
   it('never calls the settings endpoint without Supabase config', async () => {

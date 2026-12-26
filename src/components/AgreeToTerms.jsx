@@ -6,12 +6,10 @@ import '../styles/AgreeToTerms.css'
 // Before an account is made, its reader sees the actual terms and the actual
 // privacy notice, gets to the end with one button, and then agrees (founder,
 // 2026-12-17: "Actually show it, have them click a scroll to bottom button and
-// then agree."). The iPhone app does the same (AgreeSheet.swift). `onClose` is for
-// closing it without agreeing.
+// then agree."). The iPhone app does the same (AgreeSheet.swift).
 function AgreeToTerms({ onAgree, onClose }) {
   const sheet = useRef(null)
   const text = useRef(null)
-  const agreed = useRef(false)
   const [atEnd, setAtEnd] = useState(false)
 
   useEffect(() => {
@@ -22,8 +20,7 @@ function AgreeToTerms({ onAgree, onClose }) {
   }, [])
 
   // The browser gives keyboard focus back to the form when it closes a dialog.
-  const closed = () => { if (!agreed.current) onClose() }
-  const close = () => (typeof sheet.current.close === 'function' ? sheet.current.close() : closed())
+  const close = () => (typeof sheet.current.close === 'function' ? sheet.current.close() : onClose())
 
   const onScroll = () => {
     const { scrollHeight, scrollTop, clientHeight } = text.current
@@ -34,7 +31,7 @@ function AgreeToTerms({ onAgree, onClose }) {
   // a double click on "Scroll to bottom" is not an answer.
   const next = (e) => {
     if (e.detail > 1) return
-    if (atEnd) { agreed.current = true; close(); onAgree(); return }
+    if (atEnd) { close(); onAgree(); return }
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     text.current.scrollTo({ top: text.current.scrollHeight, behavior: still ? 'auto' : 'smooth' })
   }
@@ -53,7 +50,7 @@ function AgreeToTerms({ onAgree, onClose }) {
       ref={sheet}
       className="bw info-page agree-sheet"
       aria-label="Terms of use and privacy notice"
-      onClose={closed}
+      onClose={onClose}
       // A press on the dimmed page behind the sheet closes it.
       onClick={(e) => { if (e.target === sheet.current) close() }}
     >

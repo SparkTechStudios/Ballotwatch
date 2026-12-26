@@ -100,7 +100,7 @@ export function PrivacyText({ H = 'h2' }) {
             key. Member profiles, record cards, bills, votes, the representative lookup and the iPhone app don’t need one. Accounts are handled by Supabase
             Auth. It stores your email address and a hash of your password, never the password itself, and we keep a
             profile record linked to it. If you sign up with Google, where it is offered, there is no password: Google
-            gives us your email address, name and profile picture, and we keep the day you agreed to the terms. If you ask to reset your password, a one-time link is emailed to your
+            gives us your email address, name and profile picture. If you ask to reset your password, a one-time link is emailed to your
             account address. Your signed-in session is kept in your browser’s local storage.
           </p>
           {SHOW_BRIEFINGS && (
@@ -234,6 +234,7 @@ export function PrivacyText({ H = 'h2' }) {
             </li>
             <li><code>bw-lookup-week</code>: a number for the week of your last lookup, so we can count how many people come back. Nothing about who or where.</li>
             <li><code>bw-counted-account</code>: when an account you made here with Google was created, so that it is counted once.</li>
+            <li><code>bw-agreed-terms</code>: the date of the terms you agreed to here, so that “Continue with Google” does not show them every time.</li>
             <li><code>bw-theme</code>: your light or dark theme choice, set under Account when you are signed in.</li>
             <li>
               <code>bw-representative-pilot-v1</code> remembers your opt-in, the study start date, and which results
