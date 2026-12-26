@@ -103,8 +103,8 @@ vi.mock('../../etl/extractIntroducedBills.js', () => ({
         sponsor_bioguide_id: 'A000375', sponsor_name: 'Jodey Arrington', sponsor_party: 'R',
         sponsor_state: 'TX', legislative_stage: 'passed_one',
       }],
-      routings: [], cosponsors: [], unknownCommitteeCodes: [], dates: new Map([[state.introBillId, 7], ['119-hr-2', 8]]), whole: new Map([[state.introBillId, 7]]),
-      stats: { listed: 1, inFiles: 0, detailed: 1, emitted: 1, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
+      routings: [], cosponsors: [], unknownCommitteeCodes: [], dates: new Map([[state.introBillId, 7], ['119-hr-2', 7.5]]),
+      stats: { listed: 1, unchanged: 0, detailed: 1, emitted: 1, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
     }
   },
 }))
@@ -277,10 +277,9 @@ describe('daily ETL with a slow Congress.gov', () => {
 
     expect(state.filesOptions).toMatchObject({ congress: 119 })
     expect(state.introOptions!.inFiles).toEqual(new Set(['119-hr-1']))
-    // So that the next files put nothing older in the place of what came over the API.
-    expect(state.dates).toEqual(new Map([['119-hr-9612', 7], ['119-hr-2', 8]]))
-    // Number 2 was read in part, and is asked for again.
-    expect(state.whole).toEqual(new Map([['119-hr-9612', 7]]))
+    // Before and after, so that the next files put nothing older in the place of what came over the API.
+    expect(state.dates).toEqual(new Map([['119-hr-9612', 7], ['119-hr-2', 7.5]]))
+    expect(state.whole).toEqual(state.dates)
     expect(state.introOptions!.known).toBe(state.known)
     // One list for both.
     expect(state.filesOptions!.list).toBe(state.list)

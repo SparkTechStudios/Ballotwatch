@@ -5,21 +5,23 @@
  *
  *   listBills()              Congress.gov's own list of the bills of a Congress, with
  *                            the title and the last action each has today.
- *   extractIntroducedBills() everything about the bills that Congress's bulk files
- *                            do not have yet (billFacts.ts): above all those of the
- *                            last day. This lets the app surface bills like
+ *   extractIntroducedBills() everything about the bills that changed since Congress's
+ *                            bulk files saw them last (billFacts.ts): above all those
+ *                            of the last day. This lets the app surface bills like
  *                            "Artificial Intelligence Data Center Moratorium Act" the
  *                            moment they're introduced, before any vote.
  *
- * For each bill of the list that is not in the files, it fetches
+ * For each of these it fetches
  * /bill/{congress}/{type}/{number} to get the true introducedDate, the full title,
  * sponsor and policyArea, then its committees and cosponsors. It emits Bill[] in the
  * same shape transform.ts produces, so the existing loader (with its
  * summary/crs_summary/policy_area preservation) handles upserts unchanged.
  *
- * A bill is asked for every night until all of it has been read since it last
- * changed: Congress.gov can fail for days, and in the first days of a Congress, or
- * on a night they cannot be read, there are no files.
+ * A bill is asked for every night until all of it has been read after the day of its
+ * last change, here or in the files: Congress.gov can fail for days, the files are
+ * months behind with some bills, and in the first days of a Congress, or on a night
+ * they cannot be read, there are none. The title and the stage come from the list
+ * every night.
  *
  * Failure mode: best-effort. Detail fetch errors fall back to list data and
  * are logged but not fatal: the vote pipeline must not regress if this fails.
@@ -32,7 +34,7 @@ import type {
   BillCosponsor,
   ETLConfig,
 } from './types.js';
-import { committeeRoutings, cosponsorRows, type CommitteeItem, type CosponsorItem } from './billRows.js';
+import { committeeRoutings, cosponsorRows, dayOf, lastChange, partOf, type CommitteeItem, type CosponsorItem } from './billRows.js';
 import {
   BILL_TYPES,
   fetchCongressApi,
@@ -100,6 +102,7 @@ interface BillDetailResponse {
     title?: string;
     introducedDate?: string;
     updateDate?: string;
+    updateDateIncludingText?: string;
     policyArea?: { name?: string };
     latestAction?: { actionDate?: string; text?: string };
     sponsors?: SponsorItem[];
@@ -109,12 +112,11 @@ interface BillDetailResponse {
   };
 }
 
-interface BillCommitteesResponse {
+/** One page of one of the two lists. */
+interface BillPartResponse {
   committees?: CommitteeItem[];
-}
-
-interface BillCosponsorsResponse {
   cosponsors?: CosponsorItem[];
+  pagination?: { count?: number };
 }
 
 export interface IntroducedBillsResult {
@@ -122,13 +124,10 @@ export interface IntroducedBillsResult {
   routings: BillCommitteeRouting[];
   cosponsors: BillCosponsor[];
   unknownCommitteeCodes: Array<{ committee_code: string; subcommittee_code: string | null }>;
-  /** When Congress last changed the record of each bill of which something was read, for rememberDates (billFacts.ts). */
+  /** How new the record of each bill is that was read, or of which a part was (partOf), for rememberDates (billFacts.ts). */
   dates: Map<string, number>;
-  /** Those that were read whole, after the day of that change. */
-  whole: Map<string, number>;
   stats: {
     listed: number;
-    inFiles: number;
     unchanged: number;
     detailed: number;
     emitted: number;
@@ -143,7 +142,7 @@ export interface ExtractIntroducedBillsOptions {
   billTypes?: ReadonlyArray<BillType>;
   /** The list, when it has been read already (listBills). */
   list?: ListedBills;
-  /** The bills the bulk files have dealt with (syncBillFacts). */
+  /** The bills the bulk files' step has seen to a moment ago (syncBillFacts). */
   inFiles?: ReadonlySet<string>;
   /** What is remembered of each bill's record (readDates in billFacts.ts). */
   known?: ReadonlyMap<string, number>;
@@ -158,8 +157,8 @@ export interface ExtractIntroducedBillsOptions {
   includeCosponsors?: boolean;
   /**
    * Wall-clock time (ms since epoch) after which no new Congress.gov request
-   * starts. Listing stops, and bills not yet detailed are emitted with
-   * list-only data, the same as bills past the detail-call budget. Used by the
+   * starts. Listing stops, and bills not yet detailed get only what the list
+   * has, the same as bills past the detail-call budget. Used by the
    * daily job so a slow Congress.gov cannot push it past its time limit.
    */
   deadline?: number;
@@ -230,7 +229,6 @@ export async function extractIntroducedBills(
 ): Promise<IntroducedBillsResult> {
   const stats = {
     listed: 0,
-    inFiles: 0,
     unchanged: 0,
     detailed: 0,
     emitted: 0,
@@ -242,8 +240,7 @@ export async function extractIntroducedBills(
   const cosponsors: BillCosponsor[] = [];
   const unknownCommitteeCodes = new Map<string, { committee_code: string; subcommittee_code: string | null }>();
   const dates = new Map<string, number>();
-  const whole = new Map<string, number>();
-  const today = Date.parse(new Date().toISOString().slice(0, 10));
+  const today = dayOf(new Date().getTime());
 
   const congress = options.congress ?? getCurrentCongress();
   const billTypes = options.billTypes ?? BILL_TYPES;
@@ -256,18 +253,18 @@ export async function extractIntroducedBills(
   // retry() normally tries every error three times; past the deadline a
   // failed request is not tried again, so one request at most runs over.
   const retryInTime = () => !outOfTime();
-  /** A whole list of one bill, or an error. Congress.gov gives 20 rows unless asked for more, and never more than 250. */
-  const fetchAll = async <T>(endpoint: string, rowsOf: (page: any) => T[] | undefined): Promise<T[]> => {
+  /** One of the lists of a bill, and how many rows Congress.gov says it has. It gives 20 rows unless asked for more, and never more than 250. */
+  const fetchAll = async <T>(endpoint: string, rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<{ all: T[]; count: number }> => {
     const all: T[] = [];
     for (;;) {
       if (outOfTime()) throw new Error('stopped at the time limit');
       const page = await retry(() =>
-        fetchCongressApi(endpoint, config.congressApiKey, { limit: LIST_PAGE_SIZE, offset: all.length }),
+        fetchCongressApi<BillPartResponse>(endpoint, config.congressApiKey, { limit: LIST_PAGE_SIZE, offset: all.length }),
         3, 1000, retryInTime
       );
       const rows = rowsOf(page) ?? [];
       all.push(...rows);
-      if (rows.length < LIST_PAGE_SIZE) return all;
+      if (rows.length < LIST_PAGE_SIZE) return { all, count: page.pagination?.count ?? 0 };
     }
   };
   const changedSince = daysBack == null ? '' : getDateTimeRange(daysBack).fromDateTime.slice(0, 10);
@@ -289,21 +286,22 @@ export async function extractIntroducedBills(
 
   // First what is not here whole, then what changed since, of all kinds of bills and
   // the newest first: a limit can end this early.
-  const missing = (id: string) => !Number.isInteger(options.known?.get(id) ?? NaN);
+  const held = (id: string) => options.known?.get(id) ?? 0;
+  const missing = (id: string) => !held(id) || !Number.isInteger(held(id));
   const changedOn = (bill: ListedBill) => bill.updateDate ?? '9999';
   const inOrder = [...candidates].sort(([idA, a], [idB, b]) => Number(missing(idB)) - Number(missing(idA)) || changedOn(b).localeCompare(changedOn(a)));
   for (const [id, listItem] of inOrder) {
-    if (options.inFiles?.has(id)) {
-      stats.inFiles++;
-      continue;
-    }
-    if (listItem.updateDate && listItem.updateDate.slice(0, 10) < changedSince) continue;
+    const inFiles = options.inFiles?.has(id) ?? false;
     // The list has the day of the last change, the start of it in UTC here.
     const listedDay = Date.parse(listItem.updateDate?.slice(0, 10) ?? '');
-    if (!missing(id) && options.known!.get(id)! >= listedDay) {
-      stats.unchanged++;
-      continue;
-    }
+    const isRead = !missing(id) && held(id) >= listedDay;
+    const ask = !isRead && detailBudget > 0 && !outOfTime();
+    if (isRead) stats.unchanged++;
+    else if (!ask && detailBudget > 0) skippedForTime++;
+    else if (!ask) skippedForBudget++;
+    // Asked for or not, a bill gets the title and the stage it has on the list. The files'
+    // step has seen to its own, and what changed long ago has had them for long.
+    if (!ask && (inFiles || changedOn(listItem) < changedSince)) continue;
     const congressNum = listItem.congress;
     const typeLower = listItem.type.toLowerCase();
     const number = listItem.number;
@@ -315,8 +313,7 @@ export async function extractIntroducedBills(
     let billCommittees: CommitteeItem[] | null = null;
     let billCosponsors: CosponsorItem[] | null = null;
 
-    const timeLeft = !outOfTime();
-    if (detailBudget > 0 && timeLeft) {
+    if (ask) {
       detailBudget--;
       let d: BillDetailResponse['bill'];
       try {
@@ -328,13 +325,6 @@ export async function extractIntroducedBills(
           3, 1000, retryInTime
         );
         d = detail.bill;
-        if (d) {
-          title = d.title?.trim() || title;
-          introducedAt = d.introducedDate ?? null;
-          policyArea = d.policyArea?.name?.trim() || null;
-          sponsor = d.sponsors?.[0] || null;
-          stats.detailed++;
-        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         // Falls back to list data; one detail failure isn't fatal.
@@ -342,47 +332,43 @@ export async function extractIntroducedBills(
         if (stats.errors.length < 20) stats.errors.push(`detail ${id}: ${message}`);
       }
 
-      // Optional sub-fetches, unless the detail says that there are none. The daily
-      // ETL keeps these on; the historical bill backfill can disable them so bill
-      // visibility is not blocked by much larger routing/cosponsor call volume.
-      let all = Boolean(d) && includeCommittees && includeCosponsors;
-      if (includeCommittees && (!d || d.committees)) {
-        try {
-          billCommittees = await fetchAll(
-            `/bill/${congressNum}/${typeLower}/${number}/committees`,
-            (page: BillCommitteesResponse) => page.committees
-          );
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          logger.debug(`Committees fetch failed for ${id}: ${message}`);
-          all = false;
+      const changed = lastChange(d?.updateDate, d?.updateDateIncludingText);
+      if (changed && changed < held(id)) {
+        // From a server that is behind. It would put back what changed since.
+        logger.debug(`Detail for ${id} not used: older than what is here`);
+      } else {
+        if (d) {
+          title = d.title?.trim() || title;
+          introducedAt = d.introducedDate ?? null;
+          policyArea = d.policyArea?.name?.trim() || null;
+          sponsor = d.sponsors?.[0] || null;
+          stats.detailed++;
         }
-      }
 
-      if (includeCosponsors && (!d || d.cosponsors)) {
-        try {
-          billCosponsors = await fetchAll(
-            `/bill/${congressNum}/${typeLower}/${number}/cosponsors`,
-            (page: BillCosponsorsResponse) => page.cosponsors
-          );
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          logger.debug(`Cosponsors fetch failed for ${id}: ${message}`);
-          all = false;
-        }
-      }
+        // Optional sub-fetches, unless the detail says that there are none. The daily
+        // ETL keeps these on; the historical bill backfill can disable them so bill
+        // visibility is not blocked by much larger routing/cosponsor call volume.
+        let whole = Boolean(d) && includeCommittees && includeCosponsors;
+        const listOf = async <T>(name: 'committees' | 'cosponsors', rowsOf: (page: BillPartResponse) => T[] | undefined): Promise<T[] | null> => {
+          if (d && !d[name]) return null;
+          try {
+            const { all, count } = await fetchAll(`/bill/${congressNum}/${typeLower}/${number}/${name}`, rowsOf);
+            if (all.length < Math.max(count, d?.[name]?.count ?? 0)) whole = false;
+            return all;
+          } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            logger.debug(`${name} fetch failed for ${id}: ${message}`);
+            whole = false;
+            return null;
+          }
+        };
+        if (includeCommittees) billCommittees = await listOf('committees', (page) => page.committees);
+        if (includeCosponsors) billCosponsors = await listOf('cosponsors', (page) => page.cosponsors);
 
-      // Without the details, the day on the list says how new the rest is.
-      const changed = Date.parse(d?.updateDate ?? '') || listedDay;
-      if (changed && (d || billCommittees || billCosponsors)) {
-        dates.set(id, changed);
-        // A record that changed today can change again, and the list would show the same day.
-        if (all && changed < today) whole.set(id, changed);
+        // Without the details, the day on the list says how new the rest is.
+        const date = changed || listedDay;
+        if (date && (d || billCommittees || billCosponsors)) dates.set(id, whole && date < today ? date : partOf(date));
       }
-    } else if (!timeLeft) {
-      skippedForTime++;
-    } else {
-      skippedForBudget++;
     }
 
     // Fallbacks if detail was skipped or returned nothing useful. The list has
@@ -431,17 +417,17 @@ export async function extractIntroducedBills(
 
   if (skippedForBudget > 0) {
     logger.warn(
-      `Detail-call budget hit: ${skippedForBudget} bills emitted with list-only data (CRS phase will backfill)`
+      `Detail-call budget hit: ${skippedForBudget} bills wait for the next night`
     );
   }
   if (skippedForTime > 0) {
     logger.warn(
-      `Time limit reached: ${skippedForTime} bills emitted with list-only data (CRS phase will backfill)`
+      `Time limit reached: ${skippedForTime} bills wait for the next night`
     );
   }
 
   logger.info(
-    `Introduced-bills phase complete: ${stats.emitted} bills, ${stats.routingsEmitted} routings, ${stats.cosponsorsEmitted} cosponsors (${stats.detailed} detailed, ${stats.inFiles} passed over because the bulk files hold them, ${stats.unchanged} because nothing changed since they were read)`
+    `Introduced-bills phase complete: ${stats.emitted} bills, ${stats.routingsEmitted} routings, ${stats.cosponsorsEmitted} cosponsors (${stats.detailed} detailed; ${stats.unchanged} not asked for, because nothing changed since they were read)`
   );
   if (unknownCommitteeCodes.size > 0) {
     logger.warn(
@@ -455,7 +441,6 @@ export async function extractIntroducedBills(
     cosponsors,
     unknownCommitteeCodes: Array.from(unknownCommitteeCodes.values()),
     dates,
-    whole,
     stats,
   };
 }

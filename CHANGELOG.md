@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills the files do not have yet. So it takes about 25 minutes instead of 45.
+- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills that changed since the files saw them. So it takes about 30 minutes instead of 45.
 - The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
 - The import remembers how new the official record of each bill was, and never goes back to an older one.
 - In the first 60 days of a new Congress the import also keeps the bills of the old one up to date. Its last bills become law in January.
@@ -35,7 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
-- From the nightly import: asking for the details of up to 1,000 bills every night, whether their facts are known or not. Now it asks for those the files do not have.
+- From the nightly import: asking for the details of up to 1,000 bills every night, whether their facts are known or not. Now it asks for those that changed since they were read.
 
 ## [0.16.4.1] - 2026-12-26
 
