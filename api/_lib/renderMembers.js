@@ -8,10 +8,10 @@ import { chrome, escapeHtml, injectIntoShell, stateName } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { partyLetter, ordinalCongress } from '../../shared/memberRecord.js'
-import { MEMBERS_H1, MEMBER_GROUPS, membersIndexTitle, membersIndexDescription, memberSeat } from '../../shared/membersIndex.js'
+import { MEMBERS_H1, MEMBER_GROUPS, membersIndexTitle, membersIndexDescription, memberMeta, memberSeat } from '../../shared/membersIndex.js'
 
 function itemHtml(m) {
-  return `<li><i class="mi-face"></i><a href="${escapeHtml(memberPath(m.id, m.name))}">${escapeHtml(m.name)}</a> <span class="mi-meta">${escapeHtml(partyLetter(m.party))} · ${escapeHtml(stateName(m.state))} · ${escapeHtml(memberSeat(m))}</span></li>`
+  return `<li><i class="mi-face"></i><a href="${escapeHtml(memberPath(m.id, m.name))}">${escapeHtml(m.name)}</a> <span class="mi-meta">${escapeHtml(memberMeta(m, stateName))}</span></li>`
 }
 
 export function renderMembersBody(data) {
@@ -22,7 +22,8 @@ export function renderMembersBody(data) {
   return chrome(`<div class="bw info-page ip-wide members-index">
   <section class="ip-hero sky"><div class="ip-inner">
     <h1 class="ip-title">${escapeHtml(MEMBERS_H1)}</h1>
-    <p class="ip-lede">${data.total} members with a recorded vote in the ${escapeHtml(ordinalCongress(data.congress))} Congress. Each page lists the member's votes, linked to the official roll call.</p>
+    <p class="ip-lede">${data.total} members with a recorded vote in the ${escapeHtml(ordinalCongress(data.congress))} Congress. Each page lists the member's votes, linked to the official roll call.</p>${data.note ? `
+    <p class="ip-lede">${escapeHtml(data.note)}</p>` : ''}
   </div></section>
 ${sections}
 </div>`)
@@ -59,7 +60,7 @@ export function membersJsonLd(data) {
 
 // The compact list the React page reads from #__bw_page.
 export function membersPageData(data) {
-  return { kind: 'members', congress: data.congress, total: data.total, updatedAt: data.updatedAt || null, members: data.members }
+  return { kind: 'members', congress: data.congress, total: data.total, note: data.note, updatedAt: data.updatedAt || null, members: data.members }
 }
 
 export function renderMembersPage(shell, data) {
@@ -76,12 +77,12 @@ export function renderMembersPage(shell, data) {
 }
 
 export function membersMarkdown(data) {
-  const lines = [`# ${MEMBERS_H1}`, '', `${data.total} members with a recorded vote in the ${ordinalCongress(data.congress)} Congress.`, '', `- Canonical: ${SITE}/members`]
+  const lines = [`# ${MEMBERS_H1}`, '', `${data.total} members with a recorded vote in the ${ordinalCongress(data.congress)} Congress.${data.note ? ` ${data.note}` : ''}`, '', `- Canonical: ${SITE}/members`]
   for (const [key, label] of MEMBER_GROUPS) {
     const list = data.groups[key] || []
     if (!list.length) continue
     lines.push('', `## ${label}`, '')
-    for (const m of list) lines.push(`- [${m.name}](${SITE}${memberPath(m.id, m.name)}) (${partyLetter(m.party)}-${m.state}${m.district ? `-${m.district}` : ''}, ${memberSeat(m)})`)
+    for (const m of list) lines.push(`- [${m.name}](${SITE}${memberPath(m.id, m.name)}) (${[`${partyLetter(m.party)}-${m.state}${m.district ? `-${m.district}` : ''}`, memberSeat(m)].filter(Boolean).join(', ')})`)
   }
   lines.push('', `Record URL patterns, API and MCP: ${SITE}/llms.txt`)
   return lines.join('\n') + '\n'

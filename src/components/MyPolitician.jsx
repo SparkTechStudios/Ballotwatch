@@ -7,8 +7,10 @@ import { isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStat
 import {
   getHouseRepForDistrict,
   getSenatorsForState,
-  getCongressionalDistrict
+  getCongressionalDistrict,
+  memberListNote
 } from '../services/district'
+import { getServices } from '../services/memberTerms'
 import {
   saveUserAddress,
   getUserAddress,
@@ -35,6 +37,7 @@ function MyPolitician() {
   const [error, setError] = useState(null)
   const [hasSearched, setHasSearched] = useState(!!savedAddress?.state)
   const [favorites, setFavorites] = useState([])
+  const [services, setServices] = useState(new Map()) // which favorites still serve
   // The newest lookup. Clearing the address or leaving the page ends the one
   // that is running: it shows nothing and is not counted.
   const lookup = useRef(0)
@@ -42,6 +45,13 @@ function MyPolitician() {
   useEffect(() => {
     setFavorites(getFavorites())
   }, [])
+
+  useEffect(() => {
+    if (!favorites.length) return undefined
+    let ended = false
+    getServices(favorites.map((fav) => fav.bioguideId)).then((found) => { if (!ended) setServices(found) })
+    return () => { ended = true }
+  }, [favorites])
 
   useEffect(() => {
     if (savedAddress?.street && savedAddress?.state) {
@@ -172,7 +182,8 @@ function MyPolitician() {
   }
 
   const isLoading = loadingHouse || loadingSenators
-  const hasResults = houseRep || senators.length > 0
+  const note = hasSearched && !isLoading ? memberListNote() : ''
+  const hasResults = houseRep || senators.length > 0 || note
 
   return (
     <div className="my-politician">
@@ -202,7 +213,7 @@ function MyPolitician() {
             {favorites.map(fav => (
               <PoliticianCard
                 key={fav.bioguideId}
-                politician={fav}
+                politician={{ ...fav, service: services.get(fav.bioguideId) ?? { status: 'unknown' } }}
                 showFavorite
                 onFavoriteChange={refreshFavorites}
               />
@@ -224,6 +235,7 @@ function MyPolitician() {
           <p className="results-subtitle">
             Representing {formData.street}{formData.city ? `, ${formData.city}` : ''}, {formData.state} {formData.zip}
           </p>
+          {note && <p className="results-subtitle">{note}</p>}
 
           {houseRep && (
             <div className="rep-section">
@@ -234,7 +246,7 @@ function MyPolitician() {
             </div>
           )}
 
-          <div className="rep-section">
+          {(senators.length > 0 || !note) && <div className="rep-section">
             <h3><Term id="senate">U.S. Senate</Term></h3>
             {loadingSenators ? (
               <div className="senators-loading">
@@ -250,7 +262,7 @@ function MyPolitician() {
             ) : !loadingHouse && (
               <p className="no-senators-message">No senators found for your state. Check the address above and search again.</p>
             )}
-          </div>
+          </div>}
         </div>
       )}
 

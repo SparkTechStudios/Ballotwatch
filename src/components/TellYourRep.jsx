@@ -14,6 +14,7 @@ import {
 } from '../utils/tellYourRepDraft'
 import { getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
+import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { BRAND } from '../config/brand'
@@ -27,6 +28,7 @@ import '../styles/TellYourRep.css'
 // member's bioguide id, and that a lookup ended (services/lookupCount.js).
 
 const CHAMBER_NAME = { house: 'House', senate: 'Senate' }
+const SHORT_TITLE = { Senator: 'Sen.', Representative: 'Rep.', Delegate: 'Del.' }
 
 function countEvent(name, ref, bioguideId) {
   try {
@@ -145,7 +147,7 @@ export default function TellYourRep({ context, members }) {
       const result = await findMembersForAddress(address)
       if (!mounted.current) return
       if (!result || !result.members.length) {
-        setLookup({ status: 'error', message: "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
+        setLookup({ status: 'error', message: (result && memberListNote()) || "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
         setShowLocationForm(true)
         setStatus('No members found for that location.')
         whenSeen(() => countLookup(by, null))
@@ -154,7 +156,7 @@ export default function TellYourRep({ context, members }) {
       const sorted = sortForContext(result.members, context)
       setFound(sorted)
       setSelectedId(sorted[0].bioguideId)
-      setLookup({ status: 'ready', state: result.state, district: result.district })
+      setLookup({ status: 'ready', state: result.state, district: result.district, note: memberListNote() })
       setShowLocationForm(false)
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
       if (save) {
@@ -280,7 +282,7 @@ export default function TellYourRep({ context, members }) {
 
   const renderMember = (m) => (
     <>
-      <span className="tyr-member-name">{memberTitle(m) === 'Senator' ? 'Sen.' : 'Rep.'} {displayName(m.name)}</span>
+      <span className="tyr-member-name">{SHORT_TITLE[memberTitle(m)] || memberTitle(m)} {displayName(m.name)}</span>
       <span className="tyr-member-seat">{seatLabel(m)}</span>
       {describeVote(m) && (
         <span className={`tyr-member-vote tyr-vote-${String(voteFor(context, m) || 'none').toLowerCase().replace(/\s+/g, '-')}`}>
@@ -315,6 +317,7 @@ export default function TellYourRep({ context, members }) {
             ))}
           </fieldset>
         )}
+        {!pageMembers && lookup.status === 'ready' && lookup.note && <p className="tyr-muted">{lookup.note}</p>}
         {!pageMembers && lookup.status === 'ready' && lookup.district == null && (
           <p className="tyr-muted">We matched your state but not your House district. Add your street address to include your House member.</p>
         )}

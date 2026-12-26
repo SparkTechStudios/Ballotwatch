@@ -1,8 +1,8 @@
 import axios from 'axios'
 import { resolveMemberImageUrl } from '../utils/memberImage'
 import { DELEGATE_JURISDICTIONS, isAtLargeState, normalizeCensusDistrict } from '../../shared/atLargeStates.js'
-import { censusVintage } from '../../shared/censusVintage.js'
-import { openMemberList } from './memberList'
+import { censusVintage, seatedCongress } from '../../shared/censusVintage.js'
+import { listNote, openMemberList, putRight } from './memberList'
 
 import { CONGRESS_PROXY_BASE, installProxyPaths } from './apiProxy'
 
@@ -296,27 +296,36 @@ const getMemberDistrict = (member) => {
 // Shared cache for fetched members to avoid duplicate API calls
 let _membersCachePromise = null
 let _membersCacheTime = 0
+let _membersCacheCongress = null
+let _membersNote = ''
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+
+/** What to say next to the answer while the members of a new Congress are still being listed; '' otherwise. */
+export const memberListNote = () => _membersNote
 
 const fetchAllMembersWithCache = async () => (await fetchMemberList()).members
 
 /** `congress` is the one whose members these are. */
 const fetchMemberList = () => {
   const now = Date.now()
-  if (_membersCachePromise && (now - _membersCacheTime) < CACHE_TTL) {
+  // A list from before noon on January 3 is no good a minute later.
+  if (_membersCachePromise && (now - _membersCacheTime) < CACHE_TTL && _membersCacheCongress === seatedCongress()) {
     return _membersCachePromise
   }
 
   _membersCacheTime = now
+  _membersCacheCongress = seatedCongress()
   const request = (async () => {
     const limit = 250
-    const { congress, first, page } = await openMemberList(congressApi, limit)
+    const { congress, services, first, page } = await openMemberList(congressApi, limit)
     const members = []
     for (let batch = first.members || []; batch.length; batch = (await page(members.length)).members || []) {
       members.push(...batch)
       if (batch.length < limit) break
     }
-    return { congress, members }
+    const serving = await putRight({ congress, services, members })
+    _membersNote = listNote(serving)
+    return { congress, members: serving }
   })()
 
   _membersCachePromise = request
@@ -465,16 +474,15 @@ const jsonpFetch = (url) => {
 // Free, no API key required, uses JSONP to work from the browser
 export const getCongressionalDistrict = async (street, city, state, zip) => {
   // The district is matched with this same list next, so it has to be on that Congress's lines.
-  const list = fetchMemberList()
-  const { congress } = await list
+  const sitting = seatedCongress()
+  const { congress } = await fetchMemberList()
   const asked = censusVintage(congress)
   const found = await districtAt({ street, city, state, zip }, asked)
   // The answer names the state for certain, and that state can need the other set of lines.
   const needed = found && censusVintage(congress, found.state)
   const again = found && needed !== asked ? await districtAt({ street, city, state, zip }, needed) : found
-  // Also when its five minutes ended meanwhile.
-  _membersCachePromise = list
-  _membersCacheTime = Date.now()
+  // A new Congress began meanwhile, and its members were elected on other lines.
+  if (seatedCongress() !== sitting) return getCongressionalDistrict(street, city, state, zip)
   return again?.state === found?.state ? again : null
 }
 

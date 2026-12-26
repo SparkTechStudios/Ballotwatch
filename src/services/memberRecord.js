@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { latestMemberStats } from '../../shared/latestMemberStats.js'
-import { shapeMemberRecord, newestVotes, RECORD_VOTE_READ, houseDistrict } from '../../shared/memberRecord.js'
+import { shapeMemberRecord, newestVotes, RECORD_VOTE_READ, seatOf } from '../../shared/memberRecord.js'
+import { memberService, TERM_COLUMNS } from '../../shared/memberService.js'
 import { withCandidate, withCandidateCounts, withholdUnnamed } from '../../shared/namedBallot.js'
 
 /**
@@ -15,7 +16,7 @@ export async function getMemberRecord(bioguideId) {
 
   const [memberRes, termsRes, statsRes, votesRes, metaRes] = await Promise.all([
     supabase.from('politicians').select('id, name, chamber, state, district, party, photo_url').eq('id', id).maybeSingle(),
-    supabase.from('member_congress_terms').select('congress, chamber, state, district, party, term_start, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
+    supabase.from('member_congress_terms').select(TERM_COLUMNS).eq('bioguide_id', id).order('congress', { ascending: false }),
     latestMemberStats(supabase, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
     withCandidate((extra) => supabase.from('votes')
       .select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, { count: 'exact' })
@@ -75,30 +76,25 @@ export function recordFromPrerender(data, bioguideId) {
  * The facts behind the member tally sentence and FAQ (shared/memberFaq.js):
  * the same politicians row, newest member_stats row and seat rule the
  * prerendered page uses (api/_lib/pages.js getMemberPage), so the text React
- * shows matches the server's FAQPage JSON-LD. politicians.district is often
- * null for House members, so the newest open term supplies the seat, exactly
- * as on the server. Returns null when the member or a read is missing.
+ * shows matches the server's FAQPage JSON-LD. Returns null when the member or a
+ * read is missing.
  */
 export async function getMemberFaqFacts(bioguideId) {
   const id = String(bioguideId || '').toUpperCase()
   if (!/^[A-Z]\d{6}$/.test(id)) return null
   const [memberRes, termsRes, statsRes] = await Promise.all([
     supabase.from('politicians').select('name, chamber, party, state, district').eq('id', id).maybeSingle(),
-    supabase.from('member_congress_terms').select('congress, district, term_end').eq('bioguide_id', id).order('congress', { ascending: false }),
+    supabase.from('member_congress_terms').select(TERM_COLUMNS).eq('bioguide_id', id).order('congress', { ascending: false }),
     latestMemberStats(supabase, id, 'congress, total_votes, yea_count, nay_count, present_count, not_voting_count'),
   ])
   if (memberRes.error || termsRes.error || statsRes.error || !memberRes.data) return null
   const member = memberRes.data
-  const terms = termsRes.data || []
-  const currentTerm = terms.find((t) => !t.term_end) || terms[0] || null
-  const district = member.chamber === 'house'
-    ? houseDistrict(member.state, member.district ?? currentTerm?.district ?? null)
-    : null
+  const { state, district } = seatOf(member, memberService(termsRes.data))
   return {
     name: member.name,
     party: member.party,
-    state: member.state,
-    district: district == null ? null : String(district),
+    state,
+    district,
     stats: statsRes.data || null,
   }
 }

@@ -3,10 +3,11 @@
 // so the prerendered list and the client list are the same members, grouped
 // and described the same way.
 
-import { houseDistrict, houseSeatTitle, ordinalCongress } from './memberRecord.js'
+import { houseSeatTitle, ordinalCongress, partyLetter, seatOf } from './memberRecord.js'
 import { isDelegateJurisdiction } from './atLargeStates.js'
+import { memberService, newCongressNote, TERM_COLUMNS } from './memberService.js'
 
-import { getCurrentCongress } from './congressCalendar.js'
+import { getCurrentCongress, getSeatedCongress } from './congressCalendar.js'
 
 export const MEMBERS_H1 = 'Members of Congress'
 
@@ -39,64 +40,62 @@ export async function loadMembersIndex(supabase, now = new Date()) {
   if (error) throw new Error(error.message)
   const congress = latest?.congress ?? current
 
-  const [politicians, stats, openTerms] = await Promise.all([
+  const seated = getSeatedCongress(now)
+  const [politicians, stats, terms] = await Promise.all([
     allRows(() => supabase.from('politicians').select('id, name, chamber, state, district, party'), 'id'),
     allRows(() => statsQuery().eq('congress', congress), 'politician_id'),
-    allRows(() => supabase.from('member_congress_terms').select('bioguide_id, congress, district')
-      .eq('congress', congress).is('term_end', null), 'bioguide_id'),
+    // Two Congresses tell who serves now and who left.
+    allRows(() => supabase.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`)
+      .in('congress', [seated, seated - 1]).order('bioguide_id').order('congress'), 'term_start'),
   ])
-  const members = shapeMembers({ politicians, votedIds: new Set(stats.map((row) => row.politician_id)), openTerms })
-  return { congress, members, total: members.length }
+  return { congress, ...shapeMembers({ politicians, votedIds: new Set(stats.map((row) => row.politician_id)), terms, now }) }
 }
 
 export const MEMBER_GROUPS = [
   ['senate', 'Senate'],
   ['house', 'House of Representatives'],
   ['delegates', 'Delegates and Resident Commissioner'],
-  ['former', 'Left office or replaced during recorded votes'],
+  ['former', 'Former Members'],
 ]
 
+// "Senator", "Representative, district 11". No title while nobody can say
+// whether they serve; the heading above them names the chamber.
 export function memberSeat(m) {
-  if (m.chamber === 'senate') return 'Senator'
-  return `${houseSeatTitle(m.state)}${m.district ? `, district ${m.district}` : ''}`
+  const title = m.current === null ? '' : m.chamber === 'senate' ? 'Senator' : houseSeatTitle(m.state)
+  return [title, m.district && `district ${m.district}`].filter(Boolean).join(', ')
+}
+
+/** "D · California · Representative, district 11" */
+export function memberMeta(m, stateName) {
+  return [partyLetter(m.party), stateName(m.state) || m.state, memberSeat(m)].filter(Boolean).join(' · ')
 }
 
 // Politicians with at least one recorded vote (the same gate as
-// sitemap-members.xml and the member pages), each marked current or not.
+// sitemap-members.xml and the member pages). `current` is false only for a
+// member who left (memberService.js), who goes to the former ones, and null
+// while nobody can say: they stay in their chamber and `note` says why.
 //   politicians  rows: id, name, chamber, state, district, party
 //   votedIds     Set of politician ids with total_votes > 0
-//   openTerms    member_congress_terms rows with no term_end: bioguide_id, congress, district
-export function shapeMembers({ politicians, votedIds, openTerms }) {
-  const open = new Map()
-  for (const t of openTerms || []) {
-    const prev = open.get(t.bioguide_id)
-    if (!prev || Number(t.congress) > Number(prev.congress)) open.set(t.bioguide_id, t)
-  }
-  // If the terms table gave us nothing, every member counts as current rather
-  // than the whole list landing under "former".
-  const termsKnown = open.size > 0
-  return (politicians || []).filter((p) => votedIds.has(p.id)).map((p) => {
-    const term = open.get(p.id)
-    const district = p.chamber === 'house' ? houseDistrict(p.state, p.district ?? term?.district ?? null) : null
-    return {
-      id: p.id,
-      name: p.name,
-      chamber: p.chamber,
-      state: p.state,
-      district: district == null ? null : String(district),
-      party: p.party,
-      current: termsKnown ? open.has(p.id) : true,
-    }
+//   terms        member_congress_terms rows: bioguide_id and TERM_COLUMNS
+export function shapeMembers({ politicians, votedIds, terms, now = new Date() }) {
+  const rowsById = new Map()
+  for (const t of terms || []) rowsById.set(t.bioguide_id, [...(rowsById.get(t.bioguide_id) || []), t])
+  let awaiting = null
+  const members = (politicians || []).filter((p) => votedIds.has(p.id)).map((p) => {
+    const service = memberService(rowsById.get(p.id), now)
+    awaiting ??= service.awaiting
+    return { id: p.id, name: p.name, ...seatOf(p, service), party: p.party, current: { serving: true, left: false }[service.status] ?? null }
   })
+  return { members, total: members.length, note: awaiting && newCongressNote(awaiting) }
 }
 
 export function groupMembers(members) {
   const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''))
-  const current = members.filter((m) => m.current)
+  const current = members.filter((m) => m.current !== false)
   return {
     senate: current.filter((m) => m.chamber === 'senate').sort(byName),
     house: current.filter((m) => m.chamber === 'house' && !isDelegateJurisdiction(m.state)).sort(byName),
     delegates: current.filter((m) => m.chamber === 'house' && isDelegateJurisdiction(m.state)).sort(byName),
-    former: members.filter((m) => !m.current).sort(byName),
+    former: members.filter((m) => m.current === false).sort(byName),
   }
 }

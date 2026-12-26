@@ -155,12 +155,10 @@ export default function MemberRecord() {
         <div className="rec-id">
           <h1 className="rec-name">{r.name}</h1>
           <p className="rec-seat">
-            {recordSeatTitle(r)} · {toStateName(r.state)}{r.district ? <> <Term id="district">district</Term> {r.district}</> : ''} · {r.chamber === 'senate' ? 'Senate' : 'House'} ·{' '}
+            {recordSeatTitle(r) && <>{recordSeatTitle(r)} · </>}{toStateName(r.state)}{r.district ? <> <Term id="district">district</Term> {r.district}</> : ''} · {r.chamber === 'senate' ? 'Senate' : 'House'} ·{' '}
             <span className={`rec-party rec-party-${party.toLowerCase()}`}>{party}</span><InfoDot id="party" />
           </p>
-          {r.servingSince && r.congress && (
-            <p className="rec-since">Serving in the {ordinalCongress(r.congress)} Congress since {longDate(r.servingSince)}</p>
-          )}
+          {r.serviceLine && <p className="rec-since">{r.serviceLine}</p>}
           <div className="rec-actions">
             <Link className="rc-action-btn btn-primary" to={memberPath(r.id, r.name)}>Full record</Link>
             {nativeShare && <button type="button" className="rc-action-btn btn-outline" onClick={share}>Share</button>}

@@ -10,6 +10,8 @@
  */
 
 import { supabase } from '../lib/supabase'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
+import { getServices } from './memberTerms'
 
 /**
  * Returns all 100 Senate desks with their structural metadata.
@@ -58,7 +60,9 @@ export async function getDeskAssignmentsForCongress(congress) {
 }
 
 /**
- * Returns the lineage (chronological list of occupants) for one desk.
+ * Returns the lineage (chronological list of occupants) for one desk, each with
+ * `years`: "2011–2023", "1997–present". The table is filled by hand, so an open
+ * end is only "present" for somebody who serves (shared/memberService.js).
  * Used by DeskLineagePanel ("Through this desk: 12 senators since 1836").
  *
  * @returns {Promise<Array<Object>>}
@@ -74,7 +78,15 @@ export async function getLineageForDesk(deskId) {
     console.warn('[senateDesks] getLineageForDesk failed', error.message)
     return []
   }
-  return data ?? []
+  const rows = data ?? []
+  const open = rows.filter((row) => !row.year_end && row.bioguide_id).map((row) => row.bioguide_id)
+  const services = open.length ? await getServices(open) : new Map()
+  return rows.map((row) => {
+    const service = services.get(row.bioguide_id)
+    const end = row.year_end ?? (service?.status === 'left' ? Number(service.until.slice(0, 4)) : null)
+    if (end) return { ...row, years: end === row.year_start ? `${end}` : `${row.year_start}–${end}` }
+    return { ...row, years: service?.status === 'serving' ? `${row.year_start}–present` : `from ${row.year_start}` }
+  })
 }
 
 /**
@@ -84,7 +96,11 @@ export async function getLineageForDesk(deskId) {
  *
  * Returns an array shape suitable for direct SenateChamberMap rendering:
  *   [{ desk_id, side, arc, position, famous_name, assignment: { bioguide_id, ... },
- *      politician: { name, party, state, ... } }, ...]
+ *      politician: { name, party, state, ... }, serving }, ...]
+ *
+ * The assignments are loaded by hand from the Senate's floor plan, so in the
+ * Congress that sits now they can still seat somebody who has left since. That
+ * senator is taken off. `serving` is true for one who serves now.
  */
 export async function getChamberForCongress(congress) {
   if (!Number.isInteger(congress)) return []
@@ -92,7 +108,10 @@ export async function getChamberForCongress(congress) {
   // Fetch desks (100 rows, static).
   const desks = await getAllSenateDesks()
   // Fetch assignments for this Congress.
-  const assignments = await getDeskAssignmentsForCongress(congress)
+  const listed = await getDeskAssignmentsForCongress(congress)
+  const services = congress === getSeatedCongress() ? await getServices() : new Map()
+  const statusOf = (id) => services.get(id)?.status
+  const assignments = listed.filter((a) => statusOf(a.bioguide_id) !== 'left')
   const assignmentByDesk = new Map(assignments.map((a) => [a.desk_id, a]))
 
   // Collect bioguide IDs we need to look up.
@@ -125,6 +144,7 @@ export async function getChamberForCongress(congress) {
       ...desk,
       assignment,
       politician,
+      serving: statusOf(assignment?.bioguide_id) === 'serving',
     }
   })
 }

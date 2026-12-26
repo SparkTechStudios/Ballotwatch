@@ -65,12 +65,6 @@
 ## ~~ZIP-to-district crosswalk for the MCP find_representatives tool~~
 **Status:** Done (2026-11-25). `find_representatives` returns every district holding 1% or more of a ZIP's land, and names smaller overlaps, from the Census Bureau's 119th Congressional District to ZCTA relationship file (`api/_lib/data/zipDistricts.js`, built by `scripts/build-zip-districts.mjs`), with the centroid path as fallback for ZIPs that have no Census area. Shares are of land area. The HUD crosswalk's residential ratios would be a better share and need a HUD API token; re-run the build script when the 120th Congress districts are published.
 
-## Keep member_congress_terms current
-**Priority:** High
-**Blocked by:** Nothing
-**Context:** `term_end` is null on every row of `member_congress_terms` (14,834 of 14,834 on 2026-11-25), and members sworn in mid-Congress have votes but no term row (4 on that date: G000607, W000832, G000608, B001328). Anything that reads "current members" from that table lists people who left (Vance and Rubio as senators, Sylvester Turner in TX-18) and misses their replacements. The MCP roster uses roll calls and Congress.gov for voting members. It still uses term rows for delegates and districts, and labels outgoing membership when a new Congress has incomplete records. The members index (`shared/membersIndex.js`, the "former" group) and `src/services/memberTerms.js` still trust `term_end`. `term_start` is the Congress's first day on every 119th-Congress row, so the record card says "Serving in the 119th Congress since: 2025-01-03" for a member sworn in later (Christian Menefee, February 2026); the MCP tools give the date only when the member's first vote is within 45 days of it.
-**What to do:** In the daily ETL, upsert a term row for every member in the Congress.gov current-member list and set `term_end` (and `reason_for_end`) for members who drop off it. Then let `shared/membersIndex.js` use the same rule as `api/_lib/roster.js`, or the fixed column.
-
 ## Fill votes.bill_id from the roll call
 **Priority:** Medium
 **Blocked by:** Nothing

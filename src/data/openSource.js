@@ -83,7 +83,7 @@ export const METHODOLOGY_PAGES = [
     slug: 'data-sources',
     title: 'Data sources',
     dek: 'Where BallotWatch data comes from and what each source supports.',
-    source: 'Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, the Census Bureau, the FEC, and BallotWatch ETL metadata',
+    source: 'Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata',
     related: { to: '/data-sources', label: 'Every source, and how often we read it' },
     cadence: 'Reviewed as source integrations change',
     caveat: 'Official records can be corrected after first publication, and source coverage varies by dataset.',
@@ -92,6 +92,10 @@ export const METHODOLOGY_PAGES = [
       {
         heading: 'Federal legislation and votes',
         body: 'Congress.gov and chamber roll call feeds support bills, actions, sponsorship, vote positions, and committee routing where available.',
+      },
+      {
+        heading: 'When members serve',
+        body: 'The first and last day of each member’s service come from congress-legislators, a public-domain list kept by volunteers. In the first days of a new Congress it can take a while to say who was sworn in.',
       },
       {
         heading: 'District lookup',

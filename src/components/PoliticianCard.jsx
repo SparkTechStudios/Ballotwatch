@@ -4,6 +4,7 @@ import { isFavorite, toggleFavorite } from '../services/userService'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import RecordLink from './RecordLink'
 import { memberPath } from '../../shared/memberSlug.js'
+import { recordSeatTitle, seatOf, seatPlace } from '../../shared/memberRecord.js'
 import '../styles/PoliticianCard.css'
 import { InfoDot } from './Term'
 
@@ -30,10 +31,13 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
   // onError fallback (see handleMemberPhotoError).
   const imageUrl = politician.imageUrl || resolveMemberImageUrl(bioguideId)
 
-  const location = politician.state + (politician.district ? `-${politician.district}` : '')
+  // A favorite carries `service` (shared/memberService.js): it may have been
+  // saved years ago. The members a lookup finds all serve.
+  const { service } = politician
+  const { chamber, state, district } = service ? seatOf(politician, service) : politician
+  const title = recordSeatTitle({ chamber, state, service }) || (chamber === 'senate' ? 'U.S. Senate' : 'U.S. House')
   const partyAbbr = getPartyAbbr(politician.party || politician.partyName || '')
   const partyClass = partyAbbr === 'D' ? 'dem' : partyAbbr === 'R' ? 'rep' : 'ind'
-  const chamber = politician.chamber === 'senate' ? 'Senator' : 'Representative'
 
   const handleClick = () => {
     if (bioguideId) {
@@ -76,8 +80,8 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
 
         <div className="card-info">
           <h3 className="card-name">{displayName}</h3>
-          <p className="card-role">{chamber}</p>
-          <p className="card-location">{location}</p>
+          <p className="card-role">{title}</p>
+          <p className="card-location">{seatPlace({ chamber, state, district })}</p>
           <RecordLink bioguideId={bioguideId} name={displayName} className="card-record-link" />
         </div>
 
