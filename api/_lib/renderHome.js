@@ -237,7 +237,8 @@ export function renderStaticPage(shell, data) {
     : `<div class="bw info-page">
   <section class="ip-hero sky"><div class="ip-inner">
     ${h1}
-    <p class="ip-lede">${escapeHtml(data.page.lede)}</p>
+    <p class="ip-lede">${escapeHtml(data.page.lede)}</p>${content?.updated ? `
+    <p class="ip-updated">${escapeHtml(content.updated)}</p>` : ''}
   </div></section>
 ${content ? content.html : ''}
 </div>`)
@@ -266,6 +267,7 @@ export function staticMarkdown(data) {
     '',
     data.page.lede,
     '',
+    ...(content?.updated ? [content.updated, ''] : []),
     `- Canonical: ${SITE}${data.path}`,
     '',
     ...(content

@@ -28,7 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A member with no yes or no vote yet has no figure for voting with their party. On the first days of a Congress, when there may only be votes for Speaker, it would have said 0% for everybody. The API gives null.
 - The home page's latest recorded vote can be the election of the Speaker, with its count and result, instead of an older yes and no vote.
 - Votes of one day stand in the order of their roll call numbers on the home page, This Week and the record card, and the new Congress above the old one on January 3. Without that the first of several ballots for Speaker could stand as the latest vote.
-- When the count of a ballot cannot be read, the home page leaves its votes out for that moment. While the names of the newest election are not in yet, it names no latest vote. In both cases it would have shown the ballot before it.
+- When the count of a ballot cannot be read, the home page leaves its votes out for that moment. While the names of the newest election are not in yet, or the newest ballot elected nobody, it names no latest vote: the ballot that decides it may still be missing. The list of recent votes has them all.
+- When a roll call for Speaker cannot be saved, the daily update does not save its votes either. The next run saves both.
 - In the MCP tools, `get_member` gives null for voting with their party before the first yes or no vote, as the API does, and its latest votes stand in the order of their numbers.
 - "The Record, Up Front" on a member's page is about one Congress. The figure for breaking with their party could come from the Congress before, and the heading named the Congress of the ideology estimate. The estimate now says which Congress it is from when that is another one. The iPhone app no longer fills in the party figure from the Congress before either.
 - A list of votes the daily update could not read counts as a failed update, not as a day without votes.
@@ -49,6 +50,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The page names the order the bills are in. Bills from the database copy and from a search have no latest action, so they stand by the day they were introduced, and the menu says "Recently introduced".
 - "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
 - A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
+
+## [0.16.1.5] - 2026-12-26
+
+### Added
+
+- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before "Continue with Google", also under Sign in, because Google makes an account for whoever has none. There it is asked once in each browser.
+- The privacy notice has a section on the iPhone app: what it sends, what it keeps on the phone and what it stores with an account.
+- The plain-text view of both pages (`Accept: text/markdown`) and the served page carry the date of the last change. The iPhone app will show that text before an account is made.
+
+### Fixed
+
+- Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
+- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, that we keep the first 12 characters of an API key beside its hash, and what we log when a program uses the MCP server's tools or an AI assistant reads the site: the tool with its short inputs, such as a ZIP code, or the web address it asked for.
 
 ## [0.16.1.4] - 2026-12-26
 
