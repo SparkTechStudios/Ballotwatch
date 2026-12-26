@@ -372,15 +372,15 @@ final class FollowedMembersTests: XCTestCase {
                                                       services: { _ in asked += 1; return answer }))
         func lines() -> [String] { followed.members.map { $0.line(followed.services[$0.id]) } }
         await followed.load(["LEFT", "REP"])
-        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "Republican, Texas 7"])
+        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "House representative, Republican, Texas 7"])
         answer = MemberServices(unread: true)
         await followed.load(["LEFT", "REP"], again: true)
-        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "Republican, Texas 7"])
+        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "House representative, Republican, Texas 7"])
         XCTAssertEqual(followed.state, .failed)
         answer = services([term("REP", district: "9"), term("LEFT", 119, "senate", end: "2026-07-11", state: "SC")])
         await followed.load(["LEFT", "REP"])
         XCTAssertEqual(asked, 3)
-        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "Republican, Texas 9"])
+        XCTAssertEqual(lines(), ["Former Senator, South Carolina", "House representative, Republican, Texas 9"])
         XCTAssertEqual(followed.state, .loaded)
     }
 
@@ -453,11 +453,25 @@ final class FollowedMembersTests: XCTestCase {
         XCTAssertEqual(reads, 2)
     }
 
+    /// Somebody comes back to Congress on January 3. The nightly import brings
+    /// the new term, and the next visit shows it.
+    func testAVisitReadsTheSeatsAgain() async {
+        var rows = [term("BACK", 118, "house", district: "5", end: "2025-01-03", state: "OK")]
+        let followed = FollowedMembers(sources: .init(people: { ids in ids.map { person($0, state: "OK") } }, services: { _ in services(rows) }))
+        func line() -> String? { followed.members.first.map { $0.line(followed.services[$0.id]) } }
+        await followed.load(["BACK"])
+        XCTAssertEqual(line(), "Former House representative, Oklahoma")
+        rows.append(term("BACK", 119, "senate", state: "OK"))
+        await followed.load(["BACK"])
+        XCTAssertEqual(line(), "Senator, Republican, Oklahoma")
+        XCTAssertEqual(followed.state, .loaded)
+    }
+
     func testEachStandsInTheirSeat() async {
         let rows = [term("LEFT", 119, "senate", end: "2026-07-11", state: "SC"), term("REP", district: "7")]
         let followed = FollowedMembers(sources: .init(people: { ids in ids.map { person($0, state: $0 == "LEFT" ? "SC" : "TX") } }, services: { _ in services(rows) }))
         await followed.load(["LEFT", "REP"])
-        XCTAssertEqual(followed.members.map { $0.line(followed.services[$0.id]) }, ["Former Senator, South Carolina", "Republican, Texas 7"])
+        XCTAssertEqual(followed.members.map { $0.line(followed.services[$0.id]) }, ["Former Senator, South Carolina", "House representative, Republican, Texas 7"])
     }
 }
 

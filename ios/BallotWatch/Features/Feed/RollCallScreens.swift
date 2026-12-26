@@ -400,10 +400,8 @@ struct RollCallData: Sendable {
         guard !isBallot else { return nil }
         func count(_ position: VotePosition) -> Int { votes.reduce(0) { $0 + ($1.position == position ? 1 : 0) } }
         let present = count(.present), notVoting = count(.notVoting)
-        // Six delegates vote with the 435 members on amendments.
-        let seats = chamber == .house ? 441 : 100
         var counts = [(yea: count(.yea), nay: count(.nay))]
-        if let stored, stored.totalYea + stored.totalNay + present + notVoting <= seats { counts.append((stored.totalYea, stored.totalNay)) }
+        if let stored, stored.totalYea + stored.totalNay + present + notVoting <= chamber.size { counts.append((stored.totalYea, stored.totalNay)) }
         // The first of two equals: the members' own.
         guard let most = counts.filter({ FloorVotes.isSane(yea: $0.yea, nay: $0.nay, chamber: chamber) })
             .max(by: { $0.yea + $0.nay < $1.yea + $1.nay }) else { return nil }

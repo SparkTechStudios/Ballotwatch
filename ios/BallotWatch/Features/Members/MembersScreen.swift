@@ -65,12 +65,12 @@ struct MembersScreen: View {
     private var register: some View {
         let found = model.filtered
         return LazyVStack(alignment: .leading, spacing: 18) {
-            if !searching {
-                // While a member can still be missing from the list, nobody
-                // knows which seats are empty.
-                if let note = model.note {
-                    Text(note).plainType(.body).foregroundStyle(theme.ink2)
-                } else if model.seatsKnown {
+            // While a member can still be missing from the list, nobody knows which seats
+            // are empty, or whether somebody a search does not find is missing.
+            if let note = model.note {
+                Text(note).plainType(.body).foregroundStyle(theme.ink2)
+            } else if !searching {
+                if model.seatsKnown {
                     Text(model.total).plainType(.secondary).foregroundStyle(theme.ink3)
                     seats.padding(.bottom, 22)
                 } else {
@@ -98,11 +98,9 @@ struct MembersScreen: View {
     }
 
     /// With what they are, because a senator can have the same party and state.
-    /// Where the line is too short for all of it, it breaks after a comma.
     private func line(_ member: Politician) -> String {
-        let words = "\(MembersSeats.role(member)), \(member.partyAndSeat())"
-        let unbroken = size.isAccessibilitySize ? words : words.replacingOccurrences(of: "(?<!,) ", with: "\u{00A0}", options: .regularExpression)
-        return [unbroken, MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
+        let words = "\(MembersSeats.role(member)), \(member.partyAndSeat())".breakingAfterCommas(size)
+        return [words, MembersLeadership.titles()[member.id]].compactMap { $0 }.joined(separator: "\n")
     }
 
     private var seats: some View {

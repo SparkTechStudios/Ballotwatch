@@ -153,8 +153,8 @@ struct BillsDeskRow: View {
     private var sponsor: String? {
         guard let name = item.sponsorName, !name.isEmpty else { return nil }
         let party = BillsParty.party(item.sponsorParty)
-        return (["By \(BillPage.readableName(name))", party == .unknown ? nil : party.label, item.sponsorState.map(USStates.name(for:))] as [String?])
-            .compactMap { $0 }.joined(separator: ", ")
+        let by = BillPage.Sponsor.stored(name, bioguideID: nil, party: item.sponsorParty, state: item.sponsorState)
+        return ["By \(by.name)", party == .unknown ? nil : party.label, by.place].compactMap { $0 }.joined(separator: ", ")
     }
 
     private var status: Text {

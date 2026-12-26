@@ -145,9 +145,17 @@ extension Politician {
         MembersSeats.role(self, status).replacingOccurrences(of: "Representative", with: "House representative")
     }
 
-    /// The line under somebody a reader follows: "Democrat, Texas 37", and
-    /// "Former Senator, South Carolina" once they have left.
+    /// The line under somebody a reader follows: "Senator, Republican, Oklahoma",
+    /// and "Former Senator, South Carolina" once they have left.
     func line(_ service: MemberService?) -> String {
-        service?.status == .left ? "\(job(.left)), \(USStates.name(for: state))" : partyAndSeat()
+        let status = service?.status ?? .unknown
+        return "\(job(status)), \(status == .left ? USStates.name(for: state) : partyAndSeat())"
+    }
+}
+
+extension String {
+    /// Where a line is too short for all of it, it breaks after a comma.
+    func breakingAfterCommas(_ size: DynamicTypeSize) -> String {
+        size.isAccessibilitySize ? self : replacingOccurrences(of: "(?<!,) ", with: "\u{00A0}", options: .regularExpression)
     }
 }

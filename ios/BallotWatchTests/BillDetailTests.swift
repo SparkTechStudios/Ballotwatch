@@ -380,6 +380,19 @@ final class BillDetailPresentationTests: XCTestCase {
         XCTAssertEqual(BillPage.readableName("Rep. Bishop, Sanford D., Jr. [D-GA-2]"), "Sanford D. Bishop Jr.")
     }
 
+    /// The four titles a sponsor has in our database, and what follows the name.
+    func testAStoredSponsorKeepsTheNameAndTheSeat() {
+        for (stored, state, name, place) in [
+            ("Rep. De La Cruz, Monica [R-TX-15]", "TX", "Monica De La Cruz", "Texas 15"),
+            ("Sen. Alsobrooks, Angela D. [D-MD]", "MD", "Angela D. Alsobrooks", "Maryland"),
+            ("Rescom. Hernández, Pablo Jose [D-PR-At Large]", "PR", "Pablo Jose Hernández", "Puerto Rico"),
+            ("Del. King-Hinds, Kimberlyn [R-MP-At Large]", "MP", "Kimberlyn King-Hinds", "Northern Mariana Islands"),
+        ] {
+            let sponsor = BillPage.Sponsor.stored(stored, bioguideID: nil, party: nil, state: state)
+            XCTAssertEqual([sponsor.name, sponsor.place], [name, place])
+        }
+    }
+
     /// Somebody who took their name back is no cosponsor.
     func testWithdrawnCosponsorsAreLeftOut() async throws {
         let key = try XCTUnwrap(BillKey(id: "119-hr-9612"))

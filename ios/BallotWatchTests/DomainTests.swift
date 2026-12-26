@@ -150,6 +150,9 @@ final class FloorVoteRulesTests: XCTestCase {
         XCTAssertTrue(FloorVotes.isSane(yea: 51, nay: 49, chamber: .senate))
         // Exactly full attendance is legitimate.
         XCTAssertTrue(FloorVotes.isSane(yea: 235, nay: 200, chamber: .house))
+        // On amendments six delegates vote too.
+        XCTAssertTrue(FloorVotes.isSane(yea: 236, nay: 205, chamber: .house))
+        XCTAssertFalse(FloorVotes.isSane(yea: 236, nay: 206, chamber: .house))
     }
 
     func testUnknownChamberFallsBackToHouseSize() {
@@ -1154,9 +1157,9 @@ final class PartyTests: XCTestCase {
                                 district: nil, party: "R", caucus: nil, source: "congress_legislators")
         }
         let now = Date(timeIntervalSince1970: 1_797_000_000) // December 11, 2026
-        XCTAssertEqual(senator.line(MemberService([row("2025-01-03", nil)], now: now)), "Republican, South Carolina")
+        XCTAssertEqual(senator.line(MemberService([row("2025-01-03", nil)], now: now)), "Senator, Republican, South Carolina")
         XCTAssertEqual(senator.line(MemberService([row("2025-01-03", "2026-07-11")], now: now)), "Former Senator, South Carolina")
-        XCTAssertEqual(senator.line(nil), "Republican, South Carolina")
+        XCTAssertEqual(senator.line(nil), "U.S. Senate, Republican, South Carolina")
     }
 }
 

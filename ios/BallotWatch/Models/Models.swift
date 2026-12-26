@@ -44,9 +44,10 @@ enum Chamber: String, Codable, CaseIterable, Sendable {
     var label: String { self == .house ? "House" : "Senate" }
     var shortTitle: String { self == .house ? "Rep." : "Sen." }
 
-    /// Full membership, used to sanity-check roll-call tallies. A total above
-    /// this means the row is double-counted and should not be shown.
-    var size: Int { self == .house ? 435 : 100 }
+    /// How many can answer one roll call: on amendments six delegates vote with
+    /// the House's 435 members. A total above this means the row is
+    /// double-counted and should not be shown.
+    var size: Int { self == .house ? 441 : 100 }
 
     init?(raw: String?) {
         switch (raw ?? "").lowercased() {

@@ -373,6 +373,12 @@ struct BillPage {
             let parts = [partyLetter, seat].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
+
+        /// From our database, where the name has the seat too: "Rep. De La Cruz, Monica [R-TX-15]".
+        static func stored(_ name: String, bioguideID: String?, party: String?, state: String?) -> Sponsor {
+            .init(name: BillPage.readableName(name), bioguideID: bioguideID, partyLetter: BillsParty.letter(party), state: state,
+                  district: name.firstMatch(of: #/-([0-9]{1,2})\]\s*$/#).flatMap { Int($0.1) })
+        }
     }
 
     let key: BillKey
@@ -675,8 +681,7 @@ final class BillDetailModel: ObservableObject {
                              partyLetter: BillsParty.letter(s.party), state: s.state, district: s.district)
             }
             if let db, let name = db.sponsorName, !name.isEmpty {
-                return .init(name: BillPage.readableName(name), bioguideID: db.sponsorBioguideID,
-                             partyLetter: BillsParty.letter(db.sponsorParty), state: db.sponsorState, district: nil)
+                return .stored(name, bioguideID: db.sponsorBioguideID, party: db.sponsorParty, state: db.sponsorState)
             }
             return nil
         }()

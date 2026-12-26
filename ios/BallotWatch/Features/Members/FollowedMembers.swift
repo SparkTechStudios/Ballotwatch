@@ -18,6 +18,8 @@ final class FollowedMembers: ObservableObject {
     @Published private(set) var state: State = .loading
 
     private let sources: Sources
+    /// Whose seats were read last.
+    private var read: Set<String> = []
     /// Counts the reads. An answer to an older one changes nothing.
     private var reads = 0
     /// A new Congress has begun since these seats were read, or their dates could not be.
@@ -30,8 +32,8 @@ final class FollowedMembers: ObservableObject {
         let mine = reads
         if again { isStale = true }
         members.removeAll { !ids.contains($0.id) }
-        // Somebody was unfollowed: there is nothing to read.
-        if members.count == ids.count, !isStale { state = .loaded; return }
+        // Somebody was unfollowed: there is nothing to read. A visit asks again, because a term can come in overnight.
+        if members.count == ids.count, !isStale, ids.isEmpty || ids.isStrictSubset(of: read) { read = ids; state = .loaded; return }
         state = .loading
         let asked = ids.sorted()
         async let servicesTask = sources.services(asked)
@@ -46,6 +48,7 @@ final class FollowedMembers: ObservableObject {
             self.services = services.unread ? MemberServices(byID: self.services.byID.merging(services.byID) { $1 }, unread: true) : services
             members = found.map { $0.inSeat(of: self.services[$0.id]) }.sorted { $0.name < $1.name }
             isStale = services.unread
+            read = ids
             state = members.count == asked.count && !isStale ? .loaded : .failed
         } catch {
             guard mine == reads, !Task.isCancelled else { return }
@@ -61,12 +64,14 @@ struct FollowedList<Link: View>: View {
     /// The row, as a link to the member's page.
     @ViewBuilder let link: (Politician, PersonRow<EmptyView>) -> Link
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ForEach(followed.members) { member in
                 HStack(spacing: 8) {
-                    link(member, PersonRow(member, line: member.line(followed.services[member.id])) { EmptyView() })
+                    link(member, PersonRow(member, line: member.line(followed.services[member.id]).breakingAfterCommas(size)) { EmptyView() })
                         .buttonStyle(RowButtonStyle())
                     FollowStar(member: member)
                 }
@@ -80,6 +85,10 @@ struct FollowedList<Link: View>: View {
             }
         }
         .task(id: ids) { await followed.load(ids) }
+        .onChange(of: phase) { before, _ in
+            // Back to the app, maybe after a night.
+            if before == .background { Task { await followed.load(ids) } }
+        }
         .onNewCongress { await followed.load(ids, again: true) }
     }
 

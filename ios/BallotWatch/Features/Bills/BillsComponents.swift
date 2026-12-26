@@ -68,7 +68,7 @@ extension BillPage {
     }
 
     static func readableName(_ raw: String) -> String {
-        let name = raw.replacingOccurrences(of: #"^(Rep\.|Sen\.)\s*|\s*\[[^\]]+\]\s*$"#,
+        let name = raw.replacingOccurrences(of: #"^(Rep|Sen|Del|Rescom)\.\s*|\s*\[[^\]]+\]\s*$"#,
                                             with: "", options: .regularExpression).trimmed
         let parts = name.components(separatedBy: ",").map(\.trimmed)
         guard parts.count >= 2, !parts[1].isEmpty else { return name }
