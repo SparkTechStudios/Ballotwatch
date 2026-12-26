@@ -35,7 +35,7 @@ import {
   sleep,
 } from './utils.js';
 import { normalizeStateCode } from './stateCodes.js';
-import { fetchClerkXml, parseClerkBallot } from './clerkBallot.js';
+import { answerWord, fetchClerkXml, parseClerkBallot } from './clerkBallot.js';
 // @ts-ignore -- untyped JS module
 import { isNamedBallot } from '../shared/namedBallot.js';
 
@@ -878,7 +878,12 @@ async function extractSingleVote(
     deadline
   );
 
-  if (memberVotes.length === 0) {
+  const question = detail.voteQuestion || detail.question || '';
+  const byName = chamber === 'house' && isNamedBallot(question);
+
+  // An election of the Speaker without its members goes on, so that it is
+  // refused by name (whyNotStored) and the day does not count as complete.
+  if (memberVotes.length === 0 && !byName) {
     logger.warn(`No member votes found for ${chamber} #${rollNumber}`);
     return null;
   }
@@ -894,10 +899,9 @@ async function extractSingleVote(
     };
   }
 
-  const question = detail.voteQuestion || detail.question || '';
-  const answerTotals = chamber === 'house' && isNamedBallot(question)
-    ? await ballotTotals(formatRollCallId(chamber, congress, session, rollNumber), detail.votePartyTotal, deadline)
-    : undefined;
+  const official = byName
+    ? await officialCount(formatRollCallId(chamber, congress, session, rollNumber), detail.votePartyTotal, deadline)
+    : {};
 
   const voteDetail: CongressVoteDetail = {
     congress: detail.congress,
@@ -907,7 +911,7 @@ async function extractSingleVote(
     date: detail.startDate || detail.voteDate || '',
     updateDate: detail.updateDate || '',
     question,
-    ...(answerTotals ? { answerTotals } : {}),
+    ...official,
     description: detail.issue || '',
     voteType: detail.voteType || '',
     result: detail.result || '',
@@ -923,19 +927,20 @@ async function extractSingleVote(
 }
 
 /**
- * The count a ballot by name is checked against before it is stored
- * (whyNotStored in transform.ts): the House Clerk's own totals. Congress.gov
+ * What a ballot by name is checked against before it is stored (whyNotStored
+ * in transform.ts): the House Clerk's own totals, and the Clerk's answer for
+ * each member, because two answers that are swapped add up too. Congress.gov
  * prints totals too, but on 5 of the 20 ballots from 2023 to 2025 they left
  * out absences or counted a member twice. The Clerk's agreed with the member
- * list on all 20. Congress.gov's stand in only when the Clerk's file cannot
+ * list on all 20. Congress.gov's totals stand in only when the Clerk's file cannot
  * be fetched. A file that can be fetched but not read right stands in for
  * nothing: the ballot waits.
  */
-async function ballotTotals(
+async function officialCount(
   rollCallId: string,
   congressGovTotals: Array<{ candidate?: string; total?: number }> | undefined,
   deadline: number
-): Promise<Record<string, number> | undefined> {
+): Promise<Pick<CongressVoteDetail, 'answerTotals' | 'officialAnswers'>> {
   let xml: string;
   try {
     stopAt(deadline, `${rollCallId} official record`);
@@ -945,13 +950,17 @@ async function ballotTotals(
     logger.warn(`${rollCallId}: the Clerk's record could not be fetched; checking against Congress.gov's totals`, error);
     const totals = (congressGovTotals ?? []).filter((t) => t.candidate);
     const unique = new Set(totals.map((t) => t.candidate)).size === totals.length;
-    return totals.length && unique ? Object.fromEntries(totals.map((t) => [t.candidate, Number(t.total)])) : undefined;
+    return totals.length && unique ? { answerTotals: Object.fromEntries(totals.map((t) => [t.candidate, Number(t.total)])) } : {};
   }
   try {
-    return Object.fromEntries(parseClerkBallot(xml, rollCallId).totals);
+    const { totals, answers } = parseClerkBallot(xml, rollCallId);
+    return {
+      answerTotals: Object.fromEntries(totals),
+      officialAnswers: Object.fromEntries([...answers].map(([member, answer]) => [member, answerWord(answer)])),
+    };
   } catch (error) {
     logger.error(`${rollCallId}: the Clerk's record cannot be used`, error);
-    return undefined;
+    return {};
   }
 }
 

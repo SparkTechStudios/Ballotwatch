@@ -177,7 +177,7 @@ describe('one member', () => {
     expect(text(renderPage(shell, unrepaired))).toContain('Not recorded')
 
     // The ballot has names now, and this member is still "Not Voting": absent.
-    db.responses.votes = (c) => (c.ops.some((o) => o[0] === 'eq' && o[1] === 'position') ? { data: [{ position: 'Candidate' }] } : { data: [stale], count: 1 })
+    db.responses.votes = (c) => (c.ops.some((o) => o[0] === 'in' && o[1] === 'position') ? { data: [{ politician_id: 'A000009', position: 'Candidate' }, { politician_id: MEMBER.id, position: 'Not Voting' }] } : { data: [{ ...stale, politician_id: MEMBER.id }], count: 1 })
     expect((await getMemberPage(MEMBER.id)).votes[0].position).toBe('Not Voting')
     expect((await getRecordPage(MEMBER.id)).recentVotes[0].position).toBe('Not Voting')
   })

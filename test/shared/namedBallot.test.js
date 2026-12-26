@@ -115,7 +115,8 @@ describe('database reads', () => {
 
   it('withholds a member\'s "Not Voting" until the ballot has names, then takes it at its word', async () => {
     const db = makeSupabaseMock()
-    const mine = [{ roll_call_id: 'house-119-1-2', position: 'Not Voting' }, { roll_call_id: 'house-119-1-9', position: 'Not Voting' }, { roll_call_id: 'house-119-1-3', position: 'Yea' }]
+    const vote = (roll_call_id, position) => ({ politician_id: 'A000001', roll_call_id, position })
+    const mine = [vote('house-119-1-2', 'Not Voting'), vote('house-119-1-9', 'Not Voting'), vote('house-119-1-3', 'Yea')]
     const question = (v) => (v.roll_call_id === 'house-119-1-2' ? QUESTION : 'On Passage')
     const shown = async () => (await withholdUnnamed(db, mine, question)).map((v) => v.position)
 
@@ -123,8 +124,12 @@ describe('database reads', () => {
     expect(await shown()).toEqual([null, 'Not Voting', 'Yea'])
     db.responses.votes = { data: null, error: { message: 'down' } }
     expect(await shown()).toEqual([null, 'Not Voting', 'Yea'])
-    db.responses.votes = { data: [{ position: 'Candidate' }] }
+    const named = { politician_id: 'A000009', position: 'Candidate' }
+    db.responses.votes = { data: [named, { politician_id: 'A000001', position: 'Not Voting' }] }
     expect(await shown()).toEqual(['Not Voting', 'Not Voting', 'Yea'])
+    // `mine` was read just before the names came in: the ballot now has this member's name.
+    db.responses.votes = { data: [named, { politician_id: 'A000001', position: 'Candidate' }] }
+    expect(await shown()).toEqual([null, 'Not Voting', 'Yea'])
 
     // Nothing is read for a member with no such row.
     db.reset()

@@ -1,4 +1,4 @@
-// Value: protects=the count an election of the Speaker is checked against before it is stored: the House Clerk's own;
+// Value: protects=the record an election of the Speaker is checked against before it is stored: the House Clerk's own;
 //   fails_when=Congress.gov's wrong totals keep a right ballot out, a doubtful Clerk file lets one in, or a Clerk that is down stops the import;
 //   why_new=on 5 of the 20 ballots from 2023 to 2025 Congress.gov's list or totals were off; seam=fetchCongressApi and fetch
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -65,6 +65,20 @@ it('keeps a ballot out that lacks a voter the Clerk counted', async () => {
   const { votes, refused } = await run(() => new Response(clerk(TOTALS, VOTES)))
   expect(votes).toEqual([])
   expect(refused).toEqual([expect.stringContaining('house-120-1-2 was not stored: the members listed do not add up to the official totals (Not Voting: total 1, listed 0)')])
+})
+
+it('keeps a ballot out that gives two members each other\'s answer, though it adds up', async () => {
+  api.members = [['P000001', 'Johnson (LA)'], ['P000002', 'Jeffries'], VOTES[2], VOTES[3]]
+  const { votes, refused } = await run(() => new Response(clerk(TOTALS, VOTES)))
+  expect(votes).toEqual([])
+  expect(refused).toEqual([expect.stringContaining('P000001 has the answer "Johnson (LA)", but "Jeffries" in the House Clerk\'s record')])
+})
+
+it('keeps a ballot out that came without its members, and says so, so that the day is not taken for complete', async () => {
+  api.members = []
+  const { votes, refused } = await run(() => new Response(clerk(TOTALS, VOTES)))
+  expect(votes).toEqual([])
+  expect(refused).toEqual([expect.stringContaining('house-120-1-2 was not stored')])
 })
 
 it('is Congress.gov\'s when the Clerk cannot be reached, after a second try', async () => {

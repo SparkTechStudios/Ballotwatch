@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The result of such an election is counted from the votes by name, and the page says so. The list our official results come from does not say who won: it has the text "Elected Speaker Name" for all 20 elections since 2023, also for the 17 that elected nobody. That text is not shown anywhere.
 - The API, the MCP tools, the Markdown pages and the open data have a new `candidate` field, and `position` has a fifth value, `Candidate`, used only for these votes. `/api/v1/votes/{rollCallId}` also gives `summary.candidates`, and in the MCP tools `result_derived` says who was elected. Every other vote is unchanged.
 - The iPhone app says who a member voted for as Speaker ("Voted for Jeffries"). Its vote page shows the count for each person, who was elected, and a filter by person, and its list of recent votes says who was elected.
-- `etl/repairSpeakerBallots.ts`, which puts the names back on the January 3, 2025 ballot, from the House Clerk's record, and takes that missed vote out of the 434 members' totals. Run it once after the deploy.
+- `etl/repairSpeakerBallots.ts`, which compares the January 3, 2025 ballot with the House Clerk's record and writes the SQL that puts the names back and takes that missed vote out of the 434 members' totals, both or neither, with a file to undo it. Run it once after the deploy.
 
 ### Changed
 

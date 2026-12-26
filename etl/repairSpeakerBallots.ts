@@ -7,42 +7,51 @@
  * (house-119-1-2). It also added one missed vote to each of those members'
  * totals for the Congress.
  *
- * For that one roll call this script
- *   1. gives every "Not Voting" row the name the House Clerk has for that
- *      member. The whole ballot goes in one statement, because pages count the
- *      winner from these rows: half a ballot names the wrong one.
+ * This script only reads. It compares that one roll call with the House
+ * Clerk's record and, with --sql, writes two files: the repair, and the way
+ * back. The repair is one transaction. It
+ *   1. gives every "Not Voting" row the name the Clerk has for that member
+ *      (votes.position and votes.candidate, no other column), and
  *   2. takes the one missed vote out of those members' totals (member_stats,
- *      not_voting_count), in one statement too. No other number and no other
- *      member is touched: the vote was in their total all along.
- * roll_call_stats counts yes and no by party. This vote has neither, before or
- * after, so there is nothing to recalculate there.
- * After each statement it reads the rows back and compares them.
+ *      not_voting_count). No other number and no other member is touched: the
+ *      vote was in their total all along.
+ * Names and totals go in together or not at all: pages count the winner from
+ * these rows, and names without the totals would leave a missed vote on 434
+ * members. It changes a row only if it is still what this script read, counts
+ * what it changed, compares the ballot and the totals once more, and undoes
+ * itself when anything is off. roll_call_stats counts yes and no by party.
+ * This vote has neither, so there is nothing to recalculate there.
  *
- * Nothing is written unless all of it lines up: the Clerk's list adds up to
+ * No file is written unless all of it lines up: the Clerk's list adds up to
  * the Clerk's own totals, the two member lists match by Bioguide ID, every
  * stored row is right already or a "Not Voting" with an official name, and
  * every member's missed votes are right already or exactly one too many.
  *
  * Release order: migration 20261226110000_named_ballots.sql, the deploy, then
- * this script, not while the daily update runs. The site works before and
- * after each step. A second run finds nothing to do and writes nothing.
+ * this, not while the daily update runs. The site works before and after each
+ * step. Afterwards this script finds nothing to do.
  *
  * Usage:
- *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts                          # dry run of house-119-1-2
- *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts --execute house-119-1-2  # apply
- *   npx tsx etl/repairSpeakerBallots.ts --official house-119-1-2                 # the Clerk's count only, no database
- * Another election: add its id for a dry run. To apply it, the owner has to
- * approve it first; then --execute <id> --also-approved.
+ *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # a look at house-119-1-2
+ *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts --sql house-119-1-2  # and write speaker-repair-….sql and speaker-undo-….sql here
+ *   supabase db query --linked -f speaker-repair-house-119-1-2.sql           # apply
+ *   npx tsx --env-file=.env etl/repairSpeakerBallots.ts                      # again: must find nothing to do
+ *   npx tsx etl/repairSpeakerBallots.ts --official house-119-1-2             # the Clerk's count only, no database
+ * Another election: add its id for a look. To write its files, the owner has to
+ * approve it, and --also-approved has to be added.
  *
- * Environment: SUPABASE_URL (or VITE_SUPABASE_URL), SUPABASE_SERVICE_ROLE_KEY
+ * Environment: SUPABASE_URL (or VITE_SUPABASE_URL) and a key that can read,
+ * SUPABASE_SERVICE_ROLE_KEY or VITE_SUPABASE_ANON_KEY.
  */
 
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { answerWord, clerkXmlUrl, fetchClerkXml, parseClerkBallot, type OfficialBallot } from './clerkBallot.js';
+import { answerWord, clerkXmlUrl, countAnswers, fetchClerkXml, parseClerkBallot, type OfficialBallot } from './clerkBallot.js';
 // @ts-ignore -- untyped JS module
 import { parseRollCallId } from '../api/_lib/rollCallResult.js';
 // @ts-ignore -- untyped JS module
-import { candidateLine, countCandidates, isNamedBallot, namedBallotResult, withCandidate } from '../shared/namedBallot.js';
+import { countCandidates, isNamedBallot, namedBallotResult, withCandidate } from '../shared/namedBallot.js';
 
 /** The one roll call the owner approved changing. */
 export const APPROVED = 'house-119-1-2';
@@ -174,17 +183,85 @@ async function readMissedElsewhere(client: Client, congress: number, rollCallId:
 
 const sum = (rows: Iterable<StoredTotals>, key: (typeof TOTALS)[number]): number => [...rows].reduce((n, r) => n + r[key], 0);
 
+const quote = (text: string): string => `'${text.replace(/'/g, "''")}'`;
+const values = (rows: Array<Array<string | number>>): string => rows.map((row) => `    (${row.map((v) => (typeof v === 'number' ? v : quote(v))).join(', ')})`).join(',\n');
+
+/** One statement for Postgres, so all of it happens or none. `steps` raise an error when a row is not as it was read. */
+const transaction = (title: string, steps: string[]): string => `-- ${title}
+-- Written by etl/repairSpeakerBallots.ts. All of it happens or none.
+DO $do$
+DECLARE
+  n INTEGER;
+BEGIN
+  PERFORM set_config('lock_timeout', '5s', true);
+  -- Writers wait, readers go on.
+  LOCK TABLE public.votes, public.member_stats IN SHARE ROW EXCLUSIVE MODE;
+${steps.join('\n')}
+END
+$do$;
+`;
+
+const changed = (rows: number, what: string): string => `  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> ${rows} THEN
+    RAISE EXCEPTION '% of ${rows} ${what} are still as they were read. Nothing was changed.', n;
+  END IF;`;
+
+/** The repair and the way back, from two plans that found no problem. */
+export function repairSql(official: OfficialBallot, congress: number, ballot: BallotPlan, totals: TotalsPlan): { repair: string; undo: string } {
+  const id = quote(official.id);
+  const votes = ballot.updates.map((r) => [r.id, r.politician_id, official.answers.get(r.politician_id)!.candidate!]);
+  const missed = totals.updates.map((t) => [t.politician_id, t.not_voting_count]);
+  const both = (setVotes: string, voteIs: string, setTotals: string, totalIs: string): string[] => [
+    ...(votes.length ? [`  UPDATE public.votes v SET ${setVotes}
+  FROM (VALUES
+${values(votes)}
+  ) AS a(id, member, name)
+  WHERE v.id = a.id AND v.politician_id = a.member AND v.roll_call_id = ${id} AND ${voteIs};
+${changed(votes.length, 'votes')}`] : []),
+    ...(missed.length ? [`  UPDATE public.member_stats s SET not_voting_count = ${setTotals}, updated_at = now()
+  FROM (VALUES
+${values(missed)}
+  ) AS a(member, missed)
+  WHERE s.politician_id = a.member AND s.congress = ${congress} AND s.not_voting_count = ${totalIs};
+${changed(missed.length, 'totals')}`] : []),
+  ];
+  const counts = [...countAnswers(official.answers.values())];
+  const check = `  SELECT count(*) INTO n FROM (
+    SELECT coalesce(candidate, position) AS answer, count(*) AS votes FROM public.votes WHERE roll_call_id = ${id} GROUP BY 1
+    EXCEPT VALUES
+${values(counts)}
+  ) AS other;
+  IF n <> 0 OR (SELECT count(*) FROM public.votes WHERE roll_call_id = ${id}) <> ${official.answers.size} THEN
+    RAISE EXCEPTION 'The ballot would not be the House Clerk''s. Nothing was changed.';
+  END IF;
+  SELECT count(*) INTO n FROM public.member_stats s
+  WHERE s.congress = ${congress} AND s.politician_id IN (SELECT politician_id FROM public.votes WHERE roll_call_id = ${id})
+    AND s.not_voting_count <> (SELECT count(*) FROM public.votes v WHERE v.politician_id = s.politician_id AND v.position = 'Not Voting'
+      AND (v.roll_call_id LIKE 'house-${congress}-%' OR v.roll_call_id LIKE 'senate-${congress}-%'));
+  IF n <> 0 THEN
+    RAISE EXCEPTION '% members would have totals that are not their votes. Nothing was changed.', n;
+  END IF;`;
+  return {
+    repair: transaction(`${official.id}: ${votes.length} votes get their name, ${missed.length} totals lose one missed vote.`, [
+      ...both("position = 'Candidate', candidate = a.name", "v.position = 'Not Voting' AND v.candidate IS NULL", 'a.missed', 'a.missed + 1'), check]),
+    undo: transaction(`${official.id}: takes the repair back.`,
+      both("position = 'Not Voting', candidate = NULL", "v.position = 'Candidate' AND v.candidate = a.name", 'a.missed + 1', 'a.missed')),
+  };
+}
+
 export interface RepairOptions {
   client: Client;
   rollCallId: string;
-  execute: boolean;
+  /** Write the two files into `folder`. Without it this is a look. */
+  sql: boolean;
+  folder?: string;
   fetcher?: typeof fetch;
   log?: (line: string) => void;
 }
 
-/** Returns the process exit code: 0 when done, 1 when it refused or stopped. */
-export async function repairSpeakerBallot({ client, rollCallId: id, execute, fetcher = fetch, log = console.log }: RepairOptions): Promise<number> {
-  log(`Speaker ballot ${id}: ${execute ? 'EXECUTE' : 'dry run'}\n`);
+/** Writes nothing to the database. Returns the process exit code: 0 when done, 1 when it refused. */
+export async function repairSpeakerBallot({ client, rollCallId: id, sql, folder = '.', fetcher = fetch, log = console.log }: RepairOptions): Promise<number> {
+  log(`Speaker ballot ${id}: ${sql ? 'the files to repair it' : 'a look'}\n`);
   const [call] = rowsOf<{ question: string }>(await client.from('roll_calls').select('id, question').eq('id', id).limit(1), 'roll_calls');
   if (!isNamedBallot(call?.question)) {
     log(`REFUSED: ${id} ${call ? `is stored as "${call.question ?? ''}", not an election of the Speaker` : 'is not in roll_calls'}. Nothing was written.`);
@@ -220,77 +297,46 @@ export async function repairSpeakerBallot({ client, rollCallId: id, execute, fet
     log('Nothing to do: the votes and the totals are right already. Nothing was written.');
     return 0;
   }
-  if (!execute) {
-    if (!hasColumn) log('votes.candidate does not exist yet. Apply 20261226110000_named_ballots.sql before --execute.');
-    log(`Dry run: ${ballot.updates.length} votes and ${totals.updates.length} members' totals would change. Nothing was written.`);
-    log(`To apply: ${COMMAND} --execute ${id}${id === APPROVED ? '' : ' --also-approved'}`);
+  if (!hasColumn) {
+    log('votes.candidate does not exist yet. Apply 20261226110000_named_ballots.sql first.');
+    if (sql) {
+      log('REFUSED: no file was written.');
+      return 1;
+    }
+  }
+  if (!sql) {
+    log(`${ballot.updates.length} votes and ${totals.updates.length} members' totals would change. This was a look. Nothing was written.`);
+    log(`For the files that change them: ${COMMAND} --sql ${id}${id === APPROVED ? '' : ' --also-approved'}`);
     return 0;
   }
-  if (!hasColumn) {
-    log('REFUSED: votes.candidate does not exist. Apply 20261226110000_named_ballots.sql first. Nothing was written.');
-    return 1;
-  }
-
-  if (ballot.updates.length) {
-    // What to put back if this has to be undone.
-    log(`BACKUP, votes that were "Not Voting" (id): ${JSON.stringify(ballot.updates.map((r) => r.id))}`);
-    const whole = rows.map(({ politician_id, voted_at, source_url }) => ({
-      politician_id, roll_call_id: id, ...official.answers.get(politician_id), voted_at, source_url,
-    }));
-    const { error } = await client.from('votes').upsert(whole, { onConflict: 'roll_call_id,politician_id' });
-    if (error) {
-      log(`STOPPED: the ballot was not saved: ${error.message}. It is one statement, so all of it is in or none. Run the same command again.`);
-      return 1;
-    }
-    log(`votes: the whole ballot was saved in one statement, ${whole.length} rows`);
-    const { rows: now } = await readBallot(client, id);
-    const check = planBallot(official, now);
-    const sameRows = now.length === rows.length && now.every((r, i) => r.id === rows[i].id);
-    if (check.problems.length || check.updates.length || !sameRows) {
-      log(`STOPPED: the stored rows are not the Clerk's list: ${check.problems[0] ?? (sameRows ? `${check.updates.length} rows still say "Not Voting"` : 'rows were added or lost')}.`);
-      return 1;
-    }
-    log(`votes: read back, all ${now.length} rows equal the Clerk's list (${candidateLine(countCandidates(now))})`);
-  }
-
-  if (totals.updates.length) {
-    log(`BACKUP, members whose not_voting_count was one higher: ${JSON.stringify(totals.updates.map((t) => t.politician_id))}`);
-    const { error } = await client.from('member_stats').upsert(
-      totals.updates.map((t) => ({ politician_id: t.politician_id, congress, not_voting_count: t.not_voting_count, updated_at: new Date().toISOString() })),
-      { onConflict: 'politician_id,congress' });
-    if (error) {
-      log(`STOPPED: the totals were not saved: ${error.message}. The names are in. These members still have one missed vote too many until you run the same command again.`);
-      return 1;
-    }
-    log(`totals: saved in one statement, ${totals.updates.length} members`);
-    const now = await readTotals(client, congress, members);
-    const off = now.filter((t) => TOTALS.some((key) => t[key] !== totals.after.get(t.politician_id)?.[key]));
-    if (now.length !== before.length || off.length) {
-      log(`STOPPED: ${off.length} of ${now.length} members' totals are not as planned (${off.slice(0, 5).map((t) => t.politician_id).join(', ')}). Is the daily update running? Run the same command again when it is done.`);
-      return 1;
-    }
-    log(`totals: read back, one missed vote fewer for each of them, and no other number moved`);
-  }
-  log('\nDone. Run the same command again to check: it must find nothing to do.');
+  const { repair, undo } = repairSql(official, congress, ballot, totals);
+  const files = { repair: resolve(folder, `speaker-repair-${id}.sql`), undo: resolve(folder, `speaker-undo-${id}.sql`) };
+  // Never over a file that is there: after the repair, that undo is the only way back.
+  writeFileSync(files.undo, undo, { flag: 'wx' });
+  writeFileSync(files.repair, repair, { flag: 'wx' });
+  log(`Written, and nothing in the database: ${files.repair}`);
+  log(`The way back, keep it:                ${files.undo}`);
+  log(`Apply: supabase db query --linked -f ${files.repair}`);
+  log('Then run this script again: it must find nothing to do.');
   return 0;
 }
 
-export type Request = { mode: 'official' | 'dry' | 'execute'; rollCallId: string };
+export type Request = { mode: 'official' | 'look' | 'sql'; rollCallId: string };
 
 /** Reads the command line. Anything unclear is an error, never a guess. */
 export function parseArgs(argv: string[]): Request | { error: string } {
   const flags = argv.filter((a) => a.startsWith('-'));
   const ids = argv.filter((a) => !a.startsWith('-')).map((a) => a.toLowerCase());
-  const unknown = flags.find((f) => !['--execute', '--official', '--also-approved'].includes(f));
+  const unknown = flags.find((f) => !['--sql', '--official', '--also-approved'].includes(f));
   if (unknown) return { error: `Unknown option ${unknown}.` };
   if (ids.length > 1) return { error: 'One roll call at a time.' };
   const has = (flag: string) => flags.includes(flag);
-  if (has('--execute') && has('--official')) return { error: 'Use --execute or --official, not both.' };
-  const mode = has('--execute') ? 'execute' : has('--official') ? 'official' : 'dry';
-  if (!ids.length && mode !== 'dry') return { error: `--${mode} needs the roll call (--${mode} ${APPROVED}).` };
+  if (has('--sql') && has('--official')) return { error: 'Use --sql or --official, not both.' };
+  const mode = has('--sql') ? 'sql' : has('--official') ? 'official' : 'look';
+  if (!ids.length && mode !== 'look') return { error: `--${mode} needs the roll call (--${mode} ${APPROVED}).` };
   const rollCallId = ids[0] ?? APPROVED;
   if (!clerkXmlUrl(rollCallId)) return { error: `"${rollCallId}" is not a House roll call id such as ${APPROVED}.` };
-  if (mode === 'execute' && rollCallId !== APPROVED && !has('--also-approved')) {
+  if (mode === 'sql' && rollCallId !== APPROVED && !has('--also-approved')) {
     return { error: `REFUSED: only ${APPROVED} is approved to change. If the owner approved ${rollCallId} too, add --also-approved.` };
   }
   return { mode, rollCallId };
@@ -308,15 +354,15 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!url || !key) {
-    console.error(`Missing SUPABASE_URL (or VITE_SUPABASE_URL) or SUPABASE_SERVICE_ROLE_KEY. Put them in .env and run ${COMMAND}. With --official <roll call id> no database is needed.`);
+    console.error(`Missing SUPABASE_URL (or VITE_SUPABASE_URL) or a key that can read. Put them in .env and run ${COMMAND}. With --official <roll call id> no database is needed.`);
     return 1;
   }
   return repairSpeakerBallot({
     client: createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }),
     rollCallId,
-    execute: mode === 'execute',
+    sql: mode === 'sql',
   });
 }
 

@@ -119,11 +119,19 @@ export async function hasNames(client, rollCallId) {
   return rows.some((r) => r.position === CANDIDATE)
 }
 
+/** The members "Not Voting" on a ballot that has names on record, or nobody when it has none. One read, so both are from the same moment. */
+async function membersWhoMissed(client, rollCallId) {
+  const rows = rowsOf(await client.from('votes').select('politician_id, position').eq('roll_call_id', rollCallId).in('position', [CANDIDATE, 'Not Voting']).limit(1000), 'votes')
+  return rows.some((r) => r.position === CANDIDATE) ? rows.filter((r) => r.position === 'Not Voting').map((r) => r.politician_id) : []
+}
+
 /**
  * Votes with the position taken out (null) where it says "Not Voting" on a
  * named ballot that has no names on record. Once a ballot has names, "Not
- * Voting" is what the member did and stays. `questionOf` gives a vote's
- * question; without it the questions are read here, and a failed read throws.
+ * Voting" is what the member did and stays. The votes need `politician_id`:
+ * they may have been read just before the names came in, so each is looked up
+ * again on the ballot as it is now. `questionOf` gives a vote's question;
+ * without it the questions are read here, and a failed read throws.
  * Nothing is read unless such a row can be in the list.
  */
 export async function withholdUnnamed(client, votes, questionOf = null) {
@@ -137,12 +145,12 @@ export async function withholdUnnamed(client, votes, questionOf = null) {
     ask = (v) => questions.get(v.roll_call_id)
   }
   const doubtful = new Set(absent.filter((v) => isNamedBallot(ask(v))))
-  const named = new Set()
+  const missed = new Set()
   await Promise.all([...new Set([...doubtful].map((v) => v.roll_call_id))].map(async (id) => {
     // A read that fails proves nothing, so the position stays out.
-    if (await hasNames(client, id).catch(() => false)) named.add(id)
+    for (const member of await membersWhoMissed(client, id).catch(() => [])) missed.add(`${id} ${member}`)
   }))
-  return votes.map((v) => (doubtful.has(v) && !named.has(v.roll_call_id) ? { ...v, position: null } : v))
+  return votes.map((v) => (doubtful.has(v) && !missed.has(`${v.roll_call_id} ${v.politician_id}`) ? { ...v, position: null } : v))
 }
 
 /**

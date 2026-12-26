@@ -190,7 +190,14 @@ function whyNotStored(vote: CongressVoteDetail, memberVotes: CongressMemberVote[
   if (!transformRollCall(vote, null)) return 'its date cannot be read';
   if (!vote.answerTotals) return 'there are no official totals to check it against';
   const off = countsThatDiffer(new Map(Object.entries(vote.answerTotals)), countAnswers(answers.values()));
-  return off ? `the members listed do not add up to the official totals (${off})` : null;
+  if (off) return `the members listed do not add up to the official totals (${off})`;
+  for (const [member, word] of Object.entries(vote.officialAnswers ?? {})) {
+    const answer = answers.get(member);
+    if (!answer || answerWord(answer) !== word) {
+      return `${member} has the answer "${answer ? answerWord(answer) : ''}", but "${word}" in the House Clerk's record`;
+    }
+  }
+  return null;
 }
 
 // =============================================================================

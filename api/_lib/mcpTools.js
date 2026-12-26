@@ -403,7 +403,7 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
   }
 
   const matching = (options, extra = '') => {
-    let q = supabaseAdmin.from('votes').select(`roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, options).eq('politician_id', id)
+    let q = supabaseAdmin.from('votes').select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, options).eq('politician_id', id)
     if (since) q = q.gte('voted_at', since)
     if (until) q = q.lte('voted_at', until)
     if (wantPosition) q = q.in('position', POSITION_SPELLINGS[wantPosition])

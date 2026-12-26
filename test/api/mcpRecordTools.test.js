@@ -298,9 +298,9 @@ describe('get_member_votes', () => {
     expect(out.votes.map(({ roll_call_id, position, position_note }) => [roll_call_id, position, position_note])).toEqual([
       [id(10), null, NAMED_BALLOT_NOTE], [id(9), 'Not Voting', undefined],
     ])
-    // The page, then one check that this ballot has no names on record. No reread of the edge days.
+    // The page, then one look at this ballot, which has no names on record. No reread of the edge days.
     expect(db.tables().filter((t) => t === 'votes')).toEqual(['votes', 'votes'])
-    expect(db.ops('votes', 'in')).toEqual([])
+    expect(db.ops('votes', 'in')).toEqual([['in', 'position', ['Candidate', 'Not Voting']]])
   })
 
   it.each([
