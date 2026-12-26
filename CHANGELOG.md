@@ -20,6 +20,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
 - A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
 
+## [0.16.1.5] - 2026-12-26
+
+### Added
+
+- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before "Continue with Google", also under Sign in, because Google makes an account for whoever has none. There it is asked once in each browser.
+- The privacy notice has a section on the iPhone app: what it sends, what it keeps on the phone and what it stores with an account.
+- The plain-text view of both pages (`Accept: text/markdown`) and the served page carry the date of the last change. The iPhone app will show that text before an account is made.
+
+### Fixed
+
+- Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
+- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, that we keep the first 12 characters of an API key beside its hash, and what we log when a program uses the MCP server's tools or an AI assistant reads the site: the tool with its short inputs, such as a ZIP code, or the web address it asked for.
+
 ## [0.16.1.4] - 2026-12-26
 
 ### Fixed

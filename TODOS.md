@@ -237,7 +237,7 @@
 **Blocked by:** A user-owned Google OAuth web client ID and client secret
 **Context:** QA ISSUE-010 reproduced `400 Unsupported provider` from `/auth?next=/briefings`. The linked Supabase project is healthy, but its auth settings report `external.google=false`; no Google OAuth credentials are present locally or in Vercel.
 **Repro:** Start the full stack with `npm run dev:fullstack`, open `/briefings`, choose `Send to Gmail`, and click `Continue with Google`.
-**What to do:** Create or select a Google OAuth web client, authorize `https://dbtbmjjjcfwobhlicduk.supabase.co/auth/v1/callback`, add the local and production web origins, configure the client ID and secret in Supabase Auth, then enable Google. Confirm `npm run config:check` no longer warns and complete the browser sign-in flow.
+**What to do:** Create or select a Google OAuth web client, authorize `https://dbtbmjjjcfwobhlicduk.supabase.co/auth/v1/callback`, add the local and production web origins, configure the client ID and secret in Supabase Auth, then enable Google. Confirm `npm run config:check` no longer warns and complete the browser sign-in flow. Before that, decide how a second person on a shared browser agrees to the terms: `bw-agreed-terms` (`src/components/Auth.jsx`) is kept per browser, so somebody new there could make an account with Google under "Sign in" without seeing them.
 
 ## Configure Gmail briefing delivery
 **Priority:** High
