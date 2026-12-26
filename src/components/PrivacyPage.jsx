@@ -212,10 +212,11 @@ export function PrivacyText({ H = 'h2' }) {
             API key only as a one-way hash, with its first 12 characters so that you can tell your keys apart.
           </p>
           <p>
-            For each request to the MCP server we also log the tool and its short inputs, such as a bill number, a
-            search or a ZIP code (never a street address), with the name of the program that asked, its country and
-            that hashed IP. When an AI assistant, a crawler or another program reads this site, we log the address it
-            asked for in the same way.
+            When a program uses one of the MCP server’s tools, we also log the tool and its short inputs, such as a bill
+            number, a search or a ZIP code, with the name of the program, its country and that hashed IP. The street
+            address given to look up representatives is not logged. If an address is typed into a search instead, we
+            take out the numbers that look like a house number, but the rest is logged. When we recognize an AI
+            assistant or AI crawler reading this site, we log the web address it asked for in the same way.
           </p>
           <p>
             Like any website, our hosting provider (Vercel) and database provider (Supabase) process standard request

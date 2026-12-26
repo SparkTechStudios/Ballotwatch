@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
-- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, that we keep the first 12 characters of an API key beside its hash, and what we log when a program uses the MCP server or reads the site: the tool with its short inputs, such as a ZIP code, or the address of the page.
+- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, that we keep the first 12 characters of an API key beside its hash, and what we log when a program uses the MCP server's tools or an AI assistant reads the site: the tool with its short inputs, such as a ZIP code, or the web address it asked for.
 
 ## [0.16.1.4] - 2026-12-26
 
