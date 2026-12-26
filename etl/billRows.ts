@@ -17,13 +17,28 @@ export interface CommitteeActivity {
   date?: string | null;
 }
 
-export interface CommitteeItem {
+interface CommitteePart {
   systemCode?: string | null;
   name?: string | null;
-  chamber?: string | null;
   activities?: CommitteeActivity[];
-  subcommittees?: Array<{ systemCode?: string | null; name?: string | null; activities?: CommitteeActivity[] }>;
 }
+
+export interface CommitteeItem extends CommitteePart {
+  chamber?: string | null;
+  subcommittees?: CommitteePart[];
+}
+
+/** Whether all of these fields are filled. */
+export const has = <T extends object>(entry: T | null | undefined, ...fields: Array<keyof T>): boolean => fields.every((field) => entry?.[field]);
+
+/**
+ * Whether an entry has everything we take from it. In the files of December 2026 all 190,891 cosponsors had, and
+ * all but 52 of 28,323 committees and subcommittees. A bill with an entry that has not is asked for again. For the
+ * 18 bills with those 52, which lack a step or its day, that is a few requests a night until the files have them.
+ */
+export const isWholeCosponsor = (c: CosponsorItem): boolean => has(c, 'bioguideId', 'sponsorshipDate');
+const isWholePart = (part: CommitteePart): boolean => has(part, 'systemCode', 'name') && Boolean(part.activities?.length) && part.activities!.every((a) => has(a, 'name', 'date'));
+export const isWholeCommittee = (c: CommitteeItem): boolean => has(c, 'chamber') && [c, ...(c.subcommittees ?? [])].every(isWholePart);
 
 /**
  * When Congress last changed the record of a bill, or its text, in milliseconds, or 0.
@@ -72,8 +87,11 @@ function whatHappened(activities: CommitteeActivity[] = []) {
   return { referred_at: sent ? washingtonDate(new Date(sent.date!)) as string : null, activity_type: last };
 }
 
-/** One row for each committee that had the bill, and one for each such subcommittee. */
-export function committeeRoutings(billId: string, committees: CommitteeItem[]): BillCommitteeRouting[] {
+/**
+ * One row for each committee that had the bill, and one for each such subcommittee. In a list that is not
+ * whole, an entry that lacks something can lack the last step. Its row is only for where we have none.
+ */
+export function committeeRoutings(billId: string, committees: CommitteeItem[], isWhole = true): BillCommitteeRouting[] {
   return committees.flatMap((c) => {
     if (!c.systemCode) return [];
     const committee = {
@@ -84,12 +102,12 @@ export function committeeRoutings(billId: string, committees: CommitteeItem[]): 
       subcommittee_name: null,
       chamber: c.chamber ?? null,
     };
-    const parts = (c.subcommittees ?? []).filter((s) => s.systemCode).map((s) => ({
-      ...committee, subcommittee_code: s.systemCode!.toUpperCase(), subcommittee_name: s.name ?? null, activities: s.activities,
-    }));
-    return [{ ...committee, activities: c.activities }, ...parts].flatMap(({ activities, ...row }) => {
-      const happened = whatHappened(activities);
-      return happened ? [{ ...row, ...happened }] : [];
+    return [c, ...(c.subcommittees ?? [])].flatMap((part) => {
+      const happened = part.systemCode ? whatHappened(part.activities) : null;
+      if (!happened) return [];
+      const subcommittee = part === c ? {} : { subcommittee_code: part.systemCode!.toUpperCase(), subcommittee_name: part.name ?? null };
+      const sure = isWhole || (has(c, 'name', 'chamber') && isWholePart(part));
+      return [{ ...committee, ...subcommittee, ...happened, ...(sure ? {} : { only_new: true }) }];
     });
   });
 }
@@ -100,14 +118,22 @@ export interface CosponsorItem {
   sponsorshipWithdrawnDate?: string | null;
 }
 
-/** One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts. */
-export function cosponsorRows(billId: string, cosponsors: CosponsorItem[]): BillCosponsor[] {
+/**
+ * One row per member. Whoever withdrew and signed on again is listed twice, and the last time counts.
+ *
+ * A list that is not whole can be an old one, or lack a day. What it does not have says nothing: a row
+ * leaves out the day that is not there, and a member who is listed twice gets no row. What is stored stays.
+ */
+export function cosponsorRows(billId: string, cosponsors: CosponsorItem[], isWhole = true): BillCosponsor[] {
   const rows = new Map<string, BillCosponsor>();
+  const twice = new Set<string>();
+  const unknown = isWhole ? null : undefined;
   for (const { bioguideId, sponsorshipDate, sponsorshipWithdrawnDate } of cosponsors) {
     if (!bioguideId) continue;
     const before = rows.get(bioguideId);
+    if (before) twice.add(bioguideId);
     if (before && (sponsorshipDate ?? '') < (before.cosponsored_at ?? '')) continue;
-    rows.set(bioguideId, { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? null, withdrawn_at: sponsorshipWithdrawnDate ?? null });
+    rows.set(bioguideId, { bill_id: billId, bioguide_id: bioguideId, cosponsored_at: sponsorshipDate ?? unknown, withdrawn_at: sponsorshipWithdrawnDate ?? unknown });
   }
-  return [...rows.values()];
+  return [...rows.values()].filter((row) => isWhole || !twice.has(row.bioguide_id));
 }

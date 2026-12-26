@@ -48,6 +48,7 @@ export interface BillCommitteeRouting {
   chamber: string | null;
   referred_at: string | null;        // ISO date
   activity_type: string | null;      // referred_to | reported_by | discharged_from | committee_consideration | markup
+  only_new?: true;                   // no column: the row is added where there is none, and changes nothing where there is one
 }
 
 /**
@@ -57,8 +58,9 @@ export interface BillCommitteeRouting {
 export interface BillCosponsor {
   bill_id: string;
   bioguide_id: string;
-  cosponsored_at: string | null;     // ISO date
-  withdrawn_at: string | null;       // ISO date (null while still active)
+  // Days, as "2026-12-26". A row leaves one out that is not known: what is stored stays.
+  cosponsored_at?: string | null;
+  withdrawn_at?: string | null;      // null while still active
 }
 
 export interface Vote {

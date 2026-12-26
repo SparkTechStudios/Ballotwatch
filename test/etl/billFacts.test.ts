@@ -5,7 +5,9 @@ import { readFileSync } from 'node:fs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backfillOneType } from '../../etl/backfillBills'
 import { leftToDo, makePlan, readStored, reasonToStop, rememberDates, reportPlan, syncBillFacts, undo, undoFor, writePlan, type Plan, type Stored } from '../../etl/billFacts'
+import { committeeRoutings, cosponsorRows } from '../../etl/billRows'
 import type { ListedBill } from '../../etl/extractIntroducedBills'
+import { upsertBillCommitteeRoutings, upsertBillCosponsors } from '../../etl/load'
 import { logger } from '../../etl/utils'
 import { bill, changedOn, govinfo, numbered, textOn, zipOf } from './billFiles'
 import { DATABASE_START, openDatabase, postgrest, query, type Sent } from './speakerDatabase'
@@ -471,6 +473,42 @@ describe('January 2027', () => {
     expect(await query(pg, `SELECT count(*)::int AS n FROM bills WHERE id LIKE '120-%'`)).toEqual([{ n: 401 }])
     expect((await billRow('119-hr-3625')).sponsor_bioguide_id).toBeNull()
   })
+})
+
+// A server of Congress.gov that is behind has the list from before somebody withdrew. Its counts then differ from the record's. Or an answer lacks a day.
+it('takes nothing back for what a list that is not whole does not have', async () => {
+  await fill()
+  const before = await cosponsorsOf('119-sres-499')
+  const [who, signed, withdrawn] = before.find(([, , day]) => day)!
+  const load = (isWhole: boolean, ...items: Array<[id: string, signed?: string, withdrawn?: string]>) =>
+    upsertBillCosponsors(db, cosponsorRows('119-sres-499', items.map(([bioguideId, sponsorshipDate, sponsorshipWithdrawnDate]) => ({ bioguideId, sponsorshipDate, sponsorshipWithdrawnDate })), isWhole))
+  const now = async (id = who) => (await cosponsorsOf('119-sres-499')).find(([each]) => each === id)
+  await load(false, [who, signed], ['Z000998', '2026-12-01'], ['Z000999', '2026-12-01', '2026-12-20'])
+  expect([await now(), await now('Z000998'), await now('Z000999')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null], ['Z000999', '2026-12-01', '2026-12-20']])
+  await load(false, [who, undefined, withdrawn], ['Z000998'])
+  expect([await now(), await now('Z000998')]).toEqual([[who, signed, withdrawn], ['Z000998', '2026-12-01', null]])
+  // Who is in it twice signed on again, and can have withdrawn again.
+  for (const again of [[[who, signed, withdrawn], [who, '2026-12-22']], [[who, '2026-12-22'], [who, signed, withdrawn]], [[who, signed, withdrawn], [who]]] as any[]) {
+    await load(false, ...again)
+    expect(await now()).toEqual([who, signed, withdrawn])
+  }
+  // A whole list counts as it is.
+  await load(true, [who, '2026-12-22'], [who, signed, withdrawn])
+  expect(await now()).toEqual([who, '2026-12-22', null])
+  await load(true, [who, signed])
+  expect(await now()).toEqual([who, signed, null])
+})
+
+it('adds a committee whose entry lacks something, and leaves the one that is stored', async () => {
+  await fill()
+  const stored = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
+  // Reported, but the answer lost the day of that step. And one we do not have yet.
+  const sent = { name: 'Referred To', date: '2025-06-11T14:05:00Z' }
+  const lacking = [stored[0].committee_code, 'SSAF00'].map((systemCode) => ({ systemCode, name: 'Agriculture', chamber: 'House', activities: [{ name: 'Reported By' }, sent] }))
+  await upsertBillCommitteeRoutings(db, committeeRoutings('119-hr-3924', lacking, false))
+  const now = (await query(pg, `SELECT * FROM bill_committee_routings WHERE bill_id = '119-hr-3924' ORDER BY 2, 4`)) as any[]
+  expect(now.filter((row) => row.committee_code !== 'SSAF00')).toEqual(stored)
+  expect(now.filter((row) => row.committee_code === 'SSAF00')).toEqual([expect.objectContaining({ committee_name: 'Agriculture', referred_at: new Date('2025-06-11'), activity_type: 'referred_to' })])
 })
 
 // etl/backfillBills.ts wrote bills in its own way until December 2026. It asks only for what changed,
