@@ -75,7 +75,7 @@ describe('Congress bills request fan-out regression', () => {
     expect(firstResult).toEqual(secondResult)
     expect(mocks.axiosGet).toHaveBeenCalledTimes(1)
     expect(mocks.axiosGet).toHaveBeenCalledWith('/bill/119', {
-      params: { limit: 20, offset: 0, sort: 'updateDate+desc' },
+      params: { limit: 20, offset: 0, sort: 'updateDate desc' },
     })
     expect(mocks.supabaseIn).toHaveBeenCalledWith('id', ['119-hr-10', '119-s-20'])
     expect(firstResult.bills[0].sponsors).toEqual([expect.objectContaining({
@@ -128,5 +128,45 @@ describe('Congress bills request fan-out regression', () => {
     expect(mocks.axiosGet).toHaveBeenCalledWith('/bill/119', expect.any(Object))
     expect(mocks.axiosGet).toHaveBeenCalledWith('/bill/119/hr/123/summaries')
     expect(mocks.axiosGet).not.toHaveBeenCalledWith('/bill/119/hr/123')
+  })
+
+  it('reads a long list in parts of 250 and asks for its sponsors in parts of 100', async () => {
+    mocks.axiosGet.mockImplementation(async (_, { params }) => ({
+      data: { bills: Array.from({ length: params.limit }, (_v, i) => ({ congress: 119, type: 'HR', number: params.offset + i + 1, title: 'x' })) },
+    }))
+    mocks.supabaseIn.mockImplementation(async (_, ids) => ({ data: ids.map((id) => ({ id, sponsor_bioguide_id: 'A000001', sponsor_name: id })), error: null }))
+
+    const { bills } = await searchBills({ congress: 119, limit: 300, offset: 500 })
+
+    expect(mocks.axiosGet.mock.calls.map(([path, { params }]) => [path, params.limit, params.offset])).toEqual([['/bill/119', 250, 500], ['/bill/119', 50, 750]])
+    expect(mocks.supabaseIn.mock.calls.map(([, ids]) => ids.length)).toEqual([100, 100, 100])
+    expect(bills.map((b) => b.number)).toEqual(Array.from({ length: 300 }, (_, i) => 501 + i))
+    expect(bills.at(-1).sponsors[0].fullName).toBe('119-hr-800')
+  })
+
+  it.each([['at the same time', 0], ['a moment after the first has its answer', 40]])('opens with one request for the first 250 bills, when the list asks %s', async (_name, wait) => {
+    const congress = wait ? 117 : 118 // no answer left from another test
+    mocks.supabaseIn.mockResolvedValue({ data: [], error: null })
+    mocks.axiosGet.mockImplementation(async (path) => {
+      await new Promise((r) => setTimeout(r, 20))
+      return { data: path === `/bill/${congress}` ? { bills: [{ congress, type: 'HR', number: 1, title: 'x' }] } : { summaries: [] } }
+    })
+    // Both begin with these 250 bills; the notable ones go on to the summaries.
+    const first = searchBills({ congress, limit: 250 })
+    await new Promise((r) => setTimeout(r, wait))
+    await Promise.all([first, searchBills({ congress, limit: 500 })])
+    expect(mocks.axiosGet.mock.calls.map(([, { params }]) => params.offset)).toEqual([0, 250])
+  })
+
+  it('takes the notable bills from the list the page has just read, and asks again after a failure', async () => {
+    mocks.supabaseIn.mockResolvedValue({ data: [], error: null })
+    mocks.axiosGet.mockRejectedValueOnce(new Error('504'))
+    await expect(searchBills({ congress: 116, limit: 250 })).rejects.toThrow('504')
+    mocks.axiosGet.mockImplementation(async (path) => ({ data: path === '/bill/116' ? { bills: [{ congress: 116, type: 'HR', number: 1, title: 'x' }] } : { summaries: [] } }))
+    await searchBills({ congress: 116, limit: 250 })
+    expect(mocks.axiosGet).toHaveBeenCalledTimes(2)
+    const lists = () => mocks.axiosGet.mock.calls.filter(([path]) => path === '/bill/116').length
+    await getTrendingBills(new Date('2020-12-06T13:00:00Z'))
+    expect(lists()).toBe(2)
   })
 })
