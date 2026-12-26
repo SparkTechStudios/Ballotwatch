@@ -23,19 +23,24 @@ export async function findMembersForAddress(address) {
   let state = address.state ? String(address.state).trim().toUpperCase() : null
   let district = null
 
-  // The ZIP names the state unless a whole address does. The ZIP next to one can
-  // be left over from an earlier address, and My Representatives goes by the state too.
-  if (/^\d{5}$/.test(zip) && !(street && state)) {
+  // The Census finds a street also with the ZIP code of an earlier address next to it.
+  const lookUpStreet = async () => {
+    const cd = await getCongressionalDistrict(street, city, state, zip)
+    if (cd?.district == null) return
+    district = String(cd.district)
+    if (cd.state) state = cd.state
+  }
+  if (street && state) await lookUpStreet()
+
+  if (district == null && /^\d{5}$/.test(zip)) {
     // Without a state there is nothing to go on when the ZIP service is down.
     const info = await getDistrictFromAddress(zip).catch((error) => { if (!state) throw error; return null })
-    if (info?.state) state = info.state
-  }
-
-  if (street && state) {
-    const cd = await getCongressionalDistrict(street, city, state, zip)
-    if (cd?.district != null) {
-      district = String(cd.district)
-      if (cd.state) state = cd.state
+    if (info?.state && info.state !== state) {
+      // The address says one state and its ZIP code another. One of them is old
+      // or wrong, and a letter to the wrong person is worse than asking again.
+      if (street && state) return null
+      state = info.state
+      if (street) await lookUpStreet()
     }
   }
 

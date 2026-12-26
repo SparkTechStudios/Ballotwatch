@@ -20,7 +20,6 @@ const { district, user } = vi.hoisted(() => ({
     saveUserAddress: vi.fn(),
     getUserAddress: vi.fn(),
     clearUserAddress: vi.fn(),
-    correctSavedState: vi.fn(),
     getFavorites: vi.fn(() => []),
     isFavorite: vi.fn(() => false),
     toggleFavorite: vi.fn(),
@@ -110,7 +109,6 @@ describe('MyPolitician — a lookup that is still running', () => {
     district.getSenatorsForState.mockResolvedValue([])
     const { container } = renderWithSaved({ street: '1 Eastern Ave', city: 'Takoma Park', state: 'MD', zip: '20012' })
     await screen.findByText('Representing 1 Eastern Ave, Takoma Park, DC 20012')
-    expect(user.correctSavedState).toHaveBeenLastCalledWith({ street: '1 Eastern Ave', city: 'Takoma Park', state: 'MD', zip: '20012' }, 'DC')
     expect(container.textContent).not.toMatch(/No senators found|U\.S\. Senate/)
   })
 

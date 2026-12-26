@@ -11,9 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The letter tool names the delegate of the District of Columbia from a ZIP code alone.
 - The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none.
 - Where one House seat covers the whole place, the letter tool names its member also when the Census does not find the street.
-- The letter tool goes by the street and the state of a saved address, like the page for signed-in readers. A ZIP code left over from an earlier address could name somebody from there.
+- The letter tool goes by the street of a saved address first. When the Census does not know the street, and the ZIP code lies in another state than the address, it asks for the place again. It went by the ZIP code, also by one left over from an earlier address, and could name somebody from there.
 - An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
-- When the Census finds an address in another state than the one that was chosen, the address is saved with the right one.
+- An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
 - In the letter tool, nobody from the place before stays selected after a change of location that found nobody.
 - On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
 

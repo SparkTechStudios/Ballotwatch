@@ -12,7 +12,7 @@ import {
   voteFor,
   candidateFor,
 } from '../utils/tellYourRepDraft'
-import { correctSavedState, getUserAddress, saveUserAddress } from '../services/userService'
+import { getUserAddress, saveUserAddress } from '../services/userService'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
 import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
@@ -164,7 +164,7 @@ export default function TellYourRep({ context, members, offered = true }) {
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
       if (save) {
         saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' })
-      } else correctSavedState(address, result.state)
+      }
       whenSeen(() => countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state))))
     } catch {
       if (!mounted.current) return
@@ -233,6 +233,7 @@ export default function TellYourRep({ context, members, offered = true }) {
     e.preventDefault()
     const z = zip.trim()
     if (!/^\d{5}$/.test(z)) {
+      setFound([])
       setLookup({ status: 'error', message: 'Enter a 5-digit ZIP code.' })
       setStatus('Enter a 5-digit ZIP code.')
       zipRef.current?.focus()

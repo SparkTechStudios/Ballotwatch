@@ -15,7 +15,6 @@ import {
   saveUserAddress,
   getUserAddress,
   clearUserAddress,
-  correctSavedState,
   getFavorites
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
@@ -119,7 +118,6 @@ function MyPolitician() {
       if (districtInfo?.district) {
         resolvedState = districtInfo.state
         resolvedDistrict = districtInfo.district
-        correctSavedState(data, resolvedState)
       } else {
         // Montana has two districts since 2023; see shared/atLargeStates.js.
         if (hasOneSeat(stateAbbr)) {

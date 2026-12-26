@@ -3,7 +3,7 @@
 //   why_new=the address lookup is public again; seam=localStorage
 import { globSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { claimHeldAddress, clearUserAddress, correctSavedState, getUserAddress, holdAddress, saveUserAddress } from '../../src/services/userService'
+import { claimHeldAddress, clearUserAddress, getUserAddress, holdAddress, saveUserAddress } from '../../src/services/userService'
 
 const address = { street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }
 const mine = '/my-representative?kept=mine'
@@ -58,20 +58,5 @@ describe('an address waiting for an account', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
     expect(() => { holdAddress(address, 'mine'); claimHeldAddress(mine); saveUserAddress(address) }).not.toThrow()
-  })
-})
-
-describe('the state of a saved address', () => {
-  it('becomes the one a lookup found, and only in that address', () => {
-    const chosen = { street: '1 Capitol Ave', city: 'Cheyenne', state: 'VT', zip: '82001' }
-    correctSavedState(chosen, 'WY')
-    expect(getUserAddress()).toBeNull()
-    saveUserAddress(chosen)
-    correctSavedState(chosen, 'WY')
-    expect(getUserAddress()).toEqual({ ...chosen, state: 'WY' })
-    // Another tab saved another address while the lookup was running.
-    saveUserAddress(address)
-    correctSavedState(chosen, 'WY')
-    expect(getUserAddress()).toEqual(address)
   })
 })
