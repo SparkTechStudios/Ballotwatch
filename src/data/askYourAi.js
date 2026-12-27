@@ -53,7 +53,7 @@ export const CONNECT = [
     steps: [
       'Open [Connectors](https://claude.ai/customize/connectors), choose Add, then Add custom connector. Paste the address, continue, leave the sign-in method on No sign-in and choose Add.',
       'In a chat, press the plus button, open Connectors and switch BallotWatch on.',
-      'It works on every plan. The free one has room for one custom connector. On Team and Enterprise an owner adds it first.',
+      'It works on every plan. The free one has room for one custom connector. On Team and Enterprise an owner adds it first; in Enterprise they can let others do it too.',
     ],
     guide: 'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp',
   },

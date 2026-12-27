@@ -188,10 +188,10 @@ export default function TellYourRep({ context, members, offered = true }) {
   }
 
   // A visitor signs in, in another tab, while this page is open. A letter that
-  // took the place this browser had saved for its visitors gives it back, with
-  // all that came of it: it may be somebody else's. The account's own comes
-  // instead. What the visitor wrote stays, and so does a place they typed into a
-  // letter that had none.
+  // took the place this browser had saved for its visitors gives it back: it may
+  // be somebody else's. The account's own comes instead. A letter with words of
+  // their own in it stays as it is, with the member it is for, whose name, seat
+  // and vote are in the text.
   useEffect(() => {
     if (!tookSaved.current) return
     tookSaved.current = false
@@ -199,11 +199,15 @@ export default function TellYourRep({ context, members, offered = true }) {
     asked.current += 1
     setZip('')
     setStreet('')
+    const begun = selected && text !== scaffold
+    if (begun && lookup.status === 'ready') return
+    setShowLocationForm(Boolean(begun))
+    setLookup({ status: begun ? 'needs-location' : 'idle' })
+    setStatus('')
+    if (begun) return
     setFound([])
     setSelectedId(null)
-    setStatus('')
-    setShowLocationForm(false)
-    setLookup({ status: 'idle' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner])
 
   // Resolve the person's own members from the saved address the first time

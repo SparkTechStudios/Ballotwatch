@@ -28,7 +28,7 @@ import { PLATFORM_LINKS, PLATFORM_MAIN, isHere } from '../../src/config/platform
 import { GUEST_LOOKUP_PATH, isGatedPath } from '../../src/config/access'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from '../../src/config/features'
 import { chrome } from '../../api/_lib/renderPage.js'
-import { RECORDS, TITLES } from '../helpers/platformTitles'
+import { IN_THE_FOOTER, RECORDS, TITLES } from '../helpers/platformTitles'
 
 const source = (file) => readFileSync(resolve(process.cwd(), file), 'utf8')
 
@@ -39,8 +39,7 @@ const PAGES = ROUTES.filter((path) => path !== '*' && !path.includes(':'))
 const SWITCHED = ['/alerts', '/briefings', '/pricing']
 const OFF = [!SHOW_BILL_ALERTS && '/alerts', !SHOW_BRIEFINGS && '/briefings', !SHOW_BRIEFINGS && '/pricing']
 
-// Pages the menu leaves out, and where a signed-in reader finds each one instead.
-const IN_THE_FOOTER = ['/about', '/contact', '/privacy', '/terms', '/data-sources', '/methodology', '/open', '/developers/docs']
+// Neither in the menu nor in the footer.
 const ON_ANOTHER_PAGE = {
   '/developers/keys': ['DeveloperPortal', "'/developers/keys'"],
   '/developers/usage': ['ApiKeyManager', "'/developers/usage'"],

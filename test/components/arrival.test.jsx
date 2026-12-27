@@ -45,7 +45,8 @@ it('opens another page at its top and takes the focus along', async () => {
 it('goes back to the top for a link to the page itself', async () => {
   at('/b?x=1')
   await go('/b?x=1')
-  expect(window.scrollTo).toHaveBeenCalledTimes(1)
+  await go('/b')
+  expect(window.scrollTo).toHaveBeenCalledTimes(2)
   expect(document.activeElement).toBe(document.querySelector('main'))
 })
 
@@ -58,12 +59,10 @@ it('goes to the part after the #, on another page and on the same one', async ()
   expect(window.scrollTo).not.toHaveBeenCalled()
 })
 
-it('leaves the place alone on Back, for a filter, and among the chamber’s desks', async () => {
+it('leaves the place alone on Back, and among the chamber’s desks', async () => {
   at('/a')
   await go('/b')
   window.scrollTo.mockClear()
-  await go('/b?x=1')
-  await go('Back')
   await go('Back')
   expect(window.scrollTo).not.toHaveBeenCalled()
   await go('/chamber')

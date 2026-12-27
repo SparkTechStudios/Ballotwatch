@@ -8,7 +8,7 @@
 //   npx vite build && npx vite preview --port 4173 &
 //   PLAYWRIGHT_BASE_URL=http://localhost:4173 npx playwright test platform
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { BEHIND, TITLES } from '../helpers/platformTitles.js'
+import { BEHIND, EVERY_PAGE, TITLES } from '../helpers/platformTitles.js'
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const expires = Math.floor(Date.now() / 1000) + 3600
@@ -21,7 +21,7 @@ const signIn = (page: Page) => page.addInitScript(([key, value]) => localStorage
 
 async function answerEverything(page: Page, baseURL = 'http://localhost:4173') {
   await page.route((url) => url.origin !== new URL(baseURL).origin, (route) => route.abort())
-  await page.route(/127\.0\.0\.1:54321/, (route) => route.fulfill({ json: /\/auth\//.test(route.request().url()) ? user : [], headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
+  await page.route(/127\.0\.0\.1:54321/, (route) => route.fulfill({ json: /\/token/.test(route.request().url()) ? session : /\/auth\//.test(route.request().url()) ? user : [], headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
   await page.route('**/api/**', (route) => route.fulfill({ json: /\/member\/congress\//.test(route.request().url()) ? { members: [PELOSI], pagination: { count: 1 } } : {} }))
   await page.route('**/_vercel/**', (route) => route.abort())
 }
@@ -46,6 +46,24 @@ async function press(page: Page, link: Locator) {
   }).toPass({ intervals: [100], timeout: 10_000 })
 }
 
+// The platform's menu is there, on top and with all its entries, and the website's row is not.
+async function expectMenu(page: Page, at: string) {
+  const { width } = page.viewportSize()!
+  await expect(page.locator('.bw-masthead'), at).toHaveCount(0)
+  if (width < 1100) {
+    for (const link of await page.locator(width <= 760 ? '.platform-tabs a' : '.platform-bar-links a').all()) await expect(link, at).toBeVisible()
+    await page.getByRole('button', { name: 'Open menu' }).click()
+  }
+  const first = page.locator('.platform-menu a').first()
+  await expect.poll(() => first.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+  }), { message: at }).toBe(true)
+  expect(await page.locator('.platform-menu a').evaluateAll((all) => all.filter((el) => !el.checkVisibility()).length), at).toBe(0)
+  await expect(page.getByRole('button', { name: /^Account/ }), at).toBeVisible()
+  if (width < 1100) await page.keyboard.press('Escape')
+}
+
 const SIZES = [['a short phone', 390, 600], ['a small phone', 320, 568], ['a tablet', 820, 1180], ['a small laptop', 1100, 640], ['a wide window', 1440, 900]] as const
 
 for (const [name, width, height] of SIZES) {
@@ -67,6 +85,30 @@ for (const [name, width, height] of SIZES) {
         expect([to, await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)]).toEqual([to, 0])
         // The page itself, not only its title.
         if (to === '/all') await expect(page.getByRole('link', { name: 'Nancy Pelosi' }).first()).toBeVisible()
+      }
+    })
+
+    // The founder, December 27, 2026: "I logged into the platform, and the nav of the landing page still is there."
+    test('whoever signs in on the landing page is on the platform', async ({ page }) => {
+      await page.goto('/')
+      if (width < 1100) await page.getByRole('button', { name: 'Open menu' }).click()
+      await page.locator(width < 1100 ? '#site-nav' : '.bw-masthead').getByRole('link', { name: 'Sign in', exact: true }).click()
+      await page.getByLabel('Email').fill(user.email)
+      await page.getByLabel('Password', { exact: true }).fill('secret-1')
+      await page.locator('.auth-form button[type="submit"]').click()
+      await expect(page).toHaveURL(/\/my-representative$/)
+      await expectMenu(page, 'after signing in')
+    })
+
+    test('the menu stands on every page', async ({ page }) => {
+      test.setTimeout(120_000)
+      await signIn(page)
+      await page.goto('/about')
+      for (const to of EVERY_PAGE) {
+        await page.evaluate((path) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate', { state: {} })) }, to)
+        await expect(page.locator('main')).not.toBeEmpty()
+        await expectMenu(page, to)
+        expect(new URL(page.url()).pathname).toBe(to)
       }
     })
 

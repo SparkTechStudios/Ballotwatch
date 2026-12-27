@@ -273,9 +273,30 @@ describe('a letter, with two accounts at one computer', () => {
       toggle()
       fireEvent.change(await screen.findByLabelText('Your message'), { target: { value: 'My own words' } })
       signInHere(rerender)
-      fireEvent.change(screen.getByLabelText(/ZIP/), { target: { value: '98115' } })
-      fireEvent.submit(document.querySelector('.tyr form'))
-      expect(await screen.findByLabelText('Your message')).toHaveValue('My own words')
+      expect(screen.getByLabelText('Your message')).toHaveValue('My own words')
+    })
+
+    // The name, the seat and the vote in it are the first member's.
+    it('leaves a letter that was begun with the member it is for, although the account has another one', async () => {
+      const pelosi = { bioguideId: 'P000197', name: 'Pelosi, Nancy', chamber: 'house', state: 'CA', district: '11', party: 'Democratic' }
+      saveUserAddress({ ...OAK, state: 'CA' }, BEN.id)
+      const { rerender } = render(<Page />)
+      toggle()
+      const letter = await screen.findByLabelText('Your message')
+      const words = letter.value.replace(/\[[^\]]+\]/, 'Thank you.')
+      expect(words).toMatch(/^Dear Representative Jayapal[^]*Thank you\./)
+      fireEvent.change(letter, { target: { value: words } })
+      toggle()
+      mocks.members.mockResolvedValue({ state: 'CA', district: '11', members: [pelosi] })
+      signInHere(rerender)
+      await act(async () => {})
+      toggle()
+      expect(screen.getByLabelText('Your message')).toHaveValue(words)
+      expect(screen.getByRole('radio', { checked: true })).toHaveAttribute('value', REP.bioguideId)
+      fireEvent.click(screen.getByText('Change location'))
+      expect(screen.getByLabelText(/ZIP/)).toHaveValue('')
+      expect(screen.getByLabelText(/Street/)).toHaveValue('')
+      expect(getUserAddress(BEN.id).street).toBe('23 Oak St')
     })
 
     // The street was still there after either, and "Find my members" saved it for the account.

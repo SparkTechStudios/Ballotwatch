@@ -124,6 +124,12 @@ describe('the page of one record', () => {
     await waitFor(() => expect(document.querySelector('main').textContent).toBeTruthy())
     expect(where()).toBe(path)
   })
+
+  // The ones that are written in the code, so nothing has to answer for them here.
+  it.each([['/blog/how-a-bill-becomes-law-2026', 'How a Bill Becomes Law in 2026'], ['/incoming-congress/barry-moore', 'Barry Moore'], ['/methodology/corrections', 'Corrections']])('%s is its own page', (path, heading) => {
+    open(path)
+    expect(title()).toMatch(new RegExp(heading, 'i'))
+  })
 })
 
 describe('somebody in the lookup study', () => {

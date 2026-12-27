@@ -37,8 +37,8 @@ export const RECORDS = {
   '/politician/:bioguideId/record': '/politician/P000197-nancy-pelosi/record',
   '/bill/:congress/:billType/:number': '/bill/119/hr/1',
   '/vote/:congress/:chamber/:session/:roll': '/vote/119/senate/2/305',
-  '/blog/:slug': '/blog/how-a-bill-becomes-law',
-  '/incoming-congress/:slug': '/incoming-congress/somebody',
+  '/blog/:slug': '/blog/how-a-bill-becomes-law-2026',
+  '/incoming-congress/:slug': '/incoming-congress/barry-moore',
   '/committee/:code': '/committee/HSAP',
   '/ai-congress/:sessionId': '/ai-congress/1',
   '/methodology/:slug': '/methodology/corrections',
@@ -48,3 +48,12 @@ export const RECORDS = {
   '/chamber/desk/:deskId': '/chamber/desk/5',
   '/chamber/moment/:momentSlug': '/chamber/moment/some-day',
 }
+
+// Pages the menu leaves out, and where a signed-in reader finds each one instead.
+export const IN_THE_FOOTER = ['/about', '/contact', '/privacy', '/terms', '/data-sources', '/methodology', '/open', '/developers/docs']
+
+// Every page where the menu has to stand. The page of a committee has a switch of its own in App.jsx.
+export const EVERY_PAGE = [...new Set([
+  ...Object.keys(TITLES), ...IN_THE_FOOTER, ...BEHIND.flatMap(([, steps]) => steps.map(([, to]) => to)), '/find-my-representative',
+  ...Object.values(RECORDS).filter((path) => !path.startsWith('/committee/')),
+])]
