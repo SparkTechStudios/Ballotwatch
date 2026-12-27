@@ -6,6 +6,8 @@
 .members-register .pm-inner { padding-top: var(--tool-top); }
 .members-register .pm-title { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; }
 .members-register .pm-deck { max-width: 46em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
+.members-register .pm-deck a { color: var(--accent); }
+.members-register .pm-deck a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- the chambers: the counts in ink, the bar in party colours ---- */
 .members-register .composition { display: grid; grid-template-columns: 1fr 1fr; gap: 32px clamp(32px, 3vw, 56px); margin-top: 32px; }
