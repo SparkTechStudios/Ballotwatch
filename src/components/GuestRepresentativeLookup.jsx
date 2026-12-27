@@ -18,6 +18,7 @@ import ZipLookup from './ZipLookup'
 import LookupStudy from './LookupStudy'
 import RecordLink from './RecordLink'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import '../styles/MyPolitician.css'
 
@@ -139,7 +140,7 @@ export default function GuestRepresentativeLookup() {
   }
 
   function saveAddress() {
-    if (user) saveUserAddress(result.address)
+    if (user) saveUserAddress(result.address, user.id)
     else holdAddress(result.address, addressKey)
   }
 
@@ -223,9 +224,9 @@ export default function GuestRepresentativeLookup() {
     <div className="my-politician guest-lookup">
       <SEO noindex title="Find My Representative" path={GUEST_LOOKUP_PATH}
         description="Find your House member and senators and read their votes." />
-      <div className="page-header sky">
+      <PageHead as="div" className="page-header">
         <h1>Find Your Representatives</h1>
-      </div>
+      </PageHead>
 
       <LookupStudy />
 

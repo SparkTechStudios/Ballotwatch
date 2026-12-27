@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
-// The masthead lists public pages only. Signed out: a "Sign in" text link that
-// returns to the current page, and "Find my reps" opens signup.
-// Signed in: "Account" opens a sheet (appearance, sign out) and the CTA
-// keeps its words. The landing page never shows signed-in state.
+// The masthead is the website's, for visitors, and lists public pages only: a
+// "Sign in" text link that returns to the current page, and "Find my reps"
+// opens the lookup. The landing page never shows signed-in state. A signed-in
+// reader has the platform's menu (what is in it: Platform.reach.test.jsx),
+// whose "Account" opens a sheet (appearance, sign out).
 
 const state = vi.hoisted(() => ({ user: null, signOut: null }))
 
@@ -49,7 +50,7 @@ describe('Navigation', () => {
     expect(page.inert).toBe(true)
     expect(bubble.inert).toBe(true)
     expect(container.querySelector('.bw-masthead').inert).not.toBe(true)
-    expect(document.activeElement.textContent).toBe('How it works')
+    expect(document.activeElement.textContent).toBe('Members')
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(page.inert).toBe(false)
     expect(bubble.inert).toBe(false)
@@ -107,18 +108,14 @@ describe('Navigation', () => {
     expect(cta(container).getAttribute('href')).toBe(next)
   })
 
-  it('signed in: Account opens a sheet with appearance and sign out; the CTA keeps its words', async () => {
+  it('signed in: Account in the platform’s menu opens a sheet with appearance and sign out', async () => {
     state.user = { id: 'u1', email: 'a@b.c' }
     state.signOut = vi.fn().mockResolvedValue({ error: null })
     const { container, getByTestId, getByRole, queryByRole } = renderAt('/all')
-    const links = accountLinks(container)
-    expect(links).toHaveLength(2)
-    links.forEach((b) => expect(b.textContent).toBe('Account'))
-    expect(cta(container).textContent).toBe('Find my reps')
-    expect(cta(container).getAttribute('href')).toBe('/find-my-representative')
+    expect(accountLinks(container)).toHaveLength(0)
     expect(queryByRole('dialog')).toBeNull()
 
-    fireEvent.click(container.querySelector('button.nav-account'))
+    fireEvent.click(getByRole('button', { name: /^Account/ }))
     const sheet = getByRole('dialog')
     expect(sheet.textContent).toContain('a@b.c')
 
@@ -134,9 +131,10 @@ describe('Navigation', () => {
     expect(state.signOut).toHaveBeenCalledTimes(1)
   })
 
-  it('the landing page never shows signed-in state', () => {
+  it.each(['/', '/auth/reset', '/auth/callback?error=access_denied'])('the landing page and the sign-in pages never show signed-in state: %s', (path) => {
     state.user = { id: 'u1', email: 'a@b.c' }
-    const { container } = renderAt('/')
+    const { container } = renderAt(path)
+    expect(accountLinks(container)).toHaveLength(2)
     accountLinks(container).forEach((a) => expect(a.textContent).toBe('Sign in'))
     expect(container.textContent).not.toMatch(/Account|Sign out/)
   })
@@ -152,11 +150,58 @@ describe('Navigation', () => {
     expect(burger.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('keeps the main row to three links, with no members list, offices page or This week and no announcement strip', () => {
+  it('keeps the website’s row to five public pages, with no offices page or This week and no announcement strip', () => {
     const { container } = renderAt('/')
     const main = [...container.querySelectorAll('nav.topnav > a')].map((a) => a.getAttribute('href'))
-    expect(main).toEqual(['/how-it-works', '/government', '/developers'])
+    expect(main).toEqual(['/members', '/how-it-works', '/government', '/ask-your-ai', '/developers'])
     expect(container.textContent).not.toMatch(/Bills|Methodology|API/)
     expect(container.querySelector('.announce')).toBeNull()
+  })
+})
+
+describe('the platform’s menu on a smaller window', () => {
+  beforeEach(() => { state.user = { id: 'u1', email: 'a@b.c' }; state.signOut = vi.fn() })
+  const menu = () => document.querySelector('#platform-menu')
+
+  it('opens as a sheet that keeps focus, and gives it back on Escape', () => {
+    const { container, getByRole, getByTestId } = renderAt('/bills')
+    const button = getByRole('button', { name: 'Open menu' })
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(menu().className).toContain('is-open')
+    expect(getByTestId('where').inert).toBe(true)
+    expect(container.querySelector('.platform-nav').inert).not.toBe(true)
+    expect(document.activeElement.textContent).toBe('My reps')
+    // The tabs of a phone say the same as the open menu, so they make room.
+    expect(container.querySelector('.platform-tabs')).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(menu().className).not.toContain('is-open')
+    expect(getByTestId('where').inert).toBe(false)
+    expect(document.activeElement).toBe(button)
+    expect(container.querySelector('.platform-tabs')).not.toBeNull()
+  })
+
+  it.each([['Members of Congress', '/all'], ['Bills', '/bills'], ['District map', '/map']])('closes on a link, also to the page the reader is on: %s', (name, path) => {
+    const { getByRole, getByTestId } = renderAt('/bills')
+    fireEvent.click(getByRole('button', { name: 'Open menu' }))
+    fireEvent.click([...menu().querySelectorAll('a')].find((a) => a.textContent === name))
+    expect(getByTestId('where').textContent).toBe(path)
+    expect(menu().className).not.toContain('is-open')
+    expect(getByTestId('where').inert).toBe(false)
+  })
+
+  it('gives way to the account sheet, which keeps focus the same way', () => {
+    const { getByRole, getByTestId } = renderAt('/bills')
+    fireEvent.click(getByRole('button', { name: 'Open menu' }))
+    fireEvent.click(getByRole('button', { name: /^Account/ }))
+    expect(menu().className).not.toContain('is-open')
+    expect(getByRole('dialog').textContent).toContain('a@b.c')
+    expect(document.activeElement).toBe(getByRole('dialog'))
+    // The page, the bar and the tabs behind it.
+    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-bar, .platform-tabs')]) expect(el.inert).toBe(true)
+    fireEvent.click(getByRole('button', { name: 'Done' }))
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
+    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-bar, .platform-tabs')]) expect(el.inert).toBe(false)
   })
 })

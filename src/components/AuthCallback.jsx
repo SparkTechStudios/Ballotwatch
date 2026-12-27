@@ -67,7 +67,7 @@ function AuthCallback() {
             }
             throw exchangeError
           }
-          claimHeldAddress(next)
+          claimHeldAddress(next, data?.session?.user?.id)
           signedIn = data?.session
         }
 

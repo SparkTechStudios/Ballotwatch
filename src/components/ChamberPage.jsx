@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { InfoDot } from './Term'
 import SenateChamberMap from './SenateChamberMap'
@@ -221,7 +222,7 @@ function ChamberPage() {
     <div className="chamber-page">
       <SEO title={seoTitle} description={seoDescription} />
 
-      <header className="chamber-header sky">
+      <PageHead as="header" className="chamber-header">
         <h1 className="chamber-title">
           The {chamberView === 'house' ? 'House' : 'Senate'} Chamber
           <InfoDot id={chamberView === 'house' ? 'house' : 'senate'} />
@@ -244,7 +245,7 @@ function ChamberPage() {
             <span className="chamber-fidelity-label">{fidelityInfo.label}</span>
           </span>
         </div>
-      </header>
+      </PageHead>
 
       {/* Chamber toggle */}
       <nav className="chamber-toggle" role="tablist" aria-label="Chamber selector">

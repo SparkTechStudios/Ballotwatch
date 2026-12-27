@@ -1,9 +1,9 @@
 /* API keys (/developers/keys). Buttons and `.field` come from App.css. Mono is
    for the key itself. */
 .api-keys-page { max-width: 1000px; margin: 0 auto; color: var(--ink-2); }
-.api-keys-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: clamp(0px, 2vw, 32px) 0 clamp(40px, 4.4vw, 64px); }
-.api-keys-header h1 { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(52px, 7.4vw, 112px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
-.api-keys-subtitle { margin: 18px 0 0; font-size: 20px; letter-spacing: -0.015em; }
+.api-keys-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 0 0 40px; }
+.api-keys-header h1 { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; }
+.api-keys-subtitle { margin: 10px 0 0; font-size: 18px; letter-spacing: -0.01em; }
 .api-keys-plan-badge { display: inline-block; color: var(--success); font-weight: 600; }
 .api-keys-plan-badge::first-letter { text-transform: capitalize; }
 .api-keys-plan-inactive { color: var(--ink-2); }

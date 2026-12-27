@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import AskExchange from './AskExchange'
 import LetterStarter from './LetterStarter'
 import LookupStudy from './LookupStudy'
 import { LookupBand } from './ClosingCta'
@@ -7,6 +8,7 @@ import SEO from './SEO'
 import VoteCrowd from './VoteCrowd'
 import ZipField from './ZipField'
 import { FEATURED_VOTE, FEATURED_VOTES } from '../data/featuredVote'
+import { ASKED_ON, HOME_EXAMPLE } from '../data/askYourAi'
 import { LANDING_FAQ as FAQ } from '../data/landingFaq'
 import { newSenatorsCopy } from '../data/newCongress'
 import { useTermStarted } from '../utils/useTermStarted'
@@ -63,6 +65,17 @@ function Landing() {
       <section className="home-record" aria-labelledby="home-record-h">
         <div className="say"><h2 id="home-record-h">Know Their Record</h2></div>
         <RecordPhone />
+      </section>
+
+      {/* ===== THE MCP SERVER: a real question and Claude's own answer ===== */}
+      <section className="home-ask" aria-labelledby="home-ask-h">
+        <div className="say">
+          <h2 id="home-ask-h">Ask Your Own AI</h2>
+          <p>Connect Claude or ChatGPT to our free MCP server and ask about Congress in your own words.</p>
+        </div>
+        <AskExchange example={HOME_EXAMPLE} play />
+        <p className="home-ask-note">Claude’s answer on {ASKED_ON}, word for word.</p>
+        <Link className="btn-outline" to="/ask-your-ai">Connect your AI</Link>
       </section>
 
       <section className="home-write" aria-labelledby="home-write-h">

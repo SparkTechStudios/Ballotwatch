@@ -2,6 +2,9 @@
 
 Per eng-review D9 — runs against Vercel preview URL on every PR.
 
+`platform.spec.ts` is the exception: it needs no preview, no account and no database, and
+runs in the Tests workflow on every pull request. Its header says how to start it here.
+
 ## Setup (one-time)
 
 ```sh

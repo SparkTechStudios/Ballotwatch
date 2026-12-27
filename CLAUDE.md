@@ -43,7 +43,7 @@ Key routing rules:
   `/mcp` off the list: llms.txt, the MCP server and search results link to
   them. The members list (`/all`) is on it by the founder's decision
   (2026-11-17); do not take it off without asking. `/this-week` is public,
-  is not in the nav, and is shown on the landing (founder, 2026-11-17). `ProtectedRoute` and `RequireAuth` are legacy
+  is not in the visitors' row, and is shown on the landing (founder, 2026-11-17). `ProtectedRoute` and `RequireAuth` are legacy
   aliases; do not wrap new routes in them. The ZIP and address lookup (`/find-my-representative`) is public: a ZIP
   shows its people right away (founder, 2026-12-25, replacing the 2026-12-11
   account rule). `test/shared/access.test.js` and
@@ -95,11 +95,52 @@ Key routing rules:
 - Never remove, gate or rename an event, or `<Measurement />`, unless the founder
   asked to stop counting that.
 
+## Navigation
+
+- There are two navigations, and they never share a list. A visitor has the
+  website's row (`NAV_LINKS` in `src/components/Navigation.jsx`; the server draws
+  the same row in `chrome`, `api/_lib/renderPage.js`). A signed-in reader has the
+  platform's menu on every page but the landing and sign-in
+  (`src/config/platform.js`, `src/components/PlatformNav.jsx`). On October 6, 2026
+  the two were one: the founder asked for a quieter landing page, and every
+  signed-in reader lost the way to members, bills, the map and the rest until
+  December 27.
+- Every page has a way in. `test/components/Platform.reach.test.jsx` compares the
+  routes in `src/App.jsx` with the menu, the row and the footer. A new page needs
+  an entry in the menu, or a link from another page that the test names. A page
+  that needs an account has to be in the menu itself.
+- `test/components/Platform.visit.test.jsx` clicks through the real app by what is
+  on the screen (`test/helpers/window.js`), and `test/e2e/platform.spec.ts` does it in
+  a real Chrome on GitHub. A new menu entry needs its page's title in
+  `test/helpers/platformTitles.js`.
+- An entry leaves the menu, the row or the footer only in the founder's own words.
+  Never change the test's lists to make a change pass.
+- Nothing of an account shows on the landing page or while signing in: ask
+  `usePlatform()`, nothing else. What the browser saves for a reader belongs to the
+  account (`owner` in `src/services/userService.js`). When an account ends, every open
+  page starts anew (`src/utils/useReaderTurn.js`), so a page needs no rule of its own.
+- Whoever signs in on the landing page goes on to the platform, never back to the
+  landing page (`src/utils/safeNextPath.js`). From any other page a reader comes back
+  to that page.
+- The server's copy of a page is never hidden. `data-session` and `data-app`
+  (`index.html`) only decide how it looks until the app is there, and both go after
+  four seconds (`test/components/firstPaint.test.js`).
+- After a change to a page, look at it as a signed-in reader too, at 390 and 1440
+  pixels, and get there through the menu. A redesign starts with the list of what
+  can be reached today.
+
 ## Developer features
 
-- Anything for developers or AI agents (the API, the MCP server, open data,
-  llms.txt) is explained on `/developers`, linked as "For developers" in the
-  nav and footer. Never give it a section on the landing page.
+- Anything for developers (the API, open data, llms.txt) is explained on
+  `/developers`, linked as "For developers" in the nav and footer. Never give it
+  a section on the landing page.
+- The MCP server is for every reader who has an assistant: `/ask-your-ai` explains
+  it, the nav, the menu and the footer link it, and the landing shows one real
+  question with its answer (founder, 2026-12-27: "Why are we not emphasizing the
+  MCP features?", which replaces the 2026-11-17 rule for this feature). The
+  answers in `src/data/askYourAi.js` are Claude's own, word for word, with the day
+  they were given. Never edit or invent one: ask again through the live server,
+  check every number against the official record, and change the date.
 - There is no "For offices" page and the site does not mention the office
   channel (founder, 2026-11-17). The backend for it stays; do not surface it
   without being asked.

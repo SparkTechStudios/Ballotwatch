@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import BillReader from './BillReader'
 import { SHOW_BILL_ALERTS } from '../config/features'
@@ -13,10 +14,10 @@ function HowItWorksPage() {
         path="/how-it-works"
       />
       <article className="how-article">
-        <section className="ip-hero sky">
+        <PageHead>
           <h1 className="ip-title">How BallotWatch Works</h1>
           <p className="ip-lede">What does a vote to strike one paragraph mean for a retired teacher?</p>
-        </section>
+        </PageHead>
 
         <p>Imagine a retired teacher who gets a public pension. After her husband dies she applies for Social Security based on his earnings. Under an old rule her pension could reduce that payment or wipe it out.</p>
         <p>Congress changed that rule in the Social Security Fairness Act. Here’s how to read the bill and check who voted for it.</p>

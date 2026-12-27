@@ -1,8 +1,8 @@
 /* API usage (/developers/usage). Buttons and the select come from App.css. */
 .usage-page { max-width: 1000px; margin: 0 auto; color: var(--ink-2); }
-.usage-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: clamp(0px, 2vw, 32px) 0 clamp(56px, 6.4vw, 92px); }
-.usage-header h1 { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(52px, 7.4vw, 112px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
-.usage-subtitle { margin: 18px 0 0; font-size: 20px; letter-spacing: -0.015em; }
+.usage-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 0 0 40px; }
+.usage-header h1 { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; }
+.usage-subtitle { margin: 10px 0 0; font-size: 18px; letter-spacing: -0.01em; }
 .usage-actions { display: flex; align-items: center; gap: 24px; }
 .usage-actions .usage-period-select {
   width: auto; height: 56px; padding: 0 48px 0 24px; -webkit-appearance: none; appearance: none; border-radius: 999px;

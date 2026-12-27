@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { getMembersIndex, membersFromPrerender, groupMembers } from '../services/membersIndex'
 import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberMeta } from '../../shared/membersIndex.js'
@@ -51,7 +52,7 @@ export default function MembersIndex() {
   return (
     <div className="bw info-page ip-wide members-index">
       <SEO title={membersIndexTitle(congress)} description={membersIndexDescription(congress)} path="/members" />
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">{MEMBERS_H1}</h1>
           <p className="ip-lede">
@@ -61,7 +62,7 @@ export default function MembersIndex() {
           </p>
           {data?.note && <p className="ip-lede">{data.note}</p>}
         </div>
-      </section>
+      </PageHead>
       {groups && MEMBER_GROUPS.filter(([key]) => groups[key]?.length).map(([key, label]) => (
         <section key={key}>
           <div className="ip-inner">
