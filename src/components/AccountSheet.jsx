@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { quietAround } from '../utils/useNavSheet'
 
 const STORAGE_KEY = 'bw-theme'
 
@@ -10,20 +11,26 @@ function currentTheme() {
 // own. It holds the two things an account changes for the reader: how the
 // site looks (light is the default; dark is a choice made here) and signing
 // out. The saved theme is applied before paint by the script in index.html.
-function AccountSheet({ email, onClose, onSignOut }) {
+// `opener` takes the focus back where the Account button is in a menu that has
+// closed (a phone).
+function AccountSheet({ email, onClose, onSignOut, opener }) {
   const [theme, setTheme] = useState(currentTheme)
   const sheetRef = useRef(null)
+  const scrim = useRef(null)
 
   useEffect(() => {
     const previous = document.activeElement
-    sheetRef.current?.focus()
+    const wake = quietAround(scrim.current)
+    sheetRef.current.focus()
     const onKey = (e) => { if (e.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
-      if (previous && typeof previous.focus === 'function') previous.focus()
+      wake()
+      previous?.focus?.()
+      if (document.activeElement !== previous) opener.current?.focus()
     }
-  }, [onClose])
+  }, [onClose, opener])
 
   const choose = (next) => {
     document.documentElement.setAttribute('data-theme', next)
@@ -32,7 +39,7 @@ function AccountSheet({ email, onClose, onSignOut }) {
   }
 
   return (
-    <div className="sheet-scrim" onClick={onClose}>
+    <div className="sheet-scrim" ref={scrim} onClick={onClose}>
       <div
         className="sheet account-sheet"
         role="dialog"

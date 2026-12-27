@@ -19,10 +19,14 @@ describe('generated info-page text', () => {
     // was written in; every build writes it anew.
     const congress = Number(/bills-(\d+)\.csv/.exec(file)[1])
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(1787 + 2 * congress, 5, 1) })
+    // A preview build has no database address, and the text needs none.
+    vi.stubEnv('VITE_SUPABASE_URL', '')
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '')
     try {
       expect(file).toBe(await build())
     } finally {
       vi.useRealTimers()
+      vi.unstubAllEnvs()
     }
   }, 60000)
 

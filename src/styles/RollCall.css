@@ -25,7 +25,7 @@
 .rc-muted { color: var(--ink-3); }
 
 /* As wide as the window: the crowd is wider than the reading column. */
-.rc-tally { margin-inline: calc(50% - 50vw); text-align: center; }
+.rc-tally { margin-inline: calc(50% - var(--page-w) / 2); text-align: center; }
 /* The House has 435 members, so its count is the two numbers and one bar. The
    server sends the Senate this way too, until the portraits arrive. */
 .rc-count {
@@ -37,7 +37,7 @@
   margin: clamp(48px, 5vw, 76px) auto 0;
   text-align: left;
 }
-.rc-count .crowd-count { font-size: min(16vw, 236px); }
+.rc-count .crowd-count { font-size: min(calc(var(--page-w) * .16), 236px); }
 .rc-count .crowd-who { min-height: 1.35em; padding-left: 0; }
 .rc-tally-bar { display: flex; grid-column: 1 / -1; gap: 4px; height: 14px; }
 .rc-tally-bar span { flex: 1 1 0; border-radius: 7px; }

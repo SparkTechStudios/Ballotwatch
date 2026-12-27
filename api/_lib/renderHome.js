@@ -18,6 +18,7 @@ import { CTA_LABEL, lookupHref } from '../../src/config/cta.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
 import { FEATURED_VOTE, FEATURED_VOTES } from '../../src/data/featuredVote.js'
 import { newSenatorsCopy } from '../../src/data/newCongress.js'
+import { ASKED_ON, HOME_EXAMPLE } from '../../src/data/askYourAi.js'
 import { candidateLine } from '../../shared/namedBallot.js'
 import {
   HOME_TITLE, HOME_DESCRIPTION, HOME_ABOUT, HOME_FEATURES, HOME_LINKS, DEFAULT_OG_IMAGE, homeJsonLd,
@@ -125,6 +126,19 @@ function newSenatorsHtml() {
     </section>`
 }
 
+// Claude's own answer, in the little Markdown it wrote: **bold** and [links](address).
+function askHtml() {
+  const answer = HOME_EXAMPLE.answer.split('\n\n').map((text) => `<p>${escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>')}</p>`).join('')
+  return `<section class="home-copy" aria-labelledby="home-ask-h">
+      <h2 id="home-ask-h">A Question To Claude</h2>
+      <p><strong>${escapeHtml(HOME_EXAMPLE.question)}</strong></p>
+      ${answer}
+      <p>Claude’s answer on ${ASKED_ON}, word for word, with only BallotWatch connected. <a href="/ask-your-ai">Connect your AI</a></p>
+    </section>`
+}
+
 export function renderHomeBody(data) {
   const votes = data.votes
   const latest = votes?.latest || null
@@ -154,6 +168,7 @@ export function renderHomeBody(data) {
     <h2 id="home-features-h">Members and Votes</h2>
     <ul>${features}</ul>
   </section>
+  ${askHtml()}
   ${newSenatorsHtml()}
   <section class="home-faq" aria-labelledby="home-faq-h">
     <h2 id="home-faq-h">Common Questions</h2>
@@ -209,6 +224,7 @@ export function homeMarkdown(data) {
   }
   lines.push('', '## What you can do', '')
   for (const f of HOME_FEATURES) lines.push(`- **${f.title}** (${SITE}${f.href}): ${f.body}`)
+  lines.push('', '## A question to Claude', '', `**${HOME_EXAMPLE.question}**`, '', HOME_EXAMPLE.answer, '', `Claude's answer on ${ASKED_ON}, word for word, with only BallotWatch connected. ${SITE}/ask-your-ai`)
   lines.push('', '## FAQ', '')
   for (const { q, a } of LANDING_FAQ) lines.push(`### ${q}`, '', a, '')
   lines.push('## More', '')

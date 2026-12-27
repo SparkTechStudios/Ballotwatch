@@ -201,9 +201,16 @@ function AllPoliticians() {
 
   if (loading) {
     return (
-      <div className="all-politicians-loading">
-        <div className="loading-spinner"></div>
-        <p>Loading the current roster</p>
+      <div className="bw members-register" role="status" aria-label="Loading the current roster">
+        <header className="page-masthead">
+          <div className="pm-inner">
+            <h1 className="pm-title">Members Of Congress</h1>
+            <p className="pm-deck">Loading everyone in office.</p>
+          </div>
+        </header>
+        <div className="members-grid" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, n) => <div key={n} className="mc-photo skeleton" />)}
+        </div>
       </div>
     )
   }
@@ -212,6 +219,7 @@ function AllPoliticians() {
     return (
       <div className="all-politicians-error">
         <div className="error-message">{error}</div>
+        <p><Link className="btn-text" to="/members">Everyone with a recorded vote</Link></p>
       </div>
     )
   }
@@ -234,23 +242,27 @@ function AllPoliticians() {
 
       <header className="page-masthead">
         <div className="pm-inner">
-          <h1 className="pm-title">The Members Register</h1>
-          {note ? <p className="pm-deck">{note}</p> : <>
-            <p className="pm-deck">The <Term id="congressNumber">current Congress</Term> has {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show how many seats each <Term id="party">party</Term> holds and how many are empty.</p>
-            <div className="composition">
-              <CompositionBlock
-                name="House"
-                term="house"
-                total={HOUSE_SEATS}
-                majority={218}
-                counts={composition.house}
-                note={`${composition.delegates.total} non-voting delegate${composition.delegates.total === 1 ? '' : 's'} listed in roster`}
-              />
-              <CompositionBlock name="Senate" term="senate" total={SENATE_SEATS} majority={51} counts={composition.senate} />
-            </div>
-          </>}
+          <h1 className="pm-title">Members Of Congress</h1>
+          {note ? <p className="pm-deck">{note}</p> : (
+            <p className="pm-deck">Everyone in the <Term id="congressNumber">current Congress</Term>: {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show the seats each <Term id="party">party</Term> holds.</p>
+          )}
+          <p className="pm-deck">Somebody who left? They are on the <Link to="/members">list of everyone with a recorded vote</Link>.</p>
         </div>
       </header>
+
+      {!note && (
+        <div className="composition">
+          <CompositionBlock
+            name="House"
+            term="house"
+            total={HOUSE_SEATS}
+            majority={218}
+            counts={composition.house}
+            note={`${composition.delegates.total} non-voting delegate${composition.delegates.total === 1 ? '' : 's'} listed in roster`}
+          />
+          <CompositionBlock name="Senate" term="senate" total={SENATE_SEATS} majority={51} counts={composition.senate} />
+        </div>
+      )}
 
       <div className="search-shell">
         <div className="ss-inner">

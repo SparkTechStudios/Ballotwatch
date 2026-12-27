@@ -2,41 +2,40 @@
    page; sections are separated by space; status is a coloured word. Buttons
    come from App.css. */
 .shutdown-tracker__container { max-width: 1080px; margin: 0 auto; color: var(--ink-2); }
-.shutdown-tracker section { margin-top: clamp(88px, 10vw, 152px); }
-.shutdown-tracker h2 { margin: 0 0 clamp(32px, 3.8vw, 56px); color: var(--ink); font-size: clamp(36px, 4.8vw, 68px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
-.shutdown-tracker .section-note { margin: calc(clamp(32px, 3.8vw, 56px) * -1 + 16px) 0 clamp(32px, 3.8vw, 56px); font-size: 18px; }
+.shutdown-tracker section { margin-top: clamp(56px, 5.4vw, 80px); }
+.shutdown-tracker h2 { margin: 0 0 24px; color: var(--ink); font-size: var(--tool-h2); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
+.shutdown-tracker .section-note { margin: -14px 0 24px; font-size: 18px; }
 
-.shutdown-tracker__header { margin-top: clamp(0px, 2vw, 32px); }
-.shutdown-tracker__header h1 { max-width: 10em; margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(46px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; text-wrap: balance; }
-.shutdown-tracker__header p { max-width: 36em; margin: 24px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
-.last-updated { margin-top: 10px; color: var(--ink-3); font-size: 17px; }
+.shutdown-tracker__header h1 { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
+.shutdown-tracker__header p { max-width: 36em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
+.last-updated { margin-top: 4px; color: var(--ink-3); font-size: 17px; }
 
 .shutdown-loading, .shutdown-error { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 50vh; color: var(--ink-2); font-size: 18px; }
 
 /* Shown instead of the countdown and status once the hand-kept deadlines have passed. */
-.shutdown-stale { max-width: 760px; margin: clamp(40px, 4.4vw, 64px) 0 0; padding: 24px 30px; border-radius: 24px; background: var(--surface-dim); color: var(--ink); font-size: 19px; line-height: 1.45; letter-spacing: -0.012em; }
+.shutdown-stale { max-width: 760px; margin: 32px 0 0; padding: 24px 30px; border-radius: 24px; background: var(--surface-dim); color: var(--ink); font-size: 19px; line-height: 1.45; letter-spacing: -0.012em; }
 
 /* ============ COUNTDOWN ============ */
-.countdown__units { display: flex; flex-wrap: wrap; gap: 28px clamp(36px, 6vw, 92px); }
-.countdown__unit { display: flex; flex-direction: column; gap: 20px; }
-.countdown__number { margin-left: -.03em; color: var(--ink); font-size: clamp(76px, 14vw, 212px); font-weight: 680; line-height: .78; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
+.countdown__units { display: flex; flex-wrap: wrap; gap: 24px clamp(28px, 3.6vw, 56px); }
+.countdown__unit { display: flex; flex-direction: column; gap: 12px; }
+.countdown__number { margin-left: -.03em; color: var(--ink); font-size: clamp(64px, 7.4vw, 112px); font-weight: 680; line-height: .82; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
 .countdown__separator { display: none; }
-.countdown__label { font-size: 20px; letter-spacing: -0.015em; }
+.countdown__label { font-size: 18px; letter-spacing: -0.015em; }
 .countdown__expired { color: var(--error); font-size: clamp(28px, 3.2vw, 46px); font-weight: 650; letter-spacing: -0.043em; }
-.countdown__description { max-width: 32em; margin: clamp(40px, 4.4vw, 64px) 0 0; color: var(--ink); font-size: clamp(21px, 2vw, 28px); font-weight: 550; line-height: 1.28; letter-spacing: -0.03em; }
+.countdown__description { max-width: 32em; margin: 32px 0 0; color: var(--ink); font-size: clamp(20px, 1.7vw, 24px); font-weight: 550; line-height: 1.28; letter-spacing: -0.03em; }
 .countdown__description strong { font-weight: 650; }
 .countdown__explainer, .risk-explainer { max-width: 42em; margin-top: 24px; font-size: 18px; line-height: 1.55; }
 
 /* ============ STATUS ============ */
-.status-card__header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-bottom: clamp(24px, 2.6vw, 36px); }
+.status-card__header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 14px; }
 .shutdown-tracker .status-card__header h2 { margin: 0; }
-.status-badge { font-size: clamp(36px, 4.8vw, 68px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
+.status-badge { font-size: var(--tool-h2); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; }
 .status-badge--funded { color: var(--success); }
 .status-badge--low { color: var(--ink-3); }
 .status-badge--moderate, .status-badge--high { color: var(--warning); }
 .status-badge--critical, .status-badge--shutdown { color: var(--error); }
 .status-card__summary { max-width: 32em; margin: 0; color: var(--ink); font-size: clamp(21px, 2vw, 28px); font-weight: 550; line-height: 1.28; letter-spacing: -0.03em; }
-.risk-meter { margin-top: clamp(36px, 4vw, 56px); }
+.risk-meter { margin-top: 32px; }
 .risk-meter__track, .progress-bar__track { height: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
 .risk-meter__fill, .progress-bar__fill { height: 100%; border-radius: 7px; transition: width .4s var(--ease); }
 .risk-meter__fill--funded, .progress-bar__fill { background: var(--success); }

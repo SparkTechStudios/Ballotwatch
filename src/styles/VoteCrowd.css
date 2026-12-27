@@ -2,7 +2,7 @@
    groups are the count. --c is one portrait, --r the height of a row. */
 .crowd {
   --gap: clamp(44px, 5vw, 76px);
-  --c: min((100vw - var(--gutter) * 2 - var(--gap)) / 17.5, 70px);
+  --c: min((var(--page-w) - var(--gutter) * 2 - var(--gap)) / 17.5, 70px);
   --r: calc(var(--c) * .9);
   position: relative;
   display: grid;
@@ -18,7 +18,7 @@
   gap: .05em;
   margin: 0 0 0 -.014em;
   color: var(--ink);
-  font-size: min(18.6vw, 272px);
+  font-size: min(calc(var(--page-w) * .186), 272px);
   font-weight: 680;
   line-height: .76;
   letter-spacing: -0.07em;

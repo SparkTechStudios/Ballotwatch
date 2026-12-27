@@ -28,8 +28,9 @@
   z-index: -1;
   top: 0;
   bottom: 0;
-  left: calc(50% - 50vw);
-  width: 100vw;
+  /* --page-w: the window, less the platform's menu where that stands beside the page */
+  left: calc(50% - var(--page-w) / 2);
+  width: var(--page-w);
   background: var(--sky-top) url('/sky/capitol-2000.webp') calc(50% + var(--photo) * .0003) calc(100% + var(--photo) * .39665 - var(--peek)) / var(--photo) auto no-repeat;
 }
 @media (min-width: 1500px), (min-resolution: 1.5dppx) and (min-width: 900px) {

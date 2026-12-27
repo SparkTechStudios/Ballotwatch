@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GOV_LADDER, GOV_FILM } from '../data/government'
+import { usePlatform } from '../utils/usePlatform'
 import '../styles/Government.css'
 
 // Who is at the top of the executive branch and who is at the bottom, told
@@ -35,6 +36,7 @@ export function rungAt(time, ladder = GOV_LADDER) {
 }
 
 function GovernmentLadder({ linkTo = '/government', linkLabel = 'Meet the 15 departments', headingLevel = 'h2' }) {
+  const platform = usePlatform()
   const reducedMotion = usePrefersReducedMotion()
   const videoRef = useRef(null)
   const [played, setPlayed] = useState(false)
@@ -73,7 +75,7 @@ function GovernmentLadder({ linkTo = '/government', linkLabel = 'Meet the 15 dep
   return (
     <section className="gov-ladder" aria-labelledby="gov-ladder-title">
       <div className="gov-ladder-inner">
-        <div className={headingLevel === 'h1' ? 'gov-ladder-head sky' : 'gov-ladder-head'}>
+        <div className={headingLevel === 'h1' ? `gov-ladder-head ${platform ? 'plain-head' : 'sky'}` : 'gov-ladder-head'}>
           <Heading id="gov-ladder-title" className="gov-ladder-title">Who Runs The Government</Heading>
           <p className="gov-ladder-lede">
             Congress writes the laws. The executive branch puts them into practice.

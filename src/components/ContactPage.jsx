@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import '../styles/InfoPage.css'
@@ -19,14 +20,14 @@ function ContactPage() {
         path="/contact"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">How To Reach Us</h1>
           <p className="ip-lede">
             {BRAND.name} is a small, open-source project. The fastest way to reach us depends on what you need.
           </p>
         </div>
-      </section>
+      </PageHead>
 
       <section>
         <div className="ip-inner">

@@ -2,11 +2,10 @@
    standing on the page itself. Party colours belong to the map. */
 .main-content:has(.district-map-page) { max-width: calc(1320px + var(--gutter) * 2); padding-left: var(--gutter); padding-right: var(--gutter); }
 .district-map-page { width: 100%; color: var(--ink-2); }
-.map-header { margin-top: clamp(0px, 2vw, 32px); }
-.map-title { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(46px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; text-wrap: balance; }
-.map-subtitle { max-width: 36em; text-wrap: balance; margin: 22px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
+.map-title { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
+.map-subtitle { max-width: 36em; text-wrap: balance; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
 
-.map-legend { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 28px 0 0; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 14px 0 0; }
 .legend-item { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 17px; font-weight: 550; letter-spacing: -0.015em; }
 .legend-dot { width: 13px; height: 13px; border-radius: 50%; }
 .legend-dem { background: var(--dem); }

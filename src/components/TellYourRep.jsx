@@ -14,6 +14,7 @@ import {
   candidateFor,
 } from '../utils/tellYourRepDraft'
 import { getUserAddress, saveUserAddress } from '../services/userService'
+import { useAuth } from '../context/AuthContext'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
 import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
@@ -55,6 +56,8 @@ function nonEmpty(obj) {
 
 /** `offered`: false when nobody can write to this member. A letter that is open already stays. */
 export default function TellYourRep({ context, members, offered = true }) {
+  const { user, loading: signingIn } = useAuth()
+  const owner = user?.id
   const uid = useId()
   const panelId = `${uid}-panel`
   const headingId = `${uid}-heading`
@@ -90,6 +93,8 @@ export default function TellYourRep({ context, members, offered = true }) {
   const tracked = useRef(new Set())
   const unseen = useRef(null)
   const requested = useRef(new Set())
+  const tookSaved = useRef(false)
+  const asked = useRef(0)
 
   useEffect(() => {
     mounted.current = true
@@ -113,6 +118,12 @@ export default function TellYourRep({ context, members, offered = true }) {
   const contactInfo = selected ? contacts[selected.bioguideId] : null
   const merged = selected ? { ...selected, ...nonEmpty(contactInfo?.data) } : null
   const name = merged ? displayName(merged.name) : ''
+
+  // A link to the letter (#tell-your-rep) arrives before the page has drawn it.
+  useEffect(() => {
+    if (open) toggleRef.current?.scrollIntoView?.({ behavior: 'instant' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Focus: into the panel when it opens, back to the button when it closes.
   useEffect(() => {
@@ -143,11 +154,13 @@ export default function TellYourRep({ context, members, offered = true }) {
 
   const resolve = async (address, { save }) => {
     const by = !save ? 'saved' : address.street ? 'address' : 'zip'
+    const turn = ++asked.current
+    const over = () => !mounted.current || turn !== asked.current
     setLookup({ status: 'loading' })
     setStatus('Finding your members of Congress…')
     try {
       const result = await findMembersForAddress(address)
-      if (!mounted.current) return
+      if (over()) return
       if (!result || !result.members.length) {
         setLookup({ status: 'error', message: (result && memberListNote()) || "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
         setShowLocationForm(true)
@@ -162,11 +175,11 @@ export default function TellYourRep({ context, members, offered = true }) {
       setShowLocationForm(false)
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
       if (save) {
-        saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' })
+        saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' }, owner)
       }
       whenSeen(() => countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state))))
     } catch {
-      if (!mounted.current) return
+      if (over()) return
       setLookup({ status: 'error', message: "We couldn't look up your members right now. Try again in a moment." })
       setShowLocationForm(true)
       setStatus('Lookup failed.')
@@ -174,21 +187,45 @@ export default function TellYourRep({ context, members, offered = true }) {
     }
   }
 
+  // A visitor signs in, in another tab, while this page is open. A letter that
+  // took the place this browser had saved for its visitors gives it back: it may
+  // be somebody else's. The account's own comes instead. A letter with words of
+  // their own in it stays as it is, with the member it is for, whose name, seat
+  // and vote are in the text.
+  useEffect(() => {
+    if (!tookSaved.current) return
+    tookSaved.current = false
+    unseen.current = null
+    asked.current += 1
+    setZip('')
+    setStreet('')
+    const begun = selected && text !== scaffold
+    if (begun && lookup.status === 'ready') return
+    setShowLocationForm(Boolean(begun))
+    setLookup({ status: begun ? 'needs-location' : 'idle' })
+    setStatus('')
+    if (begun) return
+    setFound([])
+    setSelectedId(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner])
+
   // Resolve the person's own members from the saved address the first time
   // the panel opens; ask for a ZIP when nothing is saved.
   useEffect(() => {
-    if (!open || pageMembers || lookup.status !== 'idle') return
-    const saved = getUserAddress()
+    if (!open || signingIn || pageMembers || lookup.status !== 'idle') return
+    const saved = getUserAddress(owner)
     if (saved && (saved.state || saved.zip)) {
       setZip(saved.zip || '')
       setStreet(saved.street || '')
+      tookSaved.current = true
       resolve(saved, { save: false })
     } else {
       setLookup({ status: 'needs-location' })
       setShowLocationForm(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, pageMembers, lookup.status])
+  }, [open, signingIn, pageMembers, lookup.status])
 
   // Fetch the office's website and phone for the selected member if the
   // caller didn't supply them. A read from Congress.gov; nothing is sent.

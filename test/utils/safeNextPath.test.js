@@ -36,6 +36,10 @@ describe('safeNextPath', () => {
     ]) expect(safeNextPath(bad), JSON.stringify(bad)).toBe(FALLBACK)
   })
 
+  it('sends nobody back to the landing page, which never shows that somebody is signed in', () => {
+    for (const landing of ['/', '/?ref=mail', '/#ask']) expect(safeNextPath(landing), landing).toBe(FALLBACK)
+  })
+
   it('uses the given fallback', () => {
     expect(safeNextPath('//evil.example', '/')).toBe('/')
     expect(safeNextPath(null, '/all')).toBe('/all')

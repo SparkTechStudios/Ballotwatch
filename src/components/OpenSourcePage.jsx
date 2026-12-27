@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { FEATURE_READABILITY, METHODOLOGY_PAGES, OPEN_TRACKS } from '../data/openSource'
 import {
@@ -36,7 +37,7 @@ function OpenSourcePage() {
         path="/open"
       />
 
-      <section className="open-hero sky">
+      <PageHead className="open-hero">
         <div className="open-hero-copy">
           <h1>Congressional Records You Can Download, Inspect And Reuse</h1>
           <p>
@@ -78,7 +79,7 @@ function OpenSourcePage() {
             </div>
           </aside>
         </div>
-      </section>
+      </PageHead>
 
       <section className="open-band" id="download" aria-labelledby="download-title">
         <div className="open-section-heading">
