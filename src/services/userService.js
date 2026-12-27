@@ -6,7 +6,7 @@
 // no account ever sees it.
 
 import { keptKey } from '../config/cta'
-import { storedUserId } from '../utils/storedSession'
+import { storedUser } from '../utils/storedSession'
 
 const keyOf = (owner) => `userData:${owner || 'visitor'}`
 
@@ -25,19 +25,21 @@ const saveUserData = (data, owner) => {
   try { localStorage.setItem(keyOf(owner), JSON.stringify(data)) } catch { /* storage unavailable */ }
 }
 
-// Until December 27, 2026 there was one `userData` for everybody who used this
-// browser. It goes to the account that is signed in here when the new version
-// starts, because the old one showed it to that account on every visit. With
-// nobody signed in nobody can say whose it is: it is put aside and never shown.
-// Call once, before anything can sign somebody in.
+// Until this moment the browser kept one `userData` for everybody who used it,
+// and showed it to every account. An account that was signed in here by then
+// keeps it. A page of the old version can still be open and write there again:
+// then, or when somebody else has signed in since, nobody can say whose it is.
+// It is put aside and never shown.
+const ACCOUNTS_APART = new Date('2026-12-27T08:00:00Z')
 export const giveOldDataAnOwner = () => {
   try {
-    const old = JSON.parse(localStorage.getItem('userData'))
+    const old = localStorage.getItem('userData')
     if (!old) return
-    const owner = storedUserId() || 'unclaimed'
-    localStorage.setItem(keyOf(owner), JSON.stringify({ ...getUserData(owner), ...old }))
+    const reader = storedUser()
+    const theirs = new Date(reader?.last_sign_in_at) < ACCOUNTS_APART && !localStorage.getItem(keyOf(reader.id))
+    localStorage.setItem(keyOf(theirs ? reader.id : 'unclaimed'), old)
     localStorage.removeItem('userData')
-  } catch { /* storage unavailable, or nothing readable in it */ }
+  } catch { /* storage blocked or full: it waits where it is, and nothing reads it there */ }
 }
 
 // Save user address. The newest one wins, so nothing older may still be waiting.

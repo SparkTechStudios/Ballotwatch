@@ -110,13 +110,15 @@ Key routing rules:
   an entry in the menu, or a link from another page that the test names. A page
   that needs an account has to be in the menu itself.
 - `test/components/Platform.visit.test.jsx` clicks through the real app by what is
-  on the screen (`test/helpers/window.js`) and expects each page's own title. A new
-  menu entry needs its title there.
+  on the screen (`test/helpers/window.js`), and `test/e2e/platform.spec.ts` does it in
+  a real Chrome on GitHub. A new menu entry needs its page's title in
+  `test/helpers/platformTitles.js`.
 - An entry leaves the menu, the row or the footer only in the founder's own words.
   Never change the test's lists to make a change pass.
 - Nothing of an account shows on the landing page or while signing in: ask
   `usePlatform()`, nothing else. What the browser saves for a reader belongs to the
-  account (`owner` in `src/services/userService.js`).
+  account (`owner` in `src/services/userService.js`). When an account ends, every open
+  page starts anew (`src/utils/useReaderTurn.js`), so a page needs no rule of its own.
 - The server's copy of a page is never hidden. `data-session` and `data-app`
   (`index.html`) only decide how it looks until the app is there, and both go after
   four seconds (`test/components/firstPaint.test.js`).

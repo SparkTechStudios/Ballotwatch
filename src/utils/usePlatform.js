@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { storedUserId } from './storedSession'
+import { storedUser } from './storedSession'
 
 /**
  * True where the reader is on the platform: signed in, on any page but the
@@ -14,5 +14,5 @@ export function usePlatform() {
   const { user, loading } = useAuth()
   const { pathname } = useLocation()
   if (pathname === '/' || /^\/auth(?:\/|$)/i.test(pathname)) return false
-  return user ? true : Boolean(loading && storedUserId())
+  return user ? true : Boolean(loading && storedUser())
 }

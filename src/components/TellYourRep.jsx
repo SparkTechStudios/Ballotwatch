@@ -93,7 +93,6 @@ export default function TellYourRep({ context, members, offered = true }) {
   const tracked = useRef(new Set())
   const unseen = useRef(null)
   const requested = useRef(new Set())
-  const writer = useRef(null) // the first account that had this letter open
 
   useEffect(() => {
     mounted.current = true
@@ -118,6 +117,12 @@ export default function TellYourRep({ context, members, offered = true }) {
   const merged = selected ? { ...selected, ...nonEmpty(contactInfo?.data) } : null
   const name = merged ? displayName(merged.name) : ''
 
+  // A link to the letter (#tell-your-rep) arrives before the page has drawn it.
+  useEffect(() => {
+    if (open) toggleRef.current?.scrollIntoView?.({ behavior: 'instant' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // Focus: into the panel when it opens, back to the button when it closes.
   useEffect(() => {
     if (open && !wasOpen.current) headingRef.current?.focus()
@@ -135,10 +140,6 @@ export default function TellYourRep({ context, members, offered = true }) {
     if (wasOpen.current) count()
     else unseen.current = count
   }
-
-  useEffect(() => {
-    if (open) writer.current ??= owner
-  }, [open, owner])
 
   // Page-provided members: select the first (or the one in the voting chamber).
   useEffect(() => {
@@ -246,24 +247,6 @@ export default function TellYourRep({ context, members, offered = true }) {
       return
     }
     resolve({ zip: z, street: street.trim(), city: '', state: '' }, { save: true })
-  }
-
-  // A letter stays open whatever happens to the session. Closed and opened again
-  // by somebody else it starts anew, without the last account's place and words.
-  const toggle = () => {
-    if (!open) {
-      if (writer.current && writer.current !== owner) {
-        setLookup({ status: 'idle' })
-        setFound([])
-        setZip('')
-        setStreet('')
-        setShowLocationForm(false)
-        setText(pageMembers ? scaffold : '')
-        if (!pageMembers) setSelectedId(null)
-        writer.current = null
-      }
-    }
-    setOpen(!open)
   }
 
   const handleCopy = async () => {
@@ -511,7 +494,7 @@ export default function TellYourRep({ context, members, offered = true }) {
         className="tyr-toggle btn-outline"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={toggle}
+        onClick={() => setOpen((o) => !o)}
       >
         {toggleLabel}
       </button>

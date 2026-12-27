@@ -14,7 +14,7 @@ function Site() {
   useArrival(page)
   return (
     <>
-      {['/a', '/b', '/b#part', '/b?x=1', '/form', '/chamber', '/chamber/119/desk/5'].map((to) => <Link key={to} to={to}>{to}</Link>)}
+      {['/a', '/b', '/b#part', '/b?x=1', '/form', '/chamber', '/chamber/119/desk/5', '/chamber/methodology'].map((to) => <Link key={to} to={to}>{to}</Link>)}
       <button onClick={() => navigate(-1)}>Back</button>
       <main ref={page} tabIndex={-1}>
         <Routes>
@@ -47,6 +47,7 @@ it('goes to the part after the #, on another page and on the same one', async ()
   await go('/b#part')
   await go('/b#part')
   expect(part.mock.contexts.map((el) => el.id)).toEqual(['part', 'part'])
+  expect(document.activeElement).toBe(document.getElementById('part'))
   expect(window.scrollTo).not.toHaveBeenCalled()
 })
 
@@ -62,6 +63,9 @@ it('leaves the place alone on Back, for a filter, and among the chamber’s desk
   expect(window.scrollTo).toHaveBeenCalledTimes(1)
   await go('/chamber/119/desk/5')
   expect(window.scrollTo).toHaveBeenCalledTimes(1)
+  // A page of its own, although its address says chamber.
+  await go('/chamber/methodology')
+  expect(window.scrollTo).toHaveBeenCalledTimes(2)
 })
 
 it('leaves the focus where the page has put it', async () => {

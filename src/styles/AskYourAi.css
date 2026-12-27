@@ -47,7 +47,7 @@
 .ask-examples { display: grid; gap: clamp(56px, 6vw, 88px); margin-top: clamp(36px, 4vw, 56px); }
 .ask-connect { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px clamp(40px, 6vw, 88px); margin-top: clamp(28px, 3vw, 44px); }
 .ask-connect pre { display: grid; gap: 6px; margin: 14px 0 0; padding: 18px 20px; border-radius: 20px; background: var(--surface-dim); white-space: pre-wrap; }
-.info-page .ask-connect code { padding: 0; background: none; color: var(--ink); font-size: 15px; line-height: 1.5; }
+.info-page .ask-connect code { padding: 0; background: none; color: var(--ink); font-size: 16px; line-height: 1.5; }
 .ask-looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px clamp(40px, 6vw, 88px); margin: clamp(28px, 3vw, 44px) 0 0; padding: 0; list-style: none; }
 
 /* On the platform everything hangs from the title's edge (Platform.css). */
@@ -61,7 +61,14 @@
   .ask-chat .ask-answer { max-width: 100%; padding: 22px 22px; }
   .ask-chat .ask-answer :is(p, li) { font-size: 18px; }
   .ask-connect, .ask-looks { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  /* The whole address has to be in view: what it ends on is the point of it. */
-  .mcp-address .zip-field input { padding: 0 4px 0 20px; font-size: clamp(12px, 4.4vw - 1.6px, 17px); letter-spacing: -0.02em; }
+  .mcp-address .zip-field input { padding: 0 4px 0 20px; font-size: 17px; letter-spacing: -0.02em; }
   .mcp-address .zip-field .btn-primary { padding: 0 20px; }
+}
+/* The whole address has to be in view: what it ends on is the point of it. So
+   on a phone the button stands under it. */
+@media (max-width: 430px) {
+  .mcp-address .zip-field, .sky .mcp-address .zip-field { flex-direction: column; gap: 10px; height: auto; background: none; }
+  .mcp-address .zip-field input { flex: none; width: 100%; height: 60px; padding: 0 16px; border-radius: 999px; background: var(--surface-dim); font-size: 16px; text-align: center; }
+  .sky .mcp-address .zip-field input { background: #fff; }
+  .mcp-address .zip-field .btn-primary { min-height: 56px; border-radius: 999px; }
 }

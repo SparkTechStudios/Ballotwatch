@@ -332,6 +332,11 @@ body.nav-sheet-open { overflow: hidden; }
 @media (max-width: 660px) {
   :root:not([data-app]):has(.is-server) { --nav-h: 160px; }
 }
+@media (max-width: 380px) {
+  :root:not([data-app]):has(.is-server) { --nav-h: 204px; }
+  :root:not([data-app]) .is-server .topbar-right { gap: 8px; }
+  :root:not([data-app]) .is-server .brand-name { font-size: 16px; }
+}
 @container footer (min-width: 740px) and (max-width: 1139.98px) {
   /* Too narrow for five columns: Explore takes a row of its own. */
   .bw .footer-cols { justify-content: space-between; }

@@ -1,4 +1,4 @@
-import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from './features'
+import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS, SHOW_CHAMBER } from './features'
 
 // The menu of the platform: what a signed-in reader finds on every page
 // (src/components/PlatformNav.jsx). It is a list of its own, apart from the
@@ -26,7 +26,7 @@ export const PLATFORM_GROUPS = [
     links: [
       { to: '/map', label: 'District map' },
       { to: '/compare', label: 'Campaign funding' },
-      { to: '/chamber', label: 'Senate chamber' },
+      SHOW_CHAMBER && { to: '/chamber', label: 'Senate chamber' },
       { to: '/shutdown-tracker', label: 'Shutdown tracker' },
       { to: '/incoming-congress', label: 'The new Congress' },
       { to: '/ai-congress', label: 'AI Congress' },

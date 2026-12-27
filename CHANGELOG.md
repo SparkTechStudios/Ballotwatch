@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Ask your AI** (`/ask-your-ai`): the MCP server for people. Its address with a Copy button, three real questions with Claude's own answers word for word, how to connect Claude, ChatGPT, Claude Code, Codex and any other assistant, what it can look up, and what it sends. The home page shows one more question with its answer.
 - Members and Ask your AI are in the website's top row, and the server draws the same row.
 - The footer lists every page of the site. The blog with its 40 articles, the map, campaign funding, the Senate chamber, the shutdown tracker, the new Congress and AI Congress were not in it.
-- Two tests that fail when a page cannot be reached: `Platform.reach.test.jsx` compares the routes with the menu, the top row and the footer, and `Platform.visit.test.jsx` clicks through the real app at five widths.
+- Three checks that fail when a page cannot be reached: `Platform.reach.test.jsx` compares the routes with the menu, the top row and the footer, `Platform.visit.test.jsx` clicks through the real app, and `test/e2e/platform.spec.ts` does it in a real Chrome on every pull request, from a small phone to a wide window.
 
 ### Changed
 
@@ -22,12 +22,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The lists show the shape of what is coming while they load, not a spinner.
 - The studio's mark in the footer is its whole gold logo.
 - The menu becomes a sheet below 1100 pixels, not 940.
-- A link opens a page at its top, or at the part it names, and takes the keyboard's focus along. The app kept the place where the reader was on the last page. Back still does.
+- A link opens a page at its top, or at the part it names, and takes the keyboard's focus along. The app kept the place where the reader was on the last page.
 - The account sheet keeps the focus until it closes.
 
 ### Fixed
 
-- **The address one account saved showed to the next account in the same browser.** Address and favorites now belong to the account, also in the letter tool. What was saved before goes to the account that is signed in when this version first runs. If nobody is, it stays in the browser and is shown to nobody.
+- **The address one account saved showed to the next account in the same browser.** Address and favorites now belong to the account, also in the letter tool, and a page that is open when an account ends starts anew. What was saved before goes to the account that was signed in here by December 27, 2026, 3 AM Eastern. In every other case it is put aside in the browser and shown to nobody.
 - Account and the reader's email address no longer show in the header while setting a new password.
 - Without JavaScript the header has its links at every width, not only on a wide window.
 

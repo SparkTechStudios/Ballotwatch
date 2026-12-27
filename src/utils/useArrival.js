@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 
-// The desks and moments of the chamber open over it, so nothing moves among its pages.
-const inChamber = (path) => /^\/chamber(\/|$)/i.test(path)
+// The desks and moments of the chamber open over it, so nothing moves among them.
+const inChamber = (path) => /^\/chamber(\/(?!methodology)|$)/i.test(path)
 
 /**
  * A link leads to the top of the page it names, or to the part after the #;
  * left alone, the browser keeps the place where the reader was on the last page.
- * Back and forward do keep theirs. The focus goes along, so a keyboard goes on
- * from there, unless the page has put it somewhere itself.
+ * Back and forward are the browser's own. The focus goes along, so a keyboard
+ * goes on from there, unless the page has put it somewhere itself.
  */
 export function useArrival(page) {
   const { pathname, hash, key } = useLocation()
@@ -23,6 +23,9 @@ export function useArrival(page) {
     if (part) part.scrollIntoView?.({ behavior: 'instant' })
     else if (from === pathname || (inChamber(from) && inChamber(pathname))) return
     else window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
-    if (!page.current.contains(document.activeElement)) page.current.focus({ preventScroll: true })
+    if (page.current.contains(document.activeElement) && !part) return
+    const target = part || page.current
+    if (!target.matches('a[href], button, input, [tabindex]')) target.tabIndex = -1
+    target.focus({ preventScroll: true })
   }, [pathname, hash, key, type, page])
 }

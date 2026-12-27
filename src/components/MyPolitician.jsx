@@ -23,13 +23,8 @@ import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import '../styles/MyPolitician.css'
 import Term from './Term'
 
-// Another account starts from nothing: no address and no people of the last one.
 export default function MyPolitician() {
   const owner = useAuth().user?.id
-  return <MyReps key={owner} owner={owner} />
-}
-
-function MyReps({ owner }) {
   const savedAddress = getUserAddress(owner)
 
   const [formData, setFormData] = useState({

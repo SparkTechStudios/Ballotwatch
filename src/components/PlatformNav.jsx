@@ -83,7 +83,8 @@ export default function PlatformNav() {
         </button>
       </header>
 
-      <div className={`platform-side ${open ? 'is-open' : ''}`} id="platform-menu">
+      {/* Closed with the click, not only after the move: the new page has to be free to take the focus. */}
+      <div className={`platform-side ${open ? 'is-open' : ''}`} id="platform-menu" onClick={(e) => { if (e.target.closest('a')) setOpen(false) }}>
         <Brand />
         <nav className="platform-menu" aria-label="Main">
           <ul className="platform-main">

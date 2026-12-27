@@ -87,7 +87,7 @@ function Masthead() {
             <span className="brand-name">{BRAND.name}</span>
           </Link>
 
-          <nav id="site-nav" className={`topnav ${menuOpen ? 'open-mobile' : ''}`} aria-label="Main">
+          <nav id="site-nav" className={`topnav ${menuOpen ? 'open-mobile' : ''}`} aria-label="Main" onClick={(e) => { if (e.target.closest('a')) setMenuOpen(false) }}>
             {NAV_LINKS.map((link) => (
               <NavLink
                 key={link.to}

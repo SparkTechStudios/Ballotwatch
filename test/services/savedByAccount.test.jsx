@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 //   fails_when=My reps, a favorite or a letter shows one account what another one saved, or what was saved before accounts were kept apart;
 //   why_new=the browser kept one address for everybody who used it, and My reps prints it (review of December 27, 2026); seam=localStorage, lookups
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -11,11 +11,14 @@ const mocks = vi.hoisted(() => ({ auth: { user: null, loading: false }, members:
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => mocks.auth }))
 vi.mock('../../src/services/district', async (original) => ({ ...await original(), memberListNote: () => '', getHouseRepForDistrict: mocks.house, getSenatorsForState: async () => [], getCongressionalDistrict: mocks.geocode }))
 vi.mock('../../src/services/memberTerms', () => ({ getServices: async () => new Map() }))
-vi.mock('../../src/services/myMembers', () => ({ findMembersForAddress: mocks.members, getMemberContact: async () => ({}) }))
+vi.mock('../../src/services/myMembers', () => ({ findMembersForAddress: mocks.members, findMembersForDistrict: async () => [REP], getMemberContact: async () => ({}) }))
 vi.mock('@vercel/analytics', () => ({ track: vi.fn() }))
-import MyPolitician from '../../src/components/MyPolitician'
+vi.mock('@vercel/analytics/react', () => ({ Analytics: () => null }))
+import App from '../../src/App'
 import TellYourRep from '../../src/components/TellYourRep'
 import { getFavorites, getUserAddress, giveOldDataAnOwner, saveUserAddress, toggleFavorite } from '../../src/services/userService'
+import { useReaderTurn } from '../../src/utils/useReaderTurn'
+import { track } from '@vercel/analytics'
 
 const ANNA = { id: 'anna', email: 'anna@example.com' }
 const BEN = { id: 'ben', email: 'ben@example.com' }
@@ -27,6 +30,7 @@ const session = (user) => localStorage.setItem('sb-abc-auth-token', JSON.stringi
 beforeEach(() => {
   signIn(null)
   mocks.members.mockClear()
+  track.mockClear()
   mocks.geocode.mockResolvedValue({ state: 'WA', district: '7' })
   mocks.house.mockResolvedValue(REP)
   mocks.members.mockResolvedValue({ state: 'WA', district: '7', members: [REP] })
@@ -34,116 +38,178 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
 
-describe('My reps, with two accounts at one computer', () => {
-  const page = () => <HelmetProvider><MemoryRouter><MyPolitician /></MemoryRouter></HelmetProvider>
+describe('the site, with two accounts at one computer', () => {
+  const site = (path) => <HelmetProvider><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></HelmetProvider>
+  const filled = () => [...document.querySelectorAll('main input')].map((input) => input.value).join('')
 
-  it('shows each account its own address, people and favorites', async () => {
+  it('shows each account its own address, people and favorites on My reps', async () => {
     saveUserAddress(HOME, ANNA.id)
     toggleFavorite(REP, ANNA.id)
     signIn(ANNA)
-    const { container, rerender } = render(page())
+    const { container, rerender } = render(site('/my-representative'))
     expect((await screen.findAllByRole('heading', { name: 'Pramila Jayapal' })).length).toBeGreaterThan(0)
     expect(container).toHaveTextContent('12 Elm St')
 
     // The same open page, after another account signs in.
     signIn(BEN)
-    rerender(page())
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Find Your Representatives')
-    expect(container).not.toHaveTextContent(/Elm|98101|Jayapal|Favorites/)
-    expect([...container.querySelectorAll('input')].map((input) => input.value).join('')).toBe('')
+    rerender(site('/my-representative'))
+    expect(container.querySelector('main h1')).toHaveTextContent('Find Your Representatives')
+    expect(container.querySelector('main')).not.toHaveTextContent(/Elm|98101|Jayapal|Favorites/)
+    expect(filled()).toBe('')
 
     // And back: nothing of the first account is lost.
     signIn(ANNA)
-    rerender(page())
+    rerender(site('/my-representative'))
     expect((await screen.findAllByRole('heading', { name: 'Pramila Jayapal' })).length).toBeGreaterThan(0)
   })
 
-  it('does not take over what a visitor typed into a letter', () => {
+  it('does not take over the place a visitor gave in a letter', () => {
     saveUserAddress(HOME)
     signIn(BEN)
-    expect(render(page()).container).not.toHaveTextContent('Elm')
+    expect(render(site('/my-representative')).container).not.toHaveTextContent('Elm')
+  })
+
+  it('leaves nothing of one account in the public lookup, and saves nothing of it for the next', async () => {
+    signIn(ANNA)
+    const { container, rerender } = render(site('/find-my-representative#street'))
+    fireEvent.change(container.querySelector('#street'), { target: { value: HOME.street } })
+    fireEvent.change(container.querySelector('[name="zip"]'), { target: { value: HOME.zip } })
+    fireEvent.change(container.querySelector('[name="state"]'), { target: { value: 'WA' } })
+    await act(async () => fireEvent.submit(container.querySelector('main form')))
+    expect(await screen.findByRole('link', { name: /Save to My/ })).toBeInTheDocument()
+
+    signIn(null)
+    rerender(site('/find-my-representative#street'))
+    expect(filled()).toBe('')
+    signIn(BEN)
+    rerender(site('/find-my-representative#street'))
+    expect(filled()).toBe('')
+    expect(container.querySelector('main')).not.toHaveTextContent(/Elm|Jayapal/)
+    expect(screen.queryByRole('link', { name: /Save to My/ })).toBeNull()
+  })
+
+  it('goes on with what a visitor typed when they sign in', () => {
+    const { container, rerender } = render(site('/find-my-representative#street'))
+    fireEvent.change(container.querySelector('#street'), { target: { value: HOME.street } })
+    signIn(ANNA)
+    rerender(site('/find-my-representative#street'))
+    expect(container.querySelector('#street')).toHaveValue(HOME.street)
   })
 })
 
 describe('what was saved before accounts were kept apart', () => {
   const old = JSON.stringify({ address: HOME, favorites: [REP] })
+  const FROM_BEFORE = { ...ANNA, last_sign_in_at: '2026-12-26T10:00:00Z' }
+  const SINCE_THEN = { ...BEN, last_sign_in_at: '2026-12-28T10:00:00Z' }
 
-  it('goes to the account that is signed in when the new version starts', () => {
+  it('goes to the account that was signed in here by then', () => {
     localStorage.setItem('userData', old)
-    session(ANNA)
+    session(FROM_BEFORE)
     giveOldDataAnOwner()
     expect(getUserAddress(ANNA.id)).toEqual(HOME)
     expect(getFavorites(ANNA.id)).toHaveLength(1)
     expect(localStorage.getItem('userData')).toBeNull()
-    // Once: another account that signs in later gets nothing.
-    session(BEN)
-    giveOldDataAnOwner()
-    expect(getUserAddress(BEN.id)).toBeNull()
   })
 
-  it.each([[null], ['{}'], ['broken']])('is kept, and shown to nobody, when nobody is signed in then (stored session: %s)', (left) => {
+  it.each([['nobody is signed in', null], ['somebody has signed in since', SINCE_THEN], ['the session does not say since when', BEN]])('is put aside, and shown to nobody, when %s', (_, user) => {
     localStorage.setItem('userData', old)
-    if (left) localStorage.setItem('sb-abc-auth-token', left)
+    if (user) session(user)
     giveOldDataAnOwner()
-    session(BEN)
+    session(SINCE_THEN)
     giveOldDataAnOwner()
     expect(getUserAddress(BEN.id)).toBeNull()
     expect(getUserAddress()).toBeNull()
     expect(localStorage.getItem('userData:unclaimed')).toBe(old)
   })
 
-  it('stays as it is when it cannot be read or stored', () => {
-    localStorage.setItem('userData', 'broken')
-    giveOldDataAnOwner()
-    expect(localStorage.getItem('userData')).toBe('broken')
+  it('never replaces what an account has saved since, when an old page that is still open writes again', () => {
+    const newer = { ...HOME, street: '23 Oak St' }
+    session(FROM_BEFORE)
+    saveUserAddress(newer, ANNA.id)
     localStorage.setItem('userData', old)
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
     giveOldDataAnOwner()
+    expect(getUserAddress(ANNA.id)).toEqual(newer)
+    expect(getFavorites(ANNA.id)).toEqual([])
+    expect(localStorage.getItem('userData:unclaimed')).toBe(old)
+  })
+
+  it('waits in a browser that is full, and does not go to the next account then', () => {
+    localStorage.setItem('userData', old)
+    session(FROM_BEFORE)
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    giveOldDataAnOwner()
+    full.mockRestore()
     expect(localStorage.getItem('userData')).toBe(old)
+    session(SINCE_THEN)
+    giveOldDataAnOwner()
+    expect(getUserAddress(BEN.id)).toBeNull()
   })
 })
 
 describe('a letter, with two accounts at one computer', () => {
   const context = { kind: 'vote', ref: 'vote:119-house-2-295', title: 'On Passage', sourceUrl: 'https://clerk.house.gov/Votes/2026295', href: '/vote/119/house/2/295', chamber: 'house', date: '2026-09-03', result: 'Passed', memberVotes: {} }
-  const letter = () => <TellYourRep context={context} />
+  // As App.jsx keys every page.
+  const Page = () => <main key={useReaderTurn()}><TellYourRep context={context} /></main>
   const toggle = () => fireEvent.click(document.querySelector('.tyr-toggle'))
   const typed = () => [...document.querySelectorAll('.tyr input:not([type="radio"]), .tyr textarea')].map((el) => el.value).join('|')
+  const answer = { state: 'WA', district: '7', members: [REP] }
 
-  it('starts anew for the next account', async () => {
+  it.each([['closed', true], ['open', false]])('starts anew for the next account when it was %s', async (_, closed) => {
     saveUserAddress(HOME, ANNA.id)
     signIn(ANNA)
-    const { rerender } = render(letter())
+    const { rerender } = render(<Page />)
     toggle()
     fireEvent.change(await screen.findByLabelText('Your message'), { target: { value: 'I live at 12 Elm St.' } })
-    toggle()
+    if (closed) toggle()
+    signIn(null)
+    rerender(<Page />)
     signIn(BEN)
-    rerender(letter())
+    rerender(<Page />)
     toggle()
-    await waitFor(() => expect(document.querySelector('.tyr input')).not.toBeNull())
+    await waitFor(() => expect(screen.getByLabelText(/ZIP/)).toBeVisible())
     expect(typed()).not.toMatch(/Elm|98101/)
     expect(document.body).not.toHaveTextContent('Jayapal')
+    expect(getUserAddress(BEN.id)).toBeNull()
+  })
+
+  // An answer nobody will see any more: not shown, not saved, not counted.
+  it.each([['before', true], ['after', false]])('drops an answer for the last account that comes %s the next one opens the letter', async (_, early) => {
+    let arrive
+    mocks.members.mockReturnValueOnce(new Promise((done) => { arrive = done }))
+    saveUserAddress(HOME, ANNA.id)
+    signIn(ANNA)
+    const { rerender } = render(<Page />)
+    toggle()
+    toggle()
+    if (early) await act(async () => arrive(answer))
+    signIn(BEN)
+    rerender(<Page />)
+    toggle()
+    if (!early) await act(async () => arrive(answer))
+    expect(typed()).toBe('|')
+    expect(document.body).not.toHaveTextContent('Jayapal')
+    expect(track).not.toHaveBeenCalled()
+    expect(localStorage.getItem('bw-lookup-week')).toBeNull()
   })
 
   it('stays while its writer signs in, and keeps the place they gave', async () => {
-    const { rerender } = render(letter())
+    const { rerender } = render(<Page />)
     toggle()
     fireEvent.change(await screen.findByLabelText(/ZIP/), { target: { value: '98101' } })
     fireEvent.submit(document.querySelector('.tyr form'))
     fireEvent.change(await screen.findByLabelText('Your message'), { target: { value: 'My own words' } })
-    toggle()
     signIn(ANNA)
-    rerender(letter())
-    toggle()
+    rerender(<Page />)
     expect(screen.getByLabelText('Your message')).toHaveValue('My own words')
   })
 
   it('waits for the session before it says that nothing is saved', async () => {
     saveUserAddress(HOME, ANNA.id)
     mocks.auth = { user: null, loading: true }
-    const { rerender } = render(letter())
+    const { rerender } = render(<Page />)
     toggle()
     signIn(ANNA)
-    rerender(letter())
+    rerender(<Page />)
     await waitFor(() => expect(mocks.members).toHaveBeenCalledWith(HOME))
   })
 })

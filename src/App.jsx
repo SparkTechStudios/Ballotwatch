@@ -50,10 +50,11 @@ import BillAlertsPage from './components/BillAlertsPage'
 import RollCallPage from './components/RollCallPage'
 import ThisWeekPage from './components/ThisWeekPage'
 import MemberRecord from './components/MemberRecord'
-import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from './config/features'
+import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS, SHOW_CHAMBER } from './config/features'
 import { GUEST_LOOKUP_PATH } from './config/access'
 import { usePlatform } from './utils/usePlatform'
 import { useArrival } from './utils/useArrival'
+import { useReaderTurn } from './utils/useReaderTurn'
 import { hasLookupPilot } from './services/lookupPilot'
 
 // Feature flag gates the /committee/:code route registration.
@@ -61,14 +62,11 @@ import { hasLookupPilot } from './services/lookupPilot'
 // broken link surface for users on the unflagged build.
 const SHOW_ROUTING_PANEL = import.meta.env.VITE_BILLS_SHOW_ROUTING_PANEL === 'true'
 
-// The historical chamber ships on by default after QA. Keep an explicit
-// false value as an emergency kill switch without making missing config hide
-// the entire feature.
-const SHOW_CHAMBER = import.meta.env.VITE_SHOW_CHAMBER !== 'false'
 function App() {
   const location = useLocation()
   const isLanding = location.pathname === '/'
   const platform = usePlatform()
+  const turn = useReaderTurn()
   const page = useRef(null)
   useArrival(page)
 
@@ -78,7 +76,7 @@ function App() {
           broadsheet masthead itself now renders on every page. */}
       {!isLanding && <ShutdownBanner />}
       <Navigation />
-      <main className="main-content" ref={page} tabIndex={-1}>
+      <main className="main-content" key={turn} ref={page} tabIndex={-1}>
         <AccessGate>
         <Routes>
           {/* Public routes */}

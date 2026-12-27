@@ -219,6 +219,7 @@ function AllPoliticians() {
     return (
       <div className="all-politicians-error">
         <div className="error-message">{error}</div>
+        <p><Link className="btn-text" to="/members">Everyone with a recorded vote</Link></p>
       </div>
     )
   }

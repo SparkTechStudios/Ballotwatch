@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, useLocation } from 'react-router-dom'
+import { TITLES } from '../helpers/platformTitles'
 import { dressFor, onScreen } from '../helpers/window'
 
 const auth = vi.hoisted(() => ({ user: null, loading: false }))
@@ -29,26 +30,6 @@ vi.mock('../../src/services/congress', async (original) => ({
 import App from '../../src/App'
 import { PLATFORM_LINKS, PLATFORM_MAIN } from '../../src/config/platform'
 import { isGatedPath } from '../../src/config/access'
-
-// What stands at the top of each page. A new menu entry needs its line here.
-const TITLES = {
-  '/my-representative': 'Find Your Representatives',
-  '/all': 'Members Of Congress',
-  '/bills': 'Bills In Congress',
-  '/this-week': 'This Week On The Floor',
-  '/ask-your-ai': 'Ask Your AI About Congress',
-  '/map': 'Congressional District Map',
-  '/compare': 'Compare Campaign Funding',
-  '/chamber': 'The Senate Chamber',
-  '/shutdown-tracker': 'Government Shutdown Tracker',
-  '/incoming-congress': 'Who’s Joining Congress?',
-  '/ai-congress': 'AI Congress',
-  '/how-it-works': 'How BallotWatch Works',
-  '/government': 'Who Runs The Government',
-  '/glossary': 'Congress, Explained In Plain English',
-  '/blog': 'Blog',
-  '/developers': 'Build With Congressional Data',
-}
 
 let undress = () => {}
 const Where = () => <output data-testid="where">{useLocation().pathname}</output>
@@ -78,6 +59,8 @@ afterEach(() => { cleanup(); undress(); auth.user = null; localStorage.clear(); 
 const EVERY_PAGE = Object.fromEntries(PLATFORM_LINKS.map(({ to }) => [to, `${to}: ${TITLES[to]}`]))
 
 describe('a signed-in reader clicks through the platform', () => {
+  it('has a title to look for on every page of the menu', () => expect(Object.keys(TITLES)).toEqual(PLATFORM_LINKS.map(({ to }) => to)))
+
   it.each([['a phone', 390], ['a tablet', 820], ['a small laptop', 1099], ['a laptop', 1100], ['a wide window', 1440]])('gets to every entry of the menu on %s (%i px)', async (_, width) => {
     undress = dressFor(width)
     open('/about')

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand'
-import { SHOW_BILL_ALERTS } from '../config/features'
+import { SHOW_BILL_ALERTS, SHOW_CHAMBER } from '../config/features'
 import { usePlatform } from '../utils/usePlatform'
 
 // The one site-wide footer, rendered once by App after <Routes>. It wraps
@@ -26,7 +26,7 @@ const COLUMNS = [
       { label: 'The new Congress', to: '/incoming-congress' },
       { label: 'District map', to: '/map' },
       { label: 'Campaign funding', to: '/compare' },
-      { label: 'Senate chamber', to: '/chamber' },
+      SHOW_CHAMBER && { label: 'Senate chamber', to: '/chamber' },
       { label: 'Shutdown tracker', to: '/shutdown-tracker' },
       { label: 'AI Congress', to: '/ai-congress' },
       SHOW_BILL_ALERTS && { label: 'Bill alerts', to: '/alerts' },
