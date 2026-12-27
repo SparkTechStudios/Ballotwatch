@@ -187,14 +187,15 @@
 /* ============ FOOTER ============
    Five short columns centred under the page, then the mark and the small
    print. No button and no tagline: the closing band above carries the primary
-   action. Space separates the parts; there are no rules. */
-.bw .footer { background: var(--bg); }
+   action. Space separates the parts; there are no rules. The columns go by the
+   footer's own width, because it also stands beside the platform's menu. */
+.bw .footer { container: footer / inline-size; background: var(--bg); }
 .bw .footer-inner { max-width: 1240px; margin: 0 auto; padding: clamp(72px, 7vw, 104px) var(--gutter) 56px; }
 .bw .footer-cols {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 48px clamp(32px, 4.4vw, 72px);
+  gap: 48px clamp(32px, 4cqw, 72px);
 }
 .bw .footer-col h4 {
   font-family: var(--sans);
@@ -307,6 +308,12 @@ body.nav-sheet-open { overflow: hidden; }
     cursor: pointer;
   }
   .bw .nav-burger:hover { background: var(--fill-soft); }
+}
+@container footer (min-width: 740px) and (max-width: 1139.98px) {
+  /* Too narrow for five columns: Explore takes a row of its own. */
+  .bw .footer-cols { justify-content: space-between; }
+  .bw .footer-col.is-wide { flex: 1 0 100%; }
+  .bw .footer-col.is-wide ul { columns: 4; column-gap: 16px; }
 }
 @media (max-width: 760px) {
   .bw .topbar { padding: 0 8px 0 20px; gap: 8px; }

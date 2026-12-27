@@ -8,12 +8,12 @@
 .members-register .pm-deck { max-width: 46em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
 
 /* ---- the chambers: the counts in ink, the bar in party colours ---- */
-.members-register .composition { display: grid; grid-template-columns: 1fr 1fr; gap: 32px clamp(40px, 5vw, 72px); margin-top: 32px; }
+.members-register .composition { display: grid; grid-template-columns: 1fr 1fr; gap: 32px clamp(32px, 3vw, 56px); margin-top: 32px; }
 .members-register .comp-block { min-width: 0; }
 .members-register .comp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; }
 .members-register .ch-name { color: var(--ink); font-size: 21px; font-weight: 650; letter-spacing: -0.03em; }
 .members-register .ch-total { color: var(--ink-3); font-size: 16px; }
-.members-register .comp-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 16px; }
+.members-register .comp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 16px; }
 .members-register .comp-legend b { margin-right: 2px; color: var(--ink); font-size: 18px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .members-register .comp-legend i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; }
 .members-register .comp-bar { display: flex; gap: 3px; height: 12px; margin-top: 12px; }

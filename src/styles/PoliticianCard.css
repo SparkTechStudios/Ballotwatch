@@ -27,5 +27,7 @@
   .card-photo { grid-column: auto; border-radius: 20px; }
   .card-info { margin-top: 0; }
   .card-name { font-size: 22px; }
-  .card-actions { margin-top: 0; }
+  /* The star over the party letter: a narrow column, so the name has room. */
+  .card-actions { display: grid; justify-items: center; margin-top: 0; }
+  .card-actions .favorite-btn { grid-row: 1; grid-column: 1 / -1; }
 }
