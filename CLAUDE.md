@@ -119,6 +119,9 @@ Key routing rules:
   `usePlatform()`, nothing else. What the browser saves for a reader belongs to the
   account (`owner` in `src/services/userService.js`). When an account ends, every open
   page starts anew (`src/utils/useReaderTurn.js`), so a page needs no rule of its own.
+- Whoever signs in on the landing page goes on to the platform, never back to the
+  landing page (`src/utils/safeNextPath.js`). From any other page a reader comes back
+  to that page.
 - The server's copy of a page is never hidden. `data-session` and `data-app`
   (`index.html`) only decide how it looks until the app is there, and both go after
   four seconds (`test/components/firstPaint.test.js`).

@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Ask your AI** (`/ask-your-ai`): the MCP server for people. Its address with a Copy button, three real questions with Claude's own answers word for word, how to connect Claude, ChatGPT, Claude Code, Codex and any other assistant, what it can look up, and what it sends. The home page shows one more question with its answer.
 - Members and Ask your AI are in the website's top row, and the server draws the same row.
 - The footer lists every page of the site. The blog with its 40 articles, the map, campaign funding, the Senate chamber, the shutdown tracker, the new Congress and AI Congress were not in it.
-- Three checks that fail when a page cannot be reached: `Platform.reach.test.jsx` compares the routes with the menu, the top row and the footer, `Platform.visit.test.jsx` clicks through the real app, and `test/e2e/platform.spec.ts` does it in a real Chrome on every pull request, from a small phone to a wide window.
+- Three checks that fail when a page cannot be reached: `Platform.reach.test.jsx` compares the routes with the menu, the top row and the footer, `Platform.visit.test.jsx` clicks through the real app, and `test/e2e/platform.spec.ts` does it in a real Chrome on every pull request, from a small phone to a wide window: it signs in on the landing page, and looks for the menu on every page.
 
 ### Changed
 
@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Whoever signed in on the landing page was sent back to it,** and it never shows that somebody is signed in: the same page again, with the same few links. Signing in there leads to My reps now, also with Google or from a confirmation email. From any other page a reader comes back to that page, as before.
 - **The address one account saved showed to the next account in the same browser.** Address and favorites now belong to the account, also in the letter tool, and a page that is open when an account ends starts anew. What was saved before goes to the account that was signed in here by December 27, 2026, 3 AM Eastern. In every other case it is put aside in the browser and shown to nobody.
 - Account and the reader's email address no longer show in the header while setting a new password.
 - Without JavaScript the header has its links at every width, not only on a wide window.
