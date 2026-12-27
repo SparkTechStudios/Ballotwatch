@@ -189,7 +189,8 @@ function MyPolitician() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    e.currentTarget.closest('details')?.removeAttribute('open')
+    // "Change address" closes over a lookup, not over what is missing in it.
+    if (formData.street && formData.state) e.currentTarget.closest('details')?.removeAttribute('open')
     findRepresentatives()
   }
 

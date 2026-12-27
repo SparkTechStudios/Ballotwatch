@@ -3,6 +3,31 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.6.0] - 2026-12-27
+
+### Added
+
+- **A navigation of its own for signed-in readers.** Since October 6 they had the landing page's few links around every page, so the members list, the bills, the map and the other tools could be reached through the footer only, or not at all. Now a menu with every feature stands at the left of every page. On a smaller window it is a sheet with the five main pages in a bar, and on a phone those five are tabs at the bottom.
+- **Ask your AI** (`/ask-your-ai`): the MCP server for people. Its address with a Copy button, three real questions with Claude's own answers word for word, how to connect Claude, ChatGPT, Claude Code, Codex and any other assistant, what it can look up, and what it sends. The home page shows one more question with its answer.
+- Members and Ask your AI are in the website's top row, and the server draws the same row.
+- The footer lists every page of the site. The blog with its 40 articles, the map, campaign funding, the Senate chamber, the shutdown tracker, the new Congress and AI Congress were not in it.
+- A test that fails when a page cannot be reached (`test/components/Platform.reach.test.jsx`): it compares the routes with the menu, the top row and the footer.
+
+### Changed
+
+- My reps opens with the people. The address is one line, and the form to change it opens from there. On a phone each person is a row, so all three are in view.
+- Inside the platform, lists, tools and pages to read open on white with one size of title at one left edge. Members, votes, bills and articles keep the sky.
+- "The Members Register" is now "Members Of Congress" and "The Bills Desk" is "Bills In Congress".
+- Names on My reps read first name first.
+- The lists show the shape of what is coming while they load, not a spinner.
+- The studio's mark in the footer is its whole gold logo.
+- The menu becomes a sheet below 1100 pixels, not 940.
+
+### Removed
+
+- For signed-in readers: the website's top row with its "Find my reps" button, the closing band "Who Speaks For You?" (My reps is first in the menu), and the sky behind the titles of lists, tools and pages to read.
+- The old blue icon of the studio.
+
 ## [0.16.5.5] - 2026-12-26
 
 ### Fixed

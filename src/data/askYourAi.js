@@ -22,7 +22,7 @@ Sources: [BallotWatch](https://www.ballotwatch.io/vote/119/senate/2/317), [offic
 export const EXAMPLES = [
   {
     question: "How did Bernie Moreno vote on the last bill to keep the government open, and did it pass? Two sentences, please.",
-    looked: ['Bernie Moreno', 'the Senate’s spending votes', 'his vote on H.R. 1520'],
+    looked: ['Bernie Moreno', 'the Senate’s spending votes', 'the vote on H.R. 1520'],
     answer: `Bernie Moreno, a Republican senator from Ohio, voted yes on December 11, 2026, on the final Senate vote for [H.R. 1520](https://www.ballotwatch.io/bill/119/hr/1520), the most recent government funding bill the Senate voted on. It passed the Senate 82 to 14 and is now law ([vote record](https://www.ballotwatch.io/vote/119/senate/2/305), [official Senate record](https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00305.htm)).`,
   },
   {

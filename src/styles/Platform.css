@@ -232,8 +232,8 @@
 /* ============ COVERS ============
    A member, a bill, a vote and an article keep the sky. Beside the menu the
    window is narrower, so a long title takes a step down. */
-.app.is-platform .sky.sky-long:not(.hero) h1 { font-size: clamp(30px, 3.4vw, 52px); line-height: 1.04; }
-.is-platform .sky:not(.hero) { margin-bottom: clamp(40px, 4vw, 60px); }
+:is(.app.is-platform, [data-session] .app:has(> .is-server)) .sky.sky-long:not(.hero) h1 { font-size: clamp(30px, 3.4vw, 52px); line-height: 1.04; }
+:is(.app.is-platform, [data-session] .app:has(> .is-server)) .sky:not(.hero) { margin-bottom: clamp(40px, 4vw, 60px); }
 @media (max-width: 1099.98px) {
   /* The bar above is white, so the sky starts under it. */
   .is-platform .sky { margin-top: 0; padding-top: clamp(34px, 3.4vw, 64px); }

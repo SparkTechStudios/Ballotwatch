@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import PageHead from './PageHead'
 import SEO from './SEO'
@@ -35,7 +35,7 @@ function DeveloperPortal() {
         <div className="dev-open-data-copy">
           <h2>Ask Your Assistant</h2>
           <p>
-            Connect your assistant to BallotWatch with this MCP address.
+            Connect your assistant to BallotWatch with this MCP address. <Link to="/ask-your-ai">How to connect each one</Link>
           </p>
           <pre className="dev-curl"><code>{'https://www.ballotwatch.io/mcp'}</code></pre>
         </div>
