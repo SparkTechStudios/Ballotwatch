@@ -121,7 +121,9 @@ export async function build() {
     plugins: [noDatabase],
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
-    ssr: { noExternal: ['react-helmet-async', 'react-router-dom', 'react-router'] },
+    // `module-sync` is how the router names its ES module for Node. Without it
+    // Vite takes the CommonJS file, which it cannot run.
+    ssr: { noExternal: ['react-helmet-async', 'react-router-dom', 'react-router'], resolve: { conditions: ['module-sync'] } },
   })
   try {
     const React = await import('react')

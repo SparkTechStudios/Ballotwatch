@@ -22,7 +22,8 @@ giveOldDataAnOwner()
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <HelmetProvider>
-      <BrowserRouter>
+      {/* A page changes at once, as it always has, not when React finds the time. */}
+      <BrowserRouter useTransitions={false}>
         <AuthProvider>
           <App />
         </AuthProvider>
