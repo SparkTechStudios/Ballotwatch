@@ -15,7 +15,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The name on a member's card on My reps is a link to the profile, so a keyboard gets there too. Until now only a click on the card did.
 - The menu says "current page" to a screen reader also at addresses like `/ALL/`.
-- The footer's "MCP" goes to that part of the developer page without loading the site anew, and the keyboard's focus goes along.
 - The lists of members and bills had a second main region inside the page's own. Each page has one now.
 
 ## [0.16.6.0] - 2026-12-27

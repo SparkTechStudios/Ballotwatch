@@ -53,7 +53,7 @@ const COLUMNS = [
       { label: 'API docs', to: '/developers/docs' },
       { label: 'Open data', to: '/open' },
       { label: 'llms.txt', href: '/llms.txt' },
-      { label: 'MCP', to: '/developers#mcp' },
+      { label: 'MCP', href: '/developers#mcp' },
     ],
   },
   {
