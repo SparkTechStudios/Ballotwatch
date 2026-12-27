@@ -11,7 +11,8 @@
 //   jsonLd    extra schema.org blocks beside the page's WebPage block
 // Only what the visible page says goes in here. Nothing is added for search.
 
-import { groups, detail, sources } from '../../src/data/transition.js'
+import { sections, detail, sources } from '../../src/data/transition.js'
+import { termStarted } from '../../src/data/newCongress.js'
 import { escapeHtml } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { STATIC_TEXT } from './staticText.generated.js'
@@ -215,10 +216,12 @@ ${s.url ? `<p>${extLink(s.url, s.linkLabel || s.url)}</p>` : ''}
   return { html, markdown, jsonLd: [] }
 }
 
-function transition() {
+// `pages`: the public page of each new member who has one (memberPages in transition.js).
+function transition(pages) {
   const html = []
   const markdown = []
-  for (const { title, note, rows } of groups) {
+  const started = termStarted()
+  for (const { title, note, rows } of sections(started)) {
     html.push('<h2>' + escapeHtml(title) + '</h2>')
     markdown.push('## ' + title)
     if (note) {
@@ -227,9 +230,10 @@ function transition() {
     }
     html.push('<ul>')
     for (const row of rows) {
-      const label = row.name + ' · ' + detail(row)
-      html.push('<li>' + escapeHtml(label) + '</li>')
-      markdown.push('- ' + label)
+      const page = pages?.get(row.slug)
+      const facts = ' · ' + detail(row, started)
+      html.push('<li>' + (page ? `<a href="${escapeHtml(page)}">${escapeHtml(row.name)}</a>` : escapeHtml(row.name)) + escapeHtml(facts) + '</li>')
+      markdown.push('- ' + (page ? `[${row.name}](${SITE}${page})` : row.name) + facts)
     }
     html.push('</ul>')
   }
@@ -259,8 +263,8 @@ function generated(path) {
 // The paths whose full text is server-rendered (llms.txt and tests read this).
 export const FULL_TEXT_PATHS = [...Object.keys(BUILDERS), ...Object.keys(STATIC_TEXT)]
 
-export function staticContent(path) {
-  if (Object.hasOwn(BUILDERS, path)) return BUILDERS[path]()
+export function staticContent(path, pages) {
+  if (Object.hasOwn(BUILDERS, path)) return BUILDERS[path](pages)
   if (Object.hasOwn(STATIC_TEXT, path)) return generated(path)
   return null
 }

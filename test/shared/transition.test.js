@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { expect, it, vi } from 'vitest'
-vi.mock("../../api/_lib/supabase.js", () => ({ supabaseAdmin: {} }))
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { shell } from '../fixtures/pages.js'
+import { makeSupabaseMock, tableOf } from '../fixtures/supabaseChain.js'
+const db = makeSupabaseMock()
+vi.mock("../../api/_lib/supabase.js", () => ({ supabaseAdmin: { from: (table) => db.from(table) } }))
+import handler from '../../api/prerender.js'
+import { TERM_START } from '../../src/data/newCongress'
 import { isGatedPath } from '../../shared/access'
 import { groups, directory, senators, representatives, sources } from '../../src/data/transition'
 import { staticContent } from '../../api/_lib/staticContent'
@@ -71,4 +76,67 @@ it('pairs each incoming and outgoing senator with a distinct credited local JPEG
     expect(portrait).toBe('/senate-120/' + name.toLowerCase().replaceAll(' ', '-') + '.jpg')
     expect(readFileSync('public' + portrait).readUInt16BE(0)).toBe(0xffd8)
   }
+})
+
+describe('the served page at noon on January 3, 2027', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); db.reset() })
+  const MEMBERS = [
+    { id: 'M001212', name: 'Barry Moore', chamber: 'house', state: 'AL' }, // still with his old seat
+    { id: 'T000001', name: 'Josh Turek', chamber: 'senate', state: 'IA' }, // the Senate's list has no ids
+    { id: 'N000026', name: 'Troy Nehls', chamber: 'house', state: 'TX' }, // the brother of Trever Nehls, in the same seat before
+  ]
+  async function served(now, accept = 'text/html') {
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    vi.stubGlobal('fetch', async () => ({ ok: true, text: async () => shell }))
+    const headers = {}
+    const res = { setHeader(name, value) { headers[name] = value }, end(body) { this.body = body } }
+    await handler({ headers: { host: 'www.ballotwatch.io', accept }, query: { kind: 'static', page: 'incoming-congress' } }, res)
+    return { body: res.body, status: res.statusCode, cache: headers['Cache-Control'] }
+  }
+
+  it('says who is joining one second before, and no copy of that outlives noon', async () => {
+    const { body, cache } = await served(TERM_START - 1000)
+    expect(body).toContain('<h1>Who’s Joining Congress?</h1>')
+    expect(body).toContain('The 120th Congress begins January 3, 2027. We last checked these lists against the official House and Senate lists on December 27, 2026.')
+    expect(body).toContain('<h2>Leaving the House</h2>')
+    expect(body).toContain('<li>Sherrod Brown · Ohio · Democrat · Already serving</li>')
+    expect(cache).toBe('public, s-maxage=1, stale-while-revalidate=0')
+    expect(db.tables()).toEqual([])
+  })
+
+  it('says who is new one second after, and links each member our database has', async () => {
+    db.responses.politicians = tableOf(MEMBERS)
+    const { body, cache } = await served(TERM_START + 1000)
+    expect(body).toContain('<title>New Members of the 120th Congress and Who Left | BallotWatch</title>')
+    expect(body).toContain('<h1>Who’s New in Congress?</h1>')
+    expect(body).toContain('The 120th Congress began January 3, 2027. We last checked')
+    expect(body).toContain('<li><a href="/politician/M001212-barry-moore">Barry Moore</a> · Alabama · Republican</li>')
+    expect(body).toContain('<li><a href="/politician/T000001-josh-turek">Josh Turek</a> · Iowa · Democrat</li>')
+    expect(body).toContain('<li>Trever Nehls · Texas District 22 · Republican</li>')
+    expect(body).toContain('<li>Sherrod Brown · Ohio · Democrat · Took office in 2026</li>')
+    expect(body).toContain('<li>Barry Moore · Alabama District 1 · Moved to the Senate</li>')
+    // These two are senators until they take office as governors, on January 4 and 16.
+    expect(body).toContain('<h2>Left or Leaving the Senate</h2>\n<p>Alan Armstrong left office on November 30 and Jon Husted on December 15. Amy Klobuchar and Marsha Blackburn were elected governor and leave')
+    expect(body).not.toMatch(/Joining Congress|begins January 3|Already serving|Moving to|<h2>Leaving/)
+    expect(cache).toBe('public, s-maxage=3600, stale-while-revalidate=86400')
+    const markdown = (await served(TERM_START + 1000, 'text/markdown')).body
+    expect(markdown).toContain('- [Barry Moore](https://www.ballotwatch.io/politician/M001212-barry-moore) · Alabama · Republican')
+    expect(markdown).toContain('- Trever Nehls · Texas District 22 · Republican')
+  })
+
+  it('still lists everybody when the database gives no answer, and asks again soon', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    db.responses.politicians = { data: null, error: { message: 'down' } }
+    const { body, status, cache } = await served(TERM_START + 1000)
+    expect(status).toBe(200)
+    expect(body).toContain('<li>Barry Moore · Alabama · Republican</li>')
+    expect(cache).toBe('public, s-maxage=60, stale-while-revalidate=600')
+  })
+
+  it('knows the official id of every new House member and of the senators who were in Congress before', () => {
+    const ids = [...senators, ...representatives].map((m) => m.id).filter(Boolean)
+    expect(ids.every((id) => /^[A-Z]\d{6}$/.test(id))).toBe(true)
+    expect(new Set(ids).size).toBe(representatives.length + 8)
+    expect(representatives.filter((m) => !m.id)).toEqual([])
+  })
 })
