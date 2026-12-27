@@ -1,4 +1,4 @@
-// Value: protects=whoever is signed in gets to every tool, on a real screen: each entry of the menu and Account can be scrolled to and
+// Value: protects=whoever is signed in gets to every tool, on a real screen: each entry of the menu and the account can be scrolled to and
 //     pressed, also on a short phone, and its page opens with the focus on it;
 //   fails_when=an entry is cut off, covered or cannot be scrolled to, a page does not open, or the focus stays behind;
 //   why_new=Platform.visit.test.jsx cannot see where something is: it stayed green with the end of the menu cut off (review of
@@ -8,7 +8,7 @@
 //   npx vite build && npx vite preview --port 4173 &
 //   PLAYWRIGHT_BASE_URL=http://localhost:4173 npx playwright test platform
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { BEHIND, EVERY_PAGE, FOOTER, LABELS, TABS, TITLES } from '../helpers/platformTitles.js'
+import { ABOUT, BEHIND, EVERY_PAGE, FOOTER, LABELS, TABS, TITLES } from '../helpers/platformTitles.js'
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const expires = Math.floor(Date.now() / 1000) + 3600
@@ -71,12 +71,12 @@ const inSight = async (page: Page, links: string) => Object.fromEntries(await pa
   .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width > 0)
   .map((el) => [el.getAttribute('href'), (el as HTMLElement).innerText.trim()])))
 
-// The platform's menu is there, on top and with all its entries, and the website's row is not.
+// The platform's menu is there, on top and with all its entries, and the website's row and footer are not.
 async function expectMenu(page: Page, at: string) {
   const { width } = page.viewportSize()!
-  await expect(page.locator('.bw-masthead'), at).toHaveCount(0)
+  await expect(page.locator('.bw-masthead, footer.footer'), at).toHaveCount(0)
   if (width < 1100) {
-    expect(await inSight(page, width <= 760 ? '.platform-tabs a' : '.platform-bar-links a'), at).toEqual(TABS)
+    expect(await inSight(page, '.platform-tabs a'), at).toEqual(TABS)
     await page.getByRole('button', { name: 'Open menu' }).click()
   }
   const first = page.locator('.platform-menu a').first()
@@ -85,11 +85,44 @@ async function expectMenu(page: Page, at: string) {
     return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
   }), { message: at }).toBe(true)
   expect(await inSight(page, '.platform-menu a'), at).toEqual(LABELS)
-  await expect(page.getByRole('button', { name: /^Account/ }), at).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Your account' }), at).toBeVisible()
   if (width < 1100) await page.keyboard.press('Escape')
 }
 
+// What is cut off, on a second line or outside the window in the menu, the rail, the tabs and the corner, and what of the page
+// lies under the profile picture, the menu button or the rail at the top, or under a phone's tabs at the end.
+const doesNotFit = (page: Page) => page.evaluate(() => {
+  const wrong: string[] = []
+  const seen = (el: Element) => { const box = el.getBoundingClientRect(); return el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && box.width > 1 && box.height > 1 }
+  const lines = (el: Node) => { const range = document.createRange(); range.selectNodeContents(el); return [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1) }
+  for (const el of document.querySelectorAll<HTMLElement>('.platform-nav :is(a, button), .bw-masthead a')) {
+    if (!seen(el)) continue
+    const box = el.getBoundingClientRect(), name = el.innerText.trim() || el.getAttribute('aria-label')
+    if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') wrong.push(`${name} is cut off`)
+    if (box.left < 0 || box.right > window.innerWidth + 0.5) wrong.push(`${name} is outside the window`)
+    if (el.querySelector('span') && new Set(lines(el).map((line) => Math.round(line.bottom / 8))).size > (el.closest('.platform-tabs, .platform-burger') ? 2 : 1)) wrong.push(`${name} is on two lines`)
+  }
+  const under = (selector: string, when: string) => {
+    const walk = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT)
+    const page: [string, DOMRect][] = [...document.querySelectorAll('main :is(a, button, input, select, img)')].filter((el) => seen(el) && !el.closest('.sky-photo')).map((el) => [el.outerHTML.slice(0, 50), el.getBoundingClientRect()])
+    while (walk.nextNode()) if (walk.currentNode.textContent!.trim() && seen(walk.currentNode.parentElement!)) page.push(...lines(walk.currentNode).map((line): [string, DOMRect] => [walk.currentNode.textContent!.trim().slice(0, 40), line]))
+    for (const el of document.querySelectorAll(selector)) {
+      if (!seen(el)) continue
+      const over = el.getBoundingClientRect()
+      for (const [what, box] of page) if (box.width < window.innerWidth * 0.98 && box.left < over.right - 1 && box.right > over.left + 1 && box.top < over.bottom - 1 && box.bottom > over.top + 1) wrong.push(`${when}: ${what} under ${el.className}`)
+    }
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' })
+  under('.platform-corner .platform-avatar, .platform-burger, .platform-rail, .platform-side', 'at the top')
+  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+  under('.platform-tabs', 'at the end')
+  window.scrollTo({ top: 0, behavior: 'instant' })
+  return [...new Set(wrong)]
+})
+
 const SIZES = [['a short phone', 390, 600], ['a small phone', 320, 568], ['a tablet', 820, 1180], ['a small laptop', 1100, 640], ['a wide window', 1440, 900]] as const
+// The sizes between them, for what has to fit.
+const MORE_SIZES = [['a phone on its side', 844, 390], ['a small tablet', 768, 1024], ['a tablet on its side', 1024, 768]] as const
 
 // Each one goes to many pages, and the machine may be busy.
 test.describe.configure({ timeout: 120_000 })
@@ -136,27 +169,53 @@ for (const [name, width, height] of SIZES) {
         const heading = page.locator('main.main-content').locator('h1, h2, .error-message').filter({ visible: true }).first()
         await expect(heading, to).toHaveText(title)
         await expect(heading, to).toBeVisible()
+        expect([to, await doesNotFit(page)]).toEqual([to, []])
         await expectMenu(page, to)
         expect(new URL(page.url()).pathname).toBe(to)
       }
     })
 
-    test('the account opens from the menu and gives the focus back', async ({ page }) => {
+    // The founder, December 27, 2026: "When I press my profile icon at the top right, it should open a little bit of a panel at the
+    // bottom with settings, your actual profile info, and everything else".
+    test('the profile picture opens the account and gets the focus back', async ({ page }) => {
       await signIn(page)
       await page.goto('/about')
-      const menu = page.getByRole('button', { name: 'Open menu' })
-      if (width < 1100) await menu.click()
-      const account = page.getByRole('button', { name: /^Account/ })
-      await press(page, account)
-      const sheet = page.getByRole('dialog')
-      await expect(sheet).toContainText('reader@example.com')
+      const picture = page.getByRole('button', { name: 'Your account' })
+      const at = (await picture.boundingBox())!
+      expect([at.x + at.width > width - 40, at.y < 90]).toEqual([true, true])
+      await press(page, picture)
+      const panel = page.getByRole('dialog')
+      await expect(panel).toContainText('reader@example.com')
+      // Under the picture, or on a phone at the bottom of the window. All of it can be scrolled to.
+      const box = (await panel.boundingBox())!
+      if (width <= 760) expect(Math.round(box.y + box.height)).toBe(height)
+      else expect([Math.round(box.y - at.y - at.height), Math.round(box.x + box.width - at.x - at.width)]).toEqual([10, 0])
+      expect([box.x >= 0, box.y >= 0, box.x + box.width <= width, box.y + box.height <= height]).toEqual([true, true, true, true])
+      expect(await inSight(page, '.account-about a')).toEqual(ABOUT)
+      await page.getByRole('link', { name: 'Terms' }).click({ trial: true })
       for (let n = 0; n < 6; n++) {
         await page.keyboard.press('Tab')
         expect(await page.evaluate(() => document.activeElement === document.body || Boolean(document.activeElement?.closest('[role="dialog"]')))).toBe(true)
       }
-      await sheet.getByRole('button', { name: 'Done' }).click()
-      await expect(sheet).toHaveCount(0)
-      await expect(width < 1100 ? menu : account).toBeFocused()
+      await panel.getByRole('button', { name: 'Close' }).click()
+      await expect(panel).toHaveCount(0)
+      await expect(picture).toBeFocused()
+      // Dark, and it stays so.
+      await picture.click()
+      await panel.getByRole('button', { name: 'Dark' }).click()
+      await panel.getByRole('link', { name: 'Privacy' }).click()
+      await expect(page).toHaveURL(/\/privacy$/)
+      await expect(panel).toHaveCount(0)
+      await page.reload()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+      await expectMenu(page, '/privacy')
+    })
+
+    test('the address of the site leads a signed-in reader to the platform', async ({ page }) => {
+      await signIn(page)
+      await page.goto('/?utm_source=test')
+      await expect(page).toHaveURL(/\/my-representative\?utm_source=test$/)
+      await expectMenu(page, '/')
     })
 
     test('the pages behind a page open from what is pressed there', async ({ page }) => {
@@ -177,8 +236,8 @@ for (const [name, width, height] of SIZES) {
       }
     })
 
-    // The tabs of a phone and the bar at the top lie over the page.
-    test('a keyboard never stands behind the tabs or the bar', async ({ page }) => {
+    // The tabs of a phone lie over the page.
+    test('a keyboard never stands behind the tabs', async ({ page }) => {
       await signIn(page)
       // Smooth scrolling is on for most readers, and quick keys interrupt it.
       await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -201,20 +260,20 @@ for (const [name, width, height] of SIZES) {
             const el = document.activeElement!
             if (!el.closest('main')) return 'not on the page'
             const box = el.getBoundingClientRect()
-            const over = [...document.querySelectorAll('.platform-tabs, .platform-bar')].map((bar) => bar.getBoundingClientRect()).filter((bar) => bar.height > 0)
-            return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1) ? `${path}: ${el.outerHTML.slice(0, 60)} from ${box.top} to ${box.bottom}, the bars ${JSON.stringify(over)}, scrolled ${window.scrollY}` : 'in sight'
+            const over = [...document.querySelectorAll('.platform-tabs')].map((bar) => bar.getBoundingClientRect()).filter((bar) => bar.height > 0)
+            return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1 && box.left < bar.right - 1 && box.right > bar.left + 1) ? `${path}: ${el.outerHTML.slice(0, 60)} from ${box.top} to ${box.bottom}, the bars ${JSON.stringify(over)}, scrolled ${window.scrollY}` : 'in sight'
           }, path)).not.toMatch(/</)
-          // What the keyboard came to, by what a reader knows it by. Behind the page's last control it goes on to the footer.
+          // What the keyboard came to, by what a reader knows it by. Behind the page's last control it leaves the page.
           reached.push(await page.evaluate(() => { const el = document.activeElement!; return el.closest('main') ? el.id || el.getAttribute('aria-label') || el.textContent!.trim() : 'outside' }))
         }
         for (const keys of [reached.slice(0, 16), reached.slice(16)]) expect(keys, path).toEqual(expect.arrayContaining([...wanted]))
       }
     })
 
-    test('every page of the footer is there to see', async ({ page }) => {
-      await signIn(page)
+    test('every page of the footer is there to see for a visitor, and the row at the top fits', async ({ page }) => {
       await page.goto('/about')
-      await expectMenu(page, '/about')
+      await expect(page.locator('main h1').first()).toBeVisible()
+      expect(await doesNotFit(page)).toEqual([])
       const seen = await inSight(page, '.footer-cols a')
       expect(seen).toEqual(FOOTER)
       // Each can be pressed: it is scrolled to, stands still and has nothing over it.
@@ -234,5 +293,21 @@ for (const [name, width, height] of SIZES) {
         await expect(page.locator('main h1').first()).toBeVisible()
       }
     })
+  })
+}
+
+for (const [name, width, height] of MORE_SIZES) {
+  test(`everything fits on ${name}, ${width} by ${height}`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height })
+    await answerEverything(page, baseURL)
+    await page.goto('/about')
+    expect(await doesNotFit(page)).toEqual([])
+    await signIn(page)
+    for (const path of ['/my-representative', '/all', '/bills', '/ai-congress', '/government', '/blog/how-a-bill-becomes-law-2026']) {
+      await page.goto(path)
+      await expect(page.locator('main.main-content').locator('h1, h2').first()).toBeVisible()
+      expect([path, await doesNotFit(page)]).toEqual([path, []])
+      await expectMenu(page, path)
+    }
   })
 }

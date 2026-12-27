@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
@@ -16,7 +17,8 @@ import {
   saveUserAddress,
   getUserAddress,
   clearUserAddress,
-  getFavorites
+  getFavorites,
+  saveRepresentatives
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
 import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
@@ -25,6 +27,7 @@ import Term from './Term'
 
 export default function MyPolitician() {
   const owner = useAuth().user?.id
+  const { hash } = useLocation()
   const savedAddress = getUserAddress(owner)
 
   const [formData, setFormData] = useState({
@@ -137,6 +140,7 @@ export default function MyPolitician() {
       setPlace({ ...data, state: resolvedState })
       let found = null
       let failed = false
+      const people = []
 
       // Fetch House rep and Senators in parallel
       const housePromise = resolvedDistrict !== null
@@ -144,6 +148,7 @@ export default function MyPolitician() {
             .then(rep => {
               if (ended()) return
               setHouseRep(rep)
+              if (rep) people.push(rep)
               setLoadingHouse(false)
               if (rep) found = isDelegateJurisdiction(resolvedState) ? 'delegate' : 'house'
             })
@@ -159,6 +164,7 @@ export default function MyPolitician() {
         .then(sens => {
           if (ended()) return
           setSenators(sens)
+          people.push(...sens)
           setLoadingSenators(false)
           if (sens.length) found ??= 'senate'
         })
@@ -178,6 +184,7 @@ export default function MyPolitician() {
       }
       if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
       countLookup(by, found)
+      if (!failed) saveRepresentatives(people, congress, owner)
 
     } catch (err) {
       if (ended()) return
@@ -243,7 +250,7 @@ export default function MyPolitician() {
             <p>Representing {about.street}{about.city ? `, ${about.city}` : ''}, {about.state} {about.zip}</p>
             {note && <p>{note}</p>}
           </div>
-          <details className="address-change" open={Boolean(error)}>
+          <details className="address-change" id="address" open={Boolean(error) || hash === '#address'}>
             <summary>Change address</summary>
             {form}
           </details>

@@ -1,45 +1,67 @@
 /* ============================================================
    The platform: what a signed-in reader gets around every page
-   (PlatformNav.jsx). From 1100px the whole menu stands at the left. Below that
-   a bar at the top opens it as a sheet, and on a phone the five main pages are
-   tabs at the bottom. The landing page and the public pages keep the masthead
-   in broadsheet.css.
+   (PlatformNav.jsx). No bar across the top and no footer, those are the
+   website's. From 1100px the whole menu stands at the left. On a tablet the
+   five main pages are a rail there, on a phone they are tabs at the bottom, and
+   the menu button opens the rest as a sheet. The profile picture is at the top
+   right of every page and scrolls away with it. The landing page and the public
+   pages keep the masthead in broadsheet.css.
+   A phone on its side is a phone: the rail needs a height of 500px.
    ============================================================ */
-.platform-nav { color: var(--ink); }
+.platform-nav { position: relative; color: var(--ink); }
 .platform-nav ul { margin: 0; padding: 0; list-style: none; }
 .platform-nav .brand { color: var(--ink); }
+.platform-nav :is(.platform-menu, .platform-tabs) :is(a, svg, span) { min-width: 0; }
 
 /* One quiet way to say "you are here": the accent and the weight. */
-.platform-nav :is(.platform-menu, .platform-bar-links, .platform-tabs) a { color: var(--ink-2); }
-.platform-nav :is(.platform-menu, .platform-bar-links, .platform-tabs) a:hover { color: var(--ink); }
-.platform-nav :is(.platform-menu, .platform-bar-links, .platform-tabs) a.is-here { color: var(--accent); font-weight: 650; }
+.platform-nav :is(.platform-menu, .platform-tabs) a { color: var(--ink-2); }
+.platform-nav :is(.platform-menu, .platform-tabs) a:hover { color: var(--ink); }
+.platform-nav :is(.platform-menu, .platform-tabs) a.is-here { color: var(--accent); font-weight: 650; }
 
 .platform-menu a { display: flex; align-items: center; gap: 14px; letter-spacing: -0.015em; line-height: 1.2; }
 .platform-menu svg { flex: none; width: 22px; height: 22px; }
 .platform-nav .platform-main a { font-weight: 600; }
 .platform-nav .platform-main a:not(.is-here) { color: var(--ink); }
 .platform-group h2 { margin: 0; color: var(--ink-3); font-size: 15px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.2; }
-.platform-account {
+.platform-studio { display: flex; flex: none; align-items: center; gap: 9px; margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.3; }
+
+/* ============ THE CORNER: menu button and profile picture ============ */
+.platform-corner { position: absolute; z-index: 101; top: 26px; right: clamp(16px, 2.2vw, 28px); display: flex; gap: 8px; }
+.platform-avatar {
   display: grid;
-  gap: 2px;
-  width: 100%;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 0;
-  background: none;
-  color: var(--ink);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
   font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  text-align: left;
-  cursor: pointer;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1;
 }
-.platform-account small { overflow: hidden; color: var(--ink-3); font-size: 15px; font-weight: 400; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
-.platform-account:hover { color: var(--accent); }
+:root[data-theme="dark"] .platform-avatar { color: #0B1119; }
+button.platform-avatar { cursor: pointer; transition: transform .15s var(--ease); }
+button.platform-avatar:hover { transform: scale(1.05); }
+.platform-avatar.is-waiting { background: var(--surface-dim); }
+/* Over the sky the accent is the ground, so the picture is white there. */
+.app.is-platform:has(> .main-content .sky:not(.hero)) .platform-corner .platform-avatar:not(.is-waiting) { background: #fff; color: #00479F; }
+.platform-burger { display: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.platform-burger svg { width: 24px; height: 24px; }
+
+/* The place the picture takes stays free: a title never runs under it. */
+.app.is-platform .plain-head,
+.app.is-platform .page-header { padding-right: 76px; }
+@media (min-width: 1100px) { .app.is-platform .ai-disclaimer { margin-right: 76px; } }
 
 /* ============ WIDE: the menu stands at the left ============ */
 @media (min-width: 1100px) {
-  :root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --side-w: 260px; --nav-h: 0px; --page-w: calc(100vw - var(--side-w)); scroll-padding-top: 24px; }
-  .app.is-platform { padding-left: var(--side-w); }
-  .platform-bar, .platform-tabs { display: none; }
+  :root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --side-w: 260px; }
+  .platform-rail { display: none; }
   .platform-side {
     position: fixed;
     z-index: 100;
@@ -59,7 +81,7 @@
   .platform-menu a:focus-visible { outline-offset: -2px; }
   .platform-group { margin-top: 22px; }
   .platform-group h2 { padding: 0 14px 6px; }
-  .platform-account { flex: none; padding: 16px 26px 22px; }
+  .platform-studio { padding: 14px 26px 22px; }
 }
 
 /* A laptop's window: the same list, closer together, so all of it is in view. */
@@ -70,43 +92,35 @@
   .platform-main a { min-height: 38px; }
   .platform-group { margin-top: 14px; }
   .platform-group h2 { padding-bottom: 3px; }
-  .platform-account { padding: 10px 26px 16px; }
+  .platform-studio { padding: 8px 26px 16px; }
+}
+/* A low window: still every entry, without scrolling down to 600px. */
+@media (min-width: 1100px) and (max-height: 740px) {
+  .platform-nav .platform-side .brand { padding: 12px 26px 6px; }
+  .platform-menu a { min-height: 26px; }
+  .platform-main a { min-height: 30px; }
+  .platform-group { margin-top: 8px; }
+  .platform-group h2 { padding-bottom: 1px; }
+  .platform-studio { padding: 4px 26px 10px; }
 }
 
-/* ============ SMALLER: a bar, and the menu as a sheet ============ */
+/* ============ SMALLER: the menu is a sheet ============ */
 @media (max-width: 1099.98px) {
-  /* What a keyboard comes to stands clear of the bar, and of a phone's tabs below, with its ring. */
-  :root:has(.app.is-platform) { scroll-padding-top: calc(var(--nav-h) + 10px); }
   /* At once: a second Tab stops a smooth scroll halfway, with the control behind the tabs. */
   :root:has(.app.is-platform :focus-visible) { scroll-behavior: auto; }
-  .platform-bar {
-    position: sticky;
-    z-index: 100;
-    top: 0;
-    display: flex;
-    align-items: center;
-    gap: 28px;
-    height: var(--nav-h);
-    padding: 0 clamp(8px, 1.8vw, 20px) 0 clamp(20px, 2.6vw, 40px);
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-  }
-  .platform-nav { display: contents; }
-  .platform-bar-links { display: flex; gap: clamp(18px, 2.4vw, 28px); margin-left: 6px; }
-  .platform-bar-links a { display: flex; align-items: center; min-height: 44px; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
-  .platform-nav:has(.is-open) .platform-bar-links { display: none; }
-  .platform-burger { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+  .platform-corner { top: 12px; }
+  .platform-burger { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 999px; }
   .platform-burger:hover { background: var(--fill-soft); }
+  .platform-burger span { display: none; }
 
   .platform-side { display: none; }
   .platform-side.is-open {
     position: fixed;
-    z-index: 99;
-    inset: var(--nav-h) 0 0;
+    z-index: 100;
+    inset: 0 0 0 var(--side-w, 0px);
     display: flex;
     flex-direction: column;
-    padding: 12px clamp(20px, 2.6vw, 40px) max(28px, env(safe-area-inset-bottom));
+    padding: 76px clamp(20px, 2.6vw, 40px) max(28px, env(safe-area-inset-bottom));
     overflow-y: auto;
     background: var(--bg);
     animation: sheet-fade .18s ease-out;
@@ -119,15 +133,36 @@
   .platform-side.is-open .platform-main svg { width: 28px; height: 28px; }
   .platform-side.is-open .platform-group h2 { margin-bottom: 4px; font-size: 16px; }
   .platform-side.is-open .platform-group a { min-height: 44px; font-size: 18px; }
-  .platform-side.is-open .platform-account { margin-top: auto; padding: 36px 0 0; font-size: 18px; }
-  .platform-side.is-open .platform-account small { font-size: 16px; }
+  .platform-side.is-open .platform-studio { margin-top: auto; padding-top: 36px; }
 }
 
-/* ============ A PHONE: the five main pages at the bottom ============ */
-.platform-tabs { display: none; }
-@media (max-width: 760px) {
-  .platform-bar-links { display: none; }
+/* ============ A TABLET: the five main pages in a rail at the left ============ */
+@media (min-width: 760.02px) and (max-width: 1099.98px) and (min-height: 500.02px) {
+  :root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --side-w: 96px; }
+  .platform-rail { position: fixed; z-index: 100; top: 0; bottom: 0; left: 0; width: var(--side-w); background: var(--surface-dim); }
+  .platform-nav .platform-rail .brand { justify-content: center; height: 72px; min-height: 0; padding: 0; }
+  .platform-rail .brand-name { display: none; }
+  .platform-tabs { display: grid; gap: 2px; padding: 0 8px; }
+  .platform-burger {
+    position: fixed;
+    top: 392px;
+    left: 8px;
+    display: grid;
+    gap: 5px;
+    align-content: center;
+    width: calc(var(--side-w) - 16px);
+    height: 62px;
+    border-radius: 14px;
+    color: var(--ink-2);
+  }
+  .platform-burger span { display: block; font-size: 14px; font-weight: 550; line-height: 1.1; }
+}
+
+/* ============ A PHONE: they are tabs at the bottom ============ */
+@media (max-width: 760px), (max-width: 1099.98px) and (max-height: 500px) {
+  .platform-nav .platform-rail .brand { display: none; }
   .platform-side.is-open .platform-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-nav:has(.is-open) .platform-tabs { display: none; }
   .platform-tabs {
     position: fixed;
     z-index: 98;
@@ -142,10 +177,90 @@
     -webkit-backdrop-filter: blur(16px);
     box-shadow: 0 -1px 2px rgba(16, 22, 31, .04), 0 -12px 32px rgba(16, 22, 31, .06);
   }
-  .platform-tabs a { display: grid; gap: 4px; justify-items: center; align-content: center; min-height: 52px; font-size: 13px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.1; white-space: nowrap; }
-  .platform-tabs svg { width: 24px; height: 24px; }
   .app.is-platform { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
   :root:has(.platform-tabs) { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+/* The narrowest phones: every word of the menu on one line. */
+@media (max-width: 375px) {
+  .platform-side.is-open .platform-main a { font-size: 26px; gap: 12px; }
+  .platform-side.is-open .platform-menu { column-gap: 14px; }
+  .platform-side.is-open .platform-group a { font-size: 17px; letter-spacing: -0.03em; }
+}
+/* A phone on its side: the five beside the rest. */
+@media (max-width: 1099.98px) and (max-height: 500px) and (min-width: 600px) {
+  .platform-side.is-open { padding-top: 24px; }
+  .platform-side.is-open .platform-menu { grid-template-columns: 1.4fr 1fr 1fr; padding-right: 120px; }
+  .platform-side.is-open .platform-main { grid-column: auto; }
+  .platform-side.is-open .platform-main a { min-height: 48px; font-size: 22px; letter-spacing: -0.03em; }
+  .platform-side.is-open .platform-main svg { width: 24px; height: 24px; }
+  .platform-side.is-open .platform-group a { min-height: 40px; font-size: 17px; }
+}
+@media (max-width: 1099.98px) {
+  /* As on a phone's own tab bar, the words keep their size when somebody enlarges the text; the menu grows. */
+  .platform-tabs { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .platform-tabs a { display: grid; gap: 5px; justify-items: center; align-content: center; min-height: 52px; font-size: 13px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.1; white-space: nowrap; }
+  .platform-tabs svg { width: 24px; height: 24px; }
+}
+@media (min-width: 760.02px) and (max-width: 1099.98px) and (min-height: 500.02px) {
+  .platform-tabs a { min-height: 62px; border-radius: 14px; font-size: 14px; }
+}
+
+/* ============ EVERY SIZE: the page beside or above it ============ */
+:root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --nav-h: 0px; --page-w: calc(100vw - var(--side-w, 0px)); scroll-padding-top: 24px; }
+.app.is-platform { padding-left: var(--side-w, 0px); }
+@media (max-width: 1099.98px) {
+  /* The menu button and the picture have a row of their own above the title. */
+  :root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --tool-top: 68px; }
+  .app.is-platform .plain-head,
+  .app.is-platform .page-header { padding-right: 0; }
+}
+
+/* ============ THE ACCOUNT, under the profile picture ============ */
+/* `--under` is where the picture ends (PlatformNav.jsx): a strip above the page moves it. */
+.bw.platform-nav .account-scrim { z-index: 1200; place-items: start end; padding: calc(var(--under) + 10px) clamp(16px, 2.2vw, 28px) 20px; background: none; }
+.bw.platform-nav .account-sheet { width: min(100%, 440px); max-height: calc(100dvh - var(--under) - 30px); padding: 26px 26px 22px; overflow-y: auto; }
+.account-who { display: flex; align-items: center; gap: 16px; }
+.account-who > div { flex: 1; min-width: 0; }
+.account-close { flex: none; align-self: flex-start; margin: -8px -10px 0 0; }
+.account-who .platform-avatar { width: 60px; height: 60px; font-size: 23px; }
+.bw .account-who .sheet-title { margin: 0; font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
+.bw .account-who .sheet-line { margin-top: 2px; }
+.account-part { margin-top: 20px; }
+.account-part h3 { margin: 0 0 4px; color: var(--ink-3); font-size: 15px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.3; }
+.bw .account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  width: calc(100% + 24px);
+  min-height: 42px;
+  margin: 0 -12px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-align: left;
+}
+.bw :is(a, button).account-row { cursor: pointer; }
+.bw :is(a, button).account-row:hover { background: var(--surface-dim); }
+.bw .account-row > span:not(.sheet-label) { color: var(--ink-2); font-size: 16px; font-weight: 400; text-align: right; }
+.bw .account-row .sheet-label { font-size: inherit; font-weight: inherit; }
+.account-about { display: grid; grid-template-columns: repeat(3, auto); gap: 0 16px; }
+.bw .account-about a { display: flex; align-items: center; min-height: 32px; color: var(--ink-2); font-size: 16px; line-height: 1.2; }
+.bw .account-about a:hover { color: var(--ink); }
+.account-studio { display: flex; align-items: center; gap: 12px; margin: 22px 0 0; color: var(--ink-3); font-size: 15px; line-height: 1.4; }
+.account-studio .studio-mark { flex: none; }
+@media (max-width: 760px), (max-width: 1099.98px) and (max-height: 500px) {
+  .bw.platform-nav .account-scrim { place-items: end stretch; padding: 24px 0 0; background: var(--scrim); }
+  .bw.platform-nav .account-sheet { width: 100%; max-height: calc(100dvh - 24px); padding: 28px 20px max(24px, env(safe-area-inset-bottom)); border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+  .account-about { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bw .account-about a { min-height: 44px; }
 }
 
 /* ============ THE PAGES ============
@@ -239,9 +354,8 @@
 .is-platform .blog-filters { max-width: 560px; margin-top: 24px; }
 .is-platform .blog-grid { max-width: 760px; }
 
-/* The footer keeps the pages' edges too. */
-.app.is-platform .footer-inner { max-width: calc(var(--maxw) + var(--gutter) * 2); padding-top: 72px; }
-.app.is-platform .footer-cols { justify-content: space-between; }
+/* No footer follows, so a page brings its own space at the end. */
+.app.is-platform .main-content { padding-bottom: 72px; }
 
 /* ============ COVERS ============
    A member, a bill, a vote and an article keep the sky. Beside the menu the
@@ -249,8 +363,8 @@
 :is(.app.is-platform, [data-session] .app:has(> .is-server)) .sky.sky-long:not(.hero) h1 { font-size: clamp(30px, 3.4vw, 52px); line-height: 1.04; }
 :is(.app.is-platform, [data-session] .app:has(> .is-server)) .sky:not(.hero) { margin-bottom: clamp(40px, 4vw, 60px); }
 @media (max-width: 1099.98px) {
-  /* The bar above is white, so the sky starts under it. */
-  .is-platform .sky { margin-top: 0; padding-top: clamp(34px, 3.4vw, 64px); }
+  /* The menu button and the picture stand on the sky, above its words. */
+  .is-platform .sky { padding-top: 72px; }
 }
 
 /* ============ THE SERVER'S COPY ============
@@ -259,14 +373,15 @@
    beside an empty menu, and with a plain head instead of the sky. The page
    itself is never hidden, and index.html takes the mark away when the app does
    not come. */
-[data-session] .app:not(:has(.landing)) > .is-server { visibility: hidden; }
+[data-session] .app:not(:has(.landing)) > .is-server { visibility: hidden; height: 0; overflow: hidden; }
+/* The landing page is not for somebody who is signed in: the app sends them on (Home.jsx). */
+[data-session] .app:has(> .is-server):has(.landing) { visibility: hidden; }
 [data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) { margin-top: 0; }
 [data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long)::before { content: none; }
 [data-session] .is-server + .main-content:has(.dev-portal) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: var(--tool-top) var(--gutter) 0; }
 [data-session] .is-server + .main-content .dev-portal { max-width: none; margin: 0; padding: 0; }
 [data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) .ip-inner { max-width: calc(var(--maxw) + var(--gutter) * 2); margin: 0 auto; padding: var(--tool-top) var(--gutter) 0; }
-@media (min-width: 1100px) {
-  [data-session] .app:has(> .is-server):not(:has(.landing)) { padding-left: var(--side-w); }
-  [data-session] .app:not(:has(.landing)) > .is-server { height: 0; overflow: hidden; }
+[data-session] .app:has(> .is-server):not(:has(.landing)) { padding-left: var(--side-w, 0px); }
+@media (min-width: 1100px), (min-width: 760.02px) and (min-height: 500.02px) {
   [data-session] .app:has(> .is-server):not(:has(.landing))::before { content: ''; position: fixed; top: 0; bottom: 0; left: 0; width: var(--side-w); background: var(--surface-dim); }
 }

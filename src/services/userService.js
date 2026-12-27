@@ -89,6 +89,23 @@ export const clearUserAddress = (owner) => {
   saveUserData(data, owner)
 }
 
+/**
+ * Who a lookup found for the saved address, to name them in the account
+ * (AccountSheet.jsx) without another lookup. They belong to that address and to
+ * one Congress, so with another one nobody is named.
+ */
+export const saveRepresentatives = (people, congress, owner) => {
+  const data = getUserData(owner)
+  if (!data.address) return
+  data.representatives = { people: people.map(({ bioguideId, name, chamber, state, district }) => ({ bioguideId, name, chamber, state, district })), congress, address: data.address }
+  saveUserData(data, owner)
+}
+
+export const getRepresentatives = (congress, owner) => {
+  const { address, representatives: found } = getUserData(owner)
+  return found?.congress === congress && JSON.stringify(found.address) === JSON.stringify(address) ? found.people : []
+}
+
 // Add politician to favorites
 export const addFavorite = (politician, owner) => {
   const data = getUserData(owner)

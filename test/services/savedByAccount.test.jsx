@@ -91,7 +91,7 @@ describe('the site, with two accounts at one computer', () => {
   it('closes the account sheet of the last account', () => {
     signIn(ANNA)
     const { container, rerender } = render(site('/about'))
-    fireEvent.click(container.querySelector('button.platform-account'))
+    fireEvent.click(container.querySelector('button.platform-avatar'))
     expect(screen.getByRole('dialog')).toHaveTextContent('anna@example.com')
     signIn(BEN)
     rerender(site('/about'))
