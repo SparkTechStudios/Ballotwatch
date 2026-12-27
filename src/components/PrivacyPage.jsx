@@ -163,9 +163,8 @@ export function PrivacyText({ H = 'h2' }) {
             profile of you across sites. A page is counted without what follows the question mark in its address,
             except the labels a link uses to name its source (<code>ref</code> and <code>utm_…</code>). Of the site
             that linked here only its name is counted, never the page or a search. These are the only custom events,
-            with every field each one carries. Like a page view, each comes with the page it happened on, except
-            lookups and the lookup study. None of them ever carries an address, a ZIP code, your name or anything you
-            typed:
+            with every field each one carries. None of them ever carries an address, a ZIP code, your name or
+            anything you typed:
           </p>
           <ul className="ip-bullets" data-testid="analytics-events">
             <li>
@@ -176,18 +175,18 @@ export function PrivacyText({ H = 'h2' }) {
               <code>lookup_first</code>, <code>lookup_returned</code> and <code>lookup_again</code>: a finished lookup
               of representatives, on any page. The name says whether it was this browser’s first, its first in a later week, or
               any other. Each carries how you looked (ZIP code, street address or saved address) and what was found
-              (House member, delegate or Senate). <code>lookup_returned</code> also carries how many weeks it is since
-              this browser’s first lookup. A lookup says only on what kind of page you made it (a bill page, for
-              example), never which bill, vote or member the page was about.
+              (House member, delegate or Senate). <code>lookup_returned</code> also carries how many weeks ago this
+              browser’s first lookup was. A lookup is counted with the kind of page you made it on, never with which
+              bill, vote or member the page was about.
             </li>
             <li><code>lookup_no_match</code> and <code>lookup_error</code>: how you looked.</li>
             <li>
-              <code>signup_opened</code> and <code>signed_up</code>: somebody opened the form that creates an account,
-              or created one. Each carries whether that was to save what a lookup found.
+              <code>signup_opened</code>: somebody opened the form that creates an account. It carries whether that was
+              to save what a lookup found.
             </li>
             <li>
-              <code>signed_in</code>: somebody signed in. This and <code>signed_up</code> carry whether it was with
-              email or Google.
+              <code>signed_up</code> and <code>signed_in</code>: an account was created, or somebody signed in. Each
+              carries whether it was with email or Google.
             </li>
             <li><code>draft_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
             <li><code>contact_page_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
@@ -246,11 +245,7 @@ export function PrivacyText({ H = 'h2' }) {
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
               about, and when you marked it. Never the message text. Up to 200 entries.
             </li>
-            <li>
-              <code>bw-lookup-week</code> and <code>bw-first-lookup-week</code>: a number for the week of your last and of
-              your first lookup, so we can count how many people come back, and after how long. Nothing about who or
-              where. We only ever get the number of weeks between the two.
-            </li>
+            <li><code>bw-lookup-week</code> and <code>bw-first-lookup-week</code>: a number for the week of your last and of your first lookup, so we can count how many people come back, and after how many weeks. Nothing about who or where.</li>
             <li><code>bw-counted-account</code>: when an account you made here with Google was created, so that it is counted once.</li>
             <li><code>bw-agreed-terms</code>: the date of the terms you agreed to here, so that “Continue with Google” does not show them every time.</li>
             <li><code>bw-theme</code>: your light or dark theme choice, set under Account when you are signed in.</li>

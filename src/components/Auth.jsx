@@ -74,6 +74,14 @@ const COPY = {
   forgot: { title: 'Reset Your Password', line: 'Enter your email and we will send a link to set a new one.', submit: 'Send reset link' },
 }
 
+// Counts the sign-up form once each time it opens, with where its reader was headed
+// then: "Sign in" in the footer changes `next` a moment before the form goes.
+function SignUpOpened({ next }) {
+  const [openedFor] = useState(next)
+  useEffect(() => { countSignUpOpened(openedFor) }, [openedFor])
+  return null
+}
+
 function Auth() {
   const location = useLocation()
   const [mode, setMode] = useState(() => modeFrom(location.search))
@@ -96,15 +104,6 @@ function Auth() {
     setError('')
     setMessage('')
   }, [location.search, location.key])
-
-  // Counted once each time the form opens for somebody to fill in, so not for a
-  // reader who has an account and is only sent on. Not again when `nextPath`
-  // changes: "Sign in" in the footer changes it just before the form goes.
-  const signUpOpen = mode === 'signup' && !authLoading && !user
-  useEffect(() => {
-    if (signUpOpen) countSignUpOpened(nextPath)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signUpOpen])
 
   const switchMode = (next) => {
     setMode(next)
@@ -154,7 +153,7 @@ function Auth() {
         }
       } else {
         const { data, error } = await signUp(email, password, nextPath)
-        if (!error) countSignUp(data?.user, nextPath)
+        if (!error) countSignUp(data?.user)
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {
@@ -235,6 +234,7 @@ function Auth() {
           </>
         )}
 
+        {mode === 'signup' && !authLoading && <SignUpOpened next={nextPath} />}
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="auth-field">
             <label htmlFor="email">Email</label>

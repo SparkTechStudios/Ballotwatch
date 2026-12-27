@@ -51,8 +51,7 @@ if (typeof window !== 'undefined') {
 // arrived with, also when it is a page the reader was sent on to.
 // (index.html keeps the address out of the request's own Referer header.)
 // Of a lookup only the kind of page goes along, never which bill, vote or member
-// the reader was looking at. Vercel's script gives an event's name in `payload`,
-// which its types leave out.
+// it was made on. Vercel's script has the name of an event in `payload`.
 export function trimAddress(event) {
   if (document.referrer !== cameFrom) return null // count nothing rather than send a search
   const url = new URL(event.url)
@@ -90,20 +89,17 @@ function justMade(user, now) {
   return age >= 0 && age < 60_000
 }
 
-// Where a sign-up was opened: after a lookup ("Find my reps"), to save the address
-// it was for, or anywhere else. Only the first has the key to an address in `next`.
-const openedFrom = (next) => (keptKey(next) ? 'lookup' : 'other')
-
-// Somebody has the form that makes an account in front of them. Whoever stops
+// Somebody has the form that makes an account in front of them: to save what a
+// lookup found, which puts a key in `next`, or from anywhere else. Whoever stops
 // there is one of these without a signed_up.
 export function countSignUpOpened(next) {
-  measure('signup_opened', { from: openedFrom(next) })
+  measure('signup_opened', { from: keptKey(next) ? 'lookup' : 'other' })
 }
 
 // Creating an account by email. An address that already has one gets an answer
 // without identities, and one that was never confirmed gets its old date.
-export function countSignUp(user, next) {
-  if (user?.identities?.length && justMade(user, user.last_sign_in_at || user.confirmation_sent_at)) measure('signed_up', { method: 'email', from: openedFrom(next) })
+export function countSignUp(user) {
+  if (user?.identities?.length && justMade(user, user.last_sign_in_at || user.confirmation_sent_at)) measure('signed_up', { method: 'email' })
 }
 
 // Google makes the account on the way, so the first sign-in with Google is a
@@ -121,10 +117,10 @@ function countedBefore(made) {
 }
 
 // A finished sign-in. An email account was counted when it was created.
-export function countSignIn(session, next) {
+export function countSignIn(session) {
   if (!session) return
   const google = Boolean(session.provider_token)
   const user = session.user || {}
-  if (google && justMade(user, user.last_sign_in_at) && !countedBefore(user.created_at)) measure('signed_up', { method: 'google', from: openedFrom(next) })
+  if (google && justMade(user, user.last_sign_in_at) && !countedBefore(user.created_at)) measure('signed_up', { method: 'google' })
   else measure('signed_in', { method: google ? 'google' : 'email' })
 }

@@ -250,8 +250,8 @@ describe('privacy notice matches what the code does', () => {
     const { getByTestId } = renderAt('/privacy', <PrivacyPage />)
     const analytics = getByTestId('analytics-events').textContent
     for (const name of TRACKED_EVENTS) expect(analytics).toContain(name)
-    expect(analytics).toMatch(/lookup_returned also carries how many weeks/)
-    expect(analytics).toMatch(/what kind of page you made it .* never which bill, vote or member/)
+    expect(analytics).toMatch(/lookup_returned also carries how many weeks ago/)
+    expect(analytics).toMatch(/the kind of page you made it on, never with which bill, vote or member/)
   })
 
   it('every event name sent from src/ is in the reviewed list (and so on the page)', () => {

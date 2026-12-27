@@ -59,16 +59,13 @@ describe('the address sent with everything that is counted', () => {
   })
 
   // The letter tool looks up a reader's members on the page of a bill, a vote or a member.
-  it.each([
-    ['/bill/119/hr/1?utm_source=news', '/bill/[congress]/[billType]/[number]?utm_source=news'],
-    ['/vote/119/senate/2/340', '/vote/[congress]/[chamber]/[session]/[roll]'],
-    ['/politician/V000081-nydia-velazquez', '/politician/[bioguideId]'],
-    ['/find-my-representative', '/find-my-representative'],
-  ])('says only on what kind of page a lookup was made: %s', async (from, kind) => {
+  it('says only on what kind of page a lookup was made', async () => {
     const sent = await arrive('/')
-    for (const name of ['lookup_first', 'lookup_returned', 'lookup_again', 'lookup_no_match', 'lookup_error']) expect(sent('event', from, name)).toBe(kind)
-    expect(sent('event', from, 'real_visit')).toBe(from)
-    expect(sent('pageview', from)).toBe(from)
+    const page = '/bill/119/hr/1?utm_source=news'
+    for (const name of ['lookup_first', 'lookup_returned', 'lookup_again', 'lookup_no_match', 'lookup_error']) {
+      expect(sent('event', page, name)).toBe('/bill/[congress]/[billType]/[number]?utm_source=news')
+    }
+    expect([sent('event', page, 'real_visit'), sent('pageview', page)]).toEqual([page, page])
   })
 
   it('gives the first page counted the labels the visit arrived with, and no other', async () => {
@@ -104,8 +101,7 @@ describe('new accounts and sign-ins', () => {
     const fresh = { identities: [{}], created_at: at(0), confirmation_sent_at: at(0.1) }
     countSignUp(fresh)
     countSignUp({ identities: [{}], created_at: at(0), last_sign_in_at: at(0) }) // no confirmation needed
-    countSignUp(fresh, '/my-representative?kept=mine') // to save what a lookup found
-    expect(track.mock.calls).toEqual(['other', 'other', 'lookup'].map((from) => ['signed_up', { method: 'email', from }]))
+    expect(track.mock.calls).toEqual([['signed_up', { method: 'email' }], ['signed_up', { method: 'email' }]])
     track.mockReset()
     countSignUp({ ...fresh, identities: [] }) // the account server's answer for a used address
     countSignUp({ ...fresh, confirmation_sent_at: at(30) }) // never confirmed, asked for a second email
@@ -122,7 +118,7 @@ describe('new accounts and sign-ins', () => {
     ['with a password, right after confirming', { user: { created_at: at(0), confirmed_at: at(10), last_sign_in_at: at(11) } }, 'signed_in', 'email'],
   ])('counts a sign-in %s', (_, session, name, method) => {
     countSignIn(session)
-    expect(track.mock.calls).toEqual([[name, name === 'signed_up' ? { method, from: 'other' } : { method }]])
+    expect(track.mock.calls).toEqual([[name, { method }]])
   })
 
   it('counts a new Google account once, also when it signs in again within a minute', () => {

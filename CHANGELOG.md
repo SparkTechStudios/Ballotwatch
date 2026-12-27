@@ -7,14 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- `npm run traffic` begins with this week: how many people looked up their representatives, how many of them had done so in an earlier week, and how many stopped at the sign-up. A browser counts at most once a week, however many lookups it makes. The table has the same numbers for every week.
-- A return says how many weeks ago the browser's first lookup was. The browser keeps the week of its first lookup next to that of its last. Neither is sent.
-- Opening the form that creates an account is counted, and whether a lookup led there. A new account says the same.
+- `npm run traffic` begins with this week: how many people looked up their representatives, how many of them had also done so in an earlier week, and how many opened the sign-up and made no account.
+- A return says how many weeks ago the browser's first lookup was, and opening the form that creates an account is counted. The privacy notice says so.
 
 ### Changed
 
 - A counted lookup says only on what kind of page it was made, never which bill, vote or member the page was about.
-- The privacy notice names the new event, the new fields and what the browser keeps for them.
 
 ## [0.16.5.5] - 2026-12-26
 

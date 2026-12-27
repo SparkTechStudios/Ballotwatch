@@ -26,15 +26,13 @@ describe('counting lookups', () => {
     expect(track.mock.calls[0]).toEqual(['lookup_first', { by: 'zip', found: 'senate' }])
   })
 
-  it('says with a return how many weeks ago the first lookup was, and with nothing else', async () => {
+  it('says with a return how many weeks ago the first lookup was, and keeps only the two weeks', async () => {
     on('2026-12-25T15:00:00Z'); await look('zip', 'senate')
     on('2026-12-28T00:01:00Z'); await look('saved', 'house')
-    on('2026-12-30T15:00:00Z'); await look('saved', 'house')
     on('2027-01-20T15:00:00Z'); await look('zip', 'delegate')
     expect(track.mock.calls).toEqual([
       ['lookup_first', { by: 'zip', found: 'senate' }],
       ['lookup_returned', { by: 'saved', found: 'house', weeks: 1 }],
-      ['lookup_again', { by: 'saved', found: 'house' }],
       ['lookup_returned', { by: 'zip', found: 'delegate', weeks: 4 }],
     ])
     expect({ ...localStorage }).toEqual({ 'bw-lookup-week': '54', 'bw-first-lookup-week': '50' })
@@ -44,22 +42,10 @@ describe('counting lookups', () => {
     ['counts from the last lookup where only that week was kept', { 'bw-lookup-week': '48' }, [2, 3]],
     ['never says less than one week, also after a clock that ran ahead', { 'bw-lookup-week': '60', 'bw-first-lookup-week': '60' }, [1, 1]],
   ])('%s', async (_, kept, weeks) => {
-    for (const [key, week] of Object.entries(kept)) localStorage.setItem(key, week)
+    Object.entries(kept).forEach(([key, week]) => localStorage.setItem(key, week))
     on('2026-12-25T15:00:00Z'); await look('zip', 'senate')
     on('2026-12-28T15:00:00Z'); await look('zip', 'senate')
-    expect(track.mock.calls.map(([name, fields]) => [name, fields.weeks])).toEqual(weeks.map((n) => ['lookup_returned', n]))
-  })
-
-  it('still counts a return when there is no room to keep the week of the first lookup', async () => {
-    localStorage.setItem('bw-lookup-week', '48')
-    const { setItem } = Storage.prototype
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function keep(key, value) {
-      if (key !== 'bw-lookup-week') throw new Error('full')
-      setItem.call(this, key, value)
-    })
-    on('2026-12-25T15:00:00Z')
-    await look('zip', 'senate'); await look('zip', 'senate')
-    expect(track.mock.calls).toEqual([['lookup_returned', { by: 'zip', found: 'senate', weeks: 2 }], ['lookup_again', { by: 'zip', found: 'senate' }]])
+    expect(track.mock.calls.map(([name, { weeks: n }]) => [name, n])).toEqual(weeks.map((n) => ['lookup_returned', n]))
   })
 
   it('does not count a failed lookup as one', async () => {

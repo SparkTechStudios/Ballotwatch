@@ -77,21 +77,13 @@ Key routing rules:
   counted by `real_visit`, never by page views: most page views are automated
   (13,099 in the 30 days to December 25, 2026, of which 176 came from a link or
   a search). `npm run traffic` prints both.
-- The people who looked up a representative in a week are `lookup_first` plus
-  `lookup_returned`: a browser sends one of the two at most once a week.
-  `lookup_again` is never a person. `weeks` on a return is the time since the
-  first lookup; the two weeks themselves stay in the browser. Returns are a floor:
-  Safari deletes what a site keeps after seven days without a visit. Who stopped
-  at the sign-up is `signup_opened` without `signed_up`. `from` on both says
-  whether a lookup led there.
 - Page views and `real_visit` come from `src/components/Measurement.jsx`. Every
   other event goes through `measure()` in `src/utils/measure.js`, with its name
   written out. Name each event and field on the privacy page. Never send an
   address, a ZIP code, a person's name or typed text. Page addresses go out
   without their query string, except `ref` and the `utm_` labels
   (`trimAddress`), and `<meta name="referrer">` in `index.html` keeps the
-  address out of request headers. A lookup goes out with the kind of page only,
-  never which bill, vote or member.
+  address out of request headers.
 - A page that sends some readers on (sign-in, an account page) counts only for
   readers who stay: `staysHere` in `Measurement.jsx`. A lookup counts when its
   answer is on the screen, once, in every form that finds a reader's members

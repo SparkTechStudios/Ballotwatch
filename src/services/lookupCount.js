@@ -1,11 +1,10 @@
 import { measure } from '../utils/measure'
 
 // BallotWatch's main number is how many people come back in a later week to look
-// up who represents them. This browser remembers only the weeks of its first and
-// its last lookup. An event says only which of the three this one was, and a
-// return how many weeks ago the first one was. lookup_first and lookup_returned
-// together are the people of a week: a browser sends at most one of them a week.
-// Weeks start on Monday, UTC, because that is how `npm run traffic` can read them.
+// up who represents them. This browser remembers only the weeks of its last and
+// its first lookup. An event says only which of the three this one was, and a
+// return how many weeks ago the first was. Weeks start on Monday, UTC, because
+// that is how `npm run traffic` can read them.
 const LOOKUP_WEEK_KEY = 'bw-lookup-week'
 const FIRST_LOOKUP_KEY = 'bw-first-lookup-week'
 const WEEK = 7 * 24 * 60 * 60 * 1000
@@ -31,7 +30,7 @@ export function countLookup(by, found) {
       const saved = localStorage.getItem(LOOKUP_WEEK_KEY)
       localStorage.setItem(LOOKUP_WEEK_KEY, week)
       last = saved
-      // A browser counted before the first week was kept has only its last one.
+      // Before the first week was kept, a browser kept only its last one.
       first = localStorage.getItem(FIRST_LOOKUP_KEY) ?? saved ?? week
       localStorage.setItem(FIRST_LOOKUP_KEY, first)
     } catch {
