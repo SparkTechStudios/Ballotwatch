@@ -3,7 +3,7 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
-## [0.16.4.2] - 2026-12-26
+## [0.16.5.6] - 2026-12-26
 
 ### Added
 
@@ -15,6 +15,100 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - A counted lookup says only on what kind of page it was made, never which bill, vote or member the page was about.
 - The privacy notice names the new event, the new fields and what the browser keeps for them.
+
+## [0.16.5.5] - 2026-12-26
+
+### Fixed
+
+- The page of an amendment to the Constitution will not say "awaiting President" once both chambers have passed it: the states vote on it, and the President has no part. None of the proposals of the 119th Congress has passed a chamber.
+- Nobody is awaited from the day a chamber sends a bill back, not only from the day the other one has received it. S.J. Res. 3 is the one case of the 119th Congress.
+
+## [0.16.5.4] - 2026-12-26
+
+### Changed
+
+- A bill's page says where the bill stands by all its official steps, with the same rules as the iPhone app (`shared/billStanding.ts`). It went by the last action alone, and still does when a step is missing or one of Congress.gov's two answers is older. So 822 bills that one chamber has passed no longer say "In committee" or "In progress" while the other one has them, 686 resolutions say that their chamber passed them, and H.R. 131 and H.R. 504 say "Vetoed by the President".
+- "Awaiting Senate", "awaiting House" and "awaiting President" are only said of somebody who has not voted yet, or has to vote again on what the other chamber changed, only when all steps have arrived, and only until the Congress of the bill is over.
+
+### Fixed
+
+- A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. A bill that its committee has ordered to be reported, but not reported yet, says "In committee" in every list.
+- A law stays a law, whatever is filed about it later, where its steps or our database's stage are at hand: H.R. 1043 (Public Law 119-68) and H.R. 2400 (Public Law 119-151) said "In committee" and "In progress". The nightly import knows a law by all its steps in Congress's files. The two private laws, H.R. 3377 and H.R. 7194, are counted too.
+- A list that knows only that a committee filed its report says "Report filed", because that also happens to laws.
+- A bill that its committee has reported, or let go, has the stage `floor` in our database, as one on a calendar has. H.R. 744 and S. 5332 had the stage `committee`. A bill of which only one committee has reported its part keeps it.
+- Asking for a quorum is no longer taken for a vote against the bill.
+
+### Removed
+
+- The sentences about notable bills in the Bills page's data for search engines, picked by a word in the last action. Some were untrue, like "A cloture vote has been invoked" when the Senate had voted against it. No page showed them. Where there is an official summary, it stays.
+
+## [0.16.5.3] - 2026-12-26
+
+### Fixed
+
+- On a bill's page, the explanation beside "Passed House and Senate" is about just that. It said that the bill still had to pass the other chamber.
+- The glossary says how a bill becomes law without a signature, as H.R. 6644 did on July 11, 2026. It said that the President had signed every law, or Congress had overridden a veto.
+- A resolution that needs only one chamber no longer waits for the other one on its page, and is explained as a resolution.
+- H.R. 4366 was shown as passed by the House, which had only agreed to the rule for its debate. S.J. Res. 98 was shown as passed by the Senate, which had upheld a point of order against it. The next nightly import corrects both in the lists.
+- Bills somebody asked to take up on the floor say "In progress" in the lists, as they do on their own pages. They said "Reached the floor", which means that everyone gets to vote on the bill, and for most of these 72 the Senate had refused to take it up.
+- "Cloture" says that ending debate on a nomination needs a simple majority; 60 votes are for bills. "Congress In One Minute" says that Washington, D.C. and five territories have one nonvoting House member each and no senators, and "Delegate" names Puerto Rico's resident commissioner.
+
+## [0.16.5.2] - 2026-12-26
+
+### Changed
+
+- The nightly import takes out a cosponsor or a committee that Congress has taken off a bill. Until now it only added and corrected. It does so when the bill status files and Congress.gov, asked again the same night, have the same record of the bill and neither has the entry any more, and it logs each one whole. When the files lack more than 50 at once, it takes out nothing.
+
+### Removed
+
+- 27 entries that the official record does not have: 24 committees that only held a hearing on a bill, and three cosponsors. One of the three was entered under another member's name (H.R. 4935).
+
+## [0.16.5.1] - 2026-12-26
+
+### Changed
+
+- The search on the Bills page finds a sponsor by name, as its box always promised: "Elizabeth Warren", "Sen. Kim", "French Hill". It only looked at titles. The sponsor's bills come beside the titles that match, and never push one out. Every bill of this Congress has its sponsor since 0.16.5.0.
+
+### Fixed
+
+- Votes on amendments in the Senate say what was asked: "On the Amendment S.Amdt. 6758". The Senate puts the number in a tag of its own, and the import lost the whole question with it, on 173 votes. The next nightly import fills them in, and from then on follows every correction in the Senate's list.
+- Descriptions of Senate votes have "&" where they had "&amp;".
+- The members list, the filter by sponsor and the filter on a vote's page find a name without its accents: "Velazquez" is Nydia Velázquez. The first two know short first names too, as the MCP server does: "Chuck Schumer" is Charles Schumer.
+- In the API, a member, their totals and their votes answer 500 when the database fails for a moment. They said that there was no such member.
+
+## [0.16.5.0] - 2026-12-26
+
+### Added
+
+- Every bill of this Congress has its sponsor, cosponsors, committees, policy area and the day it was introduced, as soon as the official record has them. Until now BallotWatch knew the sponsor of one bill in four, and one cosponsor in six. The facts come from the bill status files Congress publishes every day on govinfo.gov, free and without a key.
+- 126 bills BallotWatch did not have, most of them from October 2026.
+- `npx tsx --env-file=.env etl/billFacts.ts`, which fills all this in the first time. It only counts what would change until it is told to `--write`, it saves what it takes to go back, and `--undo` goes back. The nightly import writes nothing from the files until that has run once.
+
+### Changed
+
+- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills that changed since the files saw them. So it takes about 30 minutes instead of 45.
+- The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
+- The import remembers how new the official record of each bill was, and never goes back to an older one.
+- In the first 60 days of a new Congress the import also keeps the bills of the old one up to date. Its last bills become law in January.
+- Where a member's page as search engines read it, its Markdown and the MCP tools count the bills a member sponsored or cosponsored, they say since when: January 2025.
+- The day a committee got a bill is the day the bill was sent there, in Washington. It used to be the day of the last thing the committee did. A committee keeps its own line when one of its subcommittees has the bill.
+- Writing explanations of bills may take 17 minutes a night, not 20. That is what the longer imports left it, so a shorter import does not mean more paid explanations.
+
+### Fixed
+
+- 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
+- Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor. When Congress.gov stops in the middle of a long list, the page still says how many there are.
+- A committee that only held a hearing on a bill is no longer added as one the bill was sent to. The import deletes nothing, so 24 such lines from before stay.
+- 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
+- `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
+- "Load more" in the bills list neither repeats nor skips bills introduced on the same day.
+- "Most cosponsors" on the Bills page sorts by the number of cosponsors, and each bill shows it. No list had these numbers before, so the choice did nothing.
+- A search for a bill's number puts that bill on top, above bills whose titles mention it.
+- While a search runs, the bills from before cannot be opened and are not counted as bills of the Congress just chosen.
+
+### Removed
+
+- From the nightly import: asking for the details of up to 1,000 bills every night, whether their facts are known or not. Now it asks for those that changed since they were read.
 
 ## [0.16.4.1] - 2026-12-26
 
@@ -37,7 +131,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
-- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts`, which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It writes neither when there are more or fewer than were agreed to, and checks the copy once more right before the deletion. It can put them back.
+- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries` (or `explanations`), which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It writes neither when there are more or fewer than were agreed to, and checks the copy once more right before the deletion. It can put them back.
 
 ### Changed
 

@@ -24,6 +24,7 @@ import type {
   CongressMemberVote,
   CongressBill,
   ETLConfig,
+  SenateWords,
 } from './types.js';
 
 import {
@@ -36,6 +37,7 @@ import {
 } from './utils.js';
 import { normalizeStateCode } from './stateCodes.js';
 import { answerWord, fetchClerkXml, parseClerkBallot } from './clerkBallot.js';
+import { senateField, senateVotes } from '../shared/senateVoteList.js';
 // @ts-ignore -- untyped JS module
 import { isNamedBallot } from '../shared/namedBallot.js';
 
@@ -52,6 +54,8 @@ export interface VoteExtractReport {
    * id. The lists cover the whole Congress, also outside the window.
    */
   officialResults?: Map<string, string>;
+  /** What the Senate's own list says each vote was about, by roll-call id, for the whole Congress too. */
+  senateWords?: Map<string, SenateWords>;
 }
 
 /**
@@ -609,53 +613,25 @@ async function extractSenateVotesFromXML(
       }
       const listXml = await listResponse.text();
 
-      // Parse vote entries from the list XML.
-      //
-      // Take each <vote> block first, then read its fields independently. The
-      // previous single regex demanded one exact element sequence ending in
-      // <title>, so any entry that ordered its children differently or omitted
-      // <title> never matched — and because a non-match produces nothing at
-      // all, those votes were dropped with no error and no log line. Measured
-      // against the live feed on 2026-07-25 that silently lost 122 of 659
-      // session-1 votes and 50 of 209 in session 2.
-      const field = (block: string, tag: string) =>
-        (new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(block)?.[1] || '').trim();
-
       // For a session without a vote yet, senate.gov answers with the newest
       // list it has. Read as this session's, last January's votes would be
       // this January's.
-      if (field(listXml, 'congress') !== String(congress) || field(listXml, 'session') !== String(session)) {
+      if (senateField(listXml, 'congress') !== String(congress) || senateField(listXml, 'session') !== String(session)) {
         logger.info(`Senate session ${session} of congress ${congress} has no list yet`);
         continue;
       }
 
-      const entries: Array<{ number: string; date: string; issue: string; question: string; result: string; title: string }> = [];
-      const blockRegex = /<vote>([\s\S]*?)<\/vote>/g;
-      let block;
-      let unparsable = 0;
-      while ((block = blockRegex.exec(listXml)) !== null) {
-        const body = block[1];
-        const number = field(body, 'vote_number');
-        const date = field(body, 'vote_date');
-        // A vote we cannot number or date is genuinely unusable; everything
-        // else is optional context.
-        if (!number || !date) { unparsable++; continue; }
-        entries.push({
-          number,
-          date,
-          issue: field(body, 'issue'),
-          question: field(body, 'question'),
-          result: field(body, 'result'),
-          title: field(body, 'title'),
-        });
-        const { result } = entries[entries.length - 1];
-        if (result) report.officialResults?.set(formatRollCallId('senate', congress, session, Number(number)), result);
+      const listed: Array<Record<'number' | 'date' | 'issue' | 'question' | 'result' | 'title', string>> = senateVotes(listXml);
+      // A vote we cannot number or date is genuinely unusable; everything else is optional context.
+      const entries = listed.filter((vote) => vote.number && vote.date);
+      logger.info(`Found ${entries.length} Senate votes in session ${session} (of ${listed.length} entries in the feed)`);
+      if (entries.length < listed.length) {
+        logger.warn(`Session ${session}: ${listed.length - entries.length} vote entries lacked a number or date and were skipped`);
       }
-
-      const blockCount = (listXml.match(/<vote>/g) || []).length;
-      logger.info(`Found ${entries.length} Senate votes in session ${session} (of ${blockCount} entries in the feed)`);
-      if (unparsable > 0) {
-        logger.warn(`Session ${session}: ${unparsable} vote entries lacked a number or date and were skipped`);
+      for (const { number, result, question, title } of entries) {
+        const id = formatRollCallId('senate', congress, session, Number(number));
+        if (result) report.officialResults?.set(id, result);
+        report.senateWords?.set(id, { question, description: title });
       }
 
       // Filter by date range - senate dates are like "26-Mar" so we need the year from the session

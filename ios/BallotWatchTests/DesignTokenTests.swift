@@ -19,42 +19,50 @@ final class DesignTokenTests: XCTestCase {
         return (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
-    func testTextContrast() {
+    func testEveryTextColourCanBeReadOnEveryGround() {
         for scheme in [ColorScheme.light, .dark] {
             let t = Theme(scheme: scheme)
-            let colors: [KeyPath<Theme, Color>] = [\.ink, \.ink2, \.ink3, \.accent, \.ok, \.bad, \.dem, \.rep, \.ind]
+            let colors: [KeyPath<Theme, Color>] = [\.ink, \.ink2, \.ink3, \.accent, \.accentHover, \.ok, \.bad]
             for path in colors {
-                for background in [t.bg, t.surface] {
+                for background in [t.bg, t.surface, t.dim] {
                     XCTAssertGreaterThanOrEqual(contrast(t[keyPath: path], background), 4.5, "\(path) in \(scheme)")
                 }
             }
             XCTAssertGreaterThanOrEqual(contrast(t.onAccent, t.accent), 4.5)
+            XCTAssertGreaterThanOrEqual(contrast(t.onAccent, t.accentHover), 4.5)
         }
     }
 
-    func testIndependentUsesWarmGrey() {
+    /// The bars that show who holds the seats.
+    func testPartyColoursStandOutFromTheGround() {
         for scheme in [ColorScheme.light, .dark] {
             let t = Theme(scheme: scheme)
-            XCTAssertEqual(channels(t.party(.independent)), channels(t.ink2))
-            let rgb = channels(t.ind)
-            XCTAssertLessThanOrEqual(rgb[2], rgb[1])
-            XCTAssertLessThan(rgb.max()! - rgb.min()!, 0.05)
+            for party in [Party.democrat, .republican, .independent, .unknown] {
+                XCTAssertGreaterThanOrEqual(contrast(t.party(party), t.bg), 3, "\(party) in \(scheme)")
+            }
         }
     }
 
-    func testLegacyLabelsUseSansAndFiguresUseGeistMono() {
-        for (weight, suffix) in [(400, "Regular"), (500, "Medium"), (600, "SemiBold")] {
-            let sans = Font.custom("Geist-" + suffix, size: 16, relativeTo: .callout)
-            let mono = Font.custom("GeistMono-" + suffix, size: 16, relativeTo: .callout)
-            XCTAssertEqual(Typo.mono(16, weight, relativeTo: .callout), sans.monospacedDigit())
-            XCTAssertEqual(Typo.figureMono(16, weight, relativeTo: .callout), mono)
-        }
-        XCTAssertEqual(Typo.figure, Typo.figureMono(26, 500, relativeTo: .title))
-    }
-
+    /// A face that is missing falls back to the system font without a word.
     func testBundledFacesResolveByPostScriptName() {
-        for face in [FontFamily.sans, FontFamily.sansMedium, FontFamily.sansSemibold, FontFamily.mono, FontFamily.monoMedium, FontFamily.monoSemibold] {
+        for face in [FontFamily.regular, FontFamily.medium, FontFamily.semibold, FontFamily.display] {
             XCTAssertEqual(UIFont(name: face, size: 17)?.fontName, face)
         }
+    }
+
+    func testRunningTextIsNeverSmallerThanSixteenPoints() {
+        for type in PlainType.allCases where type != .meta {
+            XCTAssertGreaterThanOrEqual(type.metrics.size, 16, "\(type)")
+        }
+    }
+
+    func testALongTitleIsSetSmaller() {
+        XCTAssertEqual(PlainType.title(for: "Export Controls Modernization Act of 2026"), .title)
+        XCTAssertEqual(PlainType.title(for: String(repeating: "x", count: 120)), .heading)
+        XCTAssertEqual(PlainType.title(for: String(repeating: "x", count: 200)), .name)
+    }
+
+    func testTheSkyIsInTheApp() {
+        XCTAssertNotNil(Bundle.main.url(forResource: "sky", withExtension: "webp"))
     }
 }

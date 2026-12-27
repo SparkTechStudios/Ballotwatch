@@ -16,7 +16,9 @@ import { billRef, congressGovBillUrl, formatDate as formatLongDate } from '../ut
 import { SHOW_BILL_ALERTS } from '../config/features'
 import { getPlainEnglishExplanation } from '../services/explanations'
 import { explanationSourceLine } from '../../shared/explanationSource.js'
+import { billStanding } from '../../shared/billStanding'
 import { recordDate } from '../utils/recordDate.js'
+import { useSeatedCongress } from '../utils/useSeatedCongress'
 import '../styles/BillDetail.css'
 import { memberPath } from '../../shared/memberSlug.js'
 import { congressImageUrl, congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -28,6 +30,19 @@ const SHOW_ROUTING_PANEL = import.meta.env.VITE_BILLS_SHOW_ROUTING_PANEL === 'tr
 
 // The newest steps that show before "Show more".
 const ACTIONS_SHOWN = 5
+
+const STATUS = {
+  law: { label: 'Became law', cls: 'status-enacted', term: 'enacted' },
+  vetoed: { label: 'Vetoed by the President', cls: 'status-progress', term: 'veto' },
+  failed: { label: 'Failed', cls: 'status-progress' },
+  both: { label: 'Passed House and Senate', cls: 'status-passed-both', term: 'passedBoth' },
+  passedHouse: { label: 'Passed House', cls: 'status-passed', term: 'passed' },
+  passedSenate: { label: 'Passed Senate', cls: 'status-passed', term: 'passed' },
+  reportFiled: { label: 'Report filed', cls: 'status-progress' },
+  committee: { label: 'In committee', cls: 'status-committee', term: 'committee' },
+  introduced: { label: 'Introduced', cls: 'status-introduced', term: 'introduced' },
+  progress: { label: 'In progress', cls: 'status-progress' },
+}
 
 // Congress.gov writes "Sen. Cruz, Ted [R-TX]". The seat is printed once, as
 // its own word beside the name (district kept).
@@ -81,12 +96,13 @@ export function clampProse(paragraphs, { clamp }) {
 function BillDetail() {
   const [summaryOpen, setSummaryOpen] = useState(false)
   const { congress, billType, number } = useParams()
+  const seatedCongress = useSeatedCongress()
   const navigate = useNavigate()
 
   const [bill, setBill] = useState(null)
   const [textVersions, setTextVersions] = useState([])
-  const [actions, setActions] = useState([])
-  const [cosponsors, setCosponsors] = useState([])
+  const [{ actions, count }, setActions] = useState({ actions: [], count: 0 })
+  const [{ cosponsors, complete: haveAllCosponsors }, setCosponsors] = useState({ cosponsors: [], complete: true })
   const [committees, setCommittees] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -177,7 +193,7 @@ function BillDetail() {
       setError(null)
 
       setTalliesLoading(true)
-      getVoteTalliesFromActions(actionsData)
+      getVoteTalliesFromActions(actionsData.actions.slice(0, 20))
         .then(tallies => setVoteTallies(tallies))
         .catch(err => console.error('Error loading vote tallies:', err))
         .finally(() => setTalliesLoading(false))
@@ -195,18 +211,15 @@ function BillDetail() {
 
   const getStatusInfo = () => {
     if (!bill) return { label: 'Loading', cls: 'status-progress' }
-    const text = bill.latestAction?.text?.toLowerCase() || ''
-    if (text.includes('became public law') || text.includes('signed by president')) {
-      return { label: 'Became law', cls: 'status-enacted', term: 'enacted' }
-    }
-    if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
-      return { label: 'Passed House and Senate · awaiting President', cls: 'status-passed-both', term: 'passed' }
-    }
-    if (text.includes('passed house')) return { label: 'Passed House · awaiting Senate', cls: 'status-passed', term: 'passed' }
-    if (text.includes('passed senate')) return { label: 'Passed Senate · awaiting House', cls: 'status-passed', term: 'passed' }
-    if (text.includes('committee')) return { label: 'In committee', cls: 'status-committee', term: 'committee' }
-    if (text.includes('introduced')) return { label: 'Introduced', cls: 'status-introduced', term: 'introduced' }
-    return { label: 'In progress', cls: 'status-progress' }
+    const type = billType.toLowerCase()
+    const { status, next } = billStanding({
+      type, title: bill.title, lastAction: bill.latestAction?.text, countInBill: bill.actions?.count, actions, count,
+      isEnrolled: textVersions.some((text) => text.type === 'Enrolled Bill'), isOver: Number(congress) < seatedCongress,
+    })
+    const { label, cls, term } = STATUS[status]
+    // H.Res. and S.Res. need one chamber, H.Con.Res. and S.Con.Res. need both, and none of them goes to the President.
+    const isResolution = ['hres', 'sres', 'hconres', 'sconres'].includes(type) && cls.startsWith('status-passed')
+    return { label: next ? `${label} · awaiting ${next}` : label, cls, term: isResolution ? 'resolution' : term }
   }
 
   const partyAbbrev = (party) => {
@@ -272,6 +285,8 @@ function BillDetail() {
     acc[k] = (acc[k] || 0) + 1
     return acc
   }, { dem: 0, rep: 0, ind: 0 })
+  // The bill itself says how many there are, also when the list stopped half way.
+  const cosponsorCount = haveAllCosponsors ? cosponsors.length : bill.cosponsors?.count || cosponsors.length
 
   return (
     <div className="bill-detail">
@@ -291,7 +306,7 @@ function BillDetail() {
               name: sponsor.fullName || `${sponsor.firstName} ${sponsor.lastName}`
             }
           }),
-          ...(bill.latestAction?.text?.toLowerCase().includes('became public law') && {
+          ...(status.term === 'enacted' && {
             legislationPassedBy: 'United States Congress'
           })
         }}
@@ -333,7 +348,7 @@ function BillDetail() {
           {' '}
           {bill.introducedDate && <span><Term id="introduced">introduced</Term> {formatDate(bill.introducedDate)}</span>}
           {' '}
-          {cosponsors.length > 0 && <span>with <strong>{cosponsors.length}</strong> <Term id="cosponsor">{`cosponsor${cosponsors.length !== 1 ? 's' : ''}`}</Term></span>}
+          {cosponsorCount > 0 && <span>with <strong>{cosponsorCount}</strong> <Term id="cosponsor">{`cosponsor${cosponsorCount !== 1 ? 's' : ''}`}</Term></span>}
           {' '}
           {bill.policyArea?.name && <span><Term id="policyArea">topic</Term> {bill.policyArea.name}</span>}
         </p>
@@ -523,19 +538,19 @@ function BillDetail() {
 
               {cosponsors.length > 0 && (
                 <div id="sponsors-section">
-                  <h2 className="bill-pair-title"><Term id="cosponsor">{`Cosponsors (${cosponsors.length})`}</Term></h2>
-                  <ul className="bill-cosp-breakdown">
+                  <h2 className="bill-pair-title"><Term id="cosponsor">{`Cosponsors (${cosponsorCount})`}</Term></h2>
+                  {haveAllCosponsors && <ul className="bill-cosp-breakdown">
                     {cosponsorByParty.dem > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.dem}</b> Democrat{cosponsorByParty.dem !== 1 ? 's' : ''}</li>}
                     {cosponsorByParty.rep > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.rep}</b> Republican{cosponsorByParty.rep !== 1 ? 's' : ''}</li>}
                     {cosponsorByParty.ind > 0 && <li><b className="bill-cosp-count">{cosponsorByParty.ind}</b> Independent{cosponsorByParty.ind !== 1 ? 's' : ''}</li>}
-                  </ul>
+                  </ul>}
                   <button
                     type="button"
                     className="bill-cosp-toggle btn-outline btn-sm"
                     aria-expanded={showAllCosponsors}
                     onClick={() => setShowAllCosponsors(!showAllCosponsors)}
                   >
-                    {showAllCosponsors ? 'Hide list' : `View all ${cosponsors.length}`}
+                    {showAllCosponsors ? 'Hide list' : haveAllCosponsors ? `View all ${cosponsors.length}` : `View ${cosponsors.length} of ${cosponsorCount}`}
                   </button>
                 </div>
               )}

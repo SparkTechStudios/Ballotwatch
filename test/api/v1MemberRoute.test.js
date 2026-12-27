@@ -6,7 +6,7 @@ const m = vi.hoisted(() => ({ single: vi.fn(), insert: vi.fn(), maybeSingle: vi.
 vi.mock('../../api/_lib/supabase.js', () => ({
   supabaseAdmin: {
     from: (table) => {
-      if (table === 'politicians') return { select: () => ({ eq: () => ({ single: m.single }), order: () => ({ order: () => ({ range: m.page }) }) }) }
+      if (table === 'politicians') return { select: () => ({ eq: () => ({ maybeSingle: m.single }), order: () => ({ order: () => ({ range: m.page }) }) }) }
       if (table === 'member_congress_terms') return { select: () => ({ in: (_column, ids) => ({ limit: async () => m.terms(ids) }) }) }
       if (table === 'votes') return { select: () => ({ or: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }
       if (table === 'etl_metadata') return { select: () => ({ eq: () => ({ maybeSingle: m.maybeSingle }) }) }
@@ -77,7 +77,7 @@ describe('GET /api/v1/members/:bioguideId', () => {
   })
 
   it('returns 404 with freshness for an unknown member', async () => {
-    m.single.mockResolvedValue({ data: null, error: { message: 'no rows' } })
+    m.single.mockResolvedValue({ data: null, error: null })
     const r = res()
     await handler({ method: 'GET', url: '/api/v1/members/Z999999', headers: { 'x-real-ip': '203.0.113.6' } }, r)
     expect(r.statusCode).toBe(404)

@@ -26,6 +26,8 @@ enum BillsCongressGov {
         let party: String?
         let state: String?
         let district: Int?
+        /// The day a cosponsor took their name back.
+        let sponsorshipWithdrawnDate: String?
 
         var displayName: String {
             if let fullName, !fullName.isEmpty { return fullName }
@@ -33,7 +35,7 @@ enum BillsCongressGov {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case bioguideId, fullName, firstName, lastName, party, state, district
+            case bioguideId, fullName, firstName, lastName, party, state, district, sponsorshipWithdrawnDate
         }
 
         init(from decoder: Decoder) throws {
@@ -44,6 +46,7 @@ enum BillsCongressGov {
             lastName = try? c.decodeIfPresent(String.self, forKey: .lastName)
             party = try? c.decodeIfPresent(String.self, forKey: .party)
             state = try? c.decodeIfPresent(String.self, forKey: .state)
+            sponsorshipWithdrawnDate = try? c.decodeIfPresent(String.self, forKey: .sponsorshipWithdrawnDate)
             if let n = try? c.decodeIfPresent(Int.self, forKey: .district) {
                 district = n
             } else if let s = try? c.decodeIfPresent(String.self, forKey: .district) {
@@ -107,6 +110,34 @@ enum BillsCongressGov {
         let actionDate: String?
         let text: String?
         let actionCode: String?
+
+        /// The chamber that passed the bill with this step. The Library of Congress gives such a step a code; its
+        /// texts say it in many ways ("Passed/agreed to in House: On motion to suspend the rules and pass the bill").
+        var passedBy: Chamber? {
+            if actionCode == "8000" { return .house }
+            if actionCode == "17000" { return .senate }
+            switch BillsStatus(latestAction: text) {
+            case .passedHouse: return .house
+            case .passedSenate: return .senate
+            default: return nil
+            }
+        }
+
+        /// The chamber that voted with this step on the whole bill, or on what the other one changed in it. Also when it said no.
+        var votedBy: Chamber? {
+            switch actionCode {
+            case "9000", "19500": return .house
+            case "18000", "20500": return .senate
+            default: return passedBy
+            }
+        }
+
+        var isVeto: Bool { actionCode == "31000" || text?.localizedCaseInsensitiveContains("vetoed by president") == true }
+
+        /// Whether a committee has the bill after this step. Nil when the step does not say.
+        var isInCommittee: Bool? {
+            ["1010", "5000", "5500", "14000", "14500", "14900"].contains(actionCode) ? false : BillsStatus.isInCommittee(after: text)
+        }
     }
 
     struct Committee: Decodable, Hashable {
@@ -154,18 +185,40 @@ enum BillsCongressGov {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
+    /// Congress.gov puts a bill at the front whenever it updates it, which moves
+    /// the others, and two answers can be of different ages. So a part, or a
+    /// page, begins this many bills before the end of the one before it.
+    static let overlap = 20
+
     /// The web's `searchBills`: the live list for one Congress, newest update
     /// first, optionally one bill type.
+    /// One request gives 250 bills at most, so a longer list comes in parts. A
+    /// bill in two of them is in the answer twice.
     static func list(congress: Int, type: String?, limit: Int, offset: Int) async throws -> [ListBill] {
-        struct Response: Decodable { let bills: [ListBill]? }
+        let timeout = offset == 0 ? listTimeout : requestTimeout
+        return try await withThrowingTaskGroup(of: (Int, [ListBill]).self) { group in
+            for start in stride(from: 0, to: limit, by: 250) {
+                let back = start / 250 * overlap
+                group.addTask {
+                    (start, try await part(congress: congress, type: type, limit: min(250, limit - start), offset: offset + start - back, timeout: timeout))
+                }
+            }
+            var parts: [Int: [ListBill]] = [:]
+            for try await (start, bills) in group { parts[start] = bills }
+            return parts.sorted { $0.key < $1.key }.flatMap(\.value)
+        }
+    }
+
+    private static func part(congress: Int, type: String?, limit: Int, offset: Int, timeout: TimeInterval) async throws -> [ListBill] {
+        struct Response: Decodable { let bills: [ListBill] }
         var path = "bill/\(congress)"
         if let type { path += "/\(type.lowercased())" }
         let response = try await get(path, query: [
             .init(name: "limit", value: String(limit)),
             .init(name: "offset", value: String(offset)),
             .init(name: "sort", value: "updateDate+desc"),
-        ], timeout: offset == 0 ? listTimeout : requestTimeout, as: Response.self)
-        return response.bills ?? []
+        ], timeout: timeout, as: Response.self)
+        return response.bills
     }
 
     static func detail(_ key: BillKey) async throws -> Detail? {
@@ -222,13 +275,14 @@ enum BillsCongressGov {
         }
     }
 
+    /// Those who still stand behind the bill.
     static func cosponsors(_ key: BillKey) async throws -> Records<Person> {
         struct Response: Decodable { let cosponsors: [Person]; let pagination: Pagination? }
         return try await collectPages { offset in
             let page = try await get("bill/\(key.congress)/\(key.type)/\(key.number)/cosponsors",
                                      query: [.init(name: "limit", value: "250"), .init(name: "offset", value: String(offset))],
                                      as: Response.self)
-            return (page.cosponsors, page.pagination?.next)
+            return (page.cosponsors.filter { $0.sponsorshipWithdrawnDate == nil }, page.pagination?.next)
         }
     }
 
@@ -361,20 +415,35 @@ enum BillsFormat {
 
 enum BillsStatus: Equatable {
     case law, both, passedHouse, passedSenate, committee, introduced, progress
-    /// Only the database copy's stage gives these three: it says a bill
-    /// passed one chamber without saying which, and keeps the floor and
-    /// failed stages Congress.gov's latest-action text leaves to "In Progress".
-    case passedOne, floor, failed
+    /// Only the bill page knows this one, from the official steps.
+    case vetoed
+    /// Only the database copy's stage gives these two: it says a bill
+    /// passed one chamber without saying which, and keeps the failed stage
+    /// Congress.gov's latest-action text leaves to "In Progress".
+    case passedOne, failed
 
     init(latestAction: String?) {
         let text = (latestAction ?? "").lowercased()
-        if text.contains("became public law") || text.contains("signed by president") { self = .law }
-        else if text.contains("passed house") && text.contains("passed senate") { self = .both }
+        // "Rule H. Res. 988 passed House." is about the debate on H.R. 4366, which was not voted on.
+        if text.hasPrefix("rule h"), text.contains("passed house") { self = .progress }
+        else if text.contains("became public law") || text.contains("became private law") || text.contains("signed by president") { self = .law }
+        else if text.contains("presented to president") || text.contains("passed house") && text.contains("passed senate") { self = .both }
         else if text.contains("passed house") { self = .passedHouse }
         else if text.contains("passed senate") { self = .passedSenate }
-        else if text.contains("committee") { self = .committee }
+        else if text.contains("committee") || text.contains("to be reported") { self = Self.isInCommittee(after: text) == false ? .progress : .committee }
         else if text.contains("introduced") { self = .introduced }
         else { self = .progress }
+    }
+
+    /// Whether a committee has the bill after this action. Nil when the action does not say, as with a hearing. "Ordered to be
+    /// reported" comes before the report, a subcommittee gives a bill back to its committee, and a referral with a deadline
+    /// ("if not reported by that day, the Committee be discharged") can be over.
+    static func isInCommittee(after action: String?) -> Bool? {
+        let text = (action ?? "").lowercased()
+        if text.contains("to be reported") { return true }
+        if text.contains("reported") || text.contains("report filed") || text.contains("filed written report")
+            || text.contains("discharged") && !text.contains("subcommittee") { return false }
+        return text.contains("referred") && text.contains("committee") ? true : nil
     }
 
     /// The database copy keeps no latest-action text, only the stage the
@@ -386,11 +455,11 @@ enum BillsStatus: Equatable {
         case "enacted": self = .law
         case "passed_both": self = .both
         case "passed_one": self = .passedOne
-        case "floor": self = .floor
         case "dead": self = .failed
         case "referred", "subcommittee", "committee": self = .committee
         case "introduced": self = .introduced
-        default: self = .progress // unknown, or none recorded
+        // unknown, none recorded, or "floor": somebody asked to take it up, and most of the time the Senate said no.
+        default: self = .progress
         }
     }
 
@@ -398,10 +467,11 @@ enum BillsStatus: Equatable {
     var glossaryTerm: String {
         switch self {
         case .law: return "enacted"
-        case .both, .passedHouse, .passedSenate, .passedOne: return "passed"
+        case .both: return "passedBoth"
+        case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "referred"
         case .introduced: return "introduced"
-        case .floor: return "floor"
+        case .vetoed: return "veto"
         case .progress, .failed: return "latestAction"
         }
     }
@@ -414,7 +484,7 @@ enum BillsStatus: Equatable {
         case .passedHouse, .passedSenate, .passedOne: return "passed"
         case .committee: return "committee"
         case .introduced: return "introduced"
-        case .progress, .floor, .failed: return "progress"
+        case .progress, .failed, .vetoed: return "progress"
         }
     }
 
@@ -428,8 +498,7 @@ enum BillsStatus: Equatable {
         case .passedOne: return "Passed One Chamber"
         case .committee: return "In Committee"
         case .introduced: return "Introduced"
-        case .floor: return "Awaiting Floor Vote"
-        case .failed: return "Failed / Vetoed"
+        case .failed, .vetoed: return "Failed / Vetoed"
         case .progress: return "In Progress"
         }
     }
@@ -444,8 +513,7 @@ enum BillsStatus: Equatable {
         case .passedOne: return "Passed One Chamber"
         case .committee: return "In Committee"
         case .introduced: return "Introduced"
-        case .floor: return "Awaiting Floor Vote"
-        case .failed: return "Failed / Vetoed"
+        case .failed, .vetoed: return "Failed / Vetoed"
         case .progress: return "In Progress"
         }
     }

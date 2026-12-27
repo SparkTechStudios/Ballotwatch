@@ -20,8 +20,11 @@ import { parseRollCallId } from './rollCallResult.js'
 import { MAX_ROLL_CALL_ROWS } from './site.js'
 import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
+import { nameTokens, nameWords, readName, sameGivenName } from '../../shared/memberNames.js'
 import { memberService, TERM_COLUMNS, TERMS_LIST } from '../../shared/memberService.js'
 import { STATE_NAMES, toStateAbbr } from '../../src/utils/states.js'
+
+export { nameTokens }
 
 const TTL_MS = 10 * 60 * 1000
 // A roll call with fewer rows than this is still being ingested (or is not a
@@ -319,60 +322,6 @@ export function _resetRosterCache() {
 // Name search
 // ---------------------------------------------------------------------------
 
-const TITLES = new Set([
-  'sen', 'senator', 'rep', 'representative', 'congressman', 'congresswoman', 'congressmember', 'congressperson',
-  'delegate', 'del', 'speaker', 'leader', 'whip', 'chair', 'chairman', 'chairwoman', 'mr', 'mrs', 'ms', 'dr', 'hon', 'the',
-])
-const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv'])
-// A title that says which chamber the person means.
-const TITLE_CHAMBER = {
-  sen: 'senate', senator: 'senate',
-  rep: 'house', representative: 'house', congressman: 'house', congresswoman: 'house', congressmember: 'house', congressperson: 'house',
-  delegate: 'house', del: 'house', speaker: 'house',
-}
-
-// Given names people use interchangeably. The record stores whichever form
-// the member uses ("Bernie Sanders" but "Charles Schumer"), so a search has to
-// accept both.
-const NICKNAME_GROUPS = [
-  ['charles', 'chuck', 'charlie'], ['bernard', 'bernie'], ['william', 'bill', 'billy', 'will'], ['robert', 'bob', 'bobby', 'rob'],
-  ['richard', 'rick', 'dick', 'rich'], ['james', 'jim', 'jimmy', 'jamie'], ['joseph', 'joe', 'joey'], ['thomas', 'tom', 'tommy'],
-  ['michael', 'mike'], ['edward', 'ed', 'eddie', 'ted'], ['theodore', 'ted', 'teddy'], ['elizabeth', 'liz', 'beth', 'betsy'],
-  ['katherine', 'catherine', 'kathy', 'cathy', 'kate', 'katie'], ['margaret', 'maggie', 'peggy'], ['patricia', 'pat', 'patty'],
-  ['patrick', 'pat'], ['christopher', 'chris'], ['christine', 'chris', 'chrissy'], ['daniel', 'dan', 'danny'], ['donald', 'don'],
-  ['david', 'dave'], ['stephen', 'steven', 'steve'], ['timothy', 'tim'], ['anthony', 'tony'], ['gregory', 'greg'], ['jeffrey', 'jeff'],
-  ['kenneth', 'ken'], ['lawrence', 'larry'], ['matthew', 'matt'], ['nicholas', 'nick'], ['peter', 'pete'], ['raymond', 'ray'],
-  ['ronald', 'ron'], ['samuel', 'sam'], ['andrew', 'andy', 'drew'], ['benjamin', 'ben'], ['gerald', 'gerry', 'jerry'],
-  ['jerrold', 'jerry'], ['john', 'jack', 'johnny'], ['jonathan', 'jon'], ['alexander', 'alex'], ['alexandria', 'alex'],
-  ['abigail', 'abby'], ['deborah', 'debbie', 'deb'], ['susan', 'sue', 'susie'], ['suzanne', 'sue'], ['cynthia', 'cindy'],
-  ['mitchell', 'mitch'], ['douglas', 'doug'], ['frederick', 'fred'], ['henry', 'hank'], ['harold', 'hal'], ['vincent', 'vince'],
-  ['zachary', 'zach'], ['nathaniel', 'nathan', 'nate'], ['jacob', 'jake'], ['joshua', 'josh'], ['philip', 'phil'], ['russell', 'russ'],
-  ['louis', 'lou'], ['leonard', 'len', 'lenny'], ['eugene', 'gene'], ['albert', 'al'], ['alan', 'al'], ['victoria', 'vicky'],
-  ['rebecca', 'becca', 'becky'], ['jennifer', 'jen', 'jenny'], ['kimberly', 'kim'], ['pamela', 'pam'], ['sandra', 'sandy'],
-  ['teresa', 'terri', 'terry'], ['barbara', 'barb'], ['marcus', 'marc'], ['randall', 'randy'], ['rodney', 'rod'],
-  ['bradley', 'brad'], ['clifford', 'cliff'], ['dennis', 'denny'], ['wesley', 'wes'], ['maxwell', 'max'], ['valerie', 'val'],
-  ['earl', 'buddy'], ['jesus', 'chuy'],
-]
-const NICKNAMES = new Map()
-for (const group of NICKNAME_GROUPS) {
-  for (const name of group) NICKNAMES.set(name, new Set([...(NICKNAMES.get(name) || []), ...group]))
-}
-
-export function nameTokens(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/['‘’`.]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-}
-
-function sameGivenName(a, b) {
-  return a === b || Boolean(NICKNAMES.get(a)?.has(b))
-}
-
 function editDistance(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
@@ -394,7 +343,7 @@ function editDistance(a, b, max) {
 // finds "Eleanor Norton" and "Chuck Shumer" finds "Charles Schumer", but
 // "Nancy Smith" does not return every Nancy).
 export function scoreName(queryTokens, name) {
-  const words = nameTokens(name).filter((w) => !SUFFIXES.has(w))
+  const words = nameWords(name)
   if (!queryTokens.length || !words.length) return 0
   const family = words.length > 1 ? words.slice(1) : words
   // "aoc" finds Alexandria Ocasio-Cortez.
@@ -434,9 +383,7 @@ export function stateCode(value) {
 export function parseMemberQuery(query) {
   const raw = String(query || '')
   const hint = /\(?(?<![A-Za-z])([DRI])-([A-Za-z]{2})(?![A-Za-z])(?:-(\d{1,2}|AL))?\)?/i.exec(raw)
-  const words = nameTokens(hint ? raw.replace(hint[0], ' ') : raw)
-  const title = words.find((t) => TITLE_CHAMBER[t])
-  let tokens = words.filter((t) => !TITLES.has(t) && !SUFFIXES.has(t))
+  let { tokens, chamber } = readName(hint ? raw.replace(hint[0], ' ') : raw)
   // "A. O. C." is the initials "aoc".
   if (tokens.length > 1 && tokens.every((t) => t.length === 1)) tokens = [tokens.join('')]
   const state = hint ? stateCode(hint[2]) : null
@@ -445,7 +392,7 @@ export function parseMemberQuery(query) {
     party: hint && state ? partyName(hint[1]) : null,
     state,
     district: hint && state && hint[3] ? (/^al$/i.test(hint[3]) ? '0' : String(Number(hint[3]))) : null,
-    chamber: title ? TITLE_CHAMBER[title] : null,
+    chamber,
   }
 }
 

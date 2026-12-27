@@ -86,7 +86,7 @@ describe('BillsPage when Congress.gov is unavailable', () => {
       ['enacted', 'Became law'],
       ['passed_both', 'Passed House and Senate'],
       ['passed_one', 'Passed one chamber'],
-      ['floor', 'Reached the floor'],
+      ['floor', 'In progress'],
       ['referred', 'In committee'],
       ['introduced', 'Introduced'],
       ['dead', 'Failed or vetoed'],
@@ -103,6 +103,23 @@ describe('BillsPage when Congress.gov is unavailable', () => {
 
     const shown = [...document.querySelectorAll('.bill-status')].map((el) => el.textContent)
     expect(shown).toEqual(stages.map(([, label]) => label))
+  })
+
+  it('does not take the rule for the debate on a bill for the bill, or its committee', async () => {
+    const live = (number, text) => ({ congress: 119, type: 'HR', number, title: `Live Bill ${number}`, latestAction: { text } })
+    services.searchBills.mockResolvedValue({ bills: [
+      live(4366, 'Rule H. Res. 988 passed House.'), live(26, 'Passed House.'),
+      live(9022, 'Rules Committee Resolution H. Res. 1377 Reported to House.'), live(3168, 'Ordered to be Reported by Voice Vote.'),
+      // A committee filed its report after the President had signed the bill. Only our database knows that it is a law.
+      { ...live(1043, 'By Senator Lee from Committee on Energy and Natural Resources filed written report.'), legislative_stage: 'enacted' },
+      { ...live(5498, 'Supplemental report filed by the Committee on Small Business, H. Rept. 119-716, Part II.'), legislative_stage: 'unknown' },
+      { ...live(27, 'Passed House.'), legislative_stage: 'referred' },
+    ] })
+    renderPage()
+    await screen.findByText('Live Bill 4366')
+    expect([...document.querySelectorAll('.bill-status')].map((el) => el.textContent)).toEqual([
+      'In progress', 'Passed House', 'In progress', 'In committee', 'Became law', 'Report filed', 'Passed House',
+    ])
   })
 
   it('keeps paging through the database after falling back', async () => {
@@ -364,5 +381,22 @@ describe('BillsPage when answers come late or not at all', () => {
     expect(topic).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(topic)
     expect(titles()).toEqual(['Database Bill 7'])
+  })
+
+  it('puts the bill whose number was asked for on top, and sorts by cosponsors', async () => {
+    services.searchBills.mockResolvedValue({ bills: live(1, 4).map((b, i) => ({ ...b, cosponsors: { count: [3, 0, 342, 12][i] } })) })
+    services.searchBillsInDb.mockResolvedValue([{ ...dbPage(9, 1)[0], introducedDate: '2026-12-01' }, { ...dbPage(1, 1)[0], introducedDate: '2025-01-03', exact: true }])
+    renderPage()
+    await screen.findByText('Live Bill 1')
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'cosponsors' } })
+    expect(titles()).toEqual(['Live Bill 3', 'Live Bill 4', 'Live Bill 1', 'Live Bill 2'])
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'latest' } })
+    search('H.R. 1')
+    // Until the answer is here the bills from before cannot be pressed, and nothing calls them bills of this search.
+    expect(document.querySelector('.bill-list').hasAttribute('inert')).toBe(true)
+    expect(count()).not.toContain('Showing')
+    await screen.findByText('Database Bill 9')
+    expect(document.querySelector('.bill-list').hasAttribute('inert')).toBe(false)
+    expect(titles()).toEqual(['Database Bill 1', 'Database Bill 9'])
   })
 })

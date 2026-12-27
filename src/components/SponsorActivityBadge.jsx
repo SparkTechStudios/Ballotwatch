@@ -52,7 +52,7 @@ export default function SponsorActivityBadge({ bioguideId, congress }) {
     return null
   }
 
-  const congressLabel = `${congress}th Congress`
+  const congressLabel = `${data.congress}th Congress`
 
   // Empty state
   if (data.count === 0) {

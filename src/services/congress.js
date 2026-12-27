@@ -2,8 +2,9 @@ import axios from 'axios'
 import { isOver, listWait, openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
-import { getLatestBillCongress } from './billsDb'
+import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
+import { senateVotes } from '../../shared/senateVoteList.js'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -156,32 +157,11 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
   if (!listResponse.ok) throw new Error(`Senate vote list failed: ${listResponse.status}`)
   const listXml = await listResponse.text()
 
-  // Parse vote numbers from XML (most recent first)
-  const voteNumbers = []
-  const voteRegex = /<vote_number>(\d+)<\/vote_number>/g
-  let match
-  while ((match = voteRegex.exec(listXml)) !== null) {
-    voteNumbers.push(match[1])
-  }
+  // Most recent first
+  const entryMap = new Map(senateVotes(listXml).map(e => [e.number, e]))
+  const recentVotes = [...entryMap.keys()].slice(0, Math.min(limit * 2, 30))
 
-  // Parse corresponding questions and results
-  const voteEntries = []
-  const entryRegex = /<vote>\s*<vote_number>(\d+)<\/vote_number>\s*<vote_date>([^<]*)<\/vote_date>\s*<issue>([^<]*)<\/issue>\s*<question>([^<]*)<\/question>\s*<result>([^<]*)<\/result>[^]*?<title>([^<]*)<\/title>\s*<\/vote>/g
-  while ((match = entryRegex.exec(listXml)) !== null) {
-    voteEntries.push({
-      number: match[1],
-      date: match[2].trim(),
-      issue: match[3].trim(),
-      question: match[4].trim(),
-      result: match[5].trim(),
-      title: match[6].trim()
-    })
-  }
-
-  const entryMap = new Map(voteEntries.map(e => [e.number, e]))
-  const recentVotes = voteNumbers.slice(0, Math.min(limit * 2, 30))
-
-  console.log(`[Senate XML] Found ${voteNumbers.length} total votes, checking ${recentVotes.length}`)
+  console.log(`[Senate XML] Found ${entryMap.size} total votes, checking ${recentVotes.length}`)
 
   // Fetch individual vote XMLs in parallel batches to find this member's position
   const memberVotes = []
@@ -614,7 +594,8 @@ async function enrichBillsWithSponsorsFromDb(bills) {
     const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
       const { data, error } = await supabase
         .from('bills')
-        .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
+        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, ${COSPONSOR_COUNT}`)
+        .is('cosponsors.withdrawn_at', null)
         .in('id', part)
       if (error) throw error
       return data || []
@@ -634,6 +615,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
       return {
         ...bill,
         sponsors: sponsor ? [sponsor] : (bill.sponsors || []),
+        ...(row ? { cosponsors: cosponsorCount(row), legislative_stage: row.legislative_stage } : {}),
       }
     })
   } catch (error) {
@@ -732,14 +714,25 @@ export const searchBills = (options = {}) => {
   return request
 }
 
+/**
+ * Everyone who cosponsors a bill now. Who withdrew does not, unless they signed on again, which is a line of its own.
+ * Not `complete` when Congress.gov stopped answering before the end of the list.
+ */
 export const getBillCosponsors = async (congress, billType, billNumber) => {
+  const all = []
+  let complete = false
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`)
-    return response.data.cosponsors || []
+    while (!complete) {
+      // Congress.gov gives 20 unless asked for more.
+      const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`, { params: { limit: PER_REQUEST, offset: all.length } })
+      const page = data.cosponsors || []
+      all.push(...page)
+      complete = page.length < PER_REQUEST
+    }
   } catch (error) {
     console.error('Error fetching bill cosponsors:', error)
-    return []
   }
+  return { cosponsors: all.filter((c) => !c.sponsorshipWithdrawnDate), complete }
 }
 
 export const getBillCommittees = async (congress, billType, billNumber) => {
@@ -754,11 +747,12 @@ export const getBillCommittees = async (congress, billType, billNumber) => {
 
 export const getBillActions = async (congress, billType, billNumber) => {
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`)
-    return response.data.actions || []
+    // Congress.gov gives 20 unless asked for more. No bill of the 119th Congress has more than 114.
+    const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: PER_REQUEST } })
+    return { actions: data.actions || [], count: data.pagination?.count ?? 0 }
   } catch (error) {
     console.error('Error fetching bill actions:', error)
-    return []
+    return { actions: [], count: 0 }
   }
 }
 
@@ -939,39 +933,10 @@ function buildHeadline(title) {
   return capped.length > 80 ? capped.slice(0, 77) + '...' : capped
 }
 
-// Template-based "why it matters" from the latest action text
-function buildTemplateBlurb(latestAction, title) {
-  const action = (latestAction || '').toLowerCase()
-  if (action.includes('became public law') || action.includes('signed by president')) {
-    return 'Signed into law — this legislation is now in effect and will be implemented by federal agencies.'
-  }
-  if (action.includes('passed house') && action.includes('passed senate')) {
-    return 'Passed both chambers of Congress and is heading to the President\'s desk for signature.'
-  }
-  if (action.includes('passed house')) {
-    return 'Passed the House and now moves to the Senate for consideration.'
-  }
-  if (action.includes('passed senate')) {
-    return 'Passed the Senate and now moves to the House for consideration.'
-  }
-  if (action.includes('cloture')) {
-    return 'A cloture vote has been invoked, limiting debate and moving this bill closer to a final vote.'
-  }
-  if (action.includes('reported by') || action.includes('ordered to be reported')) {
-    return 'Advanced out of committee and is now on the legislative calendar for floor action.'
-  }
-  if (action.includes('hearing')) {
-    return 'Committee hearings are underway as lawmakers gather testimony on this legislation.'
-  }
-  if (action.includes('committee')) {
-    return 'Referred to committee for review — this is where most of the detailed work on legislation happens.'
-  }
-  return title ? `This legislation is currently active in the ${action.includes('senate') ? 'Senate' : 'House'}.` : 'This legislation is currently active in Congress.'
-}
-
-async function generateBillEditorial(title, latestAction, type, number, congress) {
+async function generateBillEditorial(title, type, number, congress) {
   congress ??= getCurrentCongress()
-  const cacheKey = `nb_editorial_${congress}_${type}${number}`
+  // The 2: an entry without it can hold a guessed sentence.
+  const cacheKey = `nb_editorial_2_${congress}_${type}${number}`
   const cached = nbCacheGet(cacheKey)
   if (cached) return cached
 
@@ -992,11 +957,10 @@ async function generateBillEditorial(title, latestAction, type, number, congress
       }
     }
   } catch {
-    // CRS summary not available — fall through to template
+    // CRS summary not available: the headline alone.
   }
 
-  // Fallback: template-based blurb
-  const result = { headline, whyItMatters: buildTemplateBlurb(latestAction, title) }
+  const result = { headline }
   nbCacheSet(cacheKey, result)
   return result
 }
@@ -1020,7 +984,6 @@ export const getTrendingBills = async (now = new Date()) => {
         bills.map(async (bill) => {
           const editorial = await generateBillEditorial(
             bill.title,
-            bill.latestAction?.text,
             bill.type,
             bill.number,
             bill.congress

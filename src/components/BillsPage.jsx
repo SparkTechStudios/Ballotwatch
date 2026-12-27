@@ -12,6 +12,7 @@ import {
 } from '../utils/congressUtil'
 import SponsorFilterPill from './SponsorFilterPill'
 import { InfoDot } from './Term'
+import { lastActionStatus } from '../../shared/billStanding'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillsPage.css'
 
@@ -49,7 +50,8 @@ const STATUS_BY_STAGE = {
   enacted: { key: 'law', label: 'Became law', cls: 'st-law' },
   passed_both: { key: 'both', label: 'Passed House and Senate', cls: 'st-both' },
   passed_one: { key: 'passed', label: 'Passed one chamber', cls: 'st-passed' },
-  floor: { key: 'progress', label: 'Reached the floor', cls: 'st-progress' },
+  // Somebody asked to take it up, and most of the time the Senate said no. That is no vote on the bill.
+  floor: { key: 'progress', label: 'In progress', cls: 'st-progress' },
   committee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   subcommittee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   referred: { key: 'committee', label: 'In committee', cls: 'st-committee' },
@@ -57,22 +59,23 @@ const STATUS_BY_STAGE = {
   dead: { key: 'progress', label: 'Failed or vetoed', cls: 'st-progress' },
 }
 
+const STATUS_BY_LAST_ACTION = {
+  law: STATUS_BY_STAGE.enacted,
+  both: STATUS_BY_STAGE.passed_both,
+  passedHouse: { key: 'passed', label: 'Passed House', cls: 'st-passed' },
+  passedSenate: { key: 'passed', label: 'Passed Senate', cls: 'st-passed' },
+  reportFiled: { key: 'progress', label: 'Report filed', cls: 'st-progress' },
+  committee: STATUS_BY_STAGE.committee,
+  introduced: STATUS_BY_STAGE.introduced,
+  progress: STATUS_BY_STAGE.floor,
+}
+
 function getBillStatus(bill) {
-  if (!bill.latestAction?.text && STATUS_BY_STAGE[bill.legislative_stage]) {
-    return STATUS_BY_STAGE[bill.legislative_stage]
-  }
-  const text = (bill.latestAction?.text || '').toLowerCase()
-  if (text.includes('became public law') || text.includes('signed by president')) {
-    return { key: 'law', label: 'Became law', cls: 'st-law' }
-  }
-  if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
-    return { key: 'both', label: 'Passed House and Senate', cls: 'st-both' }
-  }
-  if (text.includes('passed house')) return { key: 'passed', label: 'Passed House', cls: 'st-passed' }
-  if (text.includes('passed senate')) return { key: 'passed', label: 'Passed Senate', cls: 'st-passed' }
-  if (text.includes('committee')) return { key: 'committee', label: 'In committee', cls: 'st-committee' }
-  if (text.includes('introduced')) return { key: 'introduced', label: 'Introduced', cls: 'st-introduced' }
-  return { key: 'progress', label: 'In progress', cls: 'st-progress' }
+  const latest = bill.latestAction?.text
+  const stored = STATUS_BY_STAGE[bill.legislative_stage]
+  // A law stays one, whatever is filed about it later (H.R. 1043).
+  if (stored && (!latest || stored.key === 'law')) return stored
+  return STATUS_BY_LAST_ACTION[lastActionStatus(latest)]
 }
 
 const STATUS_FACETS = [
@@ -352,7 +355,8 @@ function BillsPage() {
     } else if (sort === 'number') {
       sorted.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0))
     }
-    return sorted
+    // The bill whose number was searched for stands above the titles that mention it.
+    return sorted.sort((a, b) => Boolean(b.exact) - Boolean(a.exact))
   }, [bills, statusFacet, policyFacet, chamberFacet, sort])
 
   // "Load more" shows the next rows of what was read, then reads on. With a
@@ -514,7 +518,7 @@ function BillsPage() {
         {/* SIDEBAR */}
         <aside className="refine">
           <div className="facet">
-            <h3>Status<InfoDot def="How far a bill has gotten on its way to becoming law: introduced, then studied in a committee, then passed by the House or Senate, then passed by both, then signed by the President. Most bills never leave committee." label="Status" glossaryLink={false} /></h3>
+            <h3>Status<InfoDot def="How far a bill has gotten on its way to becoming law: introduced, then studied in a committee, then passed by the House or Senate, then passed by both, then law. Most bills never leave committee." label="Status" glossaryLink={false} /></h3>
             <div className="facet-list">
               <button className="facet-item btn-toggle" aria-pressed={statusFacet === 'all'} onClick={() => setStatusFacet('all')}>
                 <span>All bills</span><span className="c">{bills.length.toLocaleString()}</span>
@@ -568,7 +572,9 @@ function BillsPage() {
         <main className="results">
           <div className="results-bar">
             <div className="results-count">
-              Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
+              {/* The bills from before can be of another Congress than the one asked for. */}
+              {!searching && <>Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · </>}
+              <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
               {found && found === searchTerm.trim() && !searching && <span className="results-filter"> matching "{found}"</span>}
               {!isSearching && searchTerm.trim() && <span className="results-filter"> · type two or more characters to search</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
@@ -589,7 +595,7 @@ function BillsPage() {
           {displayedBills.length > 0 ? (
             <>
               {/* Until the answer is here these are still the bills from before. */}
-              <div className="bill-list" aria-busy={searching}>
+              <div className="bill-list" aria-busy={searching} inert={searching ? '' : undefined}>
                 {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}

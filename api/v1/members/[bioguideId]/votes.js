@@ -23,12 +23,16 @@ async function route(req) {
   const { offset, limit } = parsePagination(req.url)
 
   // Verify member exists
-  const { data: member } = await supabaseAdmin
+  const { data: member, error: memberError } = await supabaseAdmin
     .from('politicians')
     .select('id')
     .eq('id', bioguideId)
-    .single()
+    .maybeSingle()
 
+  if (memberError) {
+    logUsage(auth.key, `/v1/members/${bioguideId}/votes`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch member', 500, 'QUERY_ERROR')
+  }
   if (!member) {
     logUsage(auth.key, `/v1/members/${bioguideId}/votes`, 'GET', 404, Date.now() - start)
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')

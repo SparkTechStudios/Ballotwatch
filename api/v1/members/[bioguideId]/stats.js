@@ -21,12 +21,16 @@ async function route(req) {
   const bioguideId = segments[segments.length - 2]
 
   // Verify member exists
-  const { data: row } = await supabaseAdmin
+  const { data: row, error: rowError } = await supabaseAdmin
     .from('politicians')
     .select('id, name, chamber, state, district, party')
     .eq('id', bioguideId)
-    .single()
+    .maybeSingle()
 
+  if (rowError) {
+    logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch member', 500, 'QUERY_ERROR')
+  }
   if (!row) {
     logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 404, Date.now() - start)
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')

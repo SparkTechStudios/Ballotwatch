@@ -50,7 +50,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - MCP server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json
 - Human page: https://www.ballotwatch.io/open#download
 
-BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. The first and last day of each member's service come from congress-legislators, a public-domain list kept by volunteers (https://github.com/unitedstates/congress-legislators). Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
+BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. The sponsor, cosponsors, policy area and day of introduction of every bill since January 2025 come from the bill status files Congress publishes daily (https://www.govinfo.gov/bulkdata/BILLSTATUS). The first and last day of each member's service come from congress-legislators, a public-domain list kept by volunteers (https://github.com/unitedstates/congress-legislators). Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
 
 ## Canonical URLs
 
@@ -122,7 +122,7 @@ Cadence: Daily, about 07:30 UTC, after the 06:00 UTC ingest.
 Formats: each table as gzip CSV (.csv.gz; RFC 4180, header row, UTF-8, empty field = null) and gzip NDJSON (.ndjson.gz; one JSON object per line, same keys, null for missing). Served as application/gzip downloads (no Content-Encoding): decompress after downloading.
 File names: {table}.csv.gz / {table}.ndjson.gz is the full archive; {table}-{congress}.csv.gz / .ndjson.gz is the current Congress only (manifest.current_congress), for tables marked "per Congress" below.
 
-Sources: Congress.gov (Library of Congress) (https://www.congress.gov/); Office of the Clerk, U.S. House of Representatives (https://clerk.house.gov/Votes); U.S. Senate (Legislative Information System) (https://www.senate.gov/legislative/votes_new.htm); congress-legislators (public domain, kept by volunteers) (https://github.com/unitedstates/congress-legislators).
+Sources: Congress.gov (Library of Congress) (https://www.congress.gov/); Bill status files (U.S. Government Publishing Office) (https://www.govinfo.gov/bulkdata/BILLSTATUS); Office of the Clerk, U.S. House of Representatives (https://clerk.house.gov/Votes); U.S. Senate (Legislative Information System) (https://www.senate.gov/legislative/votes_new.htm); congress-legislators (public domain, kept by volunteers) (https://github.com/unitedstates/congress-legislators).
 
 ## members: Members of Congress
 
@@ -175,7 +175,7 @@ Columns:
   - introduced_at (date): Date introduced, when known.
   - policy_area (string): Congressional Research Service policy area.
   - legislative_stage (string): Latest stage BallotWatch derives from the bill's actions (introduced, committee, passed_house, ...). The latest action text itself is not stored.
-  - sponsor_bioguide_id (string): Primary sponsor's Bioguide ID.
+  - sponsor_bioguide_id (string): Primary sponsor's Bioguide ID. Empty before the 119th Congress.
   - sponsor_name (string): Primary sponsor's name.
   - sponsor_party (string): Primary sponsor's party.
   - sponsor_state (string): Primary sponsor's state.
@@ -184,7 +184,7 @@ Columns:
 
 ## bill_cosponsors: Bill cosponsors
 
-Cosponsors of each bill, with the date they signed on and, if they withdrew, when.
+Cosponsors of each bill since the 119th Congress (January 2025), with the date they signed on and, if they withdrew, when.
 Files: bill_cosponsors.csv.gz, bill_cosponsors.ndjson.gz; per Congress: bill_cosponsors-{congress}.csv.gz, bill_cosponsors-{congress}.ndjson.gz
 Primary key: bill_id + bioguide_id
 Foreign keys: bill_id -> bills.id
@@ -379,7 +379,7 @@ Arguments:
 
 ## get_member_bills (Get member bills)
 
-Bills a member sponsored (the newest 20) and cosponsored (the newest 10), with totals. The lists can be incomplete; each result links the member's full list on Congress.gov.
+Bills a member sponsored (the newest 20) and cosponsored (the newest 10) since January 2025, with totals. Each result links the member's full list on Congress.gov.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
 
@@ -422,7 +422,7 @@ Arguments:
   - query (string, optional, max length 100): Title words or a bill number. Optional when another filter is given.
   - congress (integer, optional, min 93, max 200): e.g. 119
   - stage (one of introduced|referred|subcommittee|committee|floor|passed_one|passed_both|enacted|dead, optional): Legislative stage, one of introduced, referred, subcommittee, committee, floor, passed_one, passed_both, enacted, dead (passed_one: passed one chamber; passed_both: passed both), e.g. "enacted"
-  - sponsor (string, optional, max length 7): Bioguide ID of the sponsor
+  - sponsor (string, optional, max length 7): Bioguide ID of the sponsor, on record for bills since January 2025
   - has_vote (boolean, optional): Only bills with a recorded floor vote
   - limit (integer, optional, min 1, max 50): Default 20
 
@@ -475,6 +475,12 @@ Members of Congress, bills, their actions and sponsors, and the official summari
 Cadence: Daily. Plus a weekly full re-check. Some bill details load live.
 URL: https://api.congress.gov/
 
+## Bill status files (U.S. Government Publishing Office)
+
+For every bill of this Congress: sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.
+Cadence: Daily
+URL: https://www.govinfo.gov/bulkdata/BILLSTATUS
+
 ## Office of the Clerk, U.S. House (U.S. House of Representatives)
 
 Every House roll-call vote: the question, the tally, and how each member voted. We read it through the Congress.gov API and link each vote to the Clerk’s page.
@@ -518,7 +524,7 @@ Source, cadence and caveat for each feature that computes or explains something 
 ## Data sources
 
 Where BallotWatch data comes from and what each source supports.
-Source: Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata
+Source: Congress.gov, govinfo.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata
 Cadence: Reviewed as source integrations change
 Caveat: Official records can be corrected after first publication, and source coverage varies by dataset.
 Page: https://www.ballotwatch.io/methodology/data-sources
@@ -542,8 +548,8 @@ Page: https://www.ballotwatch.io/methodology/committee-survival
 ## Sponsor activity
 
 What primary bill sponsorship can and cannot tell you about a member.
-Source: Congress.gov sponsor data and BallotWatch sponsor backfill
-Cadence: Updated as bill sponsor data is extracted
+Source: The bill status files Congress publishes on govinfo.gov
+Cadence: Updated every night
 Caveat: Bill count is activity, not effectiveness.
 Page: https://www.ballotwatch.io/methodology/sponsor-activity
 

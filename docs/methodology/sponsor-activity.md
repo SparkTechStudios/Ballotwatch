@@ -8,7 +8,8 @@ Sponsor activity counts bills where a member is the primary sponsor.
 
 ## Method
 
-- Count bills where the member is the primary sponsor.
+- Count bills where the member is the primary sponsor. Sponsors come from the
+  bill status files Congress publishes, for every bill since January 2025.
 - Use the current Congress unless the UI says otherwise.
 - Compare against chamber medians where available.
 - Exclude freshmen and very recent replacements from median pools when needed to
@@ -26,4 +27,4 @@ Sponsor activity counts bills where a member is the primary sponsor.
 
 - `src/components/SponsorActivityBadge.jsx`
 - `src/components/SponsorFilterPill.jsx`
-- `etl/backfillSponsorAndRoutings.ts`
+- `etl/billFacts.ts`

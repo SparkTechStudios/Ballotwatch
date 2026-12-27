@@ -42,7 +42,7 @@
 - MCP server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json
 - Human page: https://www.ballotwatch.io/open#download
 
-BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. The first and last day of each member's service come from congress-legislators, a public-domain list kept by volunteers (https://github.com/unitedstates/congress-legislators). Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
+BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. The sponsor, cosponsors, policy area and day of introduction of every bill since January 2025 come from the bill status files Congress publishes daily (https://www.govinfo.gov/bulkdata/BILLSTATUS). The first and last day of each member's service come from congress-legislators, a public-domain list kept by volunteers (https://github.com/unitedstates/congress-legislators). Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
 
 ## Canonical URLs
 

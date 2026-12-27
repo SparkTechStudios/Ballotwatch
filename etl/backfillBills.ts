@@ -20,22 +20,19 @@
  *   SUPABASE_SERVICE_ROLE_KEY
  */
 
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { readDates, rememberDates } from './billFacts.js';
 import { extractIntroducedBills } from './extractIntroducedBills.js';
-import type {
-  Bill,
-  BillCommitteeRouting,
-  BillCosponsor,
-  ETLConfig,
-} from './types.js';
+import type { ETLConfig } from './types.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
-import { mergeBillRow } from './load.js';
+import { upsertBillCommitteeRoutings, upsertBillCosponsors, upsertBills, upsertUnknownCommitteeCodes } from './load.js';
 import { MAX_CONSECUTIVE_5XX } from './historicalTypes.js';
 import { BILL_CONGRESS_MIN } from '../src/utils/congressUtil.js';
 
 const BILL_BACKFILL_NAME = 'historical_bill_backfill';
 const BILL_SOURCE_PREFIX = 'congress_gov_bills';
-const WRITE_BATCH_SIZE = 100;
 
 const BILL_TYPES = [
   'hr',
@@ -76,17 +73,6 @@ interface BillCheckpoint {
 interface ResumePoint {
   congress: number;
   billType: BillType;
-}
-
-interface LoadOperationResult {
-  count: number;
-  errors: string[];
-}
-
-interface ExistingBillFields {
-  id: string;
-  crs_summary: string | null;
-  policy_area: string | null;
 }
 
 function parseArgs(): CliOptions {
@@ -221,228 +207,12 @@ function isLikely5xx(error: unknown): boolean {
   return /\b5\d\d\b/.test(message);
 }
 
-// Row construction shares mergeBillRow with the daily loader so a list-only
-// backfill can never stamp a stub title or blank a known introduced date.
-
-async function upsertBillsForBackfill(
-  supabase: SupabaseClient,
-  bills: Bill[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
-  if (bills.length === 0) return result;
-
-  for (let start = 0; start < bills.length; start += WRITE_BATCH_SIZE) {
-    const batch = bills.slice(start, start + WRITE_BATCH_SIZE);
-    const existingBills = new Map<string, ExistingBillFields>();
-
-    try {
-      const { data: existing, error: existingError } = await supabase
-        .from('bills')
-        .select('id, title, introduced_at, crs_summary, policy_area')
-        .in('id', batch.map((b) => b.id));
-
-      if (existingError) {
-        logger.warn(`Could not fetch existing bills for summary preservation: ${existingError.message}`);
-      } else {
-        for (const row of existing ?? []) {
-          const bill = row as ExistingBillFields;
-          existingBills.set(bill.id, bill);
-        }
-      }
-    } catch (error) {
-      logger.warn('Could not fetch existing bills for summary preservation', error);
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from('bills')
-        .upsert(
-          batch.map((bill) => mergeBillRow(bill, existingBills.get(bill.id))),
-          {
-            onConflict: 'id',
-            ignoreDuplicates: false,
-          }
-        )
-        .select('id');
-
-      if (error) {
-        result.errors.push(`Bills upsert error: ${error.message}`);
-        logger.error('Bills upsert error', error);
-      } else {
-        result.count += data?.length || batch.length;
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.errors.push(`Bills batch error: ${message}`);
-      logger.error('Bills batch error', error);
-    }
-  }
-
-  return result;
-}
-
-async function upsertBillCommitteeRoutingsForBackfill(
-  supabase: SupabaseClient,
-  routings: BillCommitteeRouting[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
-  if (routings.length === 0) return result;
-
-  for (let start = 0; start < routings.length; start += WRITE_BATCH_SIZE) {
-    const batch = routings.slice(start, start + WRITE_BATCH_SIZE);
-    try {
-      const { data, error } = await supabase
-        .from('bill_committee_routings')
-        .upsert(
-          batch.map((routing) => ({
-            bill_id: routing.bill_id,
-            committee_code: routing.committee_code,
-            committee_name: routing.committee_name,
-            subcommittee_code: routing.subcommittee_code,
-            subcommittee_name: routing.subcommittee_name,
-            chamber: routing.chamber,
-            referred_at: routing.referred_at,
-            activity_type: routing.activity_type,
-            updated_at: new Date().toISOString(),
-          })),
-          {
-            onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates: false,
-          }
-        )
-        .select('bill_id');
-
-      if (error) {
-        result.errors.push(`Routings upsert error: ${error.message}`);
-        logger.error('Routings upsert error', error);
-      } else {
-        result.count += data?.length || batch.length;
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.errors.push(`Routings batch error: ${message}`);
-      logger.error('Routings batch error', error);
-    }
-  }
-
-  return result;
-}
-
-async function upsertBillCosponsorsForBackfill(
-  supabase: SupabaseClient,
-  cosponsors: BillCosponsor[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
-  if (cosponsors.length === 0) return result;
-
-  for (let start = 0; start < cosponsors.length; start += WRITE_BATCH_SIZE) {
-    const batch = cosponsors.slice(start, start + WRITE_BATCH_SIZE);
-    try {
-      const { data, error } = await supabase
-        .from('bill_cosponsors')
-        .upsert(
-          batch.map((cosponsor) => ({
-            bill_id: cosponsor.bill_id,
-            bioguide_id: cosponsor.bioguide_id,
-            cosponsored_at: cosponsor.cosponsored_at,
-            withdrawn_at: cosponsor.withdrawn_at,
-          })),
-          {
-            onConflict: 'bill_id,bioguide_id',
-            ignoreDuplicates: false,
-          }
-        )
-        .select('bill_id');
-
-      if (error) {
-        result.errors.push(`Cosponsors upsert error: ${error.message}`);
-        logger.error('Cosponsors upsert error', error);
-      } else {
-        result.count += data?.length || batch.length;
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.errors.push(`Cosponsors batch error: ${message}`);
-      logger.error('Cosponsors batch error', error);
-    }
-  }
-
-  return result;
-}
-
-async function upsertUnknownCommitteeCodesForBackfill(
-  supabase: SupabaseClient,
-  codes: Array<{ committee_code: string; subcommittee_code: string | null }>
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
-  if (codes.length === 0) return result;
-
-  const now = new Date().toISOString();
-  for (const code of codes) {
-    const subKey = code.subcommittee_code ?? '';
-    try {
-      const { data: existing } = await supabase
-        .from('unknown_committee_codes')
-        .select('occurrence_count')
-        .eq('committee_code', code.committee_code)
-        .filter(
-          'subcommittee_code',
-          code.subcommittee_code == null ? 'is' : 'eq',
-          code.subcommittee_code ?? null
-        )
-        .maybeSingle();
-
-      if (existing) {
-        const occurrenceCount = Number((existing as { occurrence_count?: number }).occurrence_count ?? 0);
-        const { error } = await supabase
-          .from('unknown_committee_codes')
-          .update({
-            last_seen_at: now,
-            occurrence_count: occurrenceCount + 1,
-          })
-          .eq('committee_code', code.committee_code)
-          .filter(
-            'subcommittee_code',
-            code.subcommittee_code == null ? 'is' : 'eq',
-            code.subcommittee_code ?? null
-          );
-        if (error) {
-          result.errors.push(`Unknown committee code update error (${code.committee_code}/${subKey}): ${error.message}`);
-        } else {
-          result.count++;
-        }
-      } else {
-        const { error } = await supabase
-          .from('unknown_committee_codes')
-          .insert({
-            committee_code: code.committee_code,
-            subcommittee_code: code.subcommittee_code,
-            first_seen_at: now,
-            last_seen_at: now,
-            occurrence_count: 1,
-          });
-        if (error) {
-          result.errors.push(`Unknown committee code insert error (${code.committee_code}/${subKey}): ${error.message}`);
-        } else {
-          result.count++;
-        }
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      result.errors.push(`Unknown committee codes batch error: ${message}`);
-      logger.error('Unknown committee codes batch error', error);
-    }
-  }
-
-  return result;
-}
-
-async function backfillOneType(
+export async function backfillOneType(
   supabase: SupabaseClient,
   config: ETLConfig,
   congress: number,
   billType: BillType,
-  opts: CliOptions
+  opts: Pick<CliOptions, 'maxDetailCalls' | 'includeCommittees' | 'includeCosponsors'>
 ): Promise<number> {
   const intro = await extractIntroducedBills(config, {
     congress,
@@ -452,10 +222,12 @@ async function backfillOneType(
     maxDetailCalls: opts.maxDetailCalls,
     includeCommittees: opts.includeCommittees,
     includeCosponsors: opts.includeCosponsors,
+    known: await readDates(supabase, congress),
   });
 
-  logger.info(`Loading ${intro.bills.length} bills in ${WRITE_BATCH_SIZE}-row batches...`);
-  const billResult = await upsertBillsForBackfill(supabase, intro.bills);
+  await rememberDates(supabase, congress, intro.dates, { part: true });
+  logger.info(`Loading ${intro.bills.length} bills in batches...`);
+  const billResult = await upsertBills(supabase, intro.bills);
   if (billResult.errors.length > 0) {
     throw new Error(`Load errors for ${congress} ${billType}: ${billResult.errors.slice(0, 5).join('; ')}`);
   }
@@ -463,17 +235,17 @@ async function backfillOneType(
   const enrichmentErrors: string[] = [];
   if (intro.routings.length > 0) {
     logger.info(`Loading ${intro.routings.length} bill_committee_routings in batches...`);
-    const routingResult = await upsertBillCommitteeRoutingsForBackfill(supabase, intro.routings);
+    const routingResult = await upsertBillCommitteeRoutings(supabase, intro.routings);
     enrichmentErrors.push(...routingResult.errors);
   }
   if (intro.cosponsors.length > 0) {
     logger.info(`Loading ${intro.cosponsors.length} bill_cosponsors in batches...`);
-    const cosponsorResult = await upsertBillCosponsorsForBackfill(supabase, intro.cosponsors);
+    const cosponsorResult = await upsertBillCosponsors(supabase, intro.cosponsors);
     enrichmentErrors.push(...cosponsorResult.errors);
   }
   if (intro.unknownCommitteeCodes.length > 0) {
     logger.info(`Logging ${intro.unknownCommitteeCodes.length} unknown committee codes in batches...`);
-    const unknownResult = await upsertUnknownCommitteeCodesForBackfill(supabase, intro.unknownCommitteeCodes);
+    const unknownResult = await upsertUnknownCommitteeCodes(supabase, intro.unknownCommitteeCodes);
     enrichmentErrors.push(...unknownResult.errors);
   }
   if (enrichmentErrors.length > 0) {
@@ -611,7 +383,9 @@ async function main(): Promise<void> {
   logger.info(`Historical bill backfill complete. Bills upserted: ${totalLoaded}`);
 }
 
-void main().catch((error) => {
-  logger.error('Historical bill backfill failed', error);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  void main().catch((error) => {
+    logger.error('Historical bill backfill failed', error);
+    process.exit(1);
+  });
+}

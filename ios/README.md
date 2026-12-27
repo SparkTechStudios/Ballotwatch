@@ -79,11 +79,13 @@ writes `Secrets.plist` from them and refuses to archive without them.
 
 | Tab | What it does |
 |---|---|
-| **My Rep** | ZIP or street address → your House member and two senators. Address goes through the Census geocoder for an exact district; a bare ZIP resolves to a state and shows the whole delegation, because ZIPs cross district lines. "Use my location" does the same lookup by coordinate. |
-| **Floor** | Every recorded roll call, newest first, with sanity-checked tallies and results. Drills into the bill, or into a member-by-member breakdown. |
-| **Bills** | Search and browse 180,000+ bills. Server-side search with debounce and pagination. Bill detail carries the official CRS summary, the cached AI explanation, roll-call results with party splits, committee routing, and the sponsor. |
-| **Members** | The full roster, filterable by chamber and party, searchable by name or state. Member detail is an article: vote record, independence score, policy breakdown, notable votes, sponsored bills, full voting history. |
-| **More** | Account, watched bills, followed members, data provenance, and the methodology page. |
+| **My Reps** | Opens on one question under the sky, "Who Speaks For You?". A ZIP names your two senators, your House member where the state has one seat, and the delegate of a territory or the District of Columbia; a street address or your location names the exact district (Census geocoder). Then it is the people who represent you, and the members you follow. |
+| **Floor** | The latest recorded votes of the House and the Senate, day by day, with sanity-checked tallies and the official result, then what the House has scheduled. Opens the vote with every member's answer, or the bill. |
+| **Bills** | Search and browse 180,000+ bills, narrowed by Congress and kind. A bill page carries the plain-English explanation, the official CRS summary, where the bill stands, its votes with the party split, committees, cosponsors and the sponsor. |
+| **Members** | Everyone in Congress, by chamber, leadership, party and state, searchable by name. A member's page has three figures (votes with their party, attendance, votes this Congress), every vote with their Yes or No, close votes, where they stand, and campaign money. |
+
+The person at the top right of every tab opens the account sheet: sign in, light
+or dark, what you follow, the glossary, the methodology and the site's own pages.
 
 Bills can be watched and members followed without an account — those live in
 `UserDefaults`. Signing in (Supabase email auth, tokens in the Keychain) is
@@ -96,12 +98,12 @@ covering the query surface this app uses, which keeps the build dependency-free.
 
 ```
 BallotWatch/
-  Design/       Theme.swift, Typography.swift, Components.swift  ← DESIGN.md, ported
+  Design/       Theme, Typography, Sky, Controls, People, Votes, Page  ← DESIGN.md, "iPhone App"
   Models/       Codable models + BillKey/RollCallMeta parsers
   Services/     PostgREST, BallotWatchAPI, FloorVotes, VotingPatterns,
                 CongressAPI, DistrictLookup, AuthStore, UserData
   Features/     MyRep, Feed, Bills, Members, More
-  Resources/    Fonts, Assets.xcassets
+  Resources/    Fonts, sky.webp, Assets.xcassets
 ```
 
 ### Where the data comes from
@@ -117,12 +119,13 @@ BallotWatch/
   current Congress from Congress.gov's live bill list. If that list fails, or
   its first page takes more than 5 seconds (`BillsCongressGov.listTimeout`;
   the other `BillsCongressGov` requests wait 20), the tab shows the database
-  copy instead. A bill page shows the database copy once Congress.gov has had
-  4 seconds (`BillDetailModel.congressGovBudget`), and fills in Congress.gov's
-  timeline, cosponsors, committees and text as they arrive. A visit cut short
+  copy instead. A bill page shows the database copy as soon as it is there
+  (`BillDetailModel.congressGovBudget` is zero), and fills in Congress.gov's
+  timeline, cosponsors, committees and text as they arrive. Who acts next is
+  said only once every step is in. A visit cut short
   (the sponsor opened over the page) keeps what arrived, and the next one asks
   only for the rest. Both follow the Congress in session
-  (`FloorWeb.currentCongress`), the 120th from 2027-01-03.
+  (`FloorWeb.currentCongress`), the 120th from noon in Washington on 2027-01-03.
 - **OpenFEC** (via the site proxy) — campaign-finance totals and receipts.
 - **US Census Geocoder** — address and coordinate → congressional district.
   (Google's Civic Information Representatives endpoint shut down 2025-04-30.)
@@ -131,14 +134,16 @@ BallotWatch/
 
 ### Design system
 
-`Design/Theme.swift` and `Design/Typography.swift` are a direct port of
-`DESIGN.md`. Inter for everything readable (Inter Display 600 for headlines,
-no serif, no italic accents) and Geist Mono for anything numeric — both
-embedded as app resources rather than loaded from a CDN. Warm paper (`#FAFAF7`) and warm near-black (`#111110`) in
-dark mode; one accent (`#1D4ED8`) used sparingly. Party colors appear only as
-small text tags and thin indicator bars, never as card backgrounds.
+The app is the website's "Big Sky" design made native; see "iPhone App" in
+`DESIGN.md`. `Theme.swift` and `Typography.swift` are its tokens and type scale:
+if one changes there, change it here too. Hanken Grotesk is embedded in four fixed
+weights (`Resources/Fonts`), because UIKit takes the height of a line from the font
+file: the headline face sits on 1.0 em, the medium and semibold faces on 1.2 em.
+`sky.webp` is the site's `public/sky/capitol-phone.webp`.
 
-If a token changes in `DESIGN.md`, change it in `Theme.swift` too.
+`Sky.swift` has the two pages that stand on the sky, `SkyHero` and `SkyPage`.
+`SkyClock.swift` makes the clock white there: SwiftUI has no way to say so, so a
+clear window that takes no touches answers for it.
 
 ## Domain rules worth knowing
 
@@ -146,14 +151,21 @@ These are ported from the web services rather than reinvented, and are covered
 by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 - **A tally is shown only if it's plausible.** Yea + Nay must be greater than
-  zero and no larger than the chamber (435 / 100). Some ingested
-  `roll_call_stats` rows double-count party columns; those are suppressed. Where
-  the batch job lags, counts are recomputed from individual votes instead.
+  zero and no larger than the chamber (441 / 100: six delegates vote on
+  amendments with the 435 members of the House). Some ingested
+  `roll_call_stats` rows double-count party columns; those are suppressed. The
+  page of one vote counts the members' own votes. The stored row stands in when
+  it has more of them and still fits into the chamber beside those who were
+  present or absent.
 - **Results are the official ones.** `roll_calls.official_result` holds how each
   vote ended, in the words of the House Clerk and the Senate; the nightly import
   fills it. A Senate vote without it says only what its count proves, and a tie
   says "Tied". A House vote without it uses the real thresholds: two-thirds to
   suspend the rules or override a veto, otherwise a simple majority.
+- **Where a bill stands** comes from the codes the Library of Congress gives its
+  steps: 8000 the House passed it, 17000 the Senate did. A text named "Enrolled
+  Bill" means that both passed the same words. The texts of the steps say it in
+  too many ways, and "Rule H. Res. 988 passed House." is not about the bill.
 - **Placeholder bill titles are hidden.** Titles that merely repeat the bill
   number show as the number alone.
 - **Independence** counts only Yea/Nay votes where a party breakdown exists.
@@ -169,8 +181,8 @@ by unit tests in `BallotWatchTests/DomainTests.swift`:
 
 ## Tests
 
-73 unit tests over the domain logic and how the Bills tab and bill pages load,
-and 7 UI smoke tests that run against the live backend — the most likely
+246 unit tests over the domain logic and how the Bills tab and bill pages load,
+and 13 UI smoke tests that run against the live backend — the most likely
 failure in this app is a query shape drifting from the schema, and a mocked
 test would never catch that. UI tests assert on structure, not on specific
 names or counts, so they don't fail whenever Congress votes.

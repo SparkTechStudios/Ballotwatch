@@ -21,9 +21,13 @@ async function route(req) {
     .from('politicians')
     .select('*')
     .eq('id', bioguideId)
-    .single()
+    .maybeSingle()
 
-  if (error || !member) {
+  if (error) {
+    logUsage(auth.key, `/v1/members/${bioguideId}`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch member', 500, 'QUERY_ERROR')
+  }
+  if (!member) {
     logUsage(auth.key, `/v1/members/${bioguideId}`, 'GET', 404, Date.now() - start)
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')
   }
