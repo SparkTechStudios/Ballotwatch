@@ -80,13 +80,19 @@ export function toMarkdown(html) {
     .replace(/<br\s*\/?>/g, ' ')
     .replace(/<[^>]+>/g, ' ')))
   const out = []
-  const block = /<(h2|h3|h4|p|li|dt|dd|th|td)\b[^>]*>([\s\S]*?)<\/\1>/g
+  const block = /<(h2|h3|h4|pre|p|li|dt|dd|th|td)\b[^>]*>([\s\S]*?)<\/\1>/g
   // Blocks nest (a <li> holding <h3> and <p>); take the innermost ones.
-  const leaf = (tag, body) => !/<(h2|h3|h4|p|li|dt|dd)\b/.test(body)
+  const leaf = (tag, body) => !/<(h2|h3|h4|pre|p|li|dt|dd)\b/.test(body)
   let m
   while ((m = block.exec(html))) {
     const [whole, tag, body] = m
     if (!leaf(tag, body)) { block.lastIndex = m.index + whole.indexOf('>') + 1; continue }
+    if (tag === 'pre') {
+      // Something to copy, one <code> for each line: kept as it is.
+      const lines = [...body.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/g)].map(([, line]) => decode(line))
+      out.push('', '```', ...lines, '```')
+      continue
+    }
     const text = inline(body)
     if (!text) continue
     if (tag === 'h2') out.push('', `## ${text}`, '')

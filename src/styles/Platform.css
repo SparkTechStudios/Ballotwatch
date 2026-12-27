@@ -146,9 +146,12 @@
 /* ============ THE PAGES ============
    One column and one kind of title for every page (PageHead.jsx, --tool-h1 in
    App.css), so the title stands in the same place wherever the menu leads.
-   Member, bill and vote pages keep the sky as their cover (Sky.css). */
-.app .plain-head { padding: 0; color: var(--ink-2); text-align: left; }
-.app .plain-head :is(h1, .ip-title, .gov-ladder-title) {
+   Member, bill and vote pages keep the sky as their cover (Sky.css). The second
+   selector is the same head in the server's copy, for somebody with a session. */
+.app .plain-head,
+[data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) { padding: 0; color: var(--ink-2); text-align: left; }
+.app .plain-head :is(h1, .ip-title, .gov-ladder-title),
+[data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) :is(h1, .ip-title, .gov-ladder-title) {
   max-width: none;
   margin: 0 0 0 -.02em;
   color: var(--ink);
@@ -159,20 +162,24 @@
   text-align: left;
   text-wrap: balance;
 }
-.app .plain-head :is(p, .ip-lede, .gov-ladder-lede) { max-width: 44em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; text-align: left; text-wrap: pretty; }
+.app .plain-head :is(p, .ip-lede, .gov-ladder-lede),
+[data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) :is(p, .ip-lede, .gov-ladder-lede) { max-width: 44em; margin: 10px 0 0; color: inherit; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; text-align: left; text-wrap: pretty; }
 .app .plain-head :is(p, .ip-lede) + p { margin-top: 6px; }
 
 /* One column for every page: the same left edge, the same width. */
 .is-platform .main-content:not(:has(.sky, .info-page, .members-register, .bills-desk)) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: var(--tool-top) var(--gutter) 0; }
 .is-platform :is(.my-politician, .shutdown-tracker__container, .ai-congress, .ai-session-detail, .committee-page, .chamber-page, .dev-portal, .blog-page) { max-width: none; margin: 0; padding: 0; }
-.app.is-platform .main-content :is(.ip-inner, .twof-page-body, .gov-ladder-inner, .gov-wide) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: 40px var(--gutter) 0; }
+.app.is-platform .main-content :is(.ip-inner, .twof-page-body, .gov-ladder-inner, .gov-wide),
+[data-session] .is-server + .main-content :is(.ip-inner, .twof-page-body) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: 40px var(--gutter) 0; }
 .app.is-platform .main-content :is(.plain-head .ip-inner, .gov-ladder-inner) { padding-top: var(--tool-top); }
 .is-platform :is(.api-keys-page, .usage-page) { margin-left: 0; }
 
 /* The public pages centre their parts under the sky; here they hang from the
    title's edge, and a section is a step below the title. */
-.is-platform :is(.info-page, .dev-portal, .open-page) h2 { max-width: none; margin-left: 0; margin-right: 0; font-size: var(--tool-h2); line-height: 1.12; letter-spacing: -0.035em; text-align: left; }
-.is-platform .info-page:not(.ip-wide) .ip-inner > * { max-width: 720px; }
+.is-platform :is(.info-page, .dev-portal, .open-page) h2,
+[data-session] .is-server + .main-content .info-page h2 { max-width: none; margin-left: 0; margin-right: 0; font-size: var(--tool-h2); line-height: 1.12; letter-spacing: -0.035em; text-align: left; }
+.is-platform .info-page:not(.ip-wide) .ip-inner > *,
+[data-session] .is-server + .main-content .info-page .ip-inner > * { max-width: 720px; }
 .is-platform .info-page h2 { margin-bottom: 14px; }
 
 .is-platform .twof-col-title { font-size: var(--tool-h2); letter-spacing: -0.035em; }
@@ -243,13 +250,18 @@
 
 /* ============ THE SERVER'S COPY ============
    The server draws every page for a visitor. Somebody with a session on this
-   device (index.html) sees it where the platform will have it: beside an empty
-   menu, and without the website's own. A page that opens on white there waits
-   for React instead of showing the sky first. */
-[data-session] .app:has(> .is-server):not(:has(.landing)) > .is-server { visibility: hidden; }
-[data-session] .app:has(> .is-server) .main-content:has(.sky:not(.hero, .sky-plain, .sky-long)) { visibility: hidden; }
+   device sees it where the platform will have it, without the website's header:
+   beside an empty menu, and with a plain head instead of the sky. The page
+   itself is never hidden, and index.html takes the mark away when the app does
+   not come. */
+[data-session] .app:not(:has(.landing)) > .is-server { visibility: hidden; }
+[data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) { margin-top: 0; }
+[data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long)::before { content: none; }
+[data-session] .is-server + .main-content:has(.dev-portal) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: var(--tool-top) var(--gutter) 0; }
+[data-session] .is-server + .main-content .dev-portal { max-width: none; margin: 0; padding: 0; }
+[data-session] .is-server + .main-content .sky:not(.hero, .sky-plain, .sky-long) .ip-inner { max-width: calc(var(--maxw) + var(--gutter) * 2); margin: 0 auto; padding: var(--tool-top) var(--gutter) 0; }
 @media (min-width: 1100px) {
   [data-session] .app:has(> .is-server):not(:has(.landing)) { padding-left: var(--side-w); }
-  [data-session] .app:has(> .is-server):not(:has(.landing)) > .is-server { height: 0; overflow: hidden; }
+  [data-session] .app:not(:has(.landing)) > .is-server { height: 0; overflow: hidden; }
   [data-session] .app:has(> .is-server):not(:has(.landing))::before { content: ''; position: fixed; top: 0; bottom: 0; left: 0; width: var(--side-w); background: var(--surface-dim); }
 }

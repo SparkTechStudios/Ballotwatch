@@ -62,7 +62,7 @@ export const CONNECT = [
     steps: [
       'Open [Plugins](https://chatgpt.com/plugins) on the web, press the plus button and choose Add custom MCP server. Name it BallotWatch, paste the address under Connection and choose No authentication. Accept the notice and choose Create as a plugin.',
       'Install it. In a chat, type @ and pick BallotWatch.',
-      'OpenAI offers this in Business, Enterprise and Edu workspaces.',
+      'OpenAI offers this in Business, Enterprise and Edu workspaces. An admin or owner adds it there; in Enterprise and Edu they can let others do it too.',
     ],
     guide: 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt',
   },
@@ -84,12 +84,12 @@ export const CONNECT = [
 
 // The server's tools in plain words (api/mcp.js).
 export const LOOKS_UP = [
-  ['Who represents you', 'From a ZIP code or an address: two senators and a House member, or a delegate.'],
+  ['Who represents you', 'Two senators and a House member, or a delegate. A ZIP code can lie in several House districts; a street address finds the exact one.'],
   ['How they voted', 'On one bill, on a topic or lately, with the count and how each party split.'],
   ['A member’s record', 'The votes they cast and missed in this Congress, and the ten latest.'],
-  ['What a bill does', 'In plain English, written by AI from the bill’s text, and how far the bill has come.'],
+  ['What a bill does', 'How far it has come, and an explanation in plain English where there is one, written by AI from the bill’s text or its official summary.'],
   ['Bills on a topic', 'By words in the title, by number, by sponsor, or only those that reached a vote.'],
   ['What they wrote', 'The bills a member sponsored or cosponsored since January 2025.'],
-  ['Two members side by side', 'How often they vote the same way, and where they last split.'],
+  ['Two members side by side', 'How often two senators, or two House members, vote the same way, and where they last split.'],
   ['This week in the House', 'What is scheduled, and what was just voted on.'],
 ]

@@ -131,9 +131,10 @@ describe('Navigation', () => {
     expect(state.signOut).toHaveBeenCalledTimes(1)
   })
 
-  it('the landing page never shows signed-in state', () => {
+  it.each(['/', '/auth/reset', '/auth/callback?error=access_denied'])('the landing page and the sign-in pages never show signed-in state: %s', (path) => {
     state.user = { id: 'u1', email: 'a@b.c' }
-    const { container } = renderAt('/')
+    const { container } = renderAt(path)
+    expect(accountLinks(container)).toHaveLength(2)
     accountLinks(container).forEach((a) => expect(a.textContent).toBe('Sign in'))
     expect(container.textContent).not.toMatch(/Account|Sign out/)
   })
@@ -190,12 +191,17 @@ describe('the platform’s menu on a smaller window', () => {
     expect(getByTestId('where').inert).toBe(false)
   })
 
-  it('gives way to the account sheet', () => {
+  it('gives way to the account sheet, which keeps focus the same way', () => {
     const { getByRole, getByTestId } = renderAt('/bills')
     fireEvent.click(getByRole('button', { name: 'Open menu' }))
     fireEvent.click(getByRole('button', { name: /^Account/ }))
     expect(menu().className).not.toContain('is-open')
-    expect(getByTestId('where').inert).toBe(false)
     expect(getByRole('dialog').textContent).toContain('a@b.c')
+    expect(document.activeElement).toBe(getByRole('dialog'))
+    // The page, the bar and the tabs behind it.
+    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-bar, .platform-tabs')]) expect(el.inert).toBe(true)
+    fireEvent.click(getByRole('button', { name: 'Done' }))
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
+    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-bar, .platform-tabs')]) expect(el.inert).toBe(false)
   })
 })

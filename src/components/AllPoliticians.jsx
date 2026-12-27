@@ -245,6 +245,7 @@ function AllPoliticians() {
           {note ? <p className="pm-deck">{note}</p> : (
             <p className="pm-deck">Everyone in the <Term id="congressNumber">current Congress</Term>: {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show the seats each <Term id="party">party</Term> holds.</p>
           )}
+          <p className="pm-deck">Somebody who left? They are on the <Link to="/members">list of everyone with a recorded vote</Link>.</p>
         </div>
       </header>
 

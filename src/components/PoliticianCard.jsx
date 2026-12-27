@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { isFavorite, toggleFavorite } from '../services/userService'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import RecordLink from './RecordLink'
@@ -11,13 +12,14 @@ import { InfoDot } from './Term'
 
 function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) {
   const navigate = useNavigate()
+  const owner = useAuth().user?.id
   const [favorited, setFavorited] = useState(false)
 
   useEffect(() => {
     if (showFavorite && politician.bioguideId) {
-      setFavorited(isFavorite(politician.bioguideId))
+      setFavorited(isFavorite(politician.bioguideId, owner))
     }
-  }, [politician.bioguideId, showFavorite])
+  }, [politician.bioguideId, showFavorite, owner])
 
   const getPartyAbbr = (party) => {
     if (party === 'Democrat' || party === 'Democratic') return 'D'
@@ -48,7 +50,7 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
 
   const handleFavoriteClick = (e) => {
     e.stopPropagation()
-    const newStatus = toggleFavorite(politician)
+    const newStatus = toggleFavorite(politician, owner)
     setFavorited(newStatus)
     if (onFavoriteChange) {
       onFavoriteChange(newStatus)

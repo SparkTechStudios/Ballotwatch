@@ -4,19 +4,26 @@
     <meta charset="UTF-8" />
     <!-- Requests name this site, never the page: an address can carry a sign-in code -->
     <meta name="referrer" content="strict-origin" />
-    <!-- Before first paint: the saved theme, and whether a session is stored here. The
-         server draws every page for a visitor; with a session the page then keeps
-         room for the platform's menu instead of jumping (src/styles/Platform.css). -->
+    <!-- Before first paint: the saved theme, that the app is on its way (data-app), and
+         whether a session is stored here (data-session). The server draws every page for
+         a visitor. Its header keeps the links in view unless the app will take over
+         (src/styles/broadsheet.css), and with a session the page keeps room for the
+         platform's menu instead of jumping (src/styles/Platform.css). When the app does
+         not come, both marks go and the page is the website again. -->
     <script>
       (function () {
+        var root = document.documentElement;
+        root.setAttribute('data-app', '');
+        setTimeout(function () {
+          root.removeAttribute('data-app');
+          root.removeAttribute('data-session');
+        }, 4000);
         try {
           var t = localStorage.getItem('bw-theme');
-          if (t === 'dark' || t === 'light') {
-            document.documentElement.setAttribute('data-theme', t);
-          }
-          if (Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k); })) {
-            document.documentElement.setAttribute('data-session', '');
-          }
+          if (t === 'dark' || t === 'light') root.setAttribute('data-theme', t);
+          // As in src/utils/storedSession.js.
+          var key = Object.keys(localStorage).find(function (k) { return /^sb-.+-auth-token$/.test(k); });
+          if (JSON.parse(localStorage.getItem(key)).user.id) root.setAttribute('data-session', '');
         } catch (e) {}
       })();
     </script>

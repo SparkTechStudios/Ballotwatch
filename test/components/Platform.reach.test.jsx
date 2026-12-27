@@ -110,20 +110,30 @@ describe('what a signed-in reader sees', () => {
     expect(within(container.querySelector('#platform-menu')).getByRole('button', { name: /^Account/ })).toHaveTextContent('reader@example.com')
   })
 
-  it.each(['/', '/auth'])('%s stays the website, without signed-in state', (path) => {
+  it.each(['/', '/auth', '/auth/reset', '/auth/callback'])('%s stays the website, without signed-in state', (path) => {
     signIn()
     const { container } = open(path)
     expect(container.querySelector('.platform-nav')).toBeNull()
+    expect(container.textContent).not.toMatch(/Account|Sign out|reader@example\.com/)
+    expect(hrefs(container, 'footer.footer a')).toContain('/auth')
     expect(hrefs(container, 'nav.topnav > a')).toEqual(NAV_LINKS.map((link) => link.to))
   })
 
   it('has the menu from the first moment, while a stored session is still being read', () => {
     auth.loading = true
-    localStorage.setItem('sb-abc-auth-token', '{}')
-    expect(open('/all').container.querySelector('.platform-nav')).not.toBeNull()
+    localStorage.setItem('sb-abc-auth-token', JSON.stringify({ user: { id: 'u1', email: 'reader@example.com' } }))
+    const { container } = open('/all')
+    expect(container.querySelector('.platform-nav')).not.toBeNull()
+    // The session may be over, so nobody is named yet.
+    expect(container.textContent).not.toMatch(/Account|reader@example\.com/)
     cleanup()
-    localStorage.clear()
-    expect(open('/all').container.querySelector('.platform-nav')).toBeNull()
+    // Something left under that name is no session.
+    for (const left of ['{}', 'null', 'x', null]) {
+      localStorage.clear()
+      if (left) localStorage.setItem('sb-abc-auth-token', left)
+      expect(open('/all').container.querySelector('.platform-nav')).toBeNull()
+      cleanup()
+    }
   })
 
   it.each([['/politician/P000197', '/all'], ['/bill/119/hr/1', '/bills'], ['/vote/119/house/2/1', '/this-week'], ['/find-my-representative', '/my-representative'], ['/blog/a-story', '/blog'], ['/methodology/corrections', '/how-it-works']])(

@@ -20,7 +20,7 @@ export const STATIC_PAGES = {
     title: 'Ask Your AI About Congress: The BallotWatch MCP Server',
     description: 'Connect Claude, ChatGPT or another AI assistant to BallotWatch’s free MCP server and ask who represents you, how they voted and what a bill does. No account, no key.',
     h1: 'Ask Your AI About Congress',
-    lede: 'Connect Claude, ChatGPT or another assistant to our MCP server. It looks up members, votes and bills here, and each record comes with its official source. Free, with no account and no key.',
+    lede: 'Connect Claude, ChatGPT or another assistant to our MCP server. It looks up members, votes and bills here, and each record comes with its official source. Free, with no account and no key. The server’s address is https://www.ballotwatch.io/mcp',
     changefreq: 'monthly',
     priority: 0.9,
   },

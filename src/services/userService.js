@@ -1,14 +1,19 @@
 // User service for managing user data (location, favorites)
 // Uses localStorage for now, can be upgraded to Supabase
+//
+// Several people can use one browser, so everything here belongs to an account:
+// `owner` is its id. Without one it belongs to the visitors of this browser, and
+// no account ever sees it.
 
 import { keptKey } from '../config/cta'
+import { storedUserId } from '../utils/storedSession'
 
-const USER_DATA_KEY = 'userData'
+const keyOf = (owner) => `userData:${owner || 'visitor'}`
 
 // Get all user data
-export const getUserData = () => {
+export const getUserData = (owner) => {
   try {
-    const data = localStorage.getItem(USER_DATA_KEY)
+    const data = localStorage.getItem(keyOf(owner))
     return data ? JSON.parse(data) : {}
   } catch {
     return {}
@@ -16,16 +21,31 @@ export const getUserData = () => {
 }
 
 // Save user data
-const saveUserData = (data) => {
-  try { localStorage.setItem(USER_DATA_KEY, JSON.stringify(data)) } catch { /* storage unavailable */ }
+const saveUserData = (data, owner) => {
+  try { localStorage.setItem(keyOf(owner), JSON.stringify(data)) } catch { /* storage unavailable */ }
+}
+
+// Until December 27, 2026 there was one `userData` for everybody who used this
+// browser. It goes to the account that is signed in here when the new version
+// starts, because the old one showed it to that account on every visit. With
+// nobody signed in nobody can say whose it is: it is put aside and never shown.
+// Call once, before anything can sign somebody in.
+export const giveOldDataAnOwner = () => {
+  try {
+    const old = JSON.parse(localStorage.getItem('userData'))
+    if (!old) return
+    const owner = storedUserId() || 'unclaimed'
+    localStorage.setItem(keyOf(owner), JSON.stringify({ ...getUserData(owner), ...old }))
+    localStorage.removeItem('userData')
+  } catch { /* storage unavailable, or nothing readable in it */ }
 }
 
 // Save user address. The newest one wins, so nothing older may still be waiting.
-export const saveUserAddress = (address) => {
+export const saveUserAddress = (address, owner) => {
   dropHeldAddress()
-  const data = getUserData()
+  const data = getUserData(owner)
   data.address = address
-  saveUserData(data)
+  saveUserData(data, owner)
   return address
 }
 
@@ -45,31 +65,31 @@ function dropHeldAddress() {
 // Call only where a sign-in was just completed here (Auth, AuthCallback), never
 // because a session exists: another tab's sign-in reaches this one too. Saves the
 // address if this sign-in carries its key, and throws it away if it does not.
-export const claimHeldAddress = (nextPath) => {
+export const claimHeldAddress = (nextPath, owner) => {
   try {
     const held = JSON.parse(localStorage.getItem(PENDING_ADDRESS_KEY))
     dropHeldAddress()
-    if (held?.key && held.key === keptKey(nextPath) && held.address && held.expires > Date.now()) saveUserAddress(held.address)
+    if (held?.key && held.key === keptKey(nextPath) && held.address && held.expires > Date.now()) saveUserAddress(held.address, owner)
   } catch { /* nothing usable was waiting */ }
 }
 
 // Get user address
-export const getUserAddress = () => {
-  const data = getUserData()
+export const getUserAddress = (owner) => {
+  const data = getUserData(owner)
   return data.address || null
 }
 
 // Clear user address
-export const clearUserAddress = () => {
+export const clearUserAddress = (owner) => {
   dropHeldAddress()
-  const data = getUserData()
+  const data = getUserData(owner)
   delete data.address
-  saveUserData(data)
+  saveUserData(data, owner)
 }
 
 // Add politician to favorites
-export const addFavorite = (politician) => {
-  const data = getUserData()
+export const addFavorite = (politician, owner) => {
+  const data = getUserData(owner)
   if (!data.favorites) {
     data.favorites = []
   }
@@ -84,42 +104,42 @@ export const addFavorite = (politician) => {
       chamber: politician.chamber,
       addedAt: new Date().toISOString()
     })
-    saveUserData(data)
+    saveUserData(data, owner)
     console.log('[UserService] Added favorite:', politician.name)
   }
   return data.favorites
 }
 
 // Remove politician from favorites
-export const removeFavorite = (bioguideId) => {
-  const data = getUserData()
+export const removeFavorite = (bioguideId, owner) => {
+  const data = getUserData(owner)
   if (data.favorites) {
     data.favorites = data.favorites.filter(f => f.bioguideId !== bioguideId)
-    saveUserData(data)
+    saveUserData(data, owner)
     console.log('[UserService] Removed favorite:', bioguideId)
   }
   return data.favorites || []
 }
 
 // Get all favorites
-export const getFavorites = () => {
-  const data = getUserData()
+export const getFavorites = (owner) => {
+  const data = getUserData(owner)
   return data.favorites || []
 }
 
 // Check if politician is favorited
-export const isFavorite = (bioguideId) => {
-  const favorites = getFavorites()
+export const isFavorite = (bioguideId, owner) => {
+  const favorites = getFavorites(owner)
   return favorites.some(f => f.bioguideId === bioguideId)
 }
 
 // Toggle favorite status
-export const toggleFavorite = (politician) => {
-  if (isFavorite(politician.bioguideId)) {
-    removeFavorite(politician.bioguideId)
+export const toggleFavorite = (politician, owner) => {
+  if (isFavorite(politician.bioguideId, owner)) {
+    removeFavorite(politician.bioguideId, owner)
     return false
   } else {
-    addFavorite(politician)
+    addFavorite(politician, owner)
     return true
   }
 }

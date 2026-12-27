@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { AuthProvider } from './context/AuthContext'
 import App from './App.jsx'
+import { giveOldDataAnOwner } from './services/userService'
 import './styles/App.css'
 import './styles/broadsheet.css'
 import './styles/Sky.css'
@@ -15,6 +16,8 @@ import './styles/Sky.css'
 document.head
   .querySelectorAll('link[rel="canonical"]:not([data-rh]), meta[property^="og:"]:not([data-rh]), meta[name^="twitter:"]:not([data-rh]), meta[name="description"]:not([data-rh])')
   .forEach((el) => el.remove())
+
+giveOldDataAnOwner()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

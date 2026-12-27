@@ -82,7 +82,7 @@ export default function AskYourAiPage() {
       <section>
         <div className="ip-inner">
           <h2>What It Sends</h2>
-          <p className="ask-intro">Your assistant sends us what it looks up: a ZIP code or an address, a name, a bill number. We log short inputs like a ZIP code. The street address it gives to find your representatives is not logged. More in the <Link to="/privacy">privacy notice</Link>.</p>
+          <p className="ask-intro">Your assistant sends us what it looks up: a ZIP code or an address, a name, a bill number. We log short inputs like a ZIP code. The street address it gives to find your representatives is not logged. Keep an address out of any other question: we try to remove house numbers from searches, but one can stay in the log. More in the <Link to="/privacy">privacy notice</Link>.</p>
         </div>
       </section>
     </div>

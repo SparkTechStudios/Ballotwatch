@@ -1,24 +1,18 @@
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-
-// supabase-js keeps the session under `sb-<project>-auth-token`.
-function sessionIsStored() {
-  try {
-    return Object.keys(window.localStorage).some((key) => /^sb-.+-auth-token$/.test(key))
-  } catch {
-    return false
-  }
-}
+import { storedUserId } from './storedSession'
 
 /**
  * True where the reader is on the platform: signed in, on any page but the
- * landing page (which never shows signed-in state) and the sign-in pages. The
- * session takes a moment to read, so a stored one counts until it is known;
- * otherwise every page would open with the landing page's menu and jump.
+ * landing page and the sign-in pages, which never show signed-in state. Outside
+ * the platform nothing of an account is shown, so this is the one question to
+ * ask about it. The session takes a moment to read. A stored one counts until
+ * then, so that a page does not open with the website's menu and jump; whose it
+ * is (`user`) is only said once it is known.
  */
 export function usePlatform() {
   const { user, loading } = useAuth()
   const { pathname } = useLocation()
   if (pathname === '/' || /^\/auth(?:\/|$)/i.test(pathname)) return false
-  return user ? true : Boolean(loading) && sessionIsStored()
+  return user ? true : Boolean(loading && storedUserId())
 }

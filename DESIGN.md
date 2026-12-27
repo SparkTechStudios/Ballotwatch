@@ -29,7 +29,7 @@ Spencer's global rules (`~/.claude/skills/spencer-web-style`, `spencer-app-style
 - **Buttons** are pills, words only, one system in `src/styles/App.css`: `.btn-primary` (blue; white on the sky), `.btn-outline`, `.btn-text`, `.btn-sm`, `.btn-toggle`, `.btn-icon`. A button inside a field fills its end (`ZipField.jsx`).
 - **One primary action, one wording:** "Find my reps" (`src/config/cta.js`) in the nav, the hero and the closing band.
 - **Nav, for a visitor.** 68px, sticky, clear over the sky at the top of a page, white with a soft blur after the first scroll. Five plain links (Members, How it works, The government, Ask your AI, For developers), Sign in, Find my reps. Under 1100px a full-screen white sheet. On the landing page it is the same for everybody.
-- **Closing band.** "Who Speaks For You?" ("How Did Yours Vote?" on a vote page) over the dome. On every public page except legal and sign-in, for a visitor. The platform has My reps first in its menu instead.
+- **Closing band.** "Who Speaks For You?" ("How Did Yours Vote?" on a vote page) over the dome. On every public page except legal and sign-in, for a visitor. The platform has My reps first in its menu instead; only somebody in the lookup study keeps the band.
 - **Footer.** Five columns, Legal on its own, every page of the site in them, then the Capitol mark, the studio's whole gold mark (`~/sparktech/public/logo.svg`, 34px, lifted in the dark as on the studio's own site) and the small print. The columns go by the footer's own width; when five do not fit, Explore takes a row. No button and no tagline.
 - **Long lists** show the first 24 and one "Show all" button. The server-rendered page always carries everybody.
 - **Space separates, never lines.** The one exception is a hairline between the rows of a dense data table.
@@ -38,7 +38,7 @@ Spencer's global rules (`~/.claude/skills/spencer-web-style`, `spencer-app-style
   - **Every page starts at the same edge** with one size of title (`--tool-h1`, sections `--tool-h2`, `PageHead.jsx`), on white and left-aligned, under a top space of `--tool-top`. Text keeps its reading width. `--page-w` is the width beside the menu; use it instead of `100vw`.
   - **Covers.** A member, a vote, a bill and an article keep the sky.
   - **My reps opens with the people.** The address is one line with "Change address"; without an address the form is the page.
-  - **No jump.** The server draws every page for a visitor. `data-session` on `<html>` (set in `index.html`) keeps the menu's place free until React is there.
+  - **No jump.** The server draws every page for a visitor. `data-session` on `<html>` (set in `index.html`) keeps the menu's place free until React is there and gives the head its plain look. The text is never hidden, and if the app does not come within four seconds the website's header is back. Without the app the header's links stand in rows under the brand below 1100px.
 - **Light by default.** Dark is a choice in the account sheet, saved in `bw-theme`. The sky is the same in both.
 - **Motion.** One explanation per idea, once, never looping; 150 to 250ms for everything else. `prefers-reduced-motion` shows the finished state.
 - **Copy.** Fewest words, everyday words. No em dashes, arrows, emoji or exclamation marks. A printed number carries its source. Facts, legal limits and privacy claims are never changed to fit a line. AI-written text says so.

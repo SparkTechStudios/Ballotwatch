@@ -11,7 +11,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-export const PRIVACY_UPDATED = 'December 25, 2026'
+export const PRIVACY_UPDATED = 'December 27, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -234,7 +234,7 @@ export function PrivacyText({ H = 'h2' }) {
             at any time by clearing this site’s data. The site’s local storage holds:
           </p>
           <ul className="ip-bullets" data-testid="storage-keys">
-            <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
+            <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites. Each account that signs in here has its own (<code>userData:</code> and the account’s number), and visitors have theirs.</li>
             <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone signs in another way or saves another address first, and ignored after 30 minutes.</li>
             <li>
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was

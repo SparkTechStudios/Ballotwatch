@@ -258,6 +258,9 @@ button, input, select, textarea, optgroup {
   padding: 3rem 2rem;
 }
 
+/* A new page takes the focus with it (useArrival.js); the page itself needs no ring. */
+.main-content:focus { outline: none; }
+
 /* Broadsheet pages manage their own full-bleed layout. */
 .main-content:has(.landing),
 .main-content:has(.members-register),

@@ -14,6 +14,7 @@ import {
   candidateFor,
 } from '../utils/tellYourRepDraft'
 import { getUserAddress, saveUserAddress } from '../services/userService'
+import { useAuth } from '../context/AuthContext'
 import { findMembersForAddress, getMemberContact } from '../services/myMembers'
 import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
@@ -55,6 +56,8 @@ function nonEmpty(obj) {
 
 /** `offered`: false when nobody can write to this member. A letter that is open already stays. */
 export default function TellYourRep({ context, members, offered = true }) {
+  const { user, loading: signingIn } = useAuth()
+  const owner = user?.id
   const uid = useId()
   const panelId = `${uid}-panel`
   const headingId = `${uid}-heading`
@@ -90,6 +93,7 @@ export default function TellYourRep({ context, members, offered = true }) {
   const tracked = useRef(new Set())
   const unseen = useRef(null)
   const requested = useRef(new Set())
+  const writer = useRef(null) // the first account that had this letter open
 
   useEffect(() => {
     mounted.current = true
@@ -132,6 +136,10 @@ export default function TellYourRep({ context, members, offered = true }) {
     else unseen.current = count
   }
 
+  useEffect(() => {
+    if (open) writer.current ??= owner
+  }, [open, owner])
+
   // Page-provided members: select the first (or the one in the voting chamber).
   useEffect(() => {
     if (!pageMembers) return
@@ -162,7 +170,7 @@ export default function TellYourRep({ context, members, offered = true }) {
       setShowLocationForm(false)
       setStatus(`Found ${sorted.length} member${sorted.length === 1 ? '' : 's'} of Congress for your location.`)
       if (save) {
-        saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' })
+        saveUserAddress({ street: address.street || '', city: address.city || '', state: result.state, zip: address.zip || '' }, owner)
       }
       whenSeen(() => countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state))))
     } catch {
@@ -177,8 +185,8 @@ export default function TellYourRep({ context, members, offered = true }) {
   // Resolve the person's own members from the saved address the first time
   // the panel opens; ask for a ZIP when nothing is saved.
   useEffect(() => {
-    if (!open || pageMembers || lookup.status !== 'idle') return
-    const saved = getUserAddress()
+    if (!open || signingIn || pageMembers || lookup.status !== 'idle') return
+    const saved = getUserAddress(owner)
     if (saved && (saved.state || saved.zip)) {
       setZip(saved.zip || '')
       setStreet(saved.street || '')
@@ -188,7 +196,7 @@ export default function TellYourRep({ context, members, offered = true }) {
       setShowLocationForm(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, pageMembers, lookup.status])
+  }, [open, signingIn, pageMembers, lookup.status])
 
   // Fetch the office's website and phone for the selected member if the
   // caller didn't supply them. A read from Congress.gov; nothing is sent.
@@ -238,6 +246,24 @@ export default function TellYourRep({ context, members, offered = true }) {
       return
     }
     resolve({ zip: z, street: street.trim(), city: '', state: '' }, { save: true })
+  }
+
+  // A letter stays open whatever happens to the session. Closed and opened again
+  // by somebody else it starts anew, without the last account's place and words.
+  const toggle = () => {
+    if (!open) {
+      if (writer.current && writer.current !== owner) {
+        setLookup({ status: 'idle' })
+        setFound([])
+        setZip('')
+        setStreet('')
+        setShowLocationForm(false)
+        setText(pageMembers ? scaffold : '')
+        if (!pageMembers) setSelectedId(null)
+        writer.current = null
+      }
+    }
+    setOpen(!open)
   }
 
   const handleCopy = async () => {
@@ -485,7 +511,7 @@ export default function TellYourRep({ context, members, offered = true }) {
         className="tyr-toggle btn-outline"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
       >
         {toggleLabel}
       </button>

@@ -1,5 +1,16 @@
 import { useEffect } from 'react'
 
+/** Takes everything around `el`, up to <body>, out of reach. Gives back how to undo it. */
+export function quietAround(el) {
+  // Up to <body>, because glossary bubbles live there.
+  const behind = []
+  for (let at = el; at !== document.body; at = at.parentElement) {
+    behind.push(...[...at.parentElement.children].filter((other) => other !== at && !other.inert))
+  }
+  behind.forEach((other) => { other.inert = true })
+  return () => behind.forEach((other) => { other.inert = false })
+}
+
 /**
  * A menu that covers the page. While it is open the page behind it neither
  * scrolls nor takes focus, and Escape closes it and gives focus back to the
@@ -10,12 +21,7 @@ export function useNavSheet(open, setOpen, { button, root, first, wide }) {
   useEffect(() => {
     if (!open) return undefined
     const shell = button.current.closest(root)
-    // Everything outside the menu, up to <body>: glossary bubbles live there.
-    const behind = []
-    for (let el = shell; el !== document.body; el = el.parentElement) {
-      behind.push(...[...el.parentElement.children].filter((other) => other !== el && !other.inert))
-    }
-    behind.forEach((el) => { el.inert = true })
+    const wake = quietAround(shell)
     shell.querySelector(first).focus()
     const query = window.matchMedia?.(wide)
     const close = () => setOpen(false)
@@ -31,7 +37,7 @@ export function useNavSheet(open, setOpen, { button, root, first, wide }) {
     return () => {
       document.removeEventListener('keydown', onKey)
       query?.removeEventListener('change', close)
-      behind.forEach((el) => { el.inert = false })
+      wake()
       document.body.classList.remove('nav-sheet-open')
     }
   }, [open, setOpen, button, root, first, wide])

@@ -1,5 +1,4 @@
-import { Link, useLocation } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand'
 import { SHOW_BILL_ALERTS } from '../config/features'
 import { usePlatform } from '../utils/usePlatform'
@@ -83,11 +82,7 @@ function FooterLink({ link, platform }) {
 }
 
 function Footer() {
-  const { user } = useAuth()
-  const { pathname } = useLocation()
   const platform = usePlatform()
-  // As in the masthead: the landing page never shows signed-in state.
-  const signedIn = platform || (Boolean(user) && pathname !== '/')
   return (
     <div className="bw bw-footer">
       <footer className="footer">
@@ -97,7 +92,7 @@ function Footer() {
               <nav className={col.wide ? 'footer-col is-wide' : 'footer-col'} key={col.title} aria-label={col.title}>
                 <h4>{col.title}</h4>
                 <ul>
-                  {col.links.filter((link) => link && !(signedIn && link.to === '/auth')).map((link) => (
+                  {col.links.filter((link) => link && !(platform && link.to === '/auth')).map((link) => (
                     <li key={link.label}><FooterLink link={link} platform={platform} /></li>
                   ))}
                 </ul>

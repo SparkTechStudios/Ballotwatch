@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import AccountSheet from './AccountSheet'
 import PlatformNav from './PlatformNav'
 import { useAuth } from '../context/AuthContext'
 import { BRAND } from '../config/brand'
@@ -8,7 +7,6 @@ import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { CTA_LABEL, lookupHref } from '../config/cta'
 import { useNavSheet } from '../utils/useNavSheet'
 import { usePlatform } from '../utils/usePlatform'
-import { useSignOut } from '../utils/useSignOut'
 import '../styles/Navigation.css'
 
 // The website's own links, for a visitor without an account. Signed-in readers
@@ -51,22 +49,16 @@ function ctaHref(location) {
 function Masthead() {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [accountOpen, setAccountOpen] = useState(false)
   const { user } = useAuth()
-  const signOut = useSignOut()
   const burgerRef = useRef(null)
   // Clear over the sky at the top of a page, white once the reader moves
   // (broadsheet.css); on a page without a sky header it changes nothing.
   const [scrolled, setScrolled] = useState(false)
 
-  // The landing page is marketing: it never shows signed-in state.
-  const signedIn = Boolean(user) && location.pathname !== '/'
-
-  // Any move closes them: another page, the same link again, or Back to
+  // Any move closes it: another page, the same link again, or Back to
   // another spot on this page.
   useEffect(() => {
     setMenuOpen(false)
-    setAccountOpen(false)
   }, [location])
 
   useEffect(() => {
@@ -80,16 +72,11 @@ function Masthead() {
 
   const cta = { to: ctaHref(location), label: CTA_LABEL }
 
-  const openAccount = () => {
-    setMenuOpen(false)
-    setAccountOpen(true)
-  }
-
-  const accountLink = (className) => (signedIn ? (
-    <button type="button" className={className} onClick={openAccount} aria-haspopup="dialog">Account</button>
-  ) : (
+  // Also for a signed-in reader, on the landing page and while signing in: the
+  // website never shows an account (src/utils/usePlatform.js).
+  const signInLink = (className) => (
     <Link to={user ? DEFAULT_SIGNED_IN_PATH : signInHref(location)} className={className} rel="nofollow">Sign in</Link>
-  ))
+  )
 
   return (
     <div className={`bw bw-masthead ${scrolled ? 'is-scrolled' : ''}`}>
@@ -111,13 +98,13 @@ function Masthead() {
               </NavLink>
             ))}
             <div className="topnav-foot">
-              {accountLink('topnav-account-mobile')}
+              {signInLink('topnav-account-mobile')}
               <Link className="btn-primary topnav-cta-mobile" to={cta.to}>{cta.label}</Link>
             </div>
           </nav>
 
           <div className="topbar-right">
-            {accountLink('nav-account')}
+            {signInLink('nav-account')}
             <Link className="btn-primary btn-sm nav-cta" to={cta.to}>{cta.label}</Link>
             <button
               ref={burgerRef}
@@ -136,9 +123,6 @@ function Masthead() {
           </div>
         </div>
       </div>
-      {accountOpen && signedIn && (
-        <AccountSheet email={user?.email} onClose={() => setAccountOpen(false)} onSignOut={signOut} />
-      )}
     </div>
   )
 }

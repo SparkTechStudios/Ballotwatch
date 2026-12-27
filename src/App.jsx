@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Navigation from './components/Navigation'
 import IncomingCongress, { IncomingProfile } from './components/IncomingCongress'
@@ -52,6 +53,8 @@ import MemberRecord from './components/MemberRecord'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from './config/features'
 import { GUEST_LOOKUP_PATH } from './config/access'
 import { usePlatform } from './utils/usePlatform'
+import { useArrival } from './utils/useArrival'
+import { hasLookupPilot } from './services/lookupPilot'
 
 // Feature flag gates the /committee/:code route registration.
 // When false, requests fall through to the catch-all redirect to "/" — no
@@ -66,6 +69,8 @@ function App() {
   const location = useLocation()
   const isLanding = location.pathname === '/'
   const platform = usePlatform()
+  const page = useRef(null)
+  useArrival(page)
 
   return (
     <div className={platform ? 'app is-platform' : 'app'}>
@@ -73,7 +78,7 @@ function App() {
           broadsheet masthead itself now renders on every page. */}
       {!isLanding && <ShutdownBanner />}
       <Navigation />
-      <main className="main-content">
+      <main className="main-content" ref={page} tabIndex={-1}>
         <AccessGate>
         <Routes>
           {/* Public routes */}
@@ -162,8 +167,9 @@ function App() {
         </Routes>
         </AccessGate>
       </main>
-      {/* The band asks a visitor to look up their members; the platform has them in its menu. */}
-      {!platform && <ClosingCta />}
+      {/* The band asks a visitor to look up their members; the platform has them in its menu.
+          Somebody in the lookup study keeps it: their first lookup may start here. */}
+      {(!platform || hasLookupPilot()) && <ClosingCta />}
       <Footer />
       <Measurement />
     </div>

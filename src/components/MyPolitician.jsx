@@ -3,6 +3,7 @@ import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
+import { useAuth } from '../context/AuthContext'
 import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
@@ -22,8 +23,14 @@ import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import '../styles/MyPolitician.css'
 import Term from './Term'
 
-function MyPolitician() {
-  const savedAddress = getUserAddress()
+// Another account starts from nothing: no address and no people of the last one.
+export default function MyPolitician() {
+  const owner = useAuth().user?.id
+  return <MyReps key={owner} owner={owner} />
+}
+
+function MyReps({ owner }) {
+  const savedAddress = getUserAddress(owner)
 
   const [formData, setFormData] = useState({
     street: savedAddress?.street || '',
@@ -47,8 +54,8 @@ function MyPolitician() {
   const lookedUpIn = useRef(congress)
 
   useEffect(() => {
-    setFavorites(getFavorites())
-  }, [])
+    setFavorites(getFavorites(owner))
+  }, [owner])
 
   useEffect(() => {
     if (!favorites.length) return undefined
@@ -75,7 +82,7 @@ function MyPolitician() {
   }, [])
 
   const refreshFavorites = () => {
-    setFavorites(getFavorites())
+    setFavorites(getFavorites(owner))
   }
 
   const handleChange = (e) => {
@@ -104,7 +111,7 @@ function MyPolitician() {
     try {
       // Opening the page only reads the saved address: writing it back could
       // undo a newer one that another tab is saving.
-      if (!addressData) saveUserAddress(data)
+      if (!addressData) saveUserAddress(data, owner)
       const stateAbbr = data.state
 
       const districtInfo = await getCongressionalDistrict(
@@ -198,7 +205,7 @@ function MyPolitician() {
     lookup.current += 1
     setLoadingHouse(false)
     setLoadingSenators(false)
-    clearUserAddress()
+    clearUserAddress(owner)
     setFormData({ street: '', city: '', state: '', zip: '' })
     setPlace(null)
     setHouseRep(null)
@@ -320,5 +327,3 @@ function MyPolitician() {
     </div>
   )
 }
-
-export default MyPolitician

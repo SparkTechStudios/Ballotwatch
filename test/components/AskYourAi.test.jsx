@@ -22,6 +22,8 @@ import Landing from '../../src/components/Landing'
 import { ASKED_ON, CONNECT, EXAMPLES, HOME_EXAMPLE, LOOKS_UP, MCP_URL } from '../../src/data/askYourAi'
 import { HOME_FEATURES } from '../../src/data/homeSeo'
 import { TOOLS } from '../../api/mcp.js'
+import { homeMarkdown, renderHomeBody, renderStaticPage, staticMarkdown } from '../../api/_lib/renderHome.js'
+import { STATIC_PAGES } from '../../api/_lib/staticPages.js'
 
 const show = (page) => render(<HelmetProvider><MemoryRouter>{page}</MemoryRouter></HelmetProvider>)
 const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8')
@@ -123,5 +125,36 @@ describe('the example on the landing page', () => {
     cleanup()
     delete window.IntersectionObserver
     expect(chat(show(<AskExchange example={HOME_EXAMPLE} play />).container)).not.toContain('is-waiting')
+  })
+})
+
+describe('what readers without JavaScript and agents get', () => {
+  const page = { path: '/ask-your-ai', page: STATIC_PAGES['/ask-your-ai'] }
+  const commands = CONNECT.flatMap((way) => way.code || [])
+
+  it('has the address and every command, in HTML and in Markdown', () => {
+    const html = renderStaticPage(read('index.html'), page)
+    const markdown = staticMarkdown(page).split('\n')
+    expect(commands).toEqual([`claude mcp add --transport http ballotwatch ${MCP_URL}`, `codex mcp add ballotwatch --url ${MCP_URL}`, MCP_URL])
+    for (const line of commands) {
+      expect(html).toContain(`<code>${line}</code>`)
+      // A line of its own, so that nothing sticks to it when it is copied.
+      expect(markdown).toContain(line)
+    }
+    // The steps say "the address" and "the address above".
+    const first = (text) => text.indexOf(MCP_URL)
+    expect(first(html.slice(html.indexOf('<main')))).toBeLessThan(html.slice(html.indexOf('<main')).indexOf('Paste the address'))
+    expect(first(staticMarkdown(page))).toBeLessThan(staticMarkdown(page).indexOf('Paste the address'))
+  })
+
+  it('has the landing’s example with its day and its sources', () => {
+    const html = renderHomeBody({})
+    expect(html).toContain(HOME_EXAMPLE.question)
+    const [, vote] = /\[BallotWatch\]\((.+?)\)/.exec(HOME_EXAMPLE.answer)
+    expect(html).toContain(`<a href="${vote}">BallotWatch</a>`)
+    expect(html).toContain('<strong>Jon Ossoff</strong>')
+    expect(html).toContain(`Claude’s answer on ${ASKED_ON}, word for word`)
+    expect(html).not.toMatch(/\*\*|\]\(/)
+    expect(homeMarkdown({})).toContain(HOME_EXAMPLE.answer)
   })
 })

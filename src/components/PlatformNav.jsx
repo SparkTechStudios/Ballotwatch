@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import AccountSheet from './AccountSheet'
 import { useAuth } from '../context/AuthContext'
@@ -53,6 +53,7 @@ export default function PlatformNav() {
   const [open, setOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const button = useRef(null)
+  const closeAccount = useCallback(() => setAccountOpen(false), [])
 
   // Any move closes them, also to another spot on the same page.
   useEffect(() => {
@@ -97,10 +98,13 @@ export default function PlatformNav() {
             </div>
           ))}
         </nav>
-        <button type="button" className="platform-account" aria-haspopup="dialog" onClick={() => { setOpen(false); setAccountOpen(true) }}>
-          Account
-          {user?.email && <small>{user.email}</small>}
-        </button>
+        {/* A stored session may be over. Its place is kept, and Account comes with the reader. */}
+        {user ? (
+          <button type="button" className="platform-account" aria-haspopup="dialog" onClick={() => { setOpen(false); setAccountOpen(true) }}>
+            Account
+            {user.email && <small>{user.email}</small>}
+          </button>
+        ) : <span className="platform-account" aria-hidden="true">&nbsp;<small>&nbsp;</small></span>}
       </div>
 
       {!open && (
@@ -109,7 +113,7 @@ export default function PlatformNav() {
         </nav>
       )}
 
-      {accountOpen && <AccountSheet email={user?.email} onClose={() => setAccountOpen(false)} onSignOut={signOut} />}
+      {accountOpen && user && <AccountSheet email={user.email} onClose={closeAccount} onSignOut={signOut} opener={button} />}
     </div>
   )
 }

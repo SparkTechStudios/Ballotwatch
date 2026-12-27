@@ -140,7 +140,7 @@ export default function GuestRepresentativeLookup() {
   }
 
   function saveAddress() {
-    if (user) saveUserAddress(result.address)
+    if (user) saveUserAddress(result.address, user.id)
     else holdAddress(result.address, addressKey)
   }
 
