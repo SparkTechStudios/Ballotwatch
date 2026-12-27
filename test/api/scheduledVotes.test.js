@@ -193,6 +193,13 @@ describe('what happened to a bill without a counted vote', () => {
     expect(congress).toHaveBeenCalledTimes(4)
   })
 
+  it('says the official result of a counted vote whose count is missing', async () => {
+    congress.mockImplementation(saved)
+    db.responses.roll_call_stats = { data: [] }
+    const md = thisWeekMarkdown(page(await load('2026-12-21', ['119-s-2440'])))
+    expect(md).toContain('A bill (Voted on Dec 21, [House roll call 381](https://www.ballotwatch.io/vote/119/house/2/381), Failed, December 21, ')
+  })
+
   it('does not wait for a slow answer longer than it may', async () => {
     congress.mockImplementation(() => new Promise(() => {}))
     expect(stepsOf(await load('2026-12-21', ['119-s-71'], 5))).toEqual([null])
@@ -206,6 +213,14 @@ describe('what happened to a bill without a counted vote', () => {
     ['2026-12-14', [['2026-12-16', 'On agreeing to the resolution Failed by recorded vote: 5 - 6 (Roll no. 1).']], ['Failed, December 16']],
     ['2026-12-14', [['2026-12-16', 'Pursuant to a rule, the bill is considered passed House.', '8000']], ['Passed, December 16']],
     ['2026-12-14', [['2026-12-16', 'On ordering the previous question Agreed to by voice vote.'], ['2026-12-16', 'On motion to recommit Failed by voice vote.'], ['2026-12-16', 'On agreeing to the Smith amendment (A001) Agreed to by voice vote.']], ['No recorded vote yet']],
+    // Any other motion can name the vote on the bill, and can start or end like it.
+    ['2026-12-21', [['2026-12-21', 'On ordering the previous question on the motion to agree to the Senate amendment Agreed to by the Yeas and Nays: 213 - 210 (Roll no. 380).']], ['No recorded vote yet']],
+    ['2026-12-21', [['2026-12-21', 'On motion to table the motion to reconsider the vote on passage Agreed to by voice vote.'], ['2026-12-21', 'On motion to postpone the motion to suspend the rules and pass the bill Agreed to without objection.']], ['No recorded vote yet']],
+    ['2026-12-21', [['2026-12-21', 'On agreeing to the resolution Not agreed to by voice vote.', '9000']], ['Failed by voice vote, December 21']],
+    ['2026-12-21', [['2026-12-21', 'On agreeing to the resolution Not agreed to by Voice Vote.']], ['Failed by voice vote, December 21']],
+    ['2026-12-21', [['2026-12-21', 'On motion to suspend the rules and pass the bill, as passed by the Senate, Failed by voice vote.']], ['Failed by voice vote, December 21']],
+    ['2026-12-14', [['2026-12-16', 'Resolving differences -- House actions: On motion that the House suspend the rules and agree to the Senate amendment Failed.', '19500']], ['Failed, December 16']],
+    ['2026-12-21', [['2026-12-21', 'Passed House: On motion to suspend the rules and pass the bill Agreed to by voice vote. (text: CR H8142)', '8000']], ['Passed by voice vote, December 21']],
   ])('says only what the steps since %s prove', (monday, steps, lines) => {
     expect(howFar(null, provenSteps(steps.map(([actionDate, text, actionCode]) => ({ actionDate, text, actionCode })), monday)).map((l) => l.text)).toEqual(lines)
   })

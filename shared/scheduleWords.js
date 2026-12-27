@@ -22,11 +22,12 @@ const SAY = {
 /**
  * How far a bill got, as lines of { step, text }, from its `official_steps`
  * (api/_lib/officialSteps.js): [] when the House has not decided, null when
- * they could not be read. A counted vote on passage says the decision itself.
+ * they could not be read. A counted vote on passage says the decision itself,
+ * unless its result is missing.
  */
 export function howFar(vote, steps) {
   if (steps === null) return [{ text: STEPS_NOT_CHECKED }]
-  const counted = ({ step, date }) => ['passed', 'failed'].includes(step) && vote?.on_passage && date <= vote.voted_at
+  const counted = ({ step, date }) => ['passed', 'failed'].includes(step) && vote?.on_passage && vote.result && date <= vote.voted_at
   const lines = (steps || []).filter((s) => !counted(s)).map((s) => ({ step: s.step, text: SAY[s.step](s) }))
   return steps && vote === null && !lines.length ? [{ step: 'open', text: NO_VOTE_YET }] : lines
 }

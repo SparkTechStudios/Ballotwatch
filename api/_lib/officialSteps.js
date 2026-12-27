@@ -9,10 +9,14 @@ const MINUTE_MS = 60 * 1000
 // Older weeks are left out: one request for a week costs a read per bill.
 const RECENT_MS = 28 * 24 * 60 * MINUTE_MS
 
-// "On motion to suspend the rules and pass the bill Agreed to by voice vote."
-// Any other motion is a step on the way, and its result is not the bill's.
-const DECISION = /\b(?:on passage|suspend the rules and (?:pass|agree|concur)|agreeing to the (?:resolution|conference report)|agree to the senate amendments?)\b.*\b(passed|agreed to|failed) (by voice vote|without objection|by)\b/i
-// The Library of Congress numbers the decisions, also one in other words.
+// What the House was asked opens the step: "On motion to suspend the rules and
+// pass the bill Agreed to by voice vote." The Library of Congress may put
+// "Passed House: " before it. Any other motion is a step on the way, also "On
+// ordering the previous question on the motion to agree to the Senate
+// amendment", and its result is not the bill's.
+const QUESTION = /^(?:(?:passed|agreed to|failed of|resolving)\b.*?\bhouse(?: actions)?:? )?on (?:passage|agreeing to the (?:resolution|conference report)|motion (?:to|that the house) (?:suspend the rules and (?:pass|agree|concur)|(?:agree to|concur in) the senate amendments?))\b/i
+const RESULT = /\b(not (?:passed|agreed to)|failed|rejected|passed|agreed to)(?: in (?:the )?house)?(?: (by voice vote|without objection)| by (?:the yeas|recorded vote)|\.|$)/i
+// The Library of Congress numbers the decisions. The number counts, whatever the words are.
 const NUMBERED = { 8000: 'passed', 9000: 'failed' }
 // The first that happened says where the bill is now.
 const AFTERWARDS = [
@@ -22,9 +26,10 @@ const AFTERWARDS = [
 ]
 
 function houseDecision({ text, actionCode, actionDate: date }) {
-  const [, word, how] = DECISION.exec(text) || []
-  const step = word ? (/failed/i.test(word) ? 'failed' : 'passed') : NUMBERED[actionCode]
-  return step && { step, how: how && how !== 'by' ? how : null, date }
+  const question = QUESTION.exec(text)
+  const [, word, how] = (question && RESULT.exec(text.slice(question[0].length))) || []
+  const step = NUMBERED[actionCode] || (word && (/^(passed|agreed)/i.test(word) ? 'passed' : 'failed'))
+  return step && { step, how: how?.toLowerCase() ?? null, date }
 }
 
 /** The steps since that Monday: the House's latest decision, then the President's part. `actions` come newest first. */
