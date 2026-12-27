@@ -42,6 +42,13 @@ it('opens another page at its top and takes the focus along', async () => {
   expect(document.activeElement).toBe(document.querySelector('main'))
 })
 
+it('goes back to the top for a link to the page itself', async () => {
+  at('/b?x=1')
+  await go('/b?x=1')
+  expect(window.scrollTo).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(document.querySelector('main'))
+})
+
 it('goes to the part after the #, on another page and on the same one', async () => {
   at('/a')
   await go('/b#part')

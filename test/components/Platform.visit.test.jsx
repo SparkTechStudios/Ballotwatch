@@ -4,10 +4,10 @@
 //   why_new=Platform.reach.test.jsx reads the lists, and stayed green with the map's route switched off and with the menu button
 //     opening the account sheet (review of December 27, 2026); seam=AuthContext, database client, fetch
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { TITLES } from '../helpers/platformTitles'
+import { RECORDS, TITLES } from '../helpers/platformTitles'
 import { dressFor, onScreen } from '../helpers/window'
 
 const auth = vi.hoisted(() => ({ user: null, loading: false }))
@@ -96,6 +96,39 @@ describe('a signed-in reader clicks through the platform', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(inMain('main a').length).toBeGreaterThan(0)
     if (width >= 1100) expect(document.activeElement).toBe(account)
+  })
+})
+
+// Pages that only another page links to: from an entry of the menu, by what is pressed there.
+describe('the pages behind a page', () => {
+  it.each([
+    ['/developers', [['Get your API key', '/developers/keys', 'API Keys'], ['View usage', '/developers/usage', 'API Usage']]],
+    ['/developers', [['Read the docs', '/developers/docs', 'API Reference']]],
+    ['/chamber', [['House', '/chamber/119/house', 'The House Chamber']]],
+    ['/chamber', [['Methodology and data sources', '/chamber/methodology', 'Chamber Methodology']]],
+    ['/all', [['list of everyone with a recorded vote', '/members', 'Members of Congress']]],
+  ])('opens from %s: %j', async (start, steps) => {
+    undress = dressFor(1440)
+    open(start)
+    for (const [name, to, heading] of steps) {
+      const link = await screen.findByText(name, { selector: 'main a, main button' })
+      expect(onScreen(link)).toBe(true)
+      await act(async () => { fireEvent.click(link) })
+      // A plain link loads the page anew.
+      if (link.matches('a') && where() === start && start !== to) { cleanup(); open(link.getAttribute('href')) }
+      await waitFor(() => expect([where(), title()]).toEqual([to, heading]))
+    }
+  })
+})
+
+// An address that has no page any more leads to the landing page.
+describe('the page of one record', () => {
+  // Committees have a switch of their own in App.jsx.
+  const OFF = import.meta.env.VITE_BILLS_SHOW_ROUTING_PANEL !== 'true' && '/committee/HSAP'
+  it.each(Object.values(RECORDS).filter((path) => path !== OFF))('%s is there', async (path) => {
+    open(path)
+    await waitFor(() => expect(document.querySelector('main').textContent).toBeTruthy())
+    expect(where()).toBe(path)
   })
 })
 

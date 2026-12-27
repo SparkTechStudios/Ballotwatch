@@ -28,24 +28,15 @@ import { PLATFORM_LINKS, PLATFORM_MAIN, isHere } from '../../src/config/platform
 import { GUEST_LOOKUP_PATH, isGatedPath } from '../../src/config/access'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from '../../src/config/features'
 import { chrome } from '../../api/_lib/renderPage.js'
+import { RECORDS, TITLES } from '../helpers/platformTitles'
 
 const source = (file) => readFileSync(resolve(process.cwd(), file), 'utf8')
 
 // Every page the app knows, also the ones behind a switch, read from the routes themselves.
 const ROUTES = [...source('src/App.jsx').matchAll(/<Route\s+path=(?:"([^"]+)"|\{(\w+)\})/g)].map(([, path, name]) => path ?? { GUEST_LOOKUP_PATH }[name])
 const PAGES = ROUTES.filter((path) => path !== '*' && !path.includes(':'))
-const RECORDS = {
-  '/politician/:bioguideId': '/politician/P000197-nancy-pelosi',
-  '/politician/:bioguideId/record': '/politician/P000197-nancy-pelosi/record',
-  '/bill/:congress/:billType/:number': '/bill/119/hr/1',
-  '/vote/:congress/:chamber/:session/:roll': '/vote/119/senate/2/305',
-  '/blog/:slug': '/blog/how-a-bill-becomes-law',
-  '/incoming-congress/:slug': '/incoming-congress/somebody',
-  '/committee/:code': '/committee/HSAP',
-  '/ai-congress/:sessionId': '/ai-congress/1',
-  '/methodology/:slug': '/methodology/corrections',
-}
 // Switched off in src/config/features.js. With the switch on, these need a way in like every other page.
+const SWITCHED = ['/alerts', '/briefings', '/pricing']
 const OFF = [!SHOW_BILL_ALERTS && '/alerts', !SHOW_BRIEFINGS && '/briefings', !SHOW_BRIEFINGS && '/pricing']
 
 // Pages the menu leaves out, and where a signed-in reader finds each one instead.
@@ -70,10 +61,10 @@ const signIn = () => { auth.user = { id: 'u1', email: 'reader@example.com' } }
 afterEach(() => { cleanup(); auth.user = null; auth.loading = false; localStorage.clear() })
 
 describe('the platform has a way to every feature', () => {
-  it('knows every page of the app', () => {
-    expect(PAGES.length).toBeGreaterThan(30)
-    expect(ROUTES).not.toContain(undefined)
-    expect(ROUTES.filter((path) => path.includes(':') && !path.startsWith('/chamber/')).sort()).toEqual(Object.keys(RECORDS).sort())
+  // Every page is named in this file or among the menu's titles, so one that goes missing is noticed as well as a new one.
+  it('knows every page of the app, and none of them is gone', () => {
+    const named = [...Object.keys(TITLES), ...IN_THE_FOOTER, ...Object.keys(ON_ANOTHER_PAGE), ...Object.keys(NOT_THE_PLATFORM), ...SWITCHED, ...Object.keys(RECORDS), '*']
+    expect([...ROUTES].sort()).toEqual(named.sort())
   })
 
   it.each(PAGES)('%s is in the menu, or has its own way in', (path) => {

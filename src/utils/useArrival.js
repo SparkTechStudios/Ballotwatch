@@ -7,25 +7,27 @@ const inChamber = (path) => /^\/chamber(\/(?!methodology)|$)/i.test(path)
 /**
  * A link leads to the top of the page it names, or to the part after the #;
  * left alone, the browser keeps the place where the reader was on the last page.
+ * That goes for a link to the same page too, but not for a filter in its address.
  * Back and forward are the browser's own. The focus goes along, so a keyboard
  * goes on from there, unless the page has put it somewhere itself.
  */
 export function useArrival(page) {
-  const { pathname, hash, key } = useLocation()
+  const { pathname, search, hash, key } = useLocation()
   const type = useNavigationType()
-  const last = useRef(pathname)
+  const last = useRef({ pathname, search })
   useEffect(() => {
     const from = last.current
-    last.current = pathname
+    last.current = { pathname, search }
     if (type === 'POP') return
     const part = hash && document.getElementById(hash.slice(1))
     // At once: the smooth scrolling of App.css is for a move within a page.
     if (part) part.scrollIntoView?.({ behavior: 'instant' })
-    else if (from === pathname || (inChamber(from) && inChamber(pathname))) return
+    else if (from.pathname === pathname && from.search !== search) return
+    else if (inChamber(from.pathname) && inChamber(pathname)) return
     else window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
     if (page.current.contains(document.activeElement) && !part) return
     const target = part || page.current
     if (!target.matches('a[href], button, input, [tabindex]')) target.tabIndex = -1
     target.focus({ preventScroll: true })
-  }, [pathname, hash, key, type, page])
+  }, [pathname, search, hash, key, type, page])
 }

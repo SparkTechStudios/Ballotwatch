@@ -93,6 +93,8 @@ export default function TellYourRep({ context, members, offered = true }) {
   const tracked = useRef(new Set())
   const unseen = useRef(null)
   const requested = useRef(new Set())
+  const loaded = useRef(null)
+  const asked = useRef(0)
 
   useEffect(() => {
     mounted.current = true
@@ -152,11 +154,14 @@ export default function TellYourRep({ context, members, offered = true }) {
 
   const resolve = async (address, { save }) => {
     const by = !save ? 'saved' : address.street ? 'address' : 'zip'
+    const turn = ++asked.current
+    const over = () => !mounted.current || turn !== asked.current
+    loaded.current = save ? null : address
     setLookup({ status: 'loading' })
     setStatus('Finding your members of Congress…')
     try {
       const result = await findMembersForAddress(address)
-      if (!mounted.current) return
+      if (over()) return
       if (!result || !result.members.length) {
         setLookup({ status: 'error', message: (result && memberListNote()) || "We couldn't match that location to members of Congress. Check the ZIP code and try again." })
         setShowLocationForm(true)
@@ -175,13 +180,34 @@ export default function TellYourRep({ context, members, offered = true }) {
       }
       whenSeen(() => countLookup(by, seatFound(sorted, isDelegateJurisdiction(result.state))))
     } catch {
-      if (!mounted.current) return
+      if (over()) return
       setLookup({ status: 'error', message: "We couldn't look up your members right now. Try again in a moment." })
       setShowLocationForm(true)
       setStatus('Lookup failed.')
       whenSeen(() => countLookupError(by))
     }
   }
+
+  // A visitor signs in, in another tab, while this page is open. What they wrote
+  // or typed here goes on. The place the letter took from what this browser saved
+  // for its visitors does not: it may be somebody else's. The account's own comes.
+  useEffect(() => {
+    const was = loaded.current
+    if (!was) return
+    loaded.current = null
+    unseen.current = null
+    asked.current += 1
+    const typed = { zip: zip === (was.zip || '') ? '' : zip, street: street === (was.street || '') ? '' : street }
+    const goesOn = Boolean(typed.zip || typed.street)
+    setZip(typed.zip)
+    setStreet(typed.street)
+    setFound([])
+    setSelectedId(null)
+    setStatus('')
+    setShowLocationForm(goesOn)
+    setLookup({ status: goesOn ? 'needs-location' : 'idle' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [owner])
 
   // Resolve the person's own members from the saved address the first time
   // the panel opens; ask for a ZIP when nothing is saved.

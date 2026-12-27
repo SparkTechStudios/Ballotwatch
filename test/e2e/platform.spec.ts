@@ -86,3 +86,14 @@ for (const [name, width, height] of SIZES) {
     })
   })
 }
+
+test('the pages behind "For developers" open one after the other', async ({ page, baseURL }) => {
+  await signIn(page, baseURL)
+  await page.goto('/developers')
+  await page.getByRole('link', { name: 'Get your API key' }).click()
+  await expect(page.locator('main h1')).toHaveText('API Keys')
+  await page.getByRole('button', { name: 'View usage' }).click()
+  await expect(page).toHaveURL(/\/developers\/usage$/)
+  await expect(page.locator('main h1')).toHaveText('API Usage')
+  await expect(page.getByLabel('Period')).toBeVisible()
+})

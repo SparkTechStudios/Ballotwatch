@@ -122,7 +122,7 @@ describe('what was saved before accounts were kept apart', () => {
     expect(localStorage.getItem('userData')).toBeNull()
   })
 
-  it.each([['nobody is signed in', null], ['somebody has signed in since', SINCE_THEN], ['the session does not say since when', BEN]])('is put aside, and shown to nobody, when %s', (_, user) => {
+  it.each([['nobody is signed in', null], ['somebody has signed in since', SINCE_THEN], ['the session does not say since when', BEN], ['the session says nothing about when', { ...BEN, last_sign_in_at: null }]])('is put aside, and shown to nobody, when %s', (_, user) => {
     localStorage.setItem('userData', old)
     if (user) session(user)
     giveOldDataAnOwner()
@@ -229,6 +229,55 @@ describe('a letter, with two accounts at one computer', () => {
     signIn(ANNA)
     rerender(<Page />)
     expect(screen.getByLabelText('Your message')).toHaveValue('My own words')
+  })
+
+  describe('that took its place from what the browser saved for visitors', () => {
+    const OAK = { ...HOME, street: '23 Oak St', zip: '98102' }
+    const signInHere = (rerender) => { signIn(BEN); rerender(<Page />) }
+    beforeEach(() => saveUserAddress(HOME))
+
+    it('takes the place of the account that signs in, and leaves what it has saved alone', async () => {
+      saveUserAddress(OAK, BEN.id)
+      const { rerender } = render(<Page />)
+      toggle()
+      await screen.findByLabelText('Your message')
+      toggle()
+      signInHere(rerender)
+      toggle()
+      fireEvent.click(await screen.findByText('Change location'))
+      expect(typed()).toMatch(/98102\|23 Oak St/)
+      await act(async () => fireEvent.submit(document.querySelector('.tyr form')))
+      expect(getUserAddress(BEN.id)).toMatchObject({ street: '23 Oak St', zip: '98102' })
+      expect(getUserAddress()).toEqual(HOME)
+    })
+
+    it.each([['before', true], ['after', false]])('shows and counts nothing of it when the answer comes %s the sign-in', async (_, early) => {
+      let arrive
+      mocks.members.mockReturnValueOnce(new Promise((done) => { arrive = done }))
+      const { rerender } = render(<Page />)
+      toggle()
+      toggle()
+      if (early) await act(async () => arrive(answer))
+      signInHere(rerender)
+      if (!early) await act(async () => arrive(answer))
+      toggle()
+      expect(typed()).toBe('|')
+      expect(document.body).not.toHaveTextContent('Jayapal')
+      expect(track).not.toHaveBeenCalled()
+    })
+
+    it('goes on with what the visitor wrote and typed', async () => {
+      const { rerender } = render(<Page />)
+      toggle()
+      fireEvent.change(await screen.findByLabelText('Your message'), { target: { value: 'My own words' } })
+      fireEvent.click(screen.getByText('Change location'))
+      fireEvent.change(screen.getByLabelText(/ZIP/), { target: { value: '98115' } })
+      signInHere(rerender)
+      expect(screen.getByLabelText(/ZIP/)).toHaveValue('98115')
+      expect(screen.getByLabelText(/Street/)).toHaveValue('')
+      fireEvent.submit(document.querySelector('.tyr form'))
+      expect(await screen.findByLabelText('Your message')).toHaveValue('My own words')
+    })
   })
 
   it('waits for the session before it says that nothing is saved', async () => {

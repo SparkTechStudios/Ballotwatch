@@ -19,3 +19,21 @@ export const TITLES = {
   '/blog': 'Blog',
   '/developers': 'Build With Congressional Data',
 }
+
+// Pages of one member, bill, vote and so on: the route in src/App.jsx, and an address of that kind.
+export const RECORDS = {
+  '/politician/:bioguideId': '/politician/P000197-nancy-pelosi',
+  '/politician/:bioguideId/record': '/politician/P000197-nancy-pelosi/record',
+  '/bill/:congress/:billType/:number': '/bill/119/hr/1',
+  '/vote/:congress/:chamber/:session/:roll': '/vote/119/senate/2/305',
+  '/blog/:slug': '/blog/how-a-bill-becomes-law',
+  '/incoming-congress/:slug': '/incoming-congress/somebody',
+  '/committee/:code': '/committee/HSAP',
+  '/ai-congress/:sessionId': '/ai-congress/1',
+  '/methodology/:slug': '/methodology/corrections',
+  '/chamber/:congress': '/chamber/118',
+  '/chamber/:congress/house': '/chamber/118/house',
+  '/chamber/:congress/desk/:deskId': '/chamber/118/desk/5',
+  '/chamber/desk/:deskId': '/chamber/desk/5',
+  '/chamber/moment/:momentSlug': '/chamber/moment/some-day',
+}

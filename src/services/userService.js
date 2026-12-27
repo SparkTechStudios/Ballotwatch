@@ -30,13 +30,13 @@ const saveUserData = (data, owner) => {
 // keeps it. A page of the old version can still be open and write there again:
 // then, or when somebody else has signed in since, nobody can say whose it is.
 // It is put aside and never shown.
-const ACCOUNTS_APART = new Date('2026-12-27T08:00:00Z')
+const ACCOUNTS_APART = Date.parse('2026-12-27T08:00:00Z')
 export const giveOldDataAnOwner = () => {
   try {
     const old = localStorage.getItem('userData')
     if (!old) return
     const reader = storedUser()
-    const theirs = new Date(reader?.last_sign_in_at) < ACCOUNTS_APART && !localStorage.getItem(keyOf(reader.id))
+    const theirs = Date.parse(reader?.last_sign_in_at) < ACCOUNTS_APART && !localStorage.getItem(keyOf(reader.id))
     localStorage.setItem(keyOf(theirs ? reader.id : 'unclaimed'), old)
     localStorage.removeItem('userData')
   } catch { /* storage blocked or full: it waits where it is, and nothing reads it there */ }
