@@ -309,11 +309,11 @@ function AllPoliticians() {
 
       {visibleMembers.length > 0 ? (
         <>
-          <main className="members-grid">
+          <div className="members-grid">
             {visibleMembers.map((member) => (
               <MemberCard key={member.bioguideId || member.id} member={member} />
             ))}
-          </main>
+          </div>
           {hasMore && (
             <div className="members-foot">
               <button type="button" className="btn-outline" onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}>Load more members</button>
