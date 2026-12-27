@@ -101,12 +101,18 @@ export function toMarkdown(html) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
+// The pages ask who is signed in, and that leads to the database client, which
+// refuses to load without its address (a preview build has none). The text is
+// for a visitor, so nobody is signed in and there is no client.
+const noDatabase = { name: 'no-database', enforce: 'pre', load: (id) => (/\/src\/lib\/supabase\.js$/.test(id.split('?')[0]) ? 'export const supabase = null' : null) }
+
 export async function build() {
   const { createServer } = await import('vite')
   const vite = await createServer({
     root: fileURLToPath(root),
     logLevel: 'silent',
     appType: 'custom',
+    plugins: [noDatabase],
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
     ssr: { noExternal: ['react-helmet-async', 'react-router-dom', 'react-router'] },
