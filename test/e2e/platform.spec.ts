@@ -219,6 +219,10 @@ for (const [name, width, height] of SIZES) {
       expect(seen).toEqual(FOOTER)
       // Each can be pressed: it is scrolled to, stands still and has nothing over it.
       for (const to of Object.keys(seen)) await page.locator(`.footer-cols a[href="${to}"]`).first().click({ trial: true, timeout: 10_000 })
+      const home = page.locator('.footer-home')
+      await expect(home).toHaveAccessibleName('BallotWatch home')
+      await expect(home).toHaveAttribute('href', '/')
+      await home.click({ trial: true, timeout: 10_000 })
     })
 
     test('a visitor gets to every page of the top row, to sign-in and to the lookup', async ({ page }) => {
