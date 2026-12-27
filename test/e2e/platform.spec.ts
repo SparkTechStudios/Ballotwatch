@@ -8,7 +8,7 @@
 //   npx vite build && npx vite preview --port 4173 &
 //   PLAYWRIGHT_BASE_URL=http://localhost:4173 npx playwright test platform
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { BEHIND, EVERY_PAGE, IN_THE_FOOTER, TITLES } from '../helpers/platformTitles.js'
+import { BEHIND, EVERY_PAGE, IN_THE_FOOTER, LABELS, TABS, TITLES } from '../helpers/platformTitles.js'
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const expires = Math.floor(Date.now() / 1000) + 3600
@@ -19,6 +19,7 @@ const PELOSI = { bioguideId: 'P000197', name: 'Pelosi, Nancy', state: 'Californi
 // The database client names the key after its address: VITE_SUPABASE_URL is http://127.0.0.1:54321 here.
 const signIn = (page: Page) => page.addInitScript(([key, value]) => localStorage.setItem(key, value), ['sb-127-auth-token', JSON.stringify(session)])
 
+const BALINT = { bioguideId: 'B001318', name: 'Balint, Becca', state: 'Vermont', district: null, partyName: 'Democratic', terms: { item: [{ chamber: 'House of Representatives', startYear: 2023 }] } }
 const BILL = { congress: 119, type: 'HR', number: '4795', title: 'Water Resources Development Act of 2026', originChamber: 'House', updateDate: '2026-09-04', latestAction: { actionDate: '2026-09-03', text: 'Passed House.' } }
 const ROLL_CALL = { id: 'house-119-2-295', chamber: 'house', congress: 119, session: 2, roll_number: 295, voted_at: '2026-09-03', question: 'On Passage', result: 'Passed', bill_id: '119-hr-4795' }
 // The lists that have to be filled from outside, and the page behind their first line.
@@ -28,7 +29,7 @@ function answer(url: string) {
   if (/\/token/.test(url)) return session
   if (/\/auth\//.test(url)) return user
   if (/\/rest\/v1\/roll_calls/.test(url)) return [ROLL_CALL]
-  if (/\/member\/congress\//.test(url)) return { members: [PELOSI], pagination: { count: 1 } }
+  if (/\/member\/congress\//.test(url)) return { members: [PELOSI, BALINT], pagination: { count: 2 } }
   if (/\/congress\/bill/.test(url)) return { bills: [BILL], pagination: { count: 1 } }
   return /\/rest\//.test(url) ? [] : {}
 }
@@ -65,14 +66,17 @@ async function press(page: Page, link: Locator) {
   await page.mouse.click(at.x, at.y)
 }
 
-const inSight = (page: Page, links: string) => page.locator(links).evaluateAll((all) => all.filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 0).map((el) => el.getAttribute('href')))
+// The links that can be seen, with the words that can be read on them.
+const inSight = async (page: Page, links: string) => Object.fromEntries(await page.locator(links).evaluateAll((all) => all
+  .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width > 0)
+  .map((el) => [el.getAttribute('href'), (el as HTMLElement).innerText.trim()])))
 
 // The platform's menu is there, on top and with all its entries, and the website's row is not.
 async function expectMenu(page: Page, at: string) {
   const { width } = page.viewportSize()!
   await expect(page.locator('.bw-masthead'), at).toHaveCount(0)
   if (width < 1100) {
-    expect(await inSight(page, width <= 760 ? '.platform-tabs a' : '.platform-bar-links a'), at).toEqual(Object.keys(TITLES).slice(0, 5))
+    expect(await inSight(page, width <= 760 ? '.platform-tabs a' : '.platform-bar-links a'), at).toEqual(TABS)
     await page.getByRole('button', { name: 'Open menu' }).click()
   }
   const first = page.locator('.platform-menu a').first()
@@ -80,7 +84,7 @@ async function expectMenu(page: Page, at: string) {
     const box = el.getBoundingClientRect()
     return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
   }), { message: at }).toBe(true)
-  expect(await inSight(page, '.platform-menu a'), at).toEqual(Object.keys(TITLES))
+  expect(await inSight(page, '.platform-menu a'), at).toEqual(LABELS)
   await expect(page.getByRole('button', { name: /^Account/ }), at).toBeVisible()
   if (width < 1100) await page.keyboard.press('Escape')
 }
@@ -127,10 +131,11 @@ for (const [name, width, height] of SIZES) {
     test('the menu stands on every page', async ({ page }) => {
       await signIn(page)
       await page.goto('/about')
-      for (const to of EVERY_PAGE) {
+      for (const [to, title] of Object.entries(EVERY_PAGE)) {
         await page.evaluate((path) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate', { state: {} })) }, to)
-        // Text that can be seen, not only text that is there.
-        await expect.poll(() => page.locator('main.main-content').evaluate((el) => (el as HTMLElement).innerText.trim().length), { message: to }).toBeGreaterThan(20)
+        const heading = page.locator('main.main-content').locator('h1, h2, .error-message').filter({ visible: true }).first()
+        await expect(heading, to).toHaveText(title)
+        await expect(heading, to).toBeVisible()
         await expectMenu(page, to)
         expect(new URL(page.url()).pathname).toBe(to)
       }
@@ -177,10 +182,14 @@ for (const [name, width, height] of SIZES) {
       await signIn(page)
       // Smooth scrolling is on for most readers, and quick keys interrupt it.
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      for (const path of ['/my-representative', '/bills']) {
+      const reached: string[] = []
+      for (const [path, place] of [['/my-representative', null], ['/bills', null], ['/my-representative', { street: '1 Example St', city: 'Burlington', state: 'VT', zip: '05401' }]] as const) {
+        // With a place saved, My reps shows the people, and the form with "Clear" is behind "Change address".
+        if (place) await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`userData:${user.id}`, JSON.stringify({ address: place })])
         await page.goto(path, { waitUntil: 'networkidle' })
         await expect(page.locator('main h1').first()).toBeVisible()
-        await page.locator('main.main-content').focus()
+        if (place) await page.locator('.address-change summary').press('Enter')
+        else await page.locator('main.main-content').focus()
         for (const key of [...Array(16).fill('Tab'), ...Array(14).fill('Shift+Tab')]) {
           await page.keyboard.press(key)
           await expect.poll(() => page.evaluate((path) => {
@@ -190,15 +199,21 @@ for (const [name, width, height] of SIZES) {
             const over = [...document.querySelectorAll('.platform-tabs, .platform-bar')].map((bar) => bar.getBoundingClientRect()).filter((bar) => bar.height > 0)
             return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1) ? `${path}: ${el.outerHTML.slice(0, 60)} from ${box.top} to ${box.bottom}, the bars ${JSON.stringify(over)}, scrolled ${window.scrollY}` : 'in sight'
           }, path).catch(String)).not.toMatch(/</)
+          reached.push(await page.evaluate(() => document.activeElement!.textContent!.trim().slice(0, 20)))
         }
       }
+      expect(reached).toContain('Clear')
     })
 
     test('every page of the footer is there to see', async ({ page }) => {
       await signIn(page)
       await page.goto('/about')
       await expectMenu(page, '/about')
-      expect(await inSight(page, '.footer-cols a')).toEqual(expect.arrayContaining([...Object.keys(TITLES), ...IN_THE_FOOTER]))
+      const seen = await inSight(page, '.footer-cols a')
+      expect(Object.keys(seen)).toEqual(expect.arrayContaining([...Object.keys(TITLES), ...IN_THE_FOOTER]))
+      expect(Object.values(seen).filter((words) => !words)).toEqual([])
+      // Each can be pressed: it is scrolled to, stands still and has nothing over it.
+      for (const to of Object.keys(seen)) await page.locator(`.footer-cols a[href="${to}"]`).first().click({ trial: true, timeout: 10_000 })
     })
 
     test('a visitor gets to every page of the top row, to sign-in and to the lookup', async ({ page }) => {

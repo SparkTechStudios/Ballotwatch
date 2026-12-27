@@ -28,7 +28,7 @@ import { PLATFORM_LINKS, PLATFORM_MAIN, isHere } from '../../src/config/platform
 import { GUEST_LOOKUP_PATH, isGatedPath } from '../../src/config/access'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from '../../src/config/features'
 import { chrome } from '../../api/_lib/renderPage.js'
-import { IN_THE_FOOTER, RECORDS, TITLES } from '../helpers/platformTitles'
+import { EVERY_PAGE, IN_THE_FOOTER, LABELS, RECORDS, TABS, TITLES } from '../helpers/platformTitles'
 
 const source = (file) => readFileSync(resolve(process.cwd(), file), 'utf8')
 
@@ -64,6 +64,8 @@ describe('the platform has a way to every feature', () => {
   it('knows every page of the app, and none of them is gone', () => {
     const named = [...Object.keys(TITLES), ...IN_THE_FOOTER, ...Object.keys(ON_ANOTHER_PAGE), ...Object.keys(NOT_THE_PLATFORM), ...SWITCHED, ...Object.keys(RECORDS), '*']
     expect([...ROUTES].sort()).toEqual(named.sort())
+    // The browser goes to one address of each kind (test/e2e/platform.spec.ts).
+    expect(Object.values(RECORDS).filter((path) => !EVERY_PAGE[path] && !path.startsWith('/committee/'))).toEqual([])
   })
 
   it.each(PAGES)('%s is in the menu, or has its own way in', (path) => {
@@ -77,12 +79,8 @@ describe('the platform has a way to every feature', () => {
   })
 
   it('names the tools the founder missed', () => {
-    const words = Object.fromEntries(PLATFORM_LINKS.map((link) => [link.to, link.label]))
-    expect(words).toMatchObject({
-      '/my-representative': 'My reps', '/all': 'Members of Congress', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask your AI',
-      '/map': 'District map', '/compare': 'Campaign funding', '/chamber': 'Senate chamber', '/shutdown-tracker': 'Shutdown tracker',
-      '/incoming-congress': 'The new Congress', '/ai-congress': 'AI Congress', '/blog': 'Blog', '/developers': 'For developers',
-    })
+    expect(Object.fromEntries(PLATFORM_LINKS.map((link) => [link.to, link.label]))).toEqual(LABELS)
+    expect(Object.fromEntries(PLATFORM_MAIN.map((link) => [link.to, link.tab || link.label]))).toEqual(TABS)
     // Five at most: they are the tabs of a phone.
     expect(PLATFORM_MAIN.map((link) => link.to)).toEqual(['/my-representative', '/all', '/bills', '/this-week', '/ask-your-ai'])
   })

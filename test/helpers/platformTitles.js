@@ -22,6 +22,15 @@ export const TITLES = {
   '/developers': 'Build With Congressional Data',
 }
 
+// The words of the menu's entries, and the shorter ones of the tabs and the bar. A link nobody can read is no way in.
+export const LABELS = {
+  '/my-representative': 'My reps', '/all': 'Members of Congress', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask your AI',
+  '/map': 'District map', '/compare': 'Campaign funding', '/chamber': 'Senate chamber', '/shutdown-tracker': 'Shutdown tracker',
+  '/incoming-congress': 'The new Congress', '/ai-congress': 'AI Congress',
+  '/how-it-works': 'How it works', '/government': 'The government', '/glossary': 'Glossary', '/blog': 'Blog', '/developers': 'For developers',
+}
+export const TABS = { '/my-representative': 'My reps', '/all': 'Members', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask AI' }
+
 // Pages that only another page links to: where one starts, and then what is pressed, where it leads and what stands there.
 export const BEHIND = [
   ['/developers', [[/^Get your API key$/, '/developers/keys', 'API Keys'], [/^View usage$/, '/developers/usage', 'API Usage']]],
@@ -52,10 +61,20 @@ export const RECORDS = {
 }
 
 // Pages the menu leaves out, and where a signed-in reader finds each one instead.
-export const IN_THE_FOOTER = ['/about', '/contact', '/privacy', '/terms', '/data-sources', '/methodology', '/open', '/developers/docs']
+const FOOTER_TITLES = {
+  '/about': 'An Open, Nonpartisan Record Of Congress', '/contact': 'How To Reach Us', '/privacy': 'Privacy Notice', '/terms': 'Terms Of Use',
+  '/data-sources': 'How We Get Our Data', '/methodology': 'How Each Number Is Made',
+  '/open': 'Congressional Records You Can Download, Inspect And Reuse', '/developers/docs': 'API Reference',
+}
+export const IN_THE_FOOTER = Object.keys(FOOTER_TITLES)
 
-// Every page where the menu has to stand. The page of a committee has a switch of its own in App.jsx.
-export const EVERY_PAGE = [...new Set([
-  ...Object.keys(TITLES), ...IN_THE_FOOTER, ...BEHIND.flatMap(([, steps]) => steps.map(([, to]) => to)), '/find-my-representative',
-  ...Object.values(RECORDS).filter((path) => !path.startsWith('/committee/')),
-])]
+// Every page where the menu has to stand, and what stands there. In test/e2e/platform.spec.ts nothing answers for the database but
+// one vote, and the page of any other record says so. The page of a committee has a switch of its own in App.jsx.
+export const EVERY_PAGE = {
+  ...TITLES, ...FOOTER_TITLES, ...Object.fromEntries(BEHIND.flatMap(([, steps]) => steps.map(([, to, title]) => [to, title]))),
+  '/find-my-representative': 'Find Your Representatives',
+  '/politician/P000197-nancy-pelosi': 'Member not found', '/politician/P000197-nancy-pelosi/record': 'Member not found',
+  '/bill/119/hr/1': 'Bill not found', '/vote/119/senate/2/305': 'On Passage', '/ai-congress/1': 'Session Not Found',
+  '/methodology/corrections': 'Corrections', '/chamber/118': 'The Senate Chamber', '/chamber/118/house': 'The House Chamber',
+  '/chamber/118/desk/5': 'The Senate Chamber', '/chamber/desk/5': 'The Senate Chamber', '/chamber/moment/some-day': 'The Senate Chamber',
+}
