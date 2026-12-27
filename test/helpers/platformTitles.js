@@ -24,11 +24,13 @@ export const TITLES = {
 
 // Pages that only another page links to: where one starts, and then what is pressed, where it leads and what stands there.
 export const BEHIND = [
-  ['/developers', [['Get your API key', '/developers/keys', 'API Keys'], ['View usage', '/developers/usage', 'API Usage']]],
-  ['/developers', [['Read the docs', '/developers/docs', 'API Reference']]],
-  ['/chamber', [['House', `/chamber/${getCurrentCongress()}/house`, 'The House Chamber']]],
-  ['/chamber', [['Methodology and data sources', '/chamber/methodology', 'Chamber Methodology']]],
-  ['/all', [['list of everyone with a recorded vote', '/members', 'Members of Congress']]],
+  ['/developers', [[/^Get your API key$/, '/developers/keys', 'API Keys'], [/^View usage$/, '/developers/usage', 'API Usage']]],
+  ['/developers', [[/^Read the docs$/, '/developers/docs', 'API Reference']]],
+  ['/chamber', [[/^House$/, `/chamber/${getCurrentCongress()}/house`, 'The House Chamber']]],
+  ['/chamber', [[/^Methodology and data sources$/, '/chamber/methodology', 'Chamber Methodology']]],
+  ['/all', [[/^list of everyone with a recorded vote$/, '/members', 'Members of Congress']]],
+  ['/blog', [[/^How a Bill Becomes Law in 2026/, '/blog/how-a-bill-becomes-law-2026', 'How a Bill Becomes Law in 2026']]],
+  ['/incoming-congress', [[/^Barry Moore$/, '/incoming-congress/barry-moore', 'Barry Moore']]],
 ]
 
 // Pages of one member, bill, vote and so on: the route in src/App.jsx, and an address of that kind.

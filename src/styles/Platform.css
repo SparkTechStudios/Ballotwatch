@@ -75,6 +75,8 @@
 
 /* ============ SMALLER: a bar, and the menu as a sheet ============ */
 @media (max-width: 1099.98px) {
+  /* What a keyboard comes to stands clear of the bar, and of a phone's tabs below, with its ring. */
+  :root:has(.app.is-platform) { scroll-padding-top: calc(var(--nav-h) + 10px); }
   .platform-bar {
     position: sticky;
     z-index: 100;
@@ -141,6 +143,7 @@
   .platform-tabs a { display: grid; gap: 4px; justify-items: center; align-content: center; min-height: 52px; font-size: 13px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.1; white-space: nowrap; }
   .platform-tabs svg { width: 24px; height: 24px; }
   .app.is-platform { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  :root:has(.platform-tabs) { scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 
 /* ============ THE PAGES ============

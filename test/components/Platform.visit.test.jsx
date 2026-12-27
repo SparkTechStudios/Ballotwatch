@@ -30,6 +30,7 @@ vi.mock('../../src/services/congress', async (original) => ({
 import App from '../../src/App'
 import { PLATFORM_LINKS, PLATFORM_MAIN } from '../../src/config/platform'
 import { isGatedPath } from '../../src/config/access'
+import articles from '../../src/data/articles'
 
 let undress = () => {}
 const Where = () => <output data-testid="where">{useLocation().pathname}</output>
@@ -105,7 +106,9 @@ describe('the pages behind a page', () => {
     undress = dressFor(1440)
     open(start)
     for (const [name, to, heading] of steps) {
-      const link = await screen.findByText(name, { selector: 'main a, main button' })
+      const pressed = () => [...document.querySelectorAll('main a, main button')].find((el) => name.test(el.textContent.trim()))
+      await waitFor(() => expect(pressed()).toBeTruthy())
+      const link = pressed()
       expect(onScreen(link)).toBe(true)
       await act(async () => { fireEvent.click(link) })
       // A plain link loads the page anew.
@@ -123,6 +126,11 @@ describe('the page of one record', () => {
     open(path)
     await waitFor(() => expect(document.querySelector('main').textContent).toBeTruthy())
     expect(where()).toBe(path)
+  })
+
+  it('every article has its link on the blog', () => {
+    open('/blog')
+    expect([...document.querySelectorAll('main a[href^="/blog/"]')].map((a) => a.getAttribute('href')).sort()).toEqual(articles.map(({ slug }) => `/blog/${slug}`).sort())
   })
 
   // The ones that are written in the code, so nothing has to answer for them here.
