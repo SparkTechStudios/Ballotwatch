@@ -46,20 +46,23 @@ async function press(page: Page, link: Locator) {
   await expect(link).toBeVisible()
   const { width, height } = page.viewportSize()!
   await page.mouse.move(width < 1100 ? width / 2 : 130, height / 2)
-  await page.mouse.wheel(0, -3000)
-  let turns = 0
-  await expect(async () => {
-    const at = await link.evaluate(async (el) => {
-      const box = el.getBoundingClientRect()
-      const spot = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
-      // The wheel may still be turning.
-      await new Promise((done) => { setTimeout(done, 60) })
-      return { ...spot, there: el.getBoundingClientRect().top === box.top && el.contains(document.elementFromPoint(spot.x, spot.y)) }
-    })
-    if (!at.there && turns++) await page.mouse.wheel(0, 100)
-    expect(at.there, 'on the screen, with nothing over it').toBe(true)
-    await page.mouse.click(at.x, at.y)
-  }).toPass({ intervals: [100], timeout: 10_000 })
+  // Where it is, once nothing moves any more.
+  const look = () => link.evaluate(async (el) => {
+    const scrolled = () => { let sum = 0; for (let up: Element | null = el; up; up = up.parentElement) sum += up.scrollTop; return sum }
+    let last
+    do { last = scrolled(); await new Promise((done) => { setTimeout(done, 50) }) } while (scrolled() !== last)
+    const box = el.getBoundingClientRect()
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+    return { x, y, scrolled: last, below: y > window.innerHeight / 2, there: el.contains(document.elementFromPoint(x, y)) }
+  })
+  let at = await look()
+  for (let turns = 0; !at.there && turns < 40; turns++) {
+    const { scrolled } = at
+    await page.mouse.wheel(0, at.below ? 100 : -100)
+    await expect.poll(async () => { at = await look(); return at.scrolled }, { message: 'the wheel moves the menu' }).not.toBe(scrolled)
+  }
+  expect(at.there, 'on the screen, with nothing over it').toBe(true)
+  await page.mouse.click(at.x, at.y)
 }
 
 const inSight = (page: Page, links: string) => page.locator(links).evaluateAll((all) => all.filter((el) => el.checkVisibility() && el.getBoundingClientRect().width > 0).map((el) => el.getAttribute('href')))
@@ -156,7 +159,7 @@ for (const [name, width, height] of SIZES) {
       for (const [start, steps] of BEHIND) {
         await page.goto(start)
         for (const [name, to, title] of steps) {
-          await page.locator('main.main-content').locator('a, button').filter({ hasText: name }).first().click()
+          await page.locator('main.main-content').locator('a, button').filter({ hasText: name }).first().click({ timeout: 15_000 })
           await expect(page).toHaveURL(new RegExp(`${to}$`))
           await expect(page.locator('main h1').first()).toHaveText(title)
           await expect(page.locator('main h1').first()).toBeVisible()
@@ -164,7 +167,7 @@ for (const [name, width, height] of SIZES) {
       }
       for (const [list, name, to] of FROM_A_LIST) {
         await page.goto(list)
-        await page.locator('main.main-content').locator('a, button').filter({ hasText: name }).first().click()
+        await page.locator('main.main-content').locator('a, button').filter({ hasText: name }).first().click({ timeout: 15_000 })
         await expect(page).toHaveURL(to)
       }
     })
