@@ -85,9 +85,9 @@ function FooterLink({ link, platform }) {
 function Footer() {
   const { user } = useAuth()
   const { pathname } = useLocation()
-  // As in the masthead: the landing page never shows signed-in state.
-  const signedIn = Boolean(user) && pathname !== '/'
   const platform = usePlatform()
+  // As in the masthead: the landing page never shows signed-in state.
+  const signedIn = platform || (Boolean(user) && pathname !== '/')
   return (
     <div className="bw bw-footer">
       <footer className="footer">

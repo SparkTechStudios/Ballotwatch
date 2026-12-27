@@ -61,5 +61,7 @@
   .ask-chat .ask-answer { max-width: 100%; padding: 22px 22px; }
   .ask-chat .ask-answer :is(p, li) { font-size: 18px; }
   .ask-connect, .ask-looks { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .mcp-address .zip-field input { font-size: 17px; padding-left: 22px; }
+  /* The whole address has to be in view: what it ends on is the point of it. */
+  .mcp-address .zip-field input { padding: 0 4px 0 20px; font-size: clamp(12px, 4.4vw - 1.6px, 17px); letter-spacing: -0.02em; }
+  .mcp-address .zip-field .btn-primary { padding: 0 20px; }
 }
