@@ -189,6 +189,7 @@ function MyPolitician() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
+    e.currentTarget.closest('details')?.removeAttribute('open')
     findRepresentatives()
   }
 
@@ -210,6 +211,20 @@ function MyPolitician() {
   const hasResults = place && (houseRep || senators.length > 0 || note)
   // The District of Columbia and the territories send a delegate and no senators.
   const hasSenators = !isDelegateJurisdiction(place?.state)
+  // The people come first. The form is the page only until it has somebody to
+  // show, or when there is something to put right in it.
+  const about = place || formData
+  const showPeople = isLoading || Boolean(hasResults)
+  const form = (
+    <RepresentativeAddressForm
+      formData={formData}
+      isLoading={isLoading}
+      error={error}
+      onChange={handleChange}
+      onSubmit={handleSubmit}
+      onReset={hasSearched ? handleReset : undefined}
+    />
+  )
 
   return (
     <div className="my-politician">
@@ -218,51 +233,36 @@ function MyPolitician() {
         description="Look up your U.S. senators and house representative by address. Find out who represents you in Congress."
         path="/my-representative"
       />
-      <div className="page-header">
-        <h1>Find Your Representatives</h1>
-        <p>Enter your address to find the people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state, or one delegate in the District of Columbia and the territories.</p>
-      </div>
-
-      <RepresentativeAddressForm
-        formData={formData}
-        isLoading={isLoading}
-        error={error}
-        onChange={handleChange}
-        onSubmit={handleSubmit}
-        onReset={hasSearched ? handleReset : undefined}
-      />
-
-      {favorites.length > 0 && (
-        <div className="favorites-section">
-          <h2>Your Favorites</h2>
-          <div className="rep-grid">
-            {favorites.map(fav => (
-              <PoliticianCard
-                key={fav.bioguideId}
-                politician={{ ...fav, service: services.get(fav.bioguideId) ?? { status: 'unknown' } }}
-                showFavorite
-                onFavoriteChange={refreshFavorites}
-              />
-            ))}
+      {showPeople ? (
+        <>
+          <div className="page-header">
+            <h1>Your Representatives</h1>
+            <p>Representing {about.street}{about.city ? `, ${about.city}` : ''}, {about.state} {about.zip}</p>
+            {note && <p>{note}</p>}
           </div>
-        </div>
+          <details className="address-change" open={Boolean(error)}>
+            <summary>Change address</summary>
+            {form}
+          </details>
+        </>
+      ) : (
+        <>
+          <div className="page-header">
+            <h1>Find Your Representatives</h1>
+            <p>Enter your address to find the people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state, or one delegate in the District of Columbia and the territories.</p>
+          </div>
+          {form}
+        </>
       )}
 
       {loadingHouse && !houseRep && senators.length === 0 && (
-        <div className="loading-container">
-          <div className="loading-spinner"></div>
-          <p>Finding your representatives</p>
+        <div className="loading-container rep-grid" role="status" aria-label="Finding your representatives">
+          {[1, 2, 3].map((n) => <span key={n} className="rep-skeleton skeleton" />)}
         </div>
       )}
 
       {hasResults && (
         <div className="representatives-results">
-          <h2>Your Representatives</h2>
-          <p className="results-subtitle">
-            Representing {place.street}{place.city ? `, ${place.city}` : ''}, {place.state} {place.zip}
-          </p>
-          {note && <p className="results-subtitle">{note}</p>}
-
           {houseRep && (
             <div className="rep-section">
               <h3><Term id="house">House of Representatives</Term></h3>
@@ -296,6 +296,22 @@ function MyPolitician() {
         <div className="senators-loading-standalone">
           <div className="loading-spinner small"></div>
           <p>Loading senators. This can take a minute.</p>
+        </div>
+      )}
+
+      {favorites.length > 0 && (
+        <div className="favorites-section">
+          <h2>Your Favorites</h2>
+          <div className="rep-grid">
+            {favorites.map(fav => (
+              <PoliticianCard
+                key={fav.bioguideId}
+                politician={{ ...fav, service: services.get(fav.bioguideId) ?? { status: 'unknown' } }}
+                showFavorite
+                onFavoriteChange={refreshFavorites}
+              />
+            ))}
+          </div>
         </div>
       )}
 

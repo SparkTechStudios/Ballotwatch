@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import SenatorPortrait from './SenatorPortrait'
 import { Link, useParams } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { directory, transitionMeta, groups, detail, senators, representatives, sources } from '../data/transition'
 import '../styles/InfoPage.css'
@@ -37,7 +38,7 @@ export default function IncomingCongress() {
     (r.name + ' ' + r.seat).toLowerCase().includes(query.trim().toLowerCase())) })).filter(g => g.rows.length)
   return <div className="bw info-page transition-page">
     <SEO {...transitionMeta} path={directory} />
-    <header className="ip-hero sky"><div className="ip-inner"><h1 className="ip-title">{transitionMeta.h1}</h1><p className="ip-lede">{transitionMeta.lede}</p></div></header>
+    <PageHead as="header"><div className="ip-inner"><h1 className="ip-title">{transitionMeta.h1}</h1><p className="ip-lede">{transitionMeta.lede}</p></div></PageHead>
     <input type="search" aria-label="Filter by name or state" placeholder="Search by name or state" value={query} onChange={e => setQuery(e.target.value)} />
     <nav aria-label="Congress sections">{visible.map(g => <a key={g.title} className="btn-text" href={'#' + g.title.replaceAll(' ', '-')}>{g.title}</a>)}</nav>
     {!visible.length && <p role="status">No matches. Try a full state name.</p>}

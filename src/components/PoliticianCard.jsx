@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { isFavorite, toggleFavorite } from '../services/userService'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import RecordLink from './RecordLink'
+import { displayName as readingName } from '../utils/tellYourRepDraft'
 import { memberPath } from '../../shared/memberSlug.js'
 import { recordSeatTitle, seatOf, seatPlace } from '../../shared/memberRecord.js'
 import '../styles/PoliticianCard.css'
@@ -25,7 +26,7 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
     return party?.charAt(0) || '?'
   }
 
-  const displayName = politician.name || `${politician.firstName || ''} ${politician.lastName || ''}`.trim()
+  const displayName = readingName(politician.name) || `${politician.firstName || ''} ${politician.lastName || ''}`.trim()
   const bioguideId = politician.bioguideId || politician.bioguide_id
   // High-res unitedstates portrait, with the congress.gov thumbnail as an
   // onError fallback (see handleMemberPhotoError).

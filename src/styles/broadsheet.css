@@ -194,7 +194,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 48px clamp(36px, 5.4vw, 88px);
+  gap: 48px clamp(32px, 4.4vw, 72px);
 }
 .bw .footer-col h4 {
   font-family: var(--sans);
@@ -206,6 +206,8 @@
   margin: 0 0 8px;
 }
 .bw .footer-col ul { list-style: none; margin: 0; padding: 0; }
+.bw .footer-col.is-wide ul { columns: 2; column-gap: clamp(28px, 3vw, 48px); }
+.bw .footer-col li { break-inside: avoid; }
 .bw .footer-col a {
   display: flex;
   align-items: center;
@@ -227,13 +229,15 @@
 .bw .footer-home { display: inline-flex; align-items: center; min-height: 44px; }
 .bw .footer-bottom p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink-3); }
 .bw .footer-studio { display: flex; align-items: center; gap: 8px; }
+/* The studio's own site lifts its gold the same way on a dark ground. */
+:root[data-theme="dark"] .studio-mark { filter: brightness(1.45); }
 
 /* ============ MOBILE NAV ============
-   Under 940px the links move into a full-screen sheet: big tappable rows,
+   Under 1100px the links move into a full-screen sheet: big tappable rows,
    Sign in and the primary action at the bottom. */
 .bw .nav-burger { display: none; }
 body.nav-sheet-open { overflow: hidden; }
-@media (max-width: 940px) {
+@media (max-width: 1099.98px) {
   .bw .topnav {
     display: none;
     position: fixed;
@@ -312,6 +316,8 @@ body.nav-sheet-open { overflow: hidden; }
   .bw .brand { gap: 9px; }
   .bw .brand-name { font-size: 20px; }
   .bw .footer-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 24px; }
+  .bw .footer-col.is-wide { grid-column: 1 / -1; }
+  .bw .footer-col.is-wide ul { column-gap: 24px; }
   .bw .footer-bottom { flex-direction: column; text-align: center; gap: 4px; margin-top: 56px; }
 }
 @media (max-width: 380px) {

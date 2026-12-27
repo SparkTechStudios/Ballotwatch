@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from '../config/features'
@@ -334,13 +335,13 @@ function PrivacyPage() {
         path="/privacy"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">Privacy Notice</h1>
           <p className="ip-lede">{privacyLede}</p>
           <p className="ip-updated">Last updated: {PRIVACY_UPDATED}</p>
         </div>
-      </section>
+      </PageHead>
 
       <PrivacyText />
     </div>

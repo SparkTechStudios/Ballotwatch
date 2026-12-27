@@ -9,6 +9,7 @@
 .card-info { min-width: 0; margin-top: 18px; }
 .card-name { margin: 0 0 5px; color: var(--ink); font-size: clamp(22px, 2vw, 28px); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; overflow-wrap: break-word; }
 .politician-card:hover .card-name { color: var(--accent); }
+.card-location { white-space: nowrap; }
 .card-role, .card-location { display: inline; margin: 0; color: var(--ink-2); font-size: 17px; line-height: 1.4; }
 .card-role::after { content: '\00B7'; margin: 0 6px; }
 .card-record-link { display: flex; align-items: center; width: fit-content; min-height: 44px; color: var(--accent); font-size: 16px; font-weight: 600; text-decoration: none; }
@@ -21,12 +22,10 @@
 .favorite-btn.active { color: var(--accent); }
 
 @media (max-width: 760px) {
-  .card-content { grid-template-columns: minmax(0, 1fr); }
-  .card-photo { border-radius: 22px; }
-  .card-info { margin-top: 12px; }
-  .card-name { font-size: 21px; }
-  .card-role, .card-location { display: block; font-size: 16px; }
-  .card-role::after { content: none; }
-  .card-actions { margin: -4px 0 0; }
-  .card-actions .favorite-btn { margin-left: auto; }
+  /* On a phone a member is a row, so all three are in view at once. */
+  .card-content { grid-template-columns: 96px minmax(0, 1fr) auto; gap: 0 16px; align-items: center; }
+  .card-photo { grid-column: auto; border-radius: 20px; }
+  .card-info { margin-top: 0; }
+  .card-name { font-size: 22px; }
+  .card-actions { margin-top: 0; }
 }

@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { BRAND } from '../config/brand'
 import { SHOW_BILL_ALERTS } from '../config/features'
+import { usePlatform } from '../utils/usePlatform'
 
 // The one site-wide footer, rendered once by App after <Routes>. It wraps
 // itself in `.bw` so the .bw-scoped footer styles in broadsheet.css apply on
@@ -9,16 +10,26 @@ import { SHOW_BILL_ALERTS } from '../config/features'
 
 const GITHUB_URL = 'https://github.com/Shoberman2/politalapp'
 
+// Every page of the site is here (test/components/Platform.reach.test.jsx).
 // `href` entries are static files or hash anchors that react-router's <Link>
-// won't serve or scroll to; everything else is a client-side route.
+// won't serve or scroll to; everything else is a client-side route. `platform`
+// is the page a signed-in reader gets instead: the same list, with search.
 const COLUMNS = [
   {
     title: 'Explore',
+    wide: true,
     links: [
       { label: 'My representatives', to: '/my-representative' },
-      { label: 'Members of Congress', to: '/members' },
+      { label: 'Members of Congress', to: '/members', platform: '/all' },
       { label: 'Bills', to: '/bills' },
       { label: 'This week', to: '/this-week' },
+      { label: 'Ask your AI', to: '/ask-your-ai' },
+      { label: 'The new Congress', to: '/incoming-congress' },
+      { label: 'District map', to: '/map' },
+      { label: 'Campaign funding', to: '/compare' },
+      { label: 'Senate chamber', to: '/chamber' },
+      { label: 'Shutdown tracker', to: '/shutdown-tracker' },
+      { label: 'AI Congress', to: '/ai-congress' },
       SHOW_BILL_ALERTS && { label: 'Bill alerts', to: '/alerts' },
       { label: 'Sign in', to: '/auth' },
     ],
@@ -29,6 +40,7 @@ const COLUMNS = [
       { label: 'How it works', to: '/how-it-works' },
       { label: 'Glossary', to: '/glossary' },
       { label: 'How the government works', to: '/government' },
+      { label: 'Blog', to: '/blog' },
       { label: 'Data sources', to: '/data-sources' },
       { label: 'Methodology', to: '/methodology' },
       { label: 'AI explanations', to: '/methodology/ai-explanations' },
@@ -62,8 +74,8 @@ const COLUMNS = [
   },
 ]
 
-function FooterLink({ link }) {
-  if (link.to) return <Link to={link.to}>{link.label}</Link>
+function FooterLink({ link, platform }) {
+  if (link.to) return <Link to={(platform && link.platform) || link.to}>{link.label}</Link>
   if (link.external) {
     return <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
   }
@@ -75,17 +87,18 @@ function Footer() {
   const { pathname } = useLocation()
   // As in the masthead: the landing page never shows signed-in state.
   const signedIn = Boolean(user) && pathname !== '/'
+  const platform = usePlatform()
   return (
     <div className="bw bw-footer">
       <footer className="footer">
         <div className="footer-inner">
           <div className="footer-cols">
             {COLUMNS.map((col) => (
-              <nav className="footer-col" key={col.title} aria-label={col.title}>
+              <nav className={col.wide ? 'footer-col is-wide' : 'footer-col'} key={col.title} aria-label={col.title}>
                 <h4>{col.title}</h4>
                 <ul>
                   {col.links.filter((link) => link && !(signedIn && link.to === '/auth')).map((link) => (
-                    <li key={link.label}><FooterLink link={link} /></li>
+                    <li key={link.label}><FooterLink link={link} platform={platform} /></li>
                   ))}
                 </ul>
               </nav>
@@ -98,7 +111,8 @@ function Footer() {
               <span className="brand-mark"><img src="/capitol-logo.svg" alt="" /></span>
             </Link>
             <p className="footer-studio">
-              <img src="/sparktech-studios.svg" width="24" height="24" alt="" />
+              {/* The whole mark in the studio's gold (~/sparktech/public/logo.svg), not its browser-tab icon. */}
+              <img className="studio-mark" src="/sparktech-studios.svg" width="34" height="34" alt="" />
               &copy; {new Date().getFullYear()} SparkTech Studios
             </p>
             <p>Not affiliated with the U.S. Congress.</p>

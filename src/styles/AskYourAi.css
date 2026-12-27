@@ -1,0 +1,65 @@
+/* /ask-your-ai and the chat on the home page (AskExchange.jsx): a question on
+   the right, the answer on the left, as in any chat. */
+.ask-chat { display: grid; gap: 14px; max-width: 860px; margin: 0 auto; text-align: left; }
+.ask-chat .ask-question {
+  justify-self: end;
+  max-width: min(560px, 88%);
+  margin: 0;
+  padding: 18px 24px;
+  border-radius: 28px 28px 8px 28px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+}
+:root[data-theme="dark"] .ask-chat .ask-question { color: #071325; }
+.ask-chat .ask-answer {
+  justify-self: start;
+  display: grid;
+  gap: 14px;
+  max-width: 92%;
+  padding: 26px 30px;
+  border-radius: 28px 28px 28px 8px;
+  background: var(--surface-dim);
+}
+.ask-chat .ask-answer :is(p, li) { margin: 0; color: var(--ink); font-size: 19px; line-height: 1.5; letter-spacing: -0.01em; text-wrap: pretty; }
+.ask-chat .ask-answer .ask-looked { color: var(--ink-3); font-size: 16px; letter-spacing: 0; }
+.ask-chat .ask-answer ul { display: grid; gap: 12px; margin: 0; padding-left: 22px; }
+.ask-chat .ask-answer strong { color: var(--ink); font-weight: 650; }
+.ask-chat .ask-answer a { color: var(--accent); text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+
+/* The parts arrive one after the other, once. */
+.ask-chat.plays :is(.ask-question, .ask-answer, .ask-answer > *) { transition: opacity .5s var(--ease), transform .5s var(--ease); }
+.ask-chat.plays .ask-answer { transition-delay: .5s; }
+.ask-chat.plays .ask-answer > * { transition-delay: calc(.35s + var(--n) * .3s); }
+.ask-chat.is-waiting :is(.ask-question, .ask-answer, .ask-answer > *) { opacity: 0; transform: translateY(14px); transition: none; }
+@media print { .ask-chat.is-waiting :is(.ask-question, .ask-answer, .ask-answer > *) { opacity: 1; transform: none; } }
+
+/* ============ THE PAGE ============ */
+.ask-page h2 { text-align: center; }
+.ask-page .ask-intro { max-width: 40em; margin: 0 auto; text-align: center; text-wrap: balance; }
+.mcp-address { width: min(100%, 520px); margin: 36px auto 0; }
+.mcp-address label { display: block; margin-bottom: 10px; font-size: 17px; }
+.mcp-address .zip-field { width: 100%; }
+.mcp-address .zip-field input { font-size: 19px; text-overflow: ellipsis; }
+.ask-examples { display: grid; gap: clamp(56px, 6vw, 88px); margin-top: clamp(36px, 4vw, 56px); }
+.ask-connect { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px clamp(40px, 6vw, 88px); margin-top: clamp(28px, 3vw, 44px); }
+.ask-connect pre { display: grid; gap: 6px; margin: 14px 0 0; padding: 18px 20px; border-radius: 20px; background: var(--surface-dim); white-space: pre-wrap; }
+.info-page .ask-connect code { padding: 0; background: none; color: var(--ink); font-size: 15px; line-height: 1.5; }
+.ask-looks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px clamp(40px, 6vw, 88px); margin: clamp(28px, 3vw, 44px) 0 0; padding: 0; list-style: none; }
+
+/* On the platform everything hangs from the title's edge (Platform.css). */
+.is-platform .ask-page h2, .is-platform .ask-page .ask-intro { margin-left: 0; text-align: left; }
+.is-platform .mcp-address { margin: 24px 0 0; }
+.is-platform .ask-examples { gap: 48px; margin-top: 28px; }
+.is-platform .ask-examples .ask-chat { margin: 0; }
+
+@media (max-width: 760px) {
+  .ask-chat .ask-question { max-width: 92%; padding: 16px 20px; font-size: 18px; }
+  .ask-chat .ask-answer { max-width: 100%; padding: 22px 22px; }
+  .ask-chat .ask-answer :is(p, li) { font-size: 18px; }
+  .ask-connect, .ask-looks { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .mcp-address .zip-field input { font-size: 17px; padding-left: 22px; }
+}

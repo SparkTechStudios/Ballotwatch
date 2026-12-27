@@ -4,13 +4,18 @@
     <meta charset="UTF-8" />
     <!-- Requests name this site, never the page: an address can carry a sign-in code -->
     <meta name="referrer" content="strict-origin" />
-    <!-- Apply saved theme before first paint to avoid a flash of the wrong theme -->
+    <!-- Before first paint: the saved theme, and whether a session is stored here. The
+         server draws every page for a visitor; with a session the page then keeps
+         room for the platform's menu instead of jumping (src/styles/Platform.css). -->
     <script>
       (function () {
         try {
           var t = localStorage.getItem('bw-theme');
           if (t === 'dark' || t === 'light') {
             document.documentElement.setAttribute('data-theme', t);
+          }
+          if (Object.keys(localStorage).some(function (k) { return /^sb-.+-auth-token$/.test(k); })) {
+            document.documentElement.setAttribute('data-session', '');
           }
         } catch (e) {}
       })();

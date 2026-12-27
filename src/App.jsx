@@ -26,6 +26,7 @@ import DeveloperPortal from './components/DeveloperPortal'
 import ApiKeyManager from './components/ApiKeyManager'
 import UsageDashboard from './components/UsageDashboard'
 import ApiDocs from './components/ApiDocs'
+import AskYourAiPage from './components/AskYourAiPage'
 import CommitteePage from './components/CommitteePage'
 import ChamberPage from './components/ChamberPage'
 import ChamberMethodology from './components/ChamberMethodology'
@@ -50,6 +51,7 @@ import ThisWeekPage from './components/ThisWeekPage'
 import MemberRecord from './components/MemberRecord'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from './config/features'
 import { GUEST_LOOKUP_PATH } from './config/access'
+import { usePlatform } from './utils/usePlatform'
 
 // Feature flag gates the /committee/:code route registration.
 // When false, requests fall through to the catch-all redirect to "/" — no
@@ -63,9 +65,10 @@ const SHOW_CHAMBER = import.meta.env.VITE_SHOW_CHAMBER !== 'false'
 function App() {
   const location = useLocation()
   const isLanding = location.pathname === '/'
+  const platform = usePlatform()
 
   return (
-    <div className="app">
+    <div className={platform ? 'app is-platform' : 'app'}>
       {/* The shutdown banner stays off the landing's clean masthead; the
           broadsheet masthead itself now renders on every page. */}
       {!isLanding && <ShutdownBanner />}
@@ -94,6 +97,9 @@ function App() {
           {SHOW_BILL_ALERTS && (
             <Route path="/alerts" element={<BillAlertsPage />} />
           )}
+
+          {/* The MCP server, explained for everybody. Server-rendered through api/_lib/staticPages.js. */}
+          <Route path="/ask-your-ai" element={<AskYourAiPage />} />
 
           {/* Developer portal */}
           <Route path="/developers" element={<DeveloperPortal />} />
@@ -156,7 +162,8 @@ function App() {
         </Routes>
         </AccessGate>
       </main>
-      <ClosingCta />
+      {/* The band asks a visitor to look up their members; the platform has them in its menu. */}
+      {!platform && <ClosingCta />}
       <Footer />
       <Measurement />
     </div>

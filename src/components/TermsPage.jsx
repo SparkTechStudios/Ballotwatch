@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import '../styles/InfoPage.css'
@@ -172,13 +173,13 @@ function TermsPage() {
         path="/terms"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">Terms Of Use</h1>
           <p className="ip-lede">{termsLede}</p>
           <p className="ip-updated">Last updated: {TERMS_UPDATED}</p>
         </div>
-      </section>
+      </PageHead>
 
       <TermsText />
     </div>

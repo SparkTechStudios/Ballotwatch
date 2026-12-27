@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import articles from '../data/articles'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import '../styles/BlogPage.css'
 
@@ -33,10 +34,10 @@ function BlogPage() {
         description="Civic education articles explaining how Congress works, legislation tracking, campaign finance, and public records."
         path="/blog"
       />
-      <div className="blog-header sky">
+      <PageHead as="div" className="blog-header">
         <h1>Blog</h1>
         <p className="blog-subtitle">Nonpartisan explainers on how Congress works and who represents you.</p>
-      </div>
+      </PageHead>
 
       <div className="blog-filters">
         <input

@@ -1,0 +1,237 @@
+/* ============================================================
+   The platform: what a signed-in reader gets around every page
+   (PlatformNav.jsx). From 1100px the whole menu stands at the left. Below that
+   a bar at the top opens it as a sheet, and on a phone the five main pages are
+   tabs at the bottom. The landing page and the public pages keep the masthead
+   in broadsheet.css.
+   ============================================================ */
+.platform-nav { color: var(--ink); }
+.platform-nav ul { margin: 0; padding: 0; list-style: none; }
+.platform-nav .brand { color: var(--ink); }
+
+/* One quiet way to say "you are here": the accent and the weight. */
+.platform-nav :is(.platform-menu, .platform-bar-links, .platform-tabs) a { color: var(--ink-2); }
+.platform-nav :is(.platform-menu, .platform-bar-links, .platform-tabs) a:hover { color: var(--ink); }
+.platform-nav :is(.platform-menu, .platform-bar-links, .platform-tabs) a.is-here { color: var(--accent); font-weight: 650; }
+
+.platform-menu a { display: flex; align-items: center; gap: 14px; letter-spacing: -0.015em; line-height: 1.2; }
+.platform-menu svg { flex: none; width: 22px; height: 22px; }
+.platform-main a { color: var(--ink); font-weight: 600; }
+.platform-group h2 { margin: 0; color: var(--ink-3); font-size: 15px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.2; }
+.platform-account {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-align: left;
+  cursor: pointer;
+}
+.platform-account small { overflow: hidden; color: var(--ink-3); font-size: 15px; font-weight: 400; letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
+.platform-account:hover { color: var(--accent); }
+
+/* ============ WIDE: the menu stands at the left ============ */
+@media (min-width: 1100px) {
+  :root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --side-w: 260px; --nav-h: 0px; --page-w: calc(100vw - var(--side-w)); scroll-padding-top: 24px; }
+  .app.is-platform { padding-left: var(--side-w); }
+  .platform-bar, .platform-tabs { display: none; }
+  .platform-side {
+    position: fixed;
+    z-index: 100;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    width: var(--side-w);
+    background: var(--surface-dim);
+  }
+  .platform-nav .platform-side .brand { flex: none; min-height: 0; padding: 26px 26px 22px; }
+  .platform-menu { flex: 1; min-height: 0; padding: 2px 12px 16px; overflow-y: auto; scrollbar-width: none; }
+  .platform-menu::-webkit-scrollbar { display: none; }
+  .platform-menu a { min-height: 34px; padding: 0 14px; border-radius: 12px; font-size: 16px; }
+  .platform-main a { min-height: 44px; font-size: 17px; }
+  .platform-menu a:focus-visible { outline-offset: -2px; }
+  .platform-group { margin-top: 22px; }
+  .platform-group h2 { padding: 0 14px 6px; }
+  .platform-account { flex: none; padding: 16px 26px 22px; }
+}
+
+/* A laptop's window: the same list, closer together, so all of it is in view. */
+@media (min-width: 1100px) and (max-height: 880px) {
+  .platform-nav .platform-side .brand { padding: 20px 26px 14px; }
+  .platform-menu { padding-bottom: 8px; }
+  .platform-menu a { min-height: 30px; }
+  .platform-main a { min-height: 38px; }
+  .platform-group { margin-top: 14px; }
+  .platform-group h2 { padding-bottom: 3px; }
+  .platform-account { padding: 10px 26px 16px; }
+}
+
+/* ============ SMALLER: a bar, and the menu as a sheet ============ */
+@media (max-width: 1099.98px) {
+  .platform-bar {
+    position: sticky;
+    z-index: 100;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    height: var(--nav-h);
+    padding: 0 clamp(8px, 1.8vw, 20px) 0 clamp(20px, 2.6vw, 40px);
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .platform-nav { display: contents; }
+  .platform-bar-links { display: flex; gap: clamp(18px, 2.4vw, 28px); margin-left: 6px; }
+  .platform-bar-links a { display: flex; align-items: center; min-height: 44px; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
+  .platform-nav:has(.is-open) .platform-bar-links { display: none; }
+  .platform-burger { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+  .platform-burger:hover { background: var(--fill-soft); }
+
+  .platform-side { display: none; }
+  .platform-side.is-open {
+    position: fixed;
+    z-index: 99;
+    inset: var(--nav-h) 0 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px clamp(20px, 2.6vw, 40px) max(28px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    background: var(--bg);
+    animation: sheet-fade .18s ease-out;
+  }
+  .app:has(.platform-side.is-open) .shutdown-banner { display: none; }
+  .platform-side.is-open .brand { display: none; }
+  .platform-side.is-open .platform-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 24px; align-items: start; }
+  .platform-side.is-open .platform-main { grid-column: 1 / -1; }
+  .platform-side.is-open .platform-main a { min-height: 60px; font-size: 30px; font-weight: 650; letter-spacing: -0.04em; }
+  .platform-side.is-open .platform-main svg { width: 28px; height: 28px; }
+  .platform-side.is-open .platform-group h2 { margin-bottom: 4px; font-size: 16px; }
+  .platform-side.is-open .platform-group a { min-height: 44px; font-size: 18px; }
+  .platform-side.is-open .platform-account { margin-top: auto; padding: 36px 0 0; font-size: 18px; }
+  .platform-side.is-open .platform-account small { font-size: 16px; }
+}
+
+/* ============ A PHONE: the five main pages at the bottom ============ */
+.platform-tabs { display: none; }
+@media (max-width: 760px) {
+  .platform-bar-links { display: none; }
+  .platform-side.is-open .platform-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-tabs {
+    position: fixed;
+    z-index: 98;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 4px max(6px, env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 -1px 2px rgba(16, 22, 31, .04), 0 -12px 32px rgba(16, 22, 31, .06);
+  }
+  .platform-tabs a { display: grid; gap: 4px; justify-items: center; align-content: center; min-height: 52px; font-size: 13px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.1; white-space: nowrap; }
+  .platform-tabs svg { width: 24px; height: 24px; }
+  .app.is-platform { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+}
+
+/* ============ THE PAGES ============
+   One column and one kind of title for every page (PageHead.jsx, --tool-h1 in
+   App.css), so the title stands in the same place wherever the menu leads.
+   Member, bill and vote pages keep the sky as their cover (Sky.css). */
+.app .plain-head { padding: 0; color: var(--ink-2); text-align: left; }
+.app .plain-head :is(h1, .ip-title, .gov-ladder-title) {
+  max-width: none;
+  margin: 0 0 0 -.02em;
+  color: var(--ink);
+  font-size: var(--tool-h1);
+  font-weight: 680;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  text-align: left;
+  text-wrap: balance;
+}
+.app .plain-head :is(p, .ip-lede, .gov-ladder-lede) { max-width: 44em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; text-align: left; text-wrap: pretty; }
+.app .plain-head :is(p, .ip-lede) + p { margin-top: 6px; }
+
+/* One column for every page: the same left edge, the same width. */
+.is-platform .main-content:not(:has(.sky, .info-page, .members-register, .bills-desk)) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: var(--tool-top) var(--gutter) 0; }
+.is-platform :is(.my-politician, .shutdown-tracker__container, .ai-congress, .ai-session-detail, .committee-page, .chamber-page, .dev-portal, .blog-page) { max-width: none; margin: 0; padding: 0; }
+.is-platform .info-page .ip-inner, .is-platform .twof-page-body, .is-platform .gov-ladder-inner { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: 0 var(--gutter); }
+
+/* The public pages centre their parts under the sky; here they hang from the
+   title's edge, and a section is a step below the title. */
+.is-platform :is(.info-page, .dev-portal, .open-page) h2 { max-width: none; margin-left: 0; margin-right: 0; font-size: var(--tool-h2); line-height: 1.12; letter-spacing: -0.035em; text-align: left; }
+.is-platform .info-page > .plain-head .ip-inner { padding-top: var(--tool-top); }
+.is-platform .info-page > .plain-head ~ * .ip-inner { padding-top: 40px; }
+.is-platform .info-page:not(.ip-wide) .ip-inner > * { max-width: 720px; }
+.is-platform .info-page h2 { margin-bottom: 14px; }
+
+.is-platform .twof-page-body { padding-top: 32px; }
+.is-platform .twof-col-title { font-size: var(--tool-h2); letter-spacing: -0.035em; }
+.is-platform .twof-col-sub { margin-bottom: 24px; }
+
+.is-platform .members-index .mi-count { margin: -8px 0 24px; text-align: left; }
+.is-platform .members-index .mi-more { justify-content: flex-start; margin-top: 32px; }
+
+.is-platform .how-article { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: var(--tool-top) var(--gutter) 0; }
+.is-platform .how-article > * { max-width: 720px; }
+.is-platform .how-article > .plain-head { margin-bottom: 28px; }
+.is-platform .how-article .bill-figure { margin-left: 0; margin-right: 0; }
+
+/* The government page: its search and its departments under the title's edge. */
+.is-platform .gov-ladder-inner { padding-top: var(--tool-top); }
+.is-platform .gov-ladder-head { margin-bottom: 28px; }
+
+.is-platform .transition-page { max-width: calc(var(--maxw) + var(--gutter) * 2); padding: 0 var(--gutter); }
+.is-platform .transition-page .ip-inner { padding: var(--tool-top) 0 0; }
+.is-platform .transition-page input { margin: 24px 0 8px; }
+.is-platform .transition-page nav { justify-content: flex-start; }
+.is-platform .transition-page section { margin-top: 40px; }
+
+.is-platform .chamber-header .chamber-subtitle { margin-top: 6px; color: var(--ink); font-size: 18px; }
+.is-platform .chamber-header .chamber-meta { justify-content: flex-start; margin-top: 2px; }
+.is-platform .chamber-toggle { margin-top: 20px; }
+
+.is-platform :is(.dev-hero-actions, .open-actions) { justify-content: flex-start; margin-top: 22px; }
+.is-platform .dev-portal :is(.dev-agents, .dev-open-data, .dev-endpoints) { padding-top: 56px; }
+.is-platform .dev-endpoints > p { text-align: left; }
+.is-platform .dev-endpoint-grid { max-width: none; }
+
+.is-platform .open-section-heading { margin-bottom: 24px; text-align: left; }
+.is-platform .open-page .open-section-lede { margin: 10px 0 0; }
+.is-platform .open-hero .open-ledger { justify-content: flex-start; margin-top: 24px; }
+.is-platform .open-hero .open-ledger :is(dt, dd, span, strong) { color: var(--ink); }
+
+.is-platform .blog-filters { max-width: 560px; margin-top: 24px; }
+.is-platform .blog-grid { max-width: 760px; }
+
+/* ============ COVERS ============
+   A member, a bill, a vote and an article keep the sky. Beside the menu the
+   window is narrower, so a long title takes a step down. */
+.app.is-platform .sky.sky-long:not(.hero) h1 { font-size: clamp(30px, 3.4vw, 52px); line-height: 1.04; }
+.is-platform .sky:not(.hero) { margin-bottom: clamp(40px, 4vw, 60px); }
+@media (max-width: 1099.98px) {
+  /* The bar above is white, so the sky starts under it. */
+  .is-platform .sky { margin-top: 0; padding-top: clamp(34px, 3.4vw, 64px); }
+}
+
+/* ============ THE SERVER'S COPY ============
+   The server draws every page for a visitor. Somebody with a session on this
+   device (index.html) sees it where the platform will have it: beside an empty
+   menu, and without the website's own. A page that opens on white there waits
+   for React instead of showing the sky first. */
+[data-session] .app:has(> .is-server):not(:has(.landing)) > .is-server { visibility: hidden; }
+[data-session] .app:has(> .is-server) .main-content:has(.sky:not(.hero, .sky-plain, .sky-long)) { visibility: hidden; }
+@media (min-width: 1100px) {
+  [data-session] .app:has(> .is-server):not(:has(.landing)) { padding-left: var(--side-w); }
+  [data-session] .app:has(> .is-server):not(:has(.landing)) > .is-server { height: 0; overflow: hidden; }
+  [data-session] .app:has(> .is-server):not(:has(.landing))::before { content: ''; position: fixed; top: 0; bottom: 0; left: 0; width: var(--side-w); background: var(--surface-dim); }
+}

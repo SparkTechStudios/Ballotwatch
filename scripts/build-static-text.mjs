@@ -1,5 +1,5 @@
 // Builds api/_lib/staticText.generated.js: the full text of the info pages
-// whose words live inside React components (how it works, methodology, about,
+// whose words live inside React components (ask your AI, how it works, methodology, about,
 // open data, contact, privacy, terms), so the server can send it to
 // crawlers and AI agents that do not run JavaScript.
 //
@@ -19,6 +19,7 @@ export const STATIC_TEXT_FILE = 'api/_lib/staticText.generated.js'
 
 // path -> the component that renders it
 export const PAGES = {
+  '/ask-your-ai': 'AskYourAiPage',
   '/how-it-works': 'HowItWorksPage',
   '/methodology': 'MethodologyPage',
   '/about': 'AboutPage',

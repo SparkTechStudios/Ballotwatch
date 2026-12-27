@@ -102,6 +102,12 @@
   /* Space between landing and info-page sections. Space is the separator. */
   --section-y: clamp(96px, 11vw, 168px);
   --nav-h: 68px;
+  --page-w: 100vw; /* the width a page can fill; Platform.css takes its menu off */
+
+  /* A page of the platform: one title size, one section size, one start. */
+  --tool-h1: clamp(32px, 3vw, 44px);
+  --tool-h2: clamp(24px, 2vw, 30px);
+  --tool-top: clamp(24px, 3vw, 44px);
   --gutter: clamp(20px, 4vw, 56px);
   --ease: cubic-bezier(.2, .6, .2, 1);
 
