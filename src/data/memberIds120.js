@@ -1,7 +1,7 @@
 // The official id (Bioguide) of each new member, by seat. The House's are the Clerk's own, from the "House election list" in
 // transition.js. The Senate's list has no ids: these are the senators who were in Congress before. The others are found
 // by state and name (memberPages in transition.js).
-const LIST = `
+export const memberIds = Object.fromEntries(`
 AK P000619  AL M001212  KY B001282  LA L000595  NH P000614  OH B000944  OK H001082  WY H001096
 AL1 C001054  AZ1 S001238  AZ5 L000616  AZ6 M001247  CA1 M001254  CA4 J000315  CA6 P000624  CA11 W000834
 CA14 W000832  CA22 V000140  CA26 I000059  CA34 G000617  CA38 S001153  CA48 V000142  CO1 K000410  CO4 L000615
@@ -17,6 +17,4 @@ PA1 H001105  PA3 R000625  PA7 B001335  PA8 C001144  PA10 S001237  SC1 L000614  S
 TN5 H001106  TN6 G000610  TN9 T000495  TX2 T000494  TX8 S001241  TX9 G000618  TX10 G000613  TX15 P000627
 TX19 S001240  TX21 T000492  TX22 N000195  TX23 P000625  TX30 H001109  TX32 Y000068  TX33 A000376  TX35 G000619
 TX38 B001329  UT1 M001209  VA1 T000496  VA2 L000591  VI0 S001236  WA4 M001251  WI1 B001330  WI3 C001141  WI7 A000384
-WY0 G000616`
-
-export const memberIds = Object.fromEntries(LIST.trim().split(/\s{2,}|\n/).map((entry) => entry.split(' ')))
+WY0 G000616`.trim().split(/\s{2,}|\n/).map((entry) => entry.split(' ')))

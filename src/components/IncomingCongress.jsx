@@ -39,11 +39,16 @@ export default function IncomingCongress() {
   const [query, setQuery] = useState('')
   const started = useTermStarted()
   const meta = transitionMeta(started)
-  // From then on a name leads to the member's own page, or nowhere until our database has them.
+  // From then on a name leads to the member's own page, or nowhere until our database has them. We ask it again
+  // when the reader comes back to the tab or begins a search.
   const [pages, setPages] = useState(() => new Map())
+  const searching = query !== ''
   useEffect(() => {
-    if (started) memberPages(supabase).then(setPages).catch(err => console.warn('[IncomingCongress] new members could not be read', err.message))
-  }, [started])
+    const read = () => started && !document.hidden && memberPages(supabase).then(setPages).catch(err => console.warn('[IncomingCongress] new members could not be read', err.message))
+    read()
+    document.addEventListener('visibilitychange', read)
+    return () => document.removeEventListener('visibilitychange', read)
+  }, [started, searching])
   const linkOf = r => started ? pages.get(r.slug) : r.path
   const visible = sections(started).map(g => ({ ...g, rows: g.rows.filter(r =>
     (r.name + ' ' + r.seat).toLowerCase().includes(query.trim().toLowerCase())) })).filter(g => g.rows.length)
@@ -51,9 +56,9 @@ export default function IncomingCongress() {
     <SEO {...meta} path={directory} />
     <PageHead as="header"><div className="ip-inner"><h1 className="ip-title">{meta.h1}</h1><p className="ip-lede">{meta.lede}</p></div></PageHead>
     <input type="search" aria-label="Filter by name or state" placeholder="Search by name or state" value={query} onChange={e => setQuery(e.target.value)} />
-    <nav aria-label="Congress sections">{visible.map(g => <a key={g.title} className="btn-text" href={'#' + g.title.replaceAll(' ', '-')}>{g.title}</a>)}</nav>
+    <nav aria-label="Congress sections">{visible.map(g => <a key={g.id} className="btn-text" href={'#' + g.id}>{g.title}</a>)}</nav>
     {!visible.length && <p role="status">No matches. Try a full state name.</p>}
-    {visible.map(g => <section key={g.title} id={g.title.replaceAll(' ', '-')}>
+    {visible.map(g => <section key={g.id} id={g.id}>
       <h2>{g.title}</h2>
       {g.note && <p>{g.note}</p>}
       <ul>{g.rows.map(r => <li key={r.name}>

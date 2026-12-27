@@ -69,7 +69,8 @@ export const groups = [
     name, seat: seatLabel(code), status: moving.has(name) ? 'Moving to the Senate' : '',
   })).sort(bySeat) },
 ]
-export const sections = (started) => (started ? groups.map((g) => ({ ...g, ...g.after })) : groups)
+// A section keeps its first title as its address, so a saved link to it goes on working.
+export const sections = (started) => groups.map((g) => ({ ...g, ...(started && g.after), id: g.title.replaceAll(' ', '-') }))
 
 const SINCE = { 'Already serving': 'Took office in 2026', 'Moving to the Senate': 'Moved to the Senate' }
 export const statusOf = ({ status }, started) => (status === 'Elected in 2026' ? '' : (started && SINCE[status]) || status)

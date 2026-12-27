@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- The page on the new Congress changes by itself at noon Eastern on January 3, 2027, from who is joining to who is new: its title, first lines, sections and the election profiles, on the server and in a page left open. From then on a name opens the member's own page, without an account, once they are in our database (after their first recorded vote). Until then it is plain text. The page says when the lists were last compared with the official House and Senate lists: December 27, 2026.
+- The page on the new Congress changes by itself at noon Eastern on January 3, 2027, from who is joining to who is new: its title, first lines, sections and the election profiles, on the server and in a page left open. From then on a name opens the member's own page, without an account, once they are in our database (after their first recorded vote). Until then it is plain text, and an open page asks for it again when the reader comes back to the tab or begins a search. Names that open a page are blue and underlined. Links to a section of the page keep working. The page says when the lists were last compared with the official House and Senate lists: December 27, 2026.
 
 ## [0.16.6.2] - 2026-12-27
 

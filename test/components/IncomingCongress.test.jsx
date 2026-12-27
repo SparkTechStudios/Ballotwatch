@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { makeSupabaseMock, tableOf } from '../fixtures/supabaseChain.js'
@@ -44,8 +45,9 @@ describe('the page on the new Congress', () => {
   })
 
   it('turns into who is new at noon, also on a page left open, and links the members our database has', async () => {
-    db.responses.politicians = tableOf([{ id: 'M001212', name: 'Barry Moore', chamber: 'house', state: 'AL' }, { id: 'F000490', name: 'Gabe Firment', chamber: 'house', state: 'LA' }])
-    at('/incoming-congress')
+    db.responses.politicians = tableOf([{ id: 'M001212', name: 'Barry Moore', chamber: 'house', state: 'AL' }])
+    const { container } = at('/incoming-congress')
+    container.appendChild(document.createElement('style')).textContent = readFileSync('src/styles/Transition.css', 'utf8')
     const says = () => [screen.getByRole('heading', { level: 1 }).textContent, document.querySelector('.ip-lede').textContent]
     const server = () => [STATIC_PAGES['/incoming-congress'].h1, STATIC_PAGES['/incoming-congress'].lede]
     expect(says()).toEqual(server())
@@ -54,20 +56,27 @@ describe('the page on the new Congress', () => {
     expect(says()).toEqual(server())
     expect(says()[0]).toBe('Who’s New in Congress?')
     expect(screen.getByRole('link', { name: 'Barry Moore' })).toHaveAttribute('href', '/politician/M001212-barry-moore')
-    expect(screen.getByRole('link', { name: 'Gabe Firment' })).toHaveAttribute('href', '/politician/F000490-gabe-firment')
+    expect(getComputedStyle(screen.getByRole('link', { name: 'Barry Moore' }))).toMatchObject({ color: 'var(--accent)', textDecoration: 'underline' })
     // Not in our database yet: the name, and nothing to tap.
     expect(screen.getByText('Blake Miguez').tagName).toBe('STRONG')
     expect(document.querySelectorAll('a[href^="/incoming-congress/"]')).toHaveLength(0)
-    expect(screen.getByRole('heading', { name: 'Left the House' })).toBeInTheDocument()
+    // A saved link to a section goes on working, whatever the section is called now.
+    expect(screen.getByRole('link', { name: 'Left the House' })).toHaveAttribute('href', '#Leaving-the-House')
+    expect([...container.querySelectorAll('section[id]')].map((s) => s.id)).toEqual(['New-Senators', 'New-House-Members', 'Leaving-the-Senate', 'Leaving-the-House'])
   })
 
-  it('shows the names without links when the database gives no answer', async () => {
+  it.each([
+    ['comes back to the tab', { data: [], error: null }, () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['begins a search', { data: null, error: { message: 'down' } }, () => fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'gabe' } })],
+  ])('shows a name without a link until the database has it, and asks again when the reader %s', async (_, nobody, again) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    db.responses.politicians = { data: null, error: { message: 'down' } }
-    vi.setSystemTime(TERM_START)
+    db.responses.politicians = nobody
     at('/incoming-congress')
     await noon()
-    expect(screen.getAllByText('Barry Moore')[0].tagName).toBe('STRONG')
+    expect(screen.getByText('Gabe Firment').tagName).toBe('STRONG')
+    db.responses.politicians = tableOf([{ id: 'F000490', name: 'Gabe Firment', chamber: 'house', state: 'LA' }])
+    await act(async () => again())
+    expect(screen.getByRole('link', { name: 'Gabe Firment' })).toHaveAttribute('href', '/politician/F000490-gabe-firment')
   })
 
   it.each([
