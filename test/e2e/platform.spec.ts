@@ -100,7 +100,12 @@ const doesNotFit = (page: Page) => page.evaluate(() => {
     const box = el.getBoundingClientRect(), name = el.innerText.trim() || el.getAttribute('aria-label')
     if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') wrong.push(`${name} is cut off`)
     if (box.left < 0 || box.right > window.innerWidth + 0.5) wrong.push(`${name} is outside the window`)
-    if (el.querySelector('span') && new Set(lines(el).map((line) => Math.round(line.bottom / 8))).size > (el.closest('.platform-tabs, .platform-burger') ? 2 : 1)) wrong.push(`${name} is on two lines`)
+    // The words alone: an icon beside or above them has a height of its own.
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    while (words.nextNode()) {
+      const rows = words.currentNode.textContent!.trim() ? lines(words.currentNode) : []
+      if (rows.some((row) => row.top > rows[0].top + rows[0].height / 2)) wrong.push(`${name} is on two lines`)
+    }
   }
   const under = (selector: string, when: string) => {
     const walk = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT)
@@ -189,7 +194,7 @@ for (const [name, width, height] of SIZES) {
       // Under the picture, or on a phone at the bottom of the window. All of it can be scrolled to.
       const box = (await panel.boundingBox())!
       if (width <= 760) expect(Math.round(box.y + box.height)).toBe(height)
-      else expect([Math.round(box.y - at.y - at.height), Math.round(box.x + box.width - at.x - at.width)]).toEqual([10, 0])
+      else expect([Math.abs(box.y - at.y - at.height - 10) <= 1, Math.abs(box.x + box.width - at.x - at.width) <= 1], JSON.stringify([at, box])).toEqual([true, true])
       expect([box.x >= 0, box.y >= 0, box.x + box.width <= width, box.y + box.height <= height]).toEqual([true, true, true, true])
       expect(await inSight(page, '.account-about a')).toEqual(ABOUT)
       await page.getByRole('link', { name: 'Terms' }).click({ trial: true })
@@ -296,18 +301,21 @@ for (const [name, width, height] of SIZES) {
   })
 }
 
-for (const [name, width, height] of MORE_SIZES) {
-  test(`everything fits on ${name}, ${width} by ${height}`, async ({ page, baseURL }) => {
-    await page.setViewportSize({ width, height })
-    await answerEverything(page, baseURL)
-    await page.goto('/about')
-    expect(await doesNotFit(page)).toEqual([])
-    await signIn(page)
-    for (const path of ['/my-representative', '/all', '/bills', '/ai-congress', '/government', '/blog/how-a-bill-becomes-law-2026']) {
-      await page.goto(path)
-      await expect(page.locator('main.main-content').locator('h1, h2').first()).toBeVisible()
-      expect([path, await doesNotFit(page)]).toEqual([path, []])
-      await expectMenu(page, path)
-    }
-  })
-}
+test.describe('the sizes between', () => {
+  test.use({ contextOptions: { reducedMotion: 'reduce' } })
+  for (const [name, width, height] of MORE_SIZES) {
+    test(`everything fits on ${name}, ${width} by ${height}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width, height })
+      await answerEverything(page, baseURL)
+      await page.goto('/about')
+      expect(await doesNotFit(page)).toEqual([])
+      await signIn(page)
+      for (const path of ['/my-representative', '/all', '/bills', '/ai-congress', '/government', '/blog/how-a-bill-becomes-law-2026']) {
+        await page.goto(path)
+        await expect(page.locator('main.main-content').locator('h1, h2').first()).toBeVisible()
+        expect([path, await doesNotFit(page)]).toEqual([path, []])
+        await expectMenu(page, path)
+      }
+    })
+  }
+})

@@ -54,7 +54,7 @@ export default function PlatformNav() {
   const location = useLocation()
   const signOut = useSignOut()
   const [open, setOpen] = useState(false)
-  // Open: how far down the window the picture ends, because the panel hangs under it.
+  // Open: how far down the window the corner with the picture ends, because the panel hangs under it. (The picture itself grows under the mouse.)
   const [accountUnder, setAccountUnder] = useState(null)
   const button = useRef(null)
   const closeAccount = useCallback(() => setAccountUnder(null), [])
@@ -91,7 +91,7 @@ export default function PlatformNav() {
         </button>
         {/* A stored session may be over. Its place is kept, and the picture comes with the reader. */}
         {user ? (
-          <button type="button" className="platform-avatar" aria-label="Your account" aria-haspopup="dialog" aria-expanded={accountUnder !== null} onClick={(e) => { setOpen(false); setAccountUnder(e.currentTarget.getBoundingClientRect().bottom) }}>
+          <button type="button" className="platform-avatar" aria-label="Your account" aria-haspopup="dialog" aria-expanded={accountUnder !== null} onClick={(e) => { setOpen(false); setAccountUnder(e.currentTarget.parentElement.getBoundingClientRect().bottom) }}>
             <span aria-hidden="true">{initialsOf(user)}</span>
           </button>
         ) : <span className="platform-avatar is-waiting" aria-hidden="true" />}
