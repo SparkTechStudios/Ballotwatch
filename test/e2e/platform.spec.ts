@@ -49,10 +49,12 @@ async function press(page: Page, link: Locator) {
   await page.mouse.wheel(0, -3000)
   let turns = 0
   await expect(async () => {
-    const at = await link.evaluate((el) => {
+    const at = await link.evaluate(async (el) => {
       const box = el.getBoundingClientRect()
       const spot = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
-      return { ...spot, there: el.contains(document.elementFromPoint(spot.x, spot.y)) }
+      // The wheel may still be turning.
+      await new Promise((done) => { setTimeout(done, 60) })
+      return { ...spot, there: el.getBoundingClientRect().top === box.top && el.contains(document.elementFromPoint(spot.x, spot.y)) }
     })
     if (!at.there && turns++) await page.mouse.wheel(0, 100)
     expect(at.there, 'on the screen, with nothing over it').toBe(true)
@@ -82,13 +84,15 @@ async function expectMenu(page: Page, at: string) {
 
 const SIZES = [['a short phone', 390, 600], ['a small phone', 320, 568], ['a tablet', 820, 1180], ['a small laptop', 1100, 640], ['a wide window', 1440, 900]] as const
 
+// Each one goes to many pages, and the machine may be busy.
+test.describe.configure({ timeout: 120_000 })
+
 for (const [name, width, height] of SIZES) {
   test.describe(`${name}, ${width} by ${height}`, () => {
-    test.use({ viewport: { width, height }, reducedMotion: 'reduce' })
+    test.use({ viewport: { width, height }, contextOptions: { reducedMotion: 'reduce' } })
     test.beforeEach(({ page, baseURL }) => answerEverything(page, baseURL))
 
     test('every entry of the menu can be pressed and opens its page', async ({ page }) => {
-      test.setTimeout(120_000)
       await signIn(page)
       await page.goto('/about')
       for (const [to, title] of Object.entries(TITLES)) {
@@ -118,7 +122,6 @@ for (const [name, width, height] of SIZES) {
     })
 
     test('the menu stands on every page', async ({ page }) => {
-      test.setTimeout(120_000)
       await signIn(page)
       await page.goto('/about')
       for (const to of EVERY_PAGE) {
@@ -169,6 +172,8 @@ for (const [name, width, height] of SIZES) {
     // The tabs of a phone and the bar at the top lie over the page.
     test('a keyboard never stands behind the tabs or the bar', async ({ page }) => {
       await signIn(page)
+      // Smooth scrolling is on for most readers, and quick keys interrupt it.
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
       for (const path of ['/my-representative', '/bills']) {
         await page.goto(path, { waitUntil: 'networkidle' })
         await expect(page.locator('main h1').first()).toBeVisible()
@@ -180,7 +185,7 @@ for (const [name, width, height] of SIZES) {
             if (!el.closest('main')) return 'not on the page'
             const box = el.getBoundingClientRect()
             const over = [...document.querySelectorAll('.platform-tabs, .platform-bar')].map((bar) => bar.getBoundingClientRect()).filter((bar) => bar.height > 0)
-            return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1) ? `${path}: ${el.outerHTML.slice(0, 90)}` : 'in sight'
+            return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1) ? `${path}: ${el.outerHTML.slice(0, 60)} from ${box.top} to ${box.bottom}, the bars ${JSON.stringify(over)}, scrolled ${window.scrollY}` : 'in sight'
           }, path).catch(String)).not.toMatch(/</)
         }
       }

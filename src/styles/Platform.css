@@ -77,6 +77,8 @@
 @media (max-width: 1099.98px) {
   /* What a keyboard comes to stands clear of the bar, and of a phone's tabs below, with its ring. */
   :root:has(.app.is-platform) { scroll-padding-top: calc(var(--nav-h) + 10px); }
+  /* At once: a second Tab stops a smooth scroll halfway, with the control behind the tabs. */
+  :root:has(.app.is-platform :focus-visible) { scroll-behavior: auto; }
   .platform-bar {
     position: sticky;
     z-index: 100;
