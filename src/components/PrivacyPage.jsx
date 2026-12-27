@@ -10,7 +10,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-export const PRIVACY_UPDATED = 'December 26, 2026'
+export const PRIVACY_UPDATED = 'December 27, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -175,9 +175,11 @@ export function PrivacyText({ H = 'h2' }) {
               <code>lookup_first</code>, <code>lookup_returned</code> and <code>lookup_again</code>: a finished lookup
               of representatives, on any page. The name says whether it was this browser’s first, its first in a later week, or
               any other. Each carries how you looked (ZIP code, street address or saved address) and what was found
-              (House member, delegate or Senate). <code>lookup_returned</code> also carries how many weeks ago this
-              browser’s first lookup was. A lookup is counted with the kind of page you made it on, never with which
-              bill, vote or member the page was about.
+              (House member, delegate or Senate).
+            </li>
+            <li>
+              <code>rep_lookup</code>: this browser’s first finished lookup of a week. It carries whether there was one
+              in an earlier week and how many weeks ago the first one was, never which page you were on.
             </li>
             <li><code>lookup_no_match</code> and <code>lookup_error</code>: how you looked.</li>
             <li>
@@ -186,7 +188,8 @@ export function PrivacyText({ H = 'h2' }) {
             </li>
             <li>
               <code>signed_up</code> and <code>signed_in</code>: an account was created, or somebody signed in. Each
-              carries whether it was with email or Google.
+              carries whether it was with email or Google. <code>signed_up</code> also carries whether it was to save
+              what a lookup found.
             </li>
             <li><code>draft_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
             <li><code>contact_page_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>

@@ -23,6 +23,9 @@ const DAY = 24 * 60 * 60 * 1000
 const COUNTING_SINCE = '2026-12-25' // people and lookups; page views are older
 const LOOKED_UP = ['lookup_first', 'lookup_returned'] // a browser sends at most one of these a week
 const LOOKUPS = [...LOOKED_UP, 'lookup_again']
+// Fields of an event, as the command line names them.
+const FROM = "eventData/'from'"
+const WEEKS = "eventData/'weeks'"
 
 const dayOf = (moment) => new Date(moment).toISOString().slice(0, 10)
 const shift = (day, days) => dayOf(Date.parse(day) + days * DAY)
@@ -33,7 +36,7 @@ export const mondayOf = (day) => shift(day, -((new Date(day).getUTCDay() + 6) % 
 export function byWeek({ first, today, people, events, signUps }) {
   const weeks = {}
   for (let week = mondayOf(today); week >= first; week = shift(week, -7)) {
-    if (shift(week, 6) >= COUNTING_SINCE) weeks[week] = { people: 0, lookups: 0, lookedUp: 0, returned: 0, openedSignUp: 0, newAccounts: 0 }
+    if (shift(week, 6) >= COUNTING_SINCE) weeks[week] = { people: 0, lookups: 0, lookedUp: 0, returned: 0, openedSignUp: 0, stoppedAtSignUp: 0 }
   }
   const add = (row, key) => { const week = weeks[mondayOf(row.day)]; if (week) week[key] += row.n }
   for (const row of people) add(row, 'people')
@@ -42,8 +45,13 @@ export function byWeek({ first, today, people, events, signUps }) {
     if (LOOKED_UP.includes(row.eventName)) add(row, 'lookedUp')
     if (row.eventName === 'lookup_returned') add(row, 'returned')
   }
-  for (const row of signUps) add(row, row.eventName === 'signup_opened' ? 'openedSignUp' : 'newAccounts')
-  for (const week of Object.values(weeks)) week.stoppedAtSignUp = Math.max(0, week.openedSignUp - week.newAccounts)
+  // Only a sign-up that a lookup led to: anybody else's says nothing about who stopped there.
+  for (const row of signUps.filter((row) => row[FROM] === 'lookup')) {
+    const opened = row.eventName === 'signup_opened'
+    if (opened) add(row, 'openedSignUp')
+    add({ ...row, n: opened ? row.n : -row.n }, 'stoppedAtSignUp')
+  }
+  for (const week of Object.values(weeks)) week.stoppedAtSignUp = Math.max(0, week.stoppedAtSignUp)
   return weeks
 }
 
@@ -53,16 +61,14 @@ export function thisWeek(weeks) {
   return `This week, since Monday ${monday}
   People who looked up their representatives: ${week.lookedUp}
   Of these, had also done so in an earlier week: ${week.returned}
-  People who opened the sign-up and made no account: ${week.stoppedAtSignUp}`
+  People who opened the sign-up from Find my reps: ${week.openedSignUp}
+  Of these, made no account: ${week.stoppedAtSignUp}`
 }
 
 const VIEWS = 'vercel.analytics.page_view.count'
 const EVENTS = 'vercel.analytics.event.count'
 const EACH_DAY = ['-a', 'unique/visitorId']
 const only = (name) => ['--filter', `eventName:${name}`]
-// Fields of an event, as the command line names them.
-const FROM = "eventData/'from'"
-const WEEKS = "eventData/'weeks'"
 
 function read(first, metric, ...rest) {
   const range = ['--since', `${first}T00:00:00Z`, '--granularity', '1d', '--json']
@@ -90,16 +96,15 @@ async function main() {
   const howMany = Math.max(1, Math.floor(Number(args[args.indexOf('--weeks') + 1])) || 4)
   const today = dayOf(Date.now())
   const first = shift(mondayOf(today), -7 * (howMany - 1))
-  const [views, visitors, people, events, sources, pages, signUps, opened, returns] = await Promise.all([
+  const [views, visitors, people, events, sources, pages, signUps, returns] = await Promise.all([
     read(first, VIEWS),
     read(first, VIEWS, ...EACH_DAY),
     read(first, EVENTS, ...EACH_DAY, ...only('real_visit')),
     read(first, EVENTS, '--group-by', 'eventName', '--limit', '50'),
     read(first, EVENTS, ...EACH_DAY, ...only('real_visit'), '--group-by', 'referrerHostname', '--limit', '8'),
     read(first, VIEWS, '--group-by', 'route', '--limit', '10'),
-    read(first, EVENTS, ...EACH_DAY, '--filter', 'eventName:(signup_opened OR signed_up)', '--group-by', 'eventName'),
-    read(first, EVENTS, ...EACH_DAY, '--filter', 'eventName:signup_opened', '--group-by', FROM),
-    read(first, EVENTS, '--filter', 'eventName:lookup_returned', '--group-by', WEEKS, '--limit', '50'),
+    read(first, EVENTS, ...EACH_DAY, '--filter', 'eventName:(signup_opened OR signed_up)', '--group-by', 'eventName', '--group-by', FROM),
+    read(first, EVENTS, '--filter', 'eventName:rep_lookup', '--group-by', WEEKS, '--limit', '50'),
   ])
   const count = totalBy(events, 'eventName', '')
   const n = (name) => count[name] || 0
@@ -109,8 +114,7 @@ async function main() {
     returnedToLookUp: n('lookup_returned'),
     peopleEachDayAddedUp: total(people),
     weeks: byWeek({ first, today, people, events, signUps }),
-    weeksSinceFirstLookup: totalBy(returns, WEEKS, 'unknown'),
-    signUpOpenedFrom: totalBy(opened, FROM, 'other'),
+    weeksSinceFirstLookup: totalBy(returns.filter((row) => row[WEEKS] > 0), WEEKS),
     lookups: LOOKUPS.reduce((sum, name) => sum + n(name), 0),
     firstLookups: n('lookup_first'),
     lookupsWithoutMatch: n('lookup_no_match'),
@@ -147,10 +151,10 @@ by day: one that came on three days counts three times. It is an estimate.
 Looked up and Came back count a browser at most once a week. Safari forgets a site
 after a week without a visit, so some who come back count as new. My Representatives
 looks up a saved address by itself when it is opened, and that counts too.
-Stopped is who opened the sign-up, added up day by day, without the new accounts.
+Stopped is who opened the sign-up from Find my reps, added up day by day, without
+the accounts made there.
 
 Lookups: ${report.lookups} (${report.firstLookups} first ones), no match ${report.lookupsWithoutMatch}, failed ${report.lookupErrors}
-Sign-up opened: ${report.signUpOpenedFrom.lookup || 0} after a lookup, ${report.signUpOpenedFrom.other || 0} from elsewhere
 Accounts: ${report.newAccounts} created, ${report.signIns} sign-ins
 Messages to Congress: ${report.messagesStarted} started, ${report.contactPageButton} presses of the contact page button, ${report.messagesMarkedSent} marked as sent
 Shared: ${report.recordsShared} records, ${report.billsShared} bills

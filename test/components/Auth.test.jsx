@@ -102,7 +102,7 @@ describe('Auth: an address waiting for this sign-up', () => {
     answer({ data: { session: {}, user: { identities: [{}], created_at: now, last_sign_in_at: now } }, error: null })
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine'))
     expect(getUserAddress()).toEqual(address)
-    expect(track.mock.calls).toEqual([['signup_opened', { from: 'lookup' }], ['signed_up', { method: 'email' }]])
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'lookup' }], ['signed_up', { method: 'email', from: 'lookup' }]])
   })
 
   it('is not taken by an account that signed in from another tab', () => {
@@ -231,7 +231,7 @@ describe('Auth: email and password', () => {
     fill('new@b.co', 'secret2')
     submit()
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bills'))
-    expect(track.mock.calls).toEqual([['signup_opened', { from: 'other' }], ['signed_up', { method: 'email' }], ['signed_in', { method: 'email' }]])
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'other' }], ['signed_up', { method: 'email', from: 'other' }], ['signed_in', { method: 'email' }]])
   })
 
   it('sign-up with a session goes straight to ?next=', async () => {

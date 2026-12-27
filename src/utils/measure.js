@@ -1,6 +1,6 @@
 import { track } from '@vercel/analytics'
 import { keptKey } from '../config/cta'
-import { countedPath, pageKind } from './pageKind'
+import { countedPath } from './pageKind'
 
 // Everything BallotWatch counts besides page views goes through here. An event
 // is a name and a few fixed labels: never an address, a ZIP code, a person's
@@ -50,13 +50,10 @@ if (typeof window !== 'undefined') {
 // only the labels go along. The first page counted gets the ones the visit
 // arrived with, also when it is a page the reader was sent on to.
 // (index.html keeps the address out of the request's own Referer header.)
-// Of a lookup only the kind of page goes along, never which bill, vote or member
-// it was made on. Vercel's script has the name of an event in `payload`.
 export function trimAddress(event) {
   if (document.referrer !== cameFrom) return null // count nothing rather than send a search
   const url = new URL(event.url)
-  const lookup = event.payload?.name?.startsWith('lookup_')
-  url.pathname = lookup ? pageKind(url.pathname) : countedPath(url.pathname)
+  url.pathname = countedPath(url.pathname)
   url.hash = ''
   url.search = sourceLabels(event.url)
   if (event.type === 'pageview') {
@@ -89,17 +86,19 @@ function justMade(user, now) {
   return age >= 0 && age < 60_000
 }
 
-// Somebody has the form that makes an account in front of them: to save what a
-// lookup found, which puts a key in `next`, or from anywhere else. Whoever stops
-// there is one of these without a signed_up.
+// Where a sign-up began: at "Create an account to save" under what Find my reps
+// found, which puts a key in `next`, or anywhere else. Whoever stops at the form
+// is a signup_opened without a signed_up.
+const beganAt = (next) => (keptKey(next) ? 'lookup' : 'other')
+
 export function countSignUpOpened(next) {
-  measure('signup_opened', { from: keptKey(next) ? 'lookup' : 'other' })
+  measure('signup_opened', { from: beganAt(next) })
 }
 
 // Creating an account by email. An address that already has one gets an answer
 // without identities, and one that was never confirmed gets its old date.
-export function countSignUp(user) {
-  if (user?.identities?.length && justMade(user, user.last_sign_in_at || user.confirmation_sent_at)) measure('signed_up', { method: 'email' })
+export function countSignUp(user, next) {
+  if (user?.identities?.length && justMade(user, user.last_sign_in_at || user.confirmation_sent_at)) measure('signed_up', { method: 'email', from: beganAt(next) })
 }
 
 // Google makes the account on the way, so the first sign-in with Google is a
@@ -117,10 +116,10 @@ function countedBefore(made) {
 }
 
 // A finished sign-in. An email account was counted when it was created.
-export function countSignIn(session) {
+export function countSignIn(session, next) {
   if (!session) return
   const google = Boolean(session.provider_token)
   const user = session.user || {}
-  if (google && justMade(user, user.last_sign_in_at) && !countedBefore(user.created_at)) measure('signed_up', { method: 'google' })
+  if (google && justMade(user, user.last_sign_in_at) && !countedBefore(user.created_at)) measure('signed_up', { method: 'google', from: beganAt(next) })
   else measure('signed_in', { method: google ? 'google' : 'email' })
 }

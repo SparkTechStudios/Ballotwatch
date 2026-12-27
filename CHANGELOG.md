@@ -3,16 +3,13 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
-## [0.16.5.6] - 2026-12-26
+## [0.16.5.6] - 2026-12-27
 
 ### Added
 
-- `npm run traffic` begins with this week: how many people looked up their representatives, how many of them had also done so in an earlier week, and how many opened the sign-up and made no account.
-- A return says how many weeks ago the browser's first lookup was, and opening the form that creates an account is counted. The privacy notice says so.
-
-### Changed
-
-- A counted lookup says only on what kind of page it was made, never which bill, vote or member the page was about.
+- `npm run traffic` begins with this week: how many people looked up their representatives, how many of them had also done so in an earlier week, how many opened the sign-up from Find my reps, and how many of those made no account.
+- `rep_lookup`: a browser's first finished lookup of a week, with whether it had one in an earlier week and how many weeks ago its first one was. It carries no page address.
+- Opening the form that creates an account is counted, and a new account says whether a lookup led to it. The privacy notice lists all of this.
 
 ## [0.16.5.5] - 2026-12-26
 

@@ -36,7 +36,7 @@ describe('the address sent with everything that is counted', () => {
     window.history.replaceState(null, '', path)
     Object.defineProperty(document, 'referrer', { configurable: true, value: referrer })
     const { trimAddress } = await import('../../src/utils/measure')
-    return (type, to, name) => trimAddress({ type, url: site + to, payload: { name } })?.url.slice(site.length)
+    return (type, to) => trimAddress({ type, url: site + to })?.url.slice(site.length)
   }
   afterEach(() => { window.history.replaceState(null, '', '/'); delete document.referrer })
 
@@ -56,16 +56,6 @@ describe('the address sent with everything that is counted', () => {
   ])('%s', async (from, to) => {
     const sent = await arrive('/')
     expect(sent('event', from)).toBe(to)
-  })
-
-  // The letter tool looks up a reader's members on the page of a bill, a vote or a member.
-  it('says only on what kind of page a lookup was made', async () => {
-    const sent = await arrive('/')
-    const page = '/bill/119/hr/1?utm_source=news'
-    for (const name of ['lookup_first', 'lookup_returned', 'lookup_again', 'lookup_no_match', 'lookup_error']) {
-      expect(sent('event', page, name)).toBe('/bill/[congress]/[billType]/[number]?utm_source=news')
-    }
-    expect([sent('event', page, 'real_visit'), sent('pageview', page)]).toEqual([page, page])
   })
 
   it('gives the first page counted the labels the visit arrived with, and no other', async () => {
@@ -99,9 +89,9 @@ describe('new accounts and sign-ins', () => {
 
   it('counts a new email account when it is created, and never an address that already had one', () => {
     const fresh = { identities: [{}], created_at: at(0), confirmation_sent_at: at(0.1) }
-    countSignUp(fresh)
-    countSignUp({ identities: [{}], created_at: at(0), last_sign_in_at: at(0) }) // no confirmation needed
-    expect(track.mock.calls).toEqual([['signed_up', { method: 'email' }], ['signed_up', { method: 'email' }]])
+    countSignUp(fresh, '/my-representative?kept=mine') // from under what a lookup found
+    countSignUp({ identities: [{}], created_at: at(0), last_sign_in_at: at(0) }, '/bills') // no confirmation needed
+    expect(track.mock.calls).toEqual([['signed_up', { method: 'email', from: 'lookup' }], ['signed_up', { method: 'email', from: 'other' }]])
     track.mockReset()
     countSignUp({ ...fresh, identities: [] }) // the account server's answer for a used address
     countSignUp({ ...fresh, confirmation_sent_at: at(30) }) // never confirmed, asked for a second email
@@ -111,14 +101,14 @@ describe('new accounts and sign-ins', () => {
   })
 
   it.each([
-    ['the first time with Google', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(0.2) } }, 'signed_up', 'google'],
+    ['the first time with Google', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(0.2) } }, 'signed_up', 'google', { from: 'lookup' }],
     ['with Google again, ten minutes later', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(10) } }, 'signed_in', 'google'],
     ['through the confirmation email', { user: { created_at: at(0), confirmed_at: at(0.5), last_sign_in_at: at(0.5) } }, 'signed_in', 'email'],
     ['with Google, on a clock that went backwards', { provider_token: 't', user: { created_at: at(0), last_sign_in_at: at(-1) } }, 'signed_in', 'google'],
     ['with a password, right after confirming', { user: { created_at: at(0), confirmed_at: at(10), last_sign_in_at: at(11) } }, 'signed_in', 'email'],
-  ])('counts a sign-in %s', (_, session, name, method) => {
-    countSignIn(session)
-    expect(track.mock.calls).toEqual([[name, { method }]])
+  ])('counts a sign-in %s', (_, session, name, method, from) => {
+    countSignIn(session, '/my-representative?kept=mine')
+    expect(track.mock.calls).toEqual([[name, { method, ...from }]])
   })
 
   it('counts a new Google account once, also when it signs in again within a minute', () => {

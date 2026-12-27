@@ -153,7 +153,7 @@ function Auth() {
         }
       } else {
         const { data, error } = await signUp(email, password, nextPath)
-        if (!error) countSignUp(data?.user)
+        if (!error) countSignUp(data?.user, nextPath)
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {
