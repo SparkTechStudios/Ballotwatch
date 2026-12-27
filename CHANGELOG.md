@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.6.2] - 2026-12-27
+
+### Fixed
+
+- Names with "Jr." or "Sr." read right on My reps, in the letter tool, in the address lookup and in the list of members: "Angus S. King Jr." and "Randy K. Weber Sr.". Until now they were "Angus S., Jr. King" and "Randy K. Sr. Weber". One function writes the name everywhere now (`readingName` in `shared/memberNames.js`).
+
 ## [0.16.6.1] - 2026-12-27
 
 ### Fixed
