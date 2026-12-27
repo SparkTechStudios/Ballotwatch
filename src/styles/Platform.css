@@ -16,7 +16,8 @@
 
 .platform-menu a { display: flex; align-items: center; gap: 14px; letter-spacing: -0.015em; line-height: 1.2; }
 .platform-menu svg { flex: none; width: 22px; height: 22px; }
-.platform-main a { color: var(--ink); font-weight: 600; }
+.platform-nav .platform-main a { font-weight: 600; }
+.platform-nav .platform-main a:not(.is-here) { color: var(--ink); }
 .platform-group h2 { margin: 0; color: var(--ink-3); font-size: 15px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.2; }
 .platform-account {
   display: grid;
@@ -217,6 +218,7 @@
 .is-platform .api-docs-auth-section h3 { margin: 56px 0 14px; font-size: var(--tool-h2); line-height: 1.12; letter-spacing: -0.035em; }
 
 
+.is-platform .open-page { padding: 0; }
 .is-platform .open-section-heading { margin-bottom: 24px; text-align: left; }
 .is-platform .open-page .open-section-lede { margin: 10px 0 0; }
 .is-platform .open-hero .open-ledger { justify-content: flex-start; margin-top: 24px; }

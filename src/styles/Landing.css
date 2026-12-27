@@ -126,7 +126,7 @@
 /* ===== ASK YOUR OWN AI: the chat is in AskYourAi.css ===== */
 .landing .home-ask { padding: var(--home-section) var(--gutter) 0; text-align: center; }
 .landing .home-ask .ask-chat { margin-top: clamp(44px, 5vw, 72px); }
-.landing .home-ask-note { margin: 24px 0 0; color: var(--ink-3); font-size: 16px; }
+.landing .home-ask-note { margin: 24px 0 0; color: var(--ink-3); font-size: 16px; text-wrap: balance; }
 .landing .home-ask .btn-outline { margin-top: 24px; }
 
 /* ===== WRITING TO A SENATOR ===== */
