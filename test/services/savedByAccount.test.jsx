@@ -197,7 +197,8 @@ describe('a letter, with two accounts at one computer', () => {
     signIn(BEN)
     rerender(<Page />)
     toggle()
-    if (!early) await act(async () => arrive(answer))
+    // Counting takes a moment.
+    await act(async () => { if (!early) arrive(answer) })
     expect(typed()).toBe('|')
     expect(document.body).not.toHaveTextContent('Jayapal')
     expect(track).not.toHaveBeenCalled()
@@ -261,6 +262,7 @@ describe('a letter, with two accounts at one computer', () => {
       signInHere(rerender)
       if (!early) await act(async () => arrive(answer))
       toggle()
+      await act(async () => {})
       expect(typed()).toBe('|')
       expect(document.body).not.toHaveTextContent('Jayapal')
       expect(track).not.toHaveBeenCalled()
