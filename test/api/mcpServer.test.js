@@ -152,6 +152,16 @@ describe('MCP server', () => {
     expect(JSON.parse(missing.content[0].text).error).toContain('Z999999')
   })
 
+  it('tells clients that a tool takes no other fields, so a misspelled one is caught before it is dropped', async () => {
+    const client = await connectedClient()
+    const { tools } = await client.listTools()
+    expect(tools.filter((t) => t.inputSchema.additionalProperties !== false).map((t) => t.name)).toEqual([])
+    // A client that does not check still gets an answer, without the field.
+    const unchecked = await client.callTool({ name: 'get_recent_votes', arguments: { bill_id: '119-hr-1', limit: 5 } })
+    expect(unchecked.isError).toBeFalsy()
+    expect(JSON.parse(unchecked.content[0].text).args).toEqual({ limit: 5 })
+  })
+
   it('returns tool results as text and flags errors', async () => {
     const client = await connectedClient()
     const ok = await client.callTool({ name: 'get_member', arguments: { bioguide_id: 'P000197' } })
