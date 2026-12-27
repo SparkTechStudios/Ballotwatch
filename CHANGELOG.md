@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A profile picture at the top right of every page** with the reader's initials. It opens a panel right under it, on a phone a sheet from the bottom: name and email, their representatives and address, light or dark, API keys and usage, and signing out. Below them is everything the footer had: contact, about, data sources, methodology, AI explanations, corrections, open data, API docs, MCP, llms.txt, GitHub, privacy and terms.
 - Whoever is signed in and opens the site's address is on My reps. The landing page is for people who are not signed in.
 - The menu fits whole on a window down to 600 pixels high, and every entry of the menus stays on one line from a phone 320 pixels wide on.
+- With larger letters (a browser's text zoom, a phone's text size) the words of the row at the top and of the tabs take a second line. Until now the row ran out of the window, on a phone with the menu button.
 - The studio's mark stands at the foot of the menu and in the panel.
 
 ### Added

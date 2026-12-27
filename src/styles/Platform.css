@@ -11,7 +11,7 @@
 .platform-nav { position: relative; color: var(--ink); }
 .platform-nav ul { margin: 0; padding: 0; list-style: none; }
 .platform-nav .brand { color: var(--ink); }
-.platform-nav :is(.platform-menu, .platform-tabs) :is(a, svg, span) { min-width: 0; }
+.platform-menu :is(a, svg, span) { min-width: 0; }
 
 /* One quiet way to say "you are here": the accent and the weight. */
 .platform-nav :is(.platform-menu, .platform-tabs) a { color: var(--ink-2); }
@@ -171,7 +171,7 @@ button.platform-avatar:hover { transform: scale(1.05); }
     bottom: 0;
     left: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(min-content, 1fr));
     padding: 6px 4px max(6px, env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--bg) 94%, transparent);
     backdrop-filter: blur(16px);
@@ -197,9 +197,10 @@ button.platform-avatar:hover { transform: scale(1.05); }
   .platform-side.is-open .platform-group a { min-height: 40px; font-size: 17px; }
 }
 @media (max-width: 1099.98px) {
-  /* As on a phone's own tab bar, the words keep their size when somebody enlarges the text; the menu grows. */
+  /* As on a phone's own tab bar, the words keep their size when somebody enlarges the text; the menu grows. Where
+     a browser enlarges them all the same, they take a second line. */
   .platform-tabs { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  .platform-tabs a { display: grid; gap: 5px; justify-items: center; align-content: center; min-height: 52px; font-size: 13px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.1; white-space: nowrap; }
+  .platform-tabs a { display: grid; gap: 5px; justify-items: center; align-content: center; min-height: 52px; font-size: 13px; font-weight: 550; letter-spacing: -0.005em; line-height: 1.1; text-align: center; }
   .platform-tabs svg { width: 24px; height: 24px; }
 }
 @media (min-width: 760.02px) and (max-width: 1099.98px) and (min-height: 500.02px) {

@@ -320,4 +320,29 @@ test.describe('the sizes between', () => {
       }
     })
   }
+
+  // A browser's "zoom text only", or a phone's text size: words may take a second line, and nothing leaves the window.
+  test('with letters a quarter larger everything is still in the window', async ({ page, baseURL }) => {
+    await answerEverything(page, baseURL)
+    const wrong: string[] = []
+    const look = async (who: string) => {
+      for (const width of [320, 390, 768, 1024, 1100, 1440]) {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/about')
+        await expect(page.locator('main h1').first()).toBeVisible()
+        await page.evaluate(() => {
+          for (const el of document.querySelectorAll<HTMLElement>('.platform-nav *, .bw-masthead *')) {
+            if ([...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim())) el.dataset.size = `${parseFloat(getComputedStyle(el).fontSize) * 1.25}px`
+          }
+          for (const el of document.querySelectorAll<HTMLElement>('[data-size]')) el.style.fontSize = el.dataset.size!
+        })
+        wrong.push(...(await doesNotFit(page)).filter((what) => !what.endsWith('on two lines')).map((what) => `${who}, ${width}: ${what}`))
+        if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) wrong.push(`${who}, ${width}: the page is wider than the window`)
+      }
+    }
+    await look('a visitor')
+    await signIn(page)
+    await look('signed in')
+    expect(wrong).toEqual([])
+  })
 })

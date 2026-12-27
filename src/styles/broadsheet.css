@@ -103,7 +103,6 @@
   padding: 12px 0;
   opacity: .82;
   transition: opacity .2s;
-  white-space: nowrap;
   background: none;
   border: none;
   cursor: pointer;
@@ -118,6 +117,9 @@
   align-items: center;
   gap: 24px;
 }
+/* Everything here fits on one line. With larger letters (a browser's "zoom text only", Android's text size) the words take a
+   second line, so that nothing leaves the window. */
+.bw .nav-cta { padding-top: 6px; padding-bottom: 6px; white-space: normal; line-height: 1.15; text-align: center; }
 
 /* Clear over the sky until the reader scrolls or opens the menu. */
 .app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) {
