@@ -8,7 +8,7 @@
 //   npx vite build && npx vite preview --port 4173 &
 //   PLAYWRIGHT_BASE_URL=http://localhost:4173 npx playwright test platform
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { TITLES } from '../helpers/platformTitles.js'
+import { BEHIND, TITLES } from '../helpers/platformTitles.js'
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const expires = Math.floor(Date.now() / 1000) + 3600
@@ -16,9 +16,10 @@ const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated',
 const session = { access_token: `${part({ alg: 'HS256' })}.${part({ sub: user.id, exp: expires, role: 'authenticated' })}.x`, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: expires, user }
 const PELOSI = { bioguideId: 'P000197', name: 'Pelosi, Nancy', state: 'California', district: 11, partyName: 'Democratic', terms: { item: [{ chamber: 'House of Representatives', startYear: 1987 }] } }
 
-async function signIn(page: Page, baseURL = 'http://localhost:4173') {
-  // The database client names the key after its address: VITE_SUPABASE_URL is http://127.0.0.1:54321 here.
-  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ['sb-127-auth-token', JSON.stringify(session)])
+// The database client names the key after its address: VITE_SUPABASE_URL is http://127.0.0.1:54321 here.
+const signIn = (page: Page) => page.addInitScript(([key, value]) => localStorage.setItem(key, value), ['sb-127-auth-token', JSON.stringify(session)])
+
+async function answerEverything(page: Page, baseURL = 'http://localhost:4173') {
   await page.route((url) => url.origin !== new URL(baseURL).origin, (route) => route.abort())
   await page.route(/127\.0\.0\.1:54321/, (route) => route.fulfill({ json: /\/auth\//.test(route.request().url()) ? user : [], headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
   await page.route('**/api/**', (route) => route.fulfill({ json: /\/member\/congress\//.test(route.request().url()) ? { members: [PELOSI], pagination: { count: 1 } } : {} }))
@@ -50,10 +51,11 @@ const SIZES = [['a short phone', 390, 600], ['a small phone', 320, 568], ['a tab
 for (const [name, width, height] of SIZES) {
   test.describe(`${name}, ${width} by ${height}`, () => {
     test.use({ viewport: { width, height }, reducedMotion: 'reduce' })
-    test.beforeEach(({ page, baseURL }) => signIn(page, baseURL))
+    test.beforeEach(({ page, baseURL }) => answerEverything(page, baseURL))
 
     test('every entry of the menu can be pressed and opens its page', async ({ page }) => {
       test.setTimeout(120_000)
+      await signIn(page)
       await page.goto('/about')
       for (const [to, title] of Object.entries(TITLES)) {
         if (width < 1100) await page.getByRole('button', { name: 'Open menu' }).click()
@@ -69,6 +71,7 @@ for (const [name, width, height] of SIZES) {
     })
 
     test('the account opens from the menu and gives the focus back', async ({ page }) => {
+      await signIn(page)
       await page.goto('/about')
       const menu = page.getByRole('button', { name: 'Open menu' })
       if (width < 1100) await menu.click()
@@ -84,16 +87,38 @@ for (const [name, width, height] of SIZES) {
       await expect(sheet).toHaveCount(0)
       await expect(width < 1100 ? menu : account).toBeFocused()
     })
+
+    test('the pages behind a page open from what is pressed there', async ({ page }) => {
+      await signIn(page)
+      for (const [start, steps] of BEHIND) {
+        await page.goto(start)
+        for (const [name, to, title] of steps) {
+          await page.locator('main').getByText(name, { exact: true }).and(page.locator('a, button')).click()
+          await expect(page).toHaveURL(new RegExp(`${to}$`))
+          await expect(page.locator('main h1').first()).toHaveText(title)
+        }
+      }
+    })
+
+    // The five main pages stand in the tabs of a phone, in the bar of a tablet and in the menu itself on a wide window.
+    test('the main pages and every link of the footer are there to see', async ({ page }) => {
+      await signIn(page)
+      await page.goto('/about')
+      const main = page.locator(width <= 760 ? '.platform-tabs a' : width < 1100 ? '.platform-bar-links a' : '.platform-menu a')
+      const footer = page.locator('.footer-cols a')
+      expect(await main.count()).toBeGreaterThanOrEqual(5)
+      expect(await footer.count()).toBeGreaterThan(20)
+      for (const link of [...await main.all(), ...await footer.all()]) await expect(link).toBeVisible()
+    })
+
+    test('a visitor gets to every page of the top row, to sign-in and to the lookup', async ({ page }) => {
+      for (const [name, to] of [['Members', '/members'], ['How it works', '/how-it-works'], ['The government', '/government'], ['Ask your AI', '/ask-your-ai'], ['For developers', '/developers'], ['Sign in', '/auth'], ['Find my reps', '/find-my-representative']]) {
+        await page.goto('/')
+        if (width < 1100) await page.getByRole('button', { name: 'Open menu' }).click()
+        await page.locator(width < 1100 ? '#site-nav' : '.bw-masthead').getByRole('link', { name, exact: true }).click()
+        await expect(page).toHaveURL((url) => url.pathname === to)
+        await expect(page.locator('main h1').first()).toBeVisible()
+      }
+    })
   })
 }
-
-test('the pages behind "For developers" open one after the other', async ({ page, baseURL }) => {
-  await signIn(page, baseURL)
-  await page.goto('/developers')
-  await page.getByRole('link', { name: 'Get your API key' }).click()
-  await expect(page.locator('main h1')).toHaveText('API Keys')
-  await page.getByRole('button', { name: 'View usage' }).click()
-  await expect(page).toHaveURL(/\/developers\/usage$/)
-  await expect(page.locator('main h1')).toHaveText('API Usage')
-  await expect(page.getByLabel('Period')).toBeVisible()
-})

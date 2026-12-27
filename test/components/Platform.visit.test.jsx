@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { RECORDS, TITLES } from '../helpers/platformTitles'
+import { BEHIND, RECORDS, TITLES } from '../helpers/platformTitles'
 import { dressFor, onScreen } from '../helpers/window'
 
 const auth = vi.hoisted(() => ({ user: null, loading: false }))
@@ -101,13 +101,7 @@ describe('a signed-in reader clicks through the platform', () => {
 
 // Pages that only another page links to: from an entry of the menu, by what is pressed there.
 describe('the pages behind a page', () => {
-  it.each([
-    ['/developers', [['Get your API key', '/developers/keys', 'API Keys'], ['View usage', '/developers/usage', 'API Usage']]],
-    ['/developers', [['Read the docs', '/developers/docs', 'API Reference']]],
-    ['/chamber', [['House', '/chamber/119/house', 'The House Chamber']]],
-    ['/chamber', [['Methodology and data sources', '/chamber/methodology', 'Chamber Methodology']]],
-    ['/all', [['list of everyone with a recorded vote', '/members', 'Members of Congress']]],
-  ])('opens from %s: %j', async (start, steps) => {
+  it.each(BEHIND)('opens from %s: %j', async (start, steps) => {
     undress = dressFor(1440)
     open(start)
     for (const [name, to, heading] of steps) {

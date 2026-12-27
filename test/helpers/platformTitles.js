@@ -1,3 +1,5 @@
+import { getCurrentCongress } from '../../shared/congressCalendar.js'
+
 // What stands at the top of each page of the platform's menu. A new entry needs
 // its line here. The menu is clicked through twice: Platform.visit.test.jsx does
 // it in every test run, and test/e2e/platform.spec.ts in a real browser.
@@ -19,6 +21,15 @@ export const TITLES = {
   '/blog': 'Blog',
   '/developers': 'Build With Congressional Data',
 }
+
+// Pages that only another page links to: where one starts, and then what is pressed, where it leads and what stands there.
+export const BEHIND = [
+  ['/developers', [['Get your API key', '/developers/keys', 'API Keys'], ['View usage', '/developers/usage', 'API Usage']]],
+  ['/developers', [['Read the docs', '/developers/docs', 'API Reference']]],
+  ['/chamber', [['House', `/chamber/${getCurrentCongress()}/house`, 'The House Chamber']]],
+  ['/chamber', [['Methodology and data sources', '/chamber/methodology', 'Chamber Methodology']]],
+  ['/all', [['list of everyone with a recorded vote', '/members', 'Members of Congress']]],
+]
 
 // Pages of one member, bill, vote and so on: the route in src/App.jsx, and an address of that kind.
 export const RECORDS = {

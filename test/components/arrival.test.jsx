@@ -70,9 +70,13 @@ it('leaves the place alone on Back, for a filter, and among the chamber’s desk
   expect(window.scrollTo).toHaveBeenCalledTimes(1)
   await go('/chamber/119/desk/5')
   expect(window.scrollTo).toHaveBeenCalledTimes(1)
+  // The menu leads back to the chamber itself.
+  await go('/chamber')
+  await go('/chamber')
+  expect(window.scrollTo).toHaveBeenCalledTimes(3)
   // A page of its own, although its address says chamber.
   await go('/chamber/methodology')
-  expect(window.scrollTo).toHaveBeenCalledTimes(2)
+  expect(window.scrollTo).toHaveBeenCalledTimes(4)
 })
 
 it('leaves the focus where the page has put it', async () => {

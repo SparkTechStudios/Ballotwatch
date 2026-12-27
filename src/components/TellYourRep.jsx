@@ -93,7 +93,7 @@ export default function TellYourRep({ context, members, offered = true }) {
   const tracked = useRef(new Set())
   const unseen = useRef(null)
   const requested = useRef(new Set())
-  const loaded = useRef(null)
+  const tookSaved = useRef(false)
   const asked = useRef(0)
 
   useEffect(() => {
@@ -156,7 +156,6 @@ export default function TellYourRep({ context, members, offered = true }) {
     const by = !save ? 'saved' : address.street ? 'address' : 'zip'
     const turn = ++asked.current
     const over = () => !mounted.current || turn !== asked.current
-    loaded.current = save ? null : address
     setLookup({ status: 'loading' })
     setStatus('Finding your members of Congress…')
     try {
@@ -188,25 +187,23 @@ export default function TellYourRep({ context, members, offered = true }) {
     }
   }
 
-  // A visitor signs in, in another tab, while this page is open. What they wrote
-  // or typed here goes on. The place the letter took from what this browser saved
-  // for its visitors does not: it may be somebody else's. The account's own comes.
+  // A visitor signs in, in another tab, while this page is open. A letter that
+  // took the place this browser had saved for its visitors gives it back, with
+  // all that came of it: it may be somebody else's. The account's own comes
+  // instead. What the visitor wrote stays, and so does a place they typed into a
+  // letter that had none.
   useEffect(() => {
-    const was = loaded.current
-    if (!was) return
-    loaded.current = null
+    if (!tookSaved.current) return
+    tookSaved.current = false
     unseen.current = null
     asked.current += 1
-    const typed = { zip: zip === (was.zip || '') ? '' : zip, street: street === (was.street || '') ? '' : street }
-    const goesOn = Boolean(typed.zip || typed.street)
-    setZip(typed.zip)
-    setStreet(typed.street)
+    setZip('')
+    setStreet('')
     setFound([])
     setSelectedId(null)
     setStatus('')
-    setShowLocationForm(goesOn)
-    setLookup({ status: goesOn ? 'needs-location' : 'idle' })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setShowLocationForm(false)
+    setLookup({ status: 'idle' })
   }, [owner])
 
   // Resolve the person's own members from the saved address the first time
@@ -217,6 +214,7 @@ export default function TellYourRep({ context, members, offered = true }) {
     if (saved && (saved.state || saved.zip)) {
       setZip(saved.zip || '')
       setStreet(saved.street || '')
+      tookSaved.current = true
       resolve(saved, { save: false })
     } else {
       setLookup({ status: 'needs-location' })

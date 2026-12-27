@@ -268,17 +268,27 @@ describe('a letter, with two accounts at one computer', () => {
       expect(track).not.toHaveBeenCalled()
     })
 
-    it('goes on with what the visitor wrote and typed', async () => {
+    it('goes on with what the visitor wrote', async () => {
       const { rerender } = render(<Page />)
       toggle()
       fireEvent.change(await screen.findByLabelText('Your message'), { target: { value: 'My own words' } })
-      fireEvent.click(screen.getByText('Change location'))
-      fireEvent.change(screen.getByLabelText(/ZIP/), { target: { value: '98115' } })
       signInHere(rerender)
-      expect(screen.getByLabelText(/ZIP/)).toHaveValue('98115')
-      expect(screen.getByLabelText(/Street/)).toHaveValue('')
+      fireEvent.change(screen.getByLabelText(/ZIP/), { target: { value: '98115' } })
       fireEvent.submit(document.querySelector('.tyr form'))
       expect(await screen.findByLabelText('Your message')).toHaveValue('My own words')
+    })
+
+    // The street was still there after either, and "Find my members" saved it for the account.
+    it.each([['tried again after an error', (form) => form], ['changed the ZIP only', (form) => { fireEvent.change(form.querySelector('input'), { target: { value: '98115' } }); return form }]])('gives it back also when the visitor %s', async (_, change) => {
+      mocks.members.mockRejectedValueOnce(new Error('offline'))
+      const { rerender } = render(<Page />)
+      toggle()
+      await screen.findByText(/couldn't look up your members/)
+      await act(async () => fireEvent.submit(change(document.querySelector('.tyr form'))))
+      expect(await screen.findByLabelText('Your message')).toBeVisible()
+      signInHere(rerender)
+      expect(typed()).toBe('|')
+      expect(getUserAddress(BEN.id)).toBeNull()
     })
   })
 
