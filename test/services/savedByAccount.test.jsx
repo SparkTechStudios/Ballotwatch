@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
-import { MemoryRouter } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter } from 'react-router-dom'
 
 const mocks = vi.hoisted(() => ({ auth: { user: null, loading: false }, members: vi.fn(), geocode: vi.fn(), house: vi.fn() }))
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => mocks.auth }))
@@ -36,7 +36,7 @@ beforeEach(() => {
   mocks.members.mockResolvedValue({ state: 'WA', district: '7', members: [REP] })
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); localStorage.clear(); window.history.replaceState(null, '', '/'); vi.restoreAllMocks() })
 
 describe('the site, with two accounts at one computer', () => {
   const site = (path) => <HelmetProvider><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></HelmetProvider>
@@ -86,6 +86,17 @@ describe('the site, with two accounts at one computer', () => {
     expect(filled()).toBe('')
     expect(container.querySelector('main')).not.toHaveTextContent(/Elm|Jayapal/)
     expect(screen.queryByRole('link', { name: /Save to My/ })).toBeNull()
+  })
+
+  it('closes the account sheet of the last account', () => {
+    signIn(ANNA)
+    const { container, rerender } = render(site('/about'))
+    fireEvent.click(container.querySelector('button.platform-account'))
+    expect(screen.getByRole('dialog')).toHaveTextContent('anna@example.com')
+    signIn(BEN)
+    rerender(site('/about'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(container.querySelector('main').inert).toBeFalsy()
   })
 
   it('goes on with what a visitor typed when they sign in', () => {
@@ -149,7 +160,8 @@ describe('what was saved before accounts were kept apart', () => {
 describe('a letter, with two accounts at one computer', () => {
   const context = { kind: 'vote', ref: 'vote:119-house-2-295', title: 'On Passage', sourceUrl: 'https://clerk.house.gov/Votes/2026295', href: '/vote/119/house/2/295', chamber: 'house', date: '2026-09-03', result: 'Passed', memberVotes: {} }
   // As App.jsx keys every page.
-  const Page = () => <main key={useReaderTurn()}><TellYourRep context={context} /></main>
+  const Keyed = () => <main key={useReaderTurn()}><TellYourRep context={context} /></main>
+  const Page = () => <BrowserRouter><Keyed /></BrowserRouter>
   const toggle = () => fireEvent.click(document.querySelector('.tyr-toggle'))
   const typed = () => [...document.querySelectorAll('.tyr input:not([type="radio"]), .tyr textarea')].map((el) => el.value).join('|')
   const answer = { state: 'WA', district: '7', members: [REP] }
@@ -190,6 +202,22 @@ describe('a letter, with two accounts at one computer', () => {
     expect(document.body).not.toHaveTextContent('Jayapal')
     expect(track).not.toHaveBeenCalled()
     expect(localStorage.getItem('bw-lookup-week')).toBeNull()
+  })
+
+  it('does not open by itself for the next account, although a link had opened it for the last one', async () => {
+    window.history.replaceState(null, '', `${context.href}#tell-your-rep`)
+    saveUserAddress(HOME, ANNA.id)
+    saveUserAddress(HOME, BEN.id)
+    signIn(ANNA)
+    const { rerender } = render(<Page />)
+    expect(await screen.findByLabelText('Your message')).toBeVisible()
+    toggle()
+    track.mockClear()
+    signIn(BEN)
+    rerender(<Page />)
+    expect(document.querySelector('.tyr-toggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(track).not.toHaveBeenCalled()
+    expect(window.location.hash).toBe('')
   })
 
   it('stays while its writer signs in, and keeps the place they gave', async () => {

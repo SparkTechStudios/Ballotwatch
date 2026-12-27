@@ -1,20 +1,36 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { forgetZip } from '../services/lookupZip'
+import { isSigningIn } from './usePlatform'
 
 /**
  * Counts how often an account has ended while the site was open: its owner
- * signed out, here or in another tab, or somebody else signed in. The page is
- * keyed by it (App.jsx) and starts anew, so nothing that was typed or found for
- * one account, or is still on its way, is there for the next. Signing in ends
- * nothing: a visitor's letter goes on.
+ * signed out, here or in another tab, or somebody else signed in. The menu and
+ * the page are keyed by it (App.jsx) and start anew, so nothing that was typed,
+ * opened or found for one account, or is still on its way, is there for the
+ * next. The part after the # goes too: it opened something for the last one.
+ *
+ * Signing in ends nothing: a visitor's letter goes on. And the sign-in pages
+ * are where accounts change: starting /auth/callback anew would use its link
+ * up a second time.
  */
 export function useReaderTurn() {
   const id = useAuth().user?.id ?? null
-  const [turn, setTurn] = useState({ id, count: 0 })
-  if (turn.id === id) return turn.count
-  if (turn.id) forgetZip()
-  const next = { id, count: turn.count + (turn.id ? 1 : 0) }
-  setTurn(next)
-  return next.count
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const last = useRef(id)
+  const [turn, setTurn] = useState(0)
+  // Before anything is painted for the next one.
+  useLayoutEffect(() => {
+    const ended = last.current && last.current !== id
+    last.current = id
+    if (!ended) return
+    forgetZip()
+    if (isSigningIn(pathname)) return
+    navigate({ pathname, search }, { replace: true })
+    setTurn((count) => count + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  return turn
 }

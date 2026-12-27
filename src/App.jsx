@@ -75,8 +75,8 @@ function App() {
       {/* The shutdown banner stays off the landing's clean masthead; the
           broadsheet masthead itself now renders on every page. */}
       {!isLanding && <ShutdownBanner />}
-      <Navigation />
-      <main className="main-content" key={turn} ref={page} tabIndex={-1}>
+      <Navigation key={turn} />
+      <main className="main-content" key={`page ${turn}`} ref={page} tabIndex={-1}>
         <AccessGate>
         <Routes>
           {/* Public routes */}

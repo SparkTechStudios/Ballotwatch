@@ -7,7 +7,7 @@
 // Needs no database and no account: the session is made up and every answer from outside is written here.
 //   npx vite build && npx vite preview --port 4173 &
 //   PLAYWRIGHT_BASE_URL=http://localhost:4173 npx playwright test platform
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { TITLES } from '../helpers/platformTitles.js'
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -25,6 +25,26 @@ async function signIn(page: Page, baseURL = 'http://localhost:4173') {
   await page.route('**/_vercel/**', (route) => route.abort())
 }
 
+// Presses it as a person does. Playwright's own click also scrolls what only a script can scroll, so it would press an entry that
+// nobody can get to. Here the wheel turns over the menu until the entry is there, with nothing lying over it.
+async function press(page: Page, link: Locator) {
+  await expect(link).toBeVisible()
+  const { width, height } = page.viewportSize()!
+  await page.mouse.move(width < 1100 ? width / 2 : 130, height / 2)
+  await page.mouse.wheel(0, -3000)
+  let turns = 0
+  await expect(async () => {
+    const at = await link.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const spot = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      return { ...spot, there: el.contains(document.elementFromPoint(spot.x, spot.y)) }
+    })
+    if (!at.there && turns++) await page.mouse.wheel(0, 100)
+    expect(at.there, 'on the screen, with nothing over it').toBe(true)
+    await page.mouse.click(at.x, at.y)
+  }).toPass({ intervals: [100], timeout: 10_000 })
+}
+
 const SIZES = [['a short phone', 390, 600], ['a small phone', 320, 568], ['a tablet', 820, 1180], ['a small laptop', 1100, 640], ['a wide window', 1440, 900]] as const
 
 for (const [name, width, height] of SIZES) {
@@ -37,8 +57,7 @@ for (const [name, width, height] of SIZES) {
       await page.goto('/about')
       for (const [to, title] of Object.entries(TITLES)) {
         if (width < 1100) await page.getByRole('button', { name: 'Open menu' }).click()
-        // Playwright scrolls to it as a reader would, and presses only what is really there.
-        await page.locator(`.platform-menu a[href="${to}"]`).click({ timeout: 5000 })
+        await press(page, page.locator(`.platform-menu a[href="${to}"]`))
         await expect(page).toHaveURL(new RegExp(`${to}$`))
         await expect(page.locator('main h1').first()).toHaveText(title)
         await expect.poll(() => page.evaluate(() => [document.activeElement?.closest('main') !== null, window.scrollY]), { message: to }).toEqual([true, 0])
@@ -54,7 +73,7 @@ for (const [name, width, height] of SIZES) {
       const menu = page.getByRole('button', { name: 'Open menu' })
       if (width < 1100) await menu.click()
       const account = page.getByRole('button', { name: /^Account/ })
-      await account.click({ timeout: 5000 })
+      await press(page, account)
       const sheet = page.getByRole('dialog')
       await expect(sheet).toContainText('reader@example.com')
       for (let n = 0; n < 6; n++) {

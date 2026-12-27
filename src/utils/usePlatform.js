@@ -1,6 +1,9 @@
-import { useLocation } from 'react-router-dom'
+import { matchRoutes, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { storedUser } from './storedSession'
+
+/** The sign-in pages, matched the way <Routes> does it: any case, a trailing slash, encoded letters. */
+export const isSigningIn = (pathname) => Boolean(matchRoutes([{ path: '/auth/*' }], pathname))
 
 /**
  * True where the reader is on the platform: signed in, on any page but the
@@ -13,6 +16,6 @@ import { storedUser } from './storedSession'
 export function usePlatform() {
   const { user, loading } = useAuth()
   const { pathname } = useLocation()
-  if (pathname === '/' || /^\/auth(?:\/|$)/i.test(pathname)) return false
+  if (pathname === '/' || isSigningIn(pathname)) return false
   return user ? true : Boolean(loading && storedUser())
 }

@@ -110,7 +110,7 @@ describe('what a signed-in reader sees', () => {
     expect(within(container.querySelector('#platform-menu')).getByRole('button', { name: /^Account/ })).toHaveTextContent('reader@example.com')
   })
 
-  it.each(['/', '/auth', '/auth/reset', '/auth/callback'])('%s stays the website, without signed-in state', (path) => {
+  it.each(['/', '/auth', '/Auth/', '/auth/reset', '/%61uth/reset', '/auth/callback'])('%s stays the website, without signed-in state', (path) => {
     signIn()
     const { container } = open(path)
     expect(container.querySelector('.platform-nav')).toBeNull()
