@@ -63,6 +63,17 @@ export const plainName = (text) => nameTokens(text).join(' ')
 // The words of a member's name, without "Jr.". The last one is their last name, or its end.
 export const nameWords = (name) => nameTokens(name).filter((word) => !SUFFIXES.has(word))
 
+// "Jr.", "Sr." or "III".
+export const isSuffix = (word) => SUFFIXES.has(nameTokens(word)[0])
+
+// A name as people read it. Congress.gov writes "Bean, Aaron", "King, Angus S., Jr.", "Weber, Randy K. Sr." and, on the
+// member's own page, "Randy K. Weber, Sr.".
+export function readingName(name) {
+  const [last, ...others] = String(name || '').split(',').map((part) => part.trim())
+  const rest = others.join(' ').split(/\s+/).filter(Boolean)
+  return [...rest.filter((word) => !isSuffix(word)), last, ...rest.filter(isSuffix)].filter(Boolean).join(' ')
+}
+
 // What a person typed: the name words, and the chamber a title implies ("Rep.", "Senator").
 export function readName(text) {
   const words = nameWords(text)

@@ -3,11 +3,17 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
-## [0.16.6.2] - 2026-12-27
+## [0.16.6.3] - 2026-12-27
 
 ### Changed
 
 - The page on the new Congress changes by itself at noon Eastern on January 3, 2027, from who is joining to who is new: its title, first lines, sections and the election profiles, on the server and in a page left open. From then on a name opens the member's own page, without an account, once they are in our database (after their first recorded vote). Until then it is plain text. The page says when the lists were last compared with the official House and Senate lists: December 27, 2026.
+
+## [0.16.6.2] - 2026-12-27
+
+### Fixed
+
+- Names with "Jr." or "Sr." read right on My reps, in the letter tool, in the address lookup and in the list of members: "Angus S. King Jr." and "Randy K. Weber Sr.". Until now they were "Angus S., Jr. King" and "Randy K. Sr. Weber". One function writes the name everywhere now (`readingName` in `shared/memberNames.js`).
 
 ## [0.16.6.1] - 2026-12-27
 
