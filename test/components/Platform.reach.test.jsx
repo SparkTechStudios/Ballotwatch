@@ -128,8 +128,13 @@ describe('what a signed-in reader sees', () => {
     '%s marks its entry in the menu', (path, entry) => {
       expect(PLATFORM_LINKS.filter((link) => isHere(link, path)).map((link) => link.to)).toEqual([entry])
       signIn()
-      expect(hrefs(open(path).container, '#platform-menu [aria-current]')).toEqual([entry])
+      expect(hrefs(open(path).container, '#platform-menu [aria-current="true"]')).toEqual([entry])
     })
+
+  it.each(['/all', '/ALL/', '/%61ll'])('%s is the page itself', (path) => {
+    signIn()
+    expect(hrefs(open(path).container, '#platform-menu [aria-current="page"]')).toEqual(['/all'])
+  })
 })
 
 describe('what a visitor sees', () => {

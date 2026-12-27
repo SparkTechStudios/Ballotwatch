@@ -3,6 +3,14 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.6.1] - 2026-12-27
+
+### Fixed
+
+- The name on a member's card on My reps is a link to the profile, so a keyboard gets there too. Until now only a click on the card did.
+- The menu says "current page" to a screen reader also at addresses like `/ALL/`.
+- The lists of members and bills had a second main region inside the page's own. Each page has one now.
+
 ## [0.16.6.0] - 2026-12-27
 
 ### Added
