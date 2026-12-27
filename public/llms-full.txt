@@ -321,7 +321,7 @@ Parameters:
 
 ## GET /api/v1/floor/schedule
 
-Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
+Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it and its official steps since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
 Parameters:
   - week (query, string, date): Any real date (YYYY-MM-DD) from 2010 to 60 days ahead, in the week to fetch; returns only that week. Defaults to this week and next.
 

@@ -3,6 +3,17 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.16.5.6] - 2026-12-27
+
+### Fixed
+
+- The weekly page says how far every bill on the House's list got, also when it passed without a counted vote: "Passed by voice vote, December 21", "With the President since December 22", vetoed, or became law. 13 of the 16 bills of December 21 said "No recorded vote yet" and "Tell your rep before the vote" after the House had passed them. Both are said only while no official step shows that the House has decided, and when Congress.gov does not answer, the bill's line says that.
+- Every bill's line links to Congress.gov, also when its vote was counted.
+
+### Added
+
+- `official_steps` on each bill of `GET /api/v1/floor/schedule`, read from Congress.gov and kept for an hour.
+
 ## [0.16.5.5] - 2026-12-26
 
 ### Fixed

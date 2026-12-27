@@ -27,7 +27,7 @@ function item(n, overrides = {}) {
   return {
     id: `2026-09-14:${n}`, label: `H.R. ${n}`, title: `Bill number ${n} Act`, category: 'Suspension',
     categoryType: 'Items that may be considered under suspension of the rules', billId: `119-hr-${n}`,
-    billHref: `/bill/119/hr/${n}`, tellRepHref: `/bill/119/hr/${n}#tell-your-rep`, week: '2026-09-14', sourceUrl: SOURCE, vote: null,
+    billHref: `/bill/119/hr/${n}`, tellRepHref: `/bill/119/hr/${n}#tell-your-rep`, week: '2026-09-14', sourceUrl: SOURCE, vote: null, steps: [],
     ...overrides,
   }
 }
@@ -124,24 +124,31 @@ describe('ThisWeekOnFloor', () => {
       item(2, { vote: vote(383, { question: 'On Motion to Recommit', on_passage: false, tally: { yea: 209, nay: 213 }, result: 'Motion rejected' }) }),
       item(3, { vote: vote(384, { tally: null, result: null }) }),
       item(4),
-      item(5, { vote: undefined }),
-      item(6, { label: 'Motion', billId: null, billHref: null, tellRepHref: null, vote: undefined }),
+      item(5, { vote: undefined, steps: undefined }),
+      item(6, { label: 'Motion', billId: null, billHref: null, tellRepHref: null, vote: undefined, steps: undefined }),
+      item(7, { steps: [{ step: 'passed', how: 'by voice vote', date: '2026-09-15' }, { step: 'with_president', how: null, date: '2026-09-16' }] }),
+      item(8, { vote: vote(385, { question: 'On Motion to Recommit', on_passage: false, tally: null, result: 'Motion rejected' }), steps: [{ step: 'failed', how: 'by voice vote', date: '2026-09-15' }] }),
+      item(9, { steps: null }),
     ]))
     services.getRecentFloorVotes.mockResolvedValue(null)
-    const { container } = renderIt()
+    const { container } = renderIt({ limit: 9 })
     await screen.findByText('H.R. 1')
     const feet = [...container.querySelectorAll('.twof-row--scheduled .twof-row-foot')]
     expect(feet.map((f) => [...f.querySelectorAll('a, span:not(.twof-srcs)')].map((c) => c.textContent))).toEqual([
-      ['Passed', '331 yes, 90 no', 'House Roll 382', 'Tell your rep what you think', 'docs.house.gov'],
-      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'Tell your rep before the vote', 'docs.house.gov'],
-      ['Voted on Sep 15', 'House Roll 384', 'Tell your rep what you think', 'docs.house.gov'],
+      ['Passed', '331 yes, 90 no', 'House Roll 382', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'Tell your rep before the vote', 'Congress.gov', 'docs.house.gov'],
+      ['Voted on Sep 15', 'House Roll 384', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
       ['No recorded vote yet', 'Tell your rep before the vote', 'Congress.gov', 'docs.house.gov'],
       ['Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
       ['docs.house.gov'],
+      ['Passed by voice vote, September 15', 'With the President since September 16', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['On Motion to Recommit', 'Motion rejected', 'House Roll 385', 'Failed by voice vote, September 15', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['We couldn’t check Congress.gov right now', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
     ])
+    expect(screen.getByText('Passed by voice vote, September 15')).toHaveClass('twof-result--pass')
     expect(screen.getByText('House Roll 382')).toHaveAttribute('href', '/vote/119/house/2/382')
     expect(screen.getByText('Passed')).toHaveClass('twof-result--pass')
-    expect(screen.getAllByText('Congress.gov')[0]).toHaveAttribute('href', 'https://www.congress.gov/bill/119th-congress/house-bill/4')
+    expect(screen.getAllByText('Congress.gov')[3]).toHaveAttribute('href', 'https://www.congress.gov/bill/119th-congress/house-bill/4')
     expect(screen.getByText('We couldn’t check for votes on these bills right now.')).toBeInTheDocument()
     expect(screen.getByText(/Many bills pass by voice, with no recorded vote\./)).toBeInTheDocument()
   })
