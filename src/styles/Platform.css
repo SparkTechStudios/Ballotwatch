@@ -53,10 +53,11 @@ button.platform-avatar:hover { transform: scale(1.05); }
 .platform-burger { display: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .platform-burger svg { width: 24px; height: 24px; }
 
-/* The place the picture takes stays free: a title never runs under it. */
-.app.is-platform .plain-head,
-.app.is-platform .page-header { padding-right: 76px; }
-@media (min-width: 1100px) { .app.is-platform .ai-disclaimer { margin-right: 76px; } }
+/* The place the picture takes stays free: no title and no button runs under it. (Below 1100px the page begins under it.) */
+@media (min-width: 1100px) {
+  .app.is-platform :is(.plain-head, .page-header, .api-keys-header, .usage-header) { padding-right: 76px; }
+  .app.is-platform .ai-disclaimer { margin-right: 76px; }
+}
 
 /* ============ WIDE: the menu stands at the left ============ */
 @media (min-width: 1100px) {
@@ -211,8 +212,6 @@ button.platform-avatar:hover { transform: scale(1.05); }
 @media (max-width: 1099.98px) {
   /* The menu button and the picture have a row of their own above the title. */
   :root:is(:has(.app.is-platform), [data-session]:has(.is-server):not(:has(.landing))) { --tool-top: 68px; }
-  .app.is-platform .plain-head,
-  .app.is-platform .page-header { padding-right: 0; }
 }
 
 /* ============ THE ACCOUNT, under the profile picture ============ */

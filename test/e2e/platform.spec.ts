@@ -169,15 +169,17 @@ for (const [name, width, height] of SIZES) {
     test('the menu stands on every page', async ({ page }) => {
       await signIn(page)
       await page.goto('/about')
+      const wrong: string[] = []
       for (const [to, title] of Object.entries(EVERY_PAGE)) {
         await page.evaluate((path) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate', { state: {} })) }, to)
         const heading = page.locator('main.main-content').locator('h1, h2, .error-message').filter({ visible: true }).first()
         await expect(heading, to).toHaveText(title)
         await expect(heading, to).toBeVisible()
-        expect([to, await doesNotFit(page)]).toEqual([to, []])
+        wrong.push(...(await doesNotFit(page)).map((what) => `${to}: ${what}`))
         await expectMenu(page, to)
         expect(new URL(page.url()).pathname).toBe(to)
       }
+      expect(wrong).toEqual([])
     })
 
     // The founder, December 27, 2026: "When I press my profile icon at the top right, it should open a little bit of a panel at the
