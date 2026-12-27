@@ -6,10 +6,11 @@ import { isSigningIn } from './usePlatform'
 
 /**
  * Counts how often an account has ended while the site was open: its owner
- * signed out, here or in another tab, or somebody else signed in. The menu and
- * the page are keyed by it (App.jsx) and start anew, so nothing that was typed,
- * opened or found for one account, or is still on its way, is there for the
- * next. The part after the # goes too: it opened something for the last one.
+ * signed out, here or in another tab, or somebody else signed in. The page is
+ * keyed by it (App.jsx) and starts anew, so nothing that was typed or found for
+ * one account, or is still on its way, is there for the next. Its address is
+ * opened anew too: an open menu closes, and the part after the #, which opened
+ * something for the last account, is gone.
  *
  * Signing in ends nothing: a visitor's letter goes on. And the sign-in pages
  * are where accounts change: starting /auth/callback anew would use its link
