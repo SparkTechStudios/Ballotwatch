@@ -31,7 +31,6 @@ const name = BRAND.name
 const e = escapeHtml
 
 const HOUSE_FLOOR_HOME = 'https://docs.house.gov/floor/'
-const SCHEDULE_LIMIT = 20
 const RECORDED_LIMIT = 12
 
 function webPageJsonLd(meta, dateModified) {
@@ -74,23 +73,13 @@ function usableVotes(votes) {
   return (votes?.recent || []).filter((v) => v.description || v.question || v.bill).slice(0, RECORDED_LIMIT)
 }
 
-// Published weeks with items, trimmed to SCHEDULE_LIMIT items in all, like the
-// component does.
-function publishedWeeks(schedule) {
-  let remaining = SCHEDULE_LIMIT
-  const out = []
-  for (const w of (schedule?.weeks || []).filter((x) => x.status === 'published' && x.items?.length)) {
-    if (remaining <= 0) break
-    const shown = w.items.slice(0, remaining)
-    remaining -= shown.length
-    out.push({ week: w.week, sourceUrl: w.source_url, shown, hidden: w.items.length - shown.length })
-  }
-  return out
-}
+// Published weeks with all their items. The component shows the first ones and
+// a "Show all" button; a served page always carries the whole list.
+const publishedWeeks = (schedule) => (schedule?.weeks || []).filter((w) => w.status === 'published' && w.items?.length)
 
 // True when a listed bill has not been checked for a vote: the lookup failed.
 // A checked bill has `recorded_vote`, null when there is none.
-const votesNotChecked = (weeks) => weeks.some((w) => w.shown.some((i) => i.bill_id && i.recorded_vote === undefined))
+const votesNotChecked = (weeks) => weeks.some((w) => w.items.some((i) => i.bill_id && i.recorded_vote === undefined))
 
 // What the record says about a scheduled bill's vote and how far the bill got,
 // in parts, for the page and its Markdown. A vote on a step (an amendment,
@@ -146,7 +135,7 @@ export function renderThisWeekBody(data) {
   } else if (!weeks.length) {
     scheduled = `<p class="twof-empty">No floor schedule published for this week${thisWeek ? ` (week of ${e(weekLabel(thisWeek.week))})` : ''}. The House may not be meeting this week. <a href="${e(thisWeek?.source_url || HOUSE_FLOOR_HOME)}" rel="noopener noreferrer">Check docs.house.gov</a></p>`
   } else {
-    scheduled = weeks.map((w, i) => `<div class="twof-week"><p class="twof-week-label">${i === 0 && w.week === thisWeek?.week ? 'This week' : 'Next week'} · week of ${e(weekLabel(w.week))}</p><ul class="twof-list">${w.shown.map(scheduledItemHtml).join('')}</ul>${w.hidden > 0 ? `<p><a class="twof-more" href="${e(w.sourceUrl)}" rel="noopener noreferrer">${w.hidden} more on the official schedule</a></p>` : ''}</div>`).join('')
+    scheduled = weeks.map((w, i) => `<div class="twof-week"><p class="twof-week-label">${i === 0 && w.week === thisWeek?.week ? 'This week' : 'Next week'} · week of ${e(weekLabel(w.week))}</p><ul class="twof-list">${w.items.map(scheduledItemHtml).join('')}</ul><p><a class="twof-more" href="${e(w.source_url)}" rel="noopener noreferrer">Official schedule</a></p></div>`).join('')
   }
 
   const recorded = votes.length
@@ -206,13 +195,12 @@ export function thisWeekMarkdown(data) {
   else if (!weeks.length) lines.push(`No floor schedule is published for this week. Check ${HOUSE_FLOOR_HOME}.`)
   for (const w of weeks) {
     lines.push(`### Week of ${w.week}`, '')
-    for (const item of w.shown) {
+    for (const item of w.items) {
       const label = item.label || 'No number'
       const vote = scheduledVoteParts(item, MARKDOWN).join(', ')
       lines.push(`- ${item.bill_path ? `[${mdCell(label)}](${SITE}${item.bill_path})` : mdCell(label)}: ${mdCell(item.title || 'Untitled floor item')}${vote ? ` (${vote})` : ''}`)
     }
-    if (w.hidden > 0) lines.push(`- ${w.hidden} more: ${w.sourceUrl}`)
-    lines.push('')
+    lines.push('', `Official schedule: ${w.source_url}`, '')
   }
   lines.push(SENATE_NOTE, '', '## Recorded votes', '')
   if (!votes.length) lines.push('No recorded votes to show right now.')
