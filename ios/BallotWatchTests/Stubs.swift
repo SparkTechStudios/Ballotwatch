@@ -6,6 +6,7 @@ final class Stub: URLProtocol {
     struct Answer {
         let body: String
         var headers: [String: String] = [:]
+        var status = 200
     }
 
     /// Asked more than once for one request, so it only gives, and counts nothing.
@@ -31,7 +32,7 @@ final class Stub: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let answer = Self.answer?(request), let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: answer.headers) else { return }
+              let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
         client?.urlProtocolDidFinishLoading(self)

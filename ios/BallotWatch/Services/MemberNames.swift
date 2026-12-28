@@ -58,11 +58,31 @@ enum MemberNames {
     static func isSame(_ called: String, asFiled filed: String) -> Bool {
         let parts = filed.components(separatedBy: ",")
         let mine = words(called).filter { !suffixes.contains($0) }, given = words(parts.dropFirst().joined(separator: " "))
-        guard let last = mine.last, words(parts[0]).contains(last) else { return false }
+        guard let last = mine.last, words(parts[0]).contains(last), !haveOtherSuffix(called, filed) else { return false }
         let before = mine.dropLast(), names = before.filter { $0.count > 1 }, joined = given.joined()
         // One initial says nothing: "K" is Kevin and Karen.
         if names.isEmpty { return before.count > 1 && joined.hasPrefix(before.joined()) }
         return names.contains { word in given.contains { $0 == word || forms[word]?.contains($0) == true } || (word.count == 2 && joined.hasPrefix(word)) }
+    }
+
+    /// "KENNEDY, ROBERT F JR" is nobody's "Sr." A name without one of these can be either.
+    static func haveOtherSuffix(_ one: String, _ other: String) -> Bool {
+        guard let first = words(one).first(where: suffixes.contains), let second = words(other).first(where: suffixes.contains) else { return false }
+        return first != second
+    }
+
+    /// Whether every word of the name is in the one on file, or another form of it: the FEC has Nick LaLota as "NICK, LALOTA".
+    static func hasEveryWord(_ called: String, asFiled filed: String) -> Bool {
+        let theirs = words(filed), mine = words(called).filter { !suffixes.contains($0) }
+        return !mine.isEmpty && !haveOtherSuffix(called, filed) && mine.allSatisfy { word in theirs.contains { $0 == word || forms[word]?.contains($0) == true } }
+    }
+
+    /// Whether two names on file can be one person: "MOORE, BARRY" and "MOORE, BARRY F" can, that and "MOORE, BARRY T" cannot.
+    static func canBeOne(_ one: String, _ other: String) -> Bool {
+        let sorted = [one, other].map { words($0).filter { !suffixes.contains($0) && !titles.contains($0) } }.sorted { $0.count < $1.count }
+        return !haveOtherSuffix(one, other) && sorted[0].allSatisfy { word in
+            sorted[1].contains { $0 == word || (min($0.count, word.count) == 1 && $0.first == word.first) }
+        }
     }
 
     /// Whether each of these words is in the name, or another form of the first name ("chuck" for Charles).

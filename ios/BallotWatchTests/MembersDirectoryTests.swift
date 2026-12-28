@@ -524,7 +524,7 @@ final class MemberPageTests: XCTestCase {
     }
     private func sources(_ terms: [MembersCongressTerm]?, profile: MembersCongressProfile? = nil, now: Date = december) -> MemberPageSources {
         MemberPageSources(profile: { _ in profile }, terms: { _ in terms }, votesSinceLeaving: { _ in [:] }, stats: { _ in nil }, votes: { _, _ in [] }, rollCalls: { _ in [] }, splits: { _ in [] },
-                          bills: { _ in [] }, withoutFalseAbsences: { votes, _ in votes }, ideology: { _ in nil }, finance: { _ in throw URLError(.badURL) }, now: { now })
+                          bills: { _ in [] }, withoutFalseAbsences: { votes, _ in votes }, ideology: { _ in nil }, finance: { _, _ in throw URLError(.badURL) }, now: { now })
     }
 
     /// How the parties split cannot be read, so nobody can say that no vote went against the party.
@@ -547,6 +547,16 @@ final class MemberPageTests: XCTestCase {
         XCTAssertFalse(model.splitsUnread)
         XCTAssertEqual(model.visible.map(\.vote.rollCallID), ["b"])
         XCTAssertEqual(model.loyalty, 50)
+    }
+
+    /// Whose campaign it is goes by the last day of somebody who has left.
+    func testTheMoneyIsLookedUpAsOnTheLastDay() async {
+        for (end, expected) in [(nil, nil), ("2026-12-01", "2026-12-01")] as [(String?, String?)] {
+            var from = sources([term("HERN", district: "1", end: end, state: "OK")]), asked: [String?] = []
+            from.finance = { _, leftOn in asked.append(leftOn); throw URLError(.badURL) }
+            await PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from).load()
+            XCTAssertEqual(asked, [expected])
+        }
     }
 
     /// The split is there, without the counts of the member's own party.
