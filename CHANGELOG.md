@@ -3,6 +3,21 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.0] - 2026-12-27
+
+### Changed
+
+- **Every number about a member says what it counts and over what time.** "The Record, Up Front" opens with one big number, "84% of 914 yes or no votes went with most Democrats", with the Congress and its first day, and one row for each way to vote with a bar, the count and the share. Until now four names stood for the same two figures.
+- "Voting Pattern Analysis" says which votes it covers (the newest 500), and what it goes by, only with what was really used. "The Closest Votes" gives each vote its question, how the member and most of the party voted, and the count. The calculation is the same.
+- The donors' industries say that they are the largest named donors and a part of the total. The comparison of two members gives each total its election cycle.
+- API usage has exact counts, the month apart from the week, and every day by name.
+
+### Fixed
+
+- An independent without a caucus, Kevin Kiley, was compared with himself: "100% with own party". Now there is no party figure, on the page, in the API (`party_loyalty_pct` is null), in the MCP server, in the Markdown and in the ranking. Sanders and King are compared with the Democrats, whom they caucus with, as before.
+- The API usage page counted at most 1,000 requests and divided a week by the monthly limit.
+- The comparison of two members took an empty race for president for Bernie Sanders and showed no total.
+
 ## [0.16.6.2] - 2026-12-27
 
 ### Fixed
