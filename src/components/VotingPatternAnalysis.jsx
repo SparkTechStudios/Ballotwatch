@@ -94,8 +94,11 @@ function annotateRanked(votes, bioguideId, partyCode) {
 
 const campaignOf = (donations) => donations?.candidate ? `${donations.candidate.id} ${donations.cycle}` : null
 
-/** `donations`: what the page shows about their campaign, once it has that. The analysis goes by the same one. */
-export default function VotingPatternAnalysis({ member, donations = null }) {
+/**
+ * `donations`: what the page shows about their campaign, once it has that, and `donationsAnswer` the request for it. The analysis
+ * goes by the same campaign.
+ */
+export default function VotingPatternAnalysis({ member, donations = null, donationsAnswer = null }) {
   const bioguideId = member?.bioguideId || member?.id
   const partyCode = member?.partyHistory?.[0]?.partyName || member?.party || ''
   const state = member?.state || member?.terms?.[0]?.state
@@ -153,11 +156,12 @@ export default function VotingPatternAnalysis({ member, donations = null }) {
       let cycle = null
       try {
         // When the page is without the donors, they are asked for once more.
-        const donationsData = donations && !donations.dataUnavailable ? donations : await getDonationsByPoliticianName(displayName, state, { left: yearLeft(member) })
+        const onPage = await donationsAnswer?.current
+        const donationsData = onPage && !onPage.dataUnavailable ? onPage : await getDonationsByPoliticianName(displayName, state, { left: yearLeft(member) })
         campaign = campaignOf(donationsData)
-        donorsRead = Boolean(donationsData && !donationsData.dataUnavailable) && (!donations || campaign === campaignOf(donations))
+        donorsRead = Boolean(donationsData && !donationsData.dataUnavailable) && (!onPage || campaign === campaignOf(onPage))
         isUnsure = Boolean(donationsData?.isUnsure)
-        cycle = (donorsRead ? donationsData : donations ?? donationsData)?.cycle || null
+        cycle = (donorsRead ? donationsData : onPage ?? donationsData)?.cycle || null
         if (donorsRead && donationsData.donors?.length) {
           topDonorIndustries = getIndustryBreakdown(donationsData.donors)
           const bills = dash.votes.map(v => v.bill).filter(Boolean)

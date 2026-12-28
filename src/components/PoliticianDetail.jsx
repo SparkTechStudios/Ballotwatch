@@ -89,7 +89,7 @@ function PoliticianDetail() {
       setCareerTerms(termRows)
       setError(null)
       setLoading(false)
-      fetchDonations(memberData, id)
+      fetchDonations(memberData, question)
     } catch (err) {
       console.error('[PoliticianDetail] Error loading member:', err)
       if (wanted.current !== id || isShown() || asked.current !== question) return
@@ -104,8 +104,11 @@ function PoliticianDetail() {
     return []
   }
 
-  const fetchDonations = async (memberData, id) => {
-    const isGone = () => shown.current.id !== id
+  const donationsAnswer = useRef(null)
+  const fetchDonations = async (memberData, question) => {
+    // Another member is on the page by now, or this one was read again, and only the last answer counts.
+    const { id } = shown.current
+    const isGone = () => shown.current.question !== question
     try {
       setDonationsLoading(true)
       // Nothing of the member before stays beside this one.
@@ -115,7 +118,8 @@ function PoliticianDetail() {
       const displayName = memberData.directOrderName || memberData.invertedOrderName || `${memberData.firstName} ${memberData.lastName}`
       const rawState = memberData.state || getTermsArray(memberData.terms)[0]?.state
       const state = toStateAbbr(rawState)
-      const donationsData = await getDonationsByPoliticianName(displayName, state, { left: yearLeft(memberData) })
+      donationsAnswer.current = getDonationsByPoliticianName(displayName, state, { left: yearLeft(memberData) })
+      const donationsData = await donationsAnswer.current
       if (isGone()) return
       setDonations(donationsData)
 
@@ -415,7 +419,7 @@ function PoliticianDetail() {
 
       {/* VOTING PATTERN ANALYSIS: near the top, before the long vote history. */}
       <section className="pol-editorial pol-analysis-top">
-        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} donations={donations} />
+        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} donations={donations} donationsAnswer={donationsAnswer} />
       </section>
 
       {/* TENURE TIMELINE */}

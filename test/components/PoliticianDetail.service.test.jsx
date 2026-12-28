@@ -295,6 +295,23 @@ describe('the page around a change that the dates do not have yet', () => {
 // Value: protects=where a member's money comes from, in true words, and the way to the official record; fails_when=an organization is called a person, or a
 //   campaign without a named donor loses the link to the commission; why_new=review of December 27, 2026; seam=the mocked donations
 describe('the money of a member', () => {
+  // The page reads the member again when a new Congress begins. The race for the House can be read then, and could not be before.
+  it('keeps the newest answer about the money, whichever comes last', async () => {
+    const answers = []
+    donations.mockImplementation(() => new Promise((resolve) => { answers.push(resolve) }))
+    const { container } = await open('Dina Titus', { ...caseNamed(fixture.cases[0].name), now: '2027-01-03T16:59:59Z' })
+    vi.setSystemTime(new Date('2027-01-03T17:00:01Z'))
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await waitFor(() => expect(answers).toHaveLength(2))
+    const seen = () => [container.querySelector('.pol-money-big-number')?.textContent, container.querySelector('.pol-industry-list')?.textContent.includes('Technology'), container.textContent.includes('could not be read just now')]
+    await act(async () => { answers[1]({ candidate: { id: 'H1', office: 'House' }, cycle: 2026, totalRaised: 2_000_000, receiptsRead: { people: 1, organizations: 0, committees: 0 }, donors: [{ name: 'DOE, JANE', employer: 'GOOGLE', entityType: 'IND', totalAmount: 1000 }] }) })
+    await waitFor(() => expect(seen()).toEqual(['$2,000,000', true, false]))
+    await act(async () => { answers[0]({ candidate: { id: 'S1', office: 'Senate' }, cycle: 2026, totalRaised: 1_000_000, donors: [], dataUnavailable: true }) })
+    expect(seen()).toEqual(['$2,000,000', true, false])
+    expect(container.textContent).not.toContain('Race for the Senate')
+    donations.mockReset().mockResolvedValue(null)
+  })
+
   it('says who gave, and keeps the source when nobody is named', async () => {
     const money = (change) => ({ candidate: { id: 'H8CA05035' }, cycle: 2026, totalRaised: 2_467_979, donors: [], receiptsRead: { people: 0, organizations: 0, committees: 0 }, ...change })
     donations.mockResolvedValue(money({ receiptsRead: { people: 100, organizations: 2, committees: 12 }, donors: [{ name: 'A BAND OF INDIANS', entityType: 'ORG', totalAmount: 3500 }, { name: 'DOE, JANE', employer: 'GOOGLE', entityType: 'IND', totalAmount: 1000 }] }))
@@ -326,6 +343,7 @@ describe('the money of a member', () => {
       expect(label()).toBe(says)
       // The voting analysis goes by the same campaign.
       expect(analysis.mock.lastCall[0].donations.candidate).toEqual({ id: 'S6NV00001', office })
+      expect(await analysis.mock.lastCall[0].donationsAnswer.current).toBe(analysis.mock.lastCall[0].donations)
     }
     donations.mockResolvedValue(null)
   })

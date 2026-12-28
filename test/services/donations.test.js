@@ -295,6 +295,11 @@ describe('FEC campaign finance service', () => {
     ['Dan Sullivan', 'AK', 'S4AK00214', [['S6AK00001', 'SULLIVAN, DANIEL J', 'C', [2026]], ['S4AK00214', 'SULLIVAN, DAN', 'I', [2020, 2026]]]],
     // Two members of one last name, and none under the name that people use.
     ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, ADAM', 'I', [2026]], ['H1TX00002', 'SYNTHETIC, BEN', 'I', [2026]]]],
+    // They have left, and the list of the comparison does not say so. Somebody else of that last name sits there.
+    ['Matt Gaetz', 'FL', 'H6FL01119', [['H6FL01119', 'GAETZ, MATT', 'I', [2020, 2022, 2024]]]],
+    ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, SAM', 'I', [2018, 2020]], ['H1TX00002', 'SYNTHETIC, BEN', 'I', [2024, 2026]]]],
+    // Nor does somebody of nearly the same name who sat there until four years ago.
+    ['Sam Synthetic', 'TX', 'H1TX00002', [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2020, 2022]], ['H1TX00002', 'SYNTHETIC, SAM B', 'O', [2026]]]],
     // Two members whom only a middle name tells apart.
     ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2026]]]],
     // Somebody else with every word of the name does not sit there.

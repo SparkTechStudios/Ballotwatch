@@ -167,6 +167,9 @@ const racesOfMember = (name, found, cycle) => {
     return senate.length ? senate : now
   }
   if (theirs.length) return racesOfOne(theirs, asMember)
+  // Nobody under that name sits there or has run lately, but somebody did sit there. They have left, and nobody has told us yet.
+  const former = here.filter((candidate) => isIncumbent(candidate) && isSamePerson(name, candidate.name, true))
+  if (former.length) return racesOfOne(former, asMember)
   // The FEC can know a member by a name that nobody uses. A state comes only with a name of our own record, so it is the one
   // member whom that state has under this last name. With two of them, or none, it is nobody.
   const sitting = recent.filter((candidate) => isIncumbent(candidate) && nameWords(candidate.name.split(',')[0]).includes(words.at(-1)))
