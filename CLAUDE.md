@@ -56,6 +56,12 @@ Key routing rules:
   parameters the app uses and rate limit per IP (`api/_lib/proxyRoute.js`).
   A new upstream call needs an allow-list entry. Never give these keys a
   `VITE_` prefix.
+- All readers together have one allowance an hour at the FEC, and a member's page
+  asks it about six times. So its answers count for six hours at the edge
+  (`cacheControl` in `api/_lib/upstreamProxy.js`). Never check many members
+  through the live site: on December 28, 2026 that left pages without campaign
+  money for some minutes. The FEC's lists of candidates and totals are files to
+  download, and `test/services/donations.test.js` has the difficult cases.
 - The House elects its Speaker by name. Such a vote is stored as position
   `Candidate` with the name in `votes.candidate`. `shared/namedBallot.js` is the
   only place that decides what a named ballot is, counts it and says who was
