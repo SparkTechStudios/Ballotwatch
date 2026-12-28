@@ -33,8 +33,9 @@ import { isGatedPath } from '../../src/config/access'
 import articles from '../../src/data/articles'
 
 let undress = () => {}
-const Where = () => <output data-testid="where">{useLocation().pathname}</output>
-const open = (path) => render(<HelmetProvider><MemoryRouter initialEntries={[path]}><App /><Where /></MemoryRouter></HelmetProvider>)
+const Where = () => { const { pathname, search, hash } = useLocation(); return <><output data-testid="where">{pathname}</output><output data-testid="rest">{search + hash}</output></> }
+const site = (path) => <HelmetProvider><MemoryRouter initialEntries={[path]}><App /><Where /></MemoryRouter></HelmetProvider>
+const open = (path) => render(site(path))
 const where = () => document.querySelector('[data-testid="where"]').textContent
 const title = () => document.querySelector('main h1')?.textContent
 const inMain = (selector) => [...document.querySelectorAll(selector)].filter(onScreen)
@@ -55,7 +56,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   auth.user = { id: 'u1', email: 'reader@example.com' }
 })
-afterEach(() => { cleanup(); undress(); auth.user = null; localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { vi.useRealTimers(); cleanup(); undress(); auth.user = null; localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const EVERY_PAGE = Object.fromEntries(PLATFORM_LINKS.map(({ to }) => [to, `${to}: ${TITLES[to]}`]))
 
@@ -75,19 +76,21 @@ describe('a signed-in reader clicks through the platform', () => {
     expect(led).toEqual(EVERY_PAGE)
   })
 
-  it.each([['the tabs of a phone', 390, 'nav[aria-label="Tabs"]'], ['the bar of a tablet', 820, 'nav[aria-label="Main pages"]']])('has the five main pages one tap away: %s', async (_, width, nav) => {
-    undress = dressFor(width)
+  it.each([['the tabs of a phone', 390, 900], ['the rail of a tablet', 820, 900], ['the tabs of a phone on its side', 844, 390]])('has the five main pages one tap away: %s', async (_, width, height) => {
+    undress = dressFor(width, height)
     open('/about')
     const led = {}
-    for (const { to } of PLATFORM_MAIN) led[to] = await follow(inMain(`${nav} a[href="${to}"]`)[0], to)
+    for (const { to } of PLATFORM_MAIN) led[to] = await follow(inMain(`nav[aria-label="Main pages"] a[href="${to}"]`)[0], to)
     expect(led).toEqual(Object.fromEntries(PLATFORM_MAIN.map(({ to }) => [to, EVERY_PAGE[to]])))
+    // The open menu says the same: a phone's tabs make room for it, a tablet's rail stands beside it.
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+    expect(inMain('.platform-tabs a')).toHaveLength(height > 500 && width > 760 ? 5 : 0)
   })
 
-  it.each([[390], [1440]])('opens the account from the menu and gets back out (%i px)', (width) => {
+  it.each([[390], [820], [1440]])('opens the account from the profile picture and gets back out (%i px)', (width) => {
     undress = dressFor(width)
     const { getByRole } = open('/about')
-    if (width < 1100) fireEvent.click(getByRole('button', { name: 'Open menu' }))
-    const [account] = inMain('button.platform-account')
+    const [account] = inMain('button.platform-avatar')
     account.focus()
     fireEvent.click(account)
     expect(within(getByRole('dialog')).getByText('reader@example.com')).toBeInTheDocument()
@@ -96,7 +99,80 @@ describe('a signed-in reader clicks through the platform', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(inMain('main a').length).toBeGreaterThan(0)
-    if (width >= 1100) expect(document.activeElement).toBe(account)
+    expect(document.activeElement).toBe(account)
+  })
+})
+
+// The founder, December 27, 2026: "It's supposed to be a separate portal for the user to actually sign in. I shouldn't see the nav anymore".
+describe('the website is for people who are not signed in', () => {
+  const website = () => document.querySelector('.bw-masthead, footer.footer, .landing')
+  it.each([['/', '/my-representative'], ['/?utm_source=newsletter&utm_campaign=jan#top', '/my-representative?utm_source=newsletter&utm_campaign=jan#top'], ['/nowhere', '/my-representative'], ['/?joinPilot=2026-12-21', '/find-my-representative?joinPilot=2026-12-21']])('%s leads to the platform', async (from, to) => {
+    // An invitation to the lookup study, in the week it is for.
+    if (from.includes('joinPilot')) vi.useFakeTimers({ now: new Date('2026-12-23T12:00:00Z'), toFake: ['Date'] })
+    open(from)
+    await waitFor(() => expect(title()).toBe('Find Your Representatives'))
+    if (from.includes('joinPilot')) expect(screen.getByRole('button', { name: 'Join the lookup study' })).toBeInTheDocument()
+    expect(where() + document.querySelector('[data-testid="rest"]').textContent).toBe(to)
+    expect(website()).toBeNull()
+  })
+
+  it('the landing page waits for a stored session, and comes when that is over', () => {
+    auth.user = null
+    auth.loading = true
+    localStorage.setItem('sb-abc-auth-token', JSON.stringify({ user: { id: 'u1' } }))
+    const { rerender } = open('/')
+    expect([where(), website(), document.querySelector('.gate-loading') !== null]).toEqual(['/', null, true])
+    auth.loading = false
+    localStorage.clear()
+    rerender(site('/'))
+    expect([where(), document.querySelector('.landing') !== null, document.querySelector('.platform-nav')]).toEqual(['/', true, null])
+  })
+
+  it('signing out leads to the landing page, also while the session is still ending', async () => {
+    open('/bills')
+    fireEvent.click(screen.getByRole('button', { name: 'Your account' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })) })
+    expect([where(), document.querySelector('.landing') !== null, document.querySelector('.platform-nav')]).toEqual(['/', true, null])
+    expect(document.body.textContent).not.toMatch(/reader@example\.com/)
+    // Signed in again, and back to that page: on to the platform.
+    auth.user = { ...auth.user, last_sign_in_at: '2026-12-27T13:00:00Z' }
+    await act(async () => { fireEvent.click(document.querySelector('.bw-masthead .brand')) })
+    await waitFor(() => expect(where()).toBe('/my-representative'))
+  })
+})
+
+// Signing in ends nothing (src/utils/useReaderTurn.js), also when it happens in another tab and takes the landing page away.
+describe('a letter that a visitor is writing', () => {
+  const message = () => screen.getByRole('textbox', { name: 'Your message' })
+  const senator = () => screen.getByRole('combobox', { name: 'Senator' })
+  const visitor = async () => {
+    auth.user = null
+    const { rerender } = open('/')
+    fireEvent.change(senator(), { target: { value: 'C000127' } })
+    fireEvent.click(screen.getByLabelText('I disagree'))
+    fireEvent.change(message(), { target: { value: 'My edited letter' } })
+    return async (user) => { auth.user = user; await act(async () => { rerender(site('/')) }) }
+  }
+
+  it('goes on under My reps when they sign in, with its senator and their view', async () => {
+    const become = await visitor()
+    await become({ id: 'u1', email: 'reader@example.com' })
+    await waitFor(() => expect(where()).toBe('/my-representative'))
+    expect(message()).toHaveValue('My edited letter')
+    expect(senator()).toHaveValue('C000127')
+    expect(screen.getByLabelText('I disagree')).toBeChecked()
+  })
+
+  it('is not there for the next account, and what an account writes is not there for a visitor', async () => {
+    const become = await visitor()
+    await become({ id: 'u1', email: 'reader@example.com' })
+    fireEvent.change(message(), { target: { value: 'Written by the first account' } })
+    await become({ id: 'u2', email: 'other@example.com' })
+    expect(message().value).toMatch(/^Dear Senator/)
+    await become(null)
+    cleanup()
+    open('/')
+    expect(message().value).toMatch(/^Dear Senator/)
   })
 })
 
@@ -159,17 +235,22 @@ describe('somebody in the lookup study', () => {
   })
 })
 
-describe('every link of the footer opens its page', () => {
-  it.each([['a visitor', null], ['a signed-in reader', { id: 'u1' }]])('for %s', async (_, user) => {
+describe('every link that stands around a page opens its page', () => {
+  it.each([['of the footer, for a visitor', null, '.footer-cols a', 20], ['under the profile picture, for a signed-in reader', { id: 'u1' }, '.account-sheet a', 12]])('%s', async (_, user, where_, some) => {
     auth.user = user
     undress = dressFor(1440)
     open('/about')
-    const links = [...new Set(inMain('.footer-cols a').map((a) => a.getAttribute('href')))].filter((href) => /^\/[\w/-]*$/.test(href))
-    expect(links.length).toBeGreaterThan(20)
+    const show = () => { if (user) fireEvent.click(screen.getByRole('button', { name: 'Your account' })) }
+    show()
+    const links = [...new Set(inMain(where_).map((a) => a.getAttribute('href')))].filter((href) => /^\/[\w/-]*$/.test(href))
+    expect(links.length).toBeGreaterThanOrEqual(some)
     for (const to of links) {
-      await act(async () => { fireEvent.click(document.querySelector(`.footer-cols a[href="${to}"]`)) })
+      if (!document.querySelector(where_)) show()
+      await act(async () => { fireEvent.click(document.querySelector(`${where_}[href="${to}"]`)) })
       await waitFor(() => expect(title()).toBeTruthy())
       expect([to, where()]).toEqual([to, !user && isGatedPath(to) ? '/auth' : to])
+      // The panel is gone with the click.
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
     }
   })
 })

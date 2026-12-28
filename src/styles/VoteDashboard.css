@@ -1,35 +1,8 @@
-/* VoteDashboard: a member's votes on the profile page. Big numbers, then the
-   list: the title in ink, the date and bill number quiet under it, and the
-   vote large at the right edge, like the phone on the home page. */
+/* VoteDashboard: a member's votes on the profile page, newest first. The title
+   in ink, what the vote was on, the date and bill number quiet under it, and
+   the vote large at the right edge, like the phone on the home page. */
 
 .dash-stale-banner { margin-bottom: 40px; padding: 16px 22px; border-radius: var(--r-card); background: var(--warning-subtle); color: var(--warning); font-size: 17px; line-height: 1.45; }
-
-/* ============ BIG NUMBERS ============ */
-.dash-stats-bar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 44px clamp(32px, 5vw, 72px);
-  align-items: start;
-  margin: 16px 0 clamp(64px, 7vw, 104px);
-}
-.dash-stat-primary, .dash-stat-secondary { display: flex; flex-direction: column; min-width: 0; }
-.dash-stat-number, .dash-stat-number-sm {
-  margin-left: -.03em;
-  color: var(--ink);
-  font-size: clamp(64px, 8.4vw, 124px);
-  font-weight: 680;
-  line-height: .84;
-  letter-spacing: -0.05em;
-}
-.dash-stat-number { opacity: 0; transition: opacity .4s ease-out; }
-.dash-stat-number.animated { opacity: 1; }
-.dash-stat-label { margin-top: 18px; color: var(--ink-2); font-size: 18px; line-height: 1.35; }
-.dash-stat-detail { color: var(--ink-3); font-size: 17px; line-height: 1.4; }
-.dash-loyalty-bar { height: 14px; margin-top: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
-.dash-loyalty-fill { height: 100%; border-radius: 7px; background: var(--accent); transition: width .6s var(--ease); }
-.dash-stat-breakdown { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 14px 32px; }
-.dash-count { color: var(--ink); font-size: clamp(25px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.045em; white-space: nowrap; }
-.dash-count-other { color: var(--ink-3); }
 
 /* ============ THE VOTES ============ */
 .dash-vote-list { display: grid; gap: clamp(32px, 3.2vw, 44px); }
@@ -52,8 +25,9 @@
   text-wrap: pretty;
 }
 .dash-card-content:hover h4.dash-bill-title { color: var(--accent); }
-.dash-bill-desc { grid-area: 2 / 1 / 3 / 3; max-width: 44em; margin: 6px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.5; }
-.dash-bill-number, .dash-card-date { grid-row: 3; margin-top: 8px; color: var(--ink-3); font-size: 16px; line-height: 1.4; }
+.dash-card-question { grid-area: 2 / 1 / 3 / 3; margin: 4px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.4; }
+.dash-bill-desc { grid-area: 3 / 1 / 4 / 3; max-width: 44em; margin: 6px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.5; }
+.dash-bill-number, .dash-card-date { grid-row: 4; margin-top: 8px; color: var(--ink-3); font-size: 16px; line-height: 1.4; }
 .dash-bill-number { grid-column: 1; color: var(--ink-2); font-weight: 600; }
 .dash-card-date { grid-column: 2; }
 /* The server's rows link the question, the bill and the source. */
@@ -63,7 +37,7 @@ a.dash-bill-number, .dash-bill-desc a, .dash-card-date a { color: var(--accent);
 /* A vote with no bill has only its date. */
 .dash-vote-badge:first-child + .dash-card-date { grid-column: 1 / 3; }
 .dash-vote-badge {
-  grid-area: 1 / 3 / 4 / 4;
+  grid-area: 1 / 3 / 5 / 4;
   align-self: start;
   padding-left: clamp(16px, 3vw, 40px);
   color: var(--ink);
@@ -85,23 +59,15 @@ a.dash-bill-number, .dash-bill-desc a, .dash-card-date a { color: var(--accent);
 
 .dash-empty p { margin: 0; color: var(--ink-2); font-size: 18px; line-height: 1.5; }
 .dash-empty .dash-empty-sub { margin-top: 4px; color: var(--ink-3); }
-.vote-dashboard .dash-load-more { display: flex; margin: clamp(48px, 5vw, 72px) 0 0; }
+.vote-dashboard .dash-load-more { display: flex; white-space: normal; margin: clamp(48px, 5vw, 72px) 0 0; }
 
 .dash-loading { display: grid; gap: 32px; }
-.dash-skeleton-stats, .dash-skeleton-card { border-radius: var(--r-card); background: var(--surface-dim); animation: dash-pulse 1.4s ease-in-out infinite; }
-.dash-skeleton-stats { height: 150px; }
+.dash-skeleton-card { border-radius: var(--r-card); background: var(--surface-dim); animation: dash-pulse 1.4s ease-in-out infinite; }
 .dash-skeleton-card { height: 72px; }
 @keyframes dash-pulse { 50% { opacity: .55; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
-@media (max-width: 1000px) {
-  .dash-stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-stat-breakdown { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); }
-}
 @media (max-width: 760px) {
-  .dash-stats-bar { gap: 40px 20px; }
-  .dash-stat-label { font-size: 17px; }
-  .dash-stat-breakdown { grid-template-columns: repeat(2, auto); }
   .dash-bill-desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
   .dash-explanation { padding: 20px 22px; }
 }

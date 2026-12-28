@@ -6,7 +6,8 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 // "Sign in" text link that returns to the current page, and "Find my reps"
 // opens the lookup. The landing page never shows signed-in state. A signed-in
 // reader has the platform's menu (what is in it: Platform.reach.test.jsx),
-// whose "Account" opens a sheet (appearance, sign out).
+// and a profile picture that opens a panel (who they are, their
+// representatives, appearance, sign out).
 
 const state = vi.hoisted(() => ({ user: null, signOut: null }))
 
@@ -108,14 +109,14 @@ describe('Navigation', () => {
     expect(cta(container).getAttribute('href')).toBe(next)
   })
 
-  it('signed in: Account in the platform’s menu opens a sheet with appearance and sign out', async () => {
+  it('signed in: the profile picture opens a panel with appearance and sign out', async () => {
     state.user = { id: 'u1', email: 'a@b.c' }
     state.signOut = vi.fn().mockResolvedValue({ error: null })
     const { container, getByTestId, getByRole, queryByRole } = renderAt('/all')
     expect(accountLinks(container)).toHaveLength(0)
     expect(queryByRole('dialog')).toBeNull()
 
-    fireEvent.click(getByRole('button', { name: /^Account/ }))
+    fireEvent.click(getByRole('button', { name: 'Your account' }))
     const sheet = getByRole('dialog')
     expect(sheet.textContent).toContain('a@b.c')
 
@@ -131,12 +132,12 @@ describe('Navigation', () => {
     expect(state.signOut).toHaveBeenCalledTimes(1)
   })
 
-  it.each(['/', '/auth/reset', '/auth/callback?error=access_denied'])('the landing page and the sign-in pages never show signed-in state: %s', (path) => {
+  it.each(['/auth', '/auth/reset', '/auth/callback?error=access_denied'])('the sign-in pages never show signed-in state: %s', (path) => {
     state.user = { id: 'u1', email: 'a@b.c' }
     const { container } = renderAt(path)
     expect(accountLinks(container)).toHaveLength(2)
     accountLinks(container).forEach((a) => expect(a.textContent).toBe('Sign in'))
-    expect(container.textContent).not.toMatch(/Account|Sign out/)
+    expect(container.textContent).not.toMatch(/account|Sign out/i)
   })
 
   it('the mobile menu closes on Escape and says whether it is open', () => {
@@ -173,13 +174,10 @@ describe('the platform’s menu on a smaller window', () => {
     expect(getByTestId('where').inert).toBe(true)
     expect(container.querySelector('.platform-nav').inert).not.toBe(true)
     expect(document.activeElement.textContent).toBe('My reps')
-    // The tabs of a phone say the same as the open menu, so they make room.
-    expect(container.querySelector('.platform-tabs')).toBeNull()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(menu().className).not.toContain('is-open')
     expect(getByTestId('where').inert).toBe(false)
     expect(document.activeElement).toBe(button)
-    expect(container.querySelector('.platform-tabs')).not.toBeNull()
   })
 
   it.each([['Members of Congress', '/all'], ['Bills', '/bills'], ['District map', '/map']])('closes on a link, also to the page the reader is on: %s', (name, path) => {
@@ -191,17 +189,17 @@ describe('the platform’s menu on a smaller window', () => {
     expect(getByTestId('where').inert).toBe(false)
   })
 
-  it('gives way to the account sheet, which keeps focus the same way', () => {
+  it('gives way to the account panel, which keeps focus the same way', () => {
     const { getByRole, getByTestId } = renderAt('/bills')
     fireEvent.click(getByRole('button', { name: 'Open menu' }))
-    fireEvent.click(getByRole('button', { name: /^Account/ }))
+    fireEvent.click(getByRole('button', { name: 'Your account' }))
     expect(menu().className).not.toContain('is-open')
     expect(getByRole('dialog').textContent).toContain('a@b.c')
     expect(document.activeElement).toBe(getByRole('dialog'))
-    // The page, the bar and the tabs behind it.
-    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-bar, .platform-tabs')]) expect(el.inert).toBe(true)
-    fireEvent.click(getByRole('button', { name: 'Done' }))
+    // The page, the rail and the tabs behind it.
+    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-rail, .platform-corner')]) expect(el.inert).toBe(true)
+    fireEvent.click(getByRole('button', { name: 'Close' }))
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0)
-    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-bar, .platform-tabs')]) expect(el.inert).toBe(false)
+    for (const el of [getByTestId('where'), menu(), ...document.querySelectorAll('.platform-rail, .platform-corner')]) expect(el.inert).toBe(false)
   })
 })

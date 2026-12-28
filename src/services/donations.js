@@ -1,10 +1,11 @@
 import axios from 'axios'
 import { FEC_PROXY_BASE, installProxyPaths } from './apiProxy'
+import { haveOtherSuffix, nameWords, readingName, sameGivenName } from '../../shared/memberNames.js'
 
 // OpenFEC is public data, but programmatic requests require an API key. The
 // same-origin proxy adds it server-side; the browser never holds it.
 const FEC_BASE_URL = FEC_PROXY_BASE
-const FEC_CACHE_VERSION = 'v2'
+const FEC_CACHE_VERSION = 'v6'
 
 console.log('[Donations API] Initializing...')
 
@@ -67,21 +68,10 @@ fecApi.interceptors.response.use(
 const normalizeNameForSearch = (name) => {
   if (!name) return ''
 
-  // Remove titles, suffixes, etc.
-  let normalized = name
-    .replace(/^(Rep\.|Sen\.|Representative|Senator)\s*/i, '')
-    .replace(/\s+(Jr\.|Sr\.|III|II|IV)$/i, '')
+  // Without titles and suffixes, also "Kennedy, Robert F., Sr."
+  return readingName(name.replace(/^(Rep\.|Sen\.|Representative|Senator)\s*/i, ''))
+    .replace(/\s+(Jr\.?|Sr\.?|III|II|IV)$/i, '')
     .trim()
-
-  // If name is "LastName, FirstName" format, convert to "FirstName LastName"
-  if (normalized.includes(',')) {
-    const parts = normalized.split(',').map(p => p.trim())
-    if (parts.length === 2) {
-      normalized = `${parts[1]} ${parts[0]}`
-    }
-  }
-
-  return normalized
 }
 
 // Extract last name for more reliable searching
@@ -89,6 +79,56 @@ const getLastName = (name) => {
   const normalized = normalizeNameForSearch(name)
   const parts = normalized.split(' ')
   return parts[parts.length - 1]
+}
+
+// The same word, or its initial.
+const isSameWord = (one, other) => one === other || (Math.min(one.length, other.length) === 1 && one[0] === other[0])
+
+/**
+ * Whether the FEC's "JOHNSON, JAMES MICHAEL" is the person somebody calls "Mike Johnson". "JOHNSON, ANDREW" is not, and a last
+ * name alone is nobody. Of a member the state is known, so one given name that fits is enough, also a middle one. Of anybody else
+ * every word has to fit, the first one the first: "KENNEDY, JOHN PERKINS" is no John F. Kennedy, "LEE, DAVID MICHAEL" no Mike Lee.
+ * And nobody's "Sr." is a "JR".
+ */
+export const isSamePerson = (called, fecName, isMember = false) => {
+  const words = nameWords(normalizeNameForSearch(called))
+  const [last, ...rest] = String(fecName || '').split(',')
+  if (!words.length || !nameWords(last).includes(words.at(-1)) || haveOtherSuffix(called, fecName)) return false
+  const given = nameWords(rest.join(' ')), before = words.slice(0, -1), names = before.filter((word) => word.length > 1)
+  // One initial says nothing: "K" is Kevin and Karen.
+  if (!names.length) return before.length > 1 && given.join('').startsWith(before.join(''))
+  const isTogether = (word) => word.length === 2 && given.join('').startsWith(word)
+  if (isMember) return names.some((word) => given.some((name) => sameGivenName(word, name)) || isTogether(word))
+  return before.every((word, place) => (place === 0 ? sameGivenName(word, given[0]) || isTogether(word)
+    : nameWords(last).includes(word) || given.slice(1).some((name) => isSameWord(name, word))))
+}
+
+const isIncumbent = (candidate) => candidate.incumbent_challenge === 'I'
+
+// "MOORE, BARRY", "MOORE, BARRY F" and "MOORE, BARRY FELIX" can be one person. "MOORE, BARRY T" is somebody else than the last two.
+const canBeOne = (one, other) => {
+  if (haveOtherSuffix(one.name, other.name)) return false
+  const [short, long] = [one, other].map((candidate) => nameWords(candidate.name).filter((word) => word !== 'mr' && word !== 'mrs')).sort((a, b) => a.length - b.length)
+  return short.every((word) => long.some((each) => isSameWord(word, each)))
+}
+
+/**
+ * The races of the one person whom these candidates are, or none. A member is the one who sits in Congress, also in the races from
+ * before. A race for president is in no state. Two people of one name are nobody: the page would show the money of a stranger.
+ */
+const racesOfOne = (candidates) => {
+  const sitting = candidates.filter(isIncumbent)
+  const races = sitting.length ? candidates.filter((candidate) => sitting.some((member) => canBeOne(member, candidate))) : candidates
+  const states = new Set(races.filter(({ office }) => office !== 'P').map(({ state }) => state))
+  if (states.size < 2 && races.every((one) => races.every((other) => canBeOne(one, other)))) return races
+  return sitting.length && sitting.length < candidates.length ? racesOfOne(sitting) : []
+}
+
+/** Whether somebody else than the member who sits for this state has run under just these words. Fails when the FEC does not answer. */
+export const hasNamesake = async (typed, state) => {
+  const words = nameWords(normalizeNameForSearch(typed))
+  const { data } = await fecApi.get('/candidates/search/', { params: { q: words.join(' '), per_page: 100 } })
+  return data.results.some((candidate) => !(isIncumbent(candidate) && candidate.state === state) && words.every((word) => nameWords(candidate.name).includes(word)))
 }
 
 // Get candidate ID from FEC by name — tries multiple name formats for reliable matching
@@ -110,34 +150,33 @@ export const searchCandidateByName = async (name, state = '') => {
       lastName                                   // "Smith" (broadest)
     ].filter(Boolean)
 
-    let candidates = []
+    // Who sits in Congress for that state and has that last name.
+    const sitting = new Map()
 
     for (const variant of searchVariants) {
       console.log(`[Donations API] Trying search variant: "${variant}"`)
       const response = await fecApi.get('/candidates/search/', {
         params: {
           q: variant,
-          per_page: 20
+          // A last name alone can be that of hundreds of people.
+          per_page: 100,
+          ...(state && { state }),
         }
       })
 
       const variantCandidates = response.data.results || []
       console.log(`[Donations API] Variant "${variant}" found ${variantCandidates.length} candidates`)
 
-      if (variantCandidates.length === 0) continue
-      if (!state) return variantCandidates
-
-      const stateFiltered = variantCandidates.filter(c => c.state === state)
-      if (stateFiltered.length > 0) {
-        console.log(`[Donations API] Filtered to ${stateFiltered.length} candidates in ${state}`)
-        return stateFiltered
-      }
-
-      // Keep looking instead of ever attributing another state's candidate.
-      candidates = variantCandidates
+      // Never somebody of another state, and never somebody who only has the same last name.
+      const here = state ? variantCandidates.filter(c => c.state === state) : variantCandidates
+      const same = here.filter(c => isSamePerson(name, c.name, Boolean(state)))
+      if (same.length > 0) return racesOfOne(same)
+      if (state) for (const c of here) if (isIncumbent(c) && !haveOtherSuffix(name, c.name) && nameWords(c.name.split(',')[0]).includes(nameWords(lastName).at(-1))) sitting.set(c.name, c)
     }
 
-    return state ? [] : candidates
+    // The FEC can know a member by a name that nobody uses ("KELLY, GEORGE J" is Mike Kelly). A state comes only with a name of
+    // our own record, so it is the one member whom that state has under this last name. With two of them, or none, it is nobody.
+    return sitting.size === 1 ? [...sitting.values()] : []
   } catch (error) {
     console.error('[Donations API] Error searching candidates:', error.response?.data || error.message)
     return []
@@ -154,6 +193,21 @@ const primaryCommitteeForCycle = (committees, cycle) => [...committees].sort((a,
   }
   return score(b) - score(a)
 })[0]
+
+// The lines of a campaign's report on which contributions from people, tribes and other organizations and from other political
+// committees stand. On the others are transfers from the campaign's own committees, loans, refunds and interest, which nobody gave.
+const LINES = { congress: { people: 'F3-11AI', committees: 'F3-11C' }, president: { people: 'F3P-17A', committees: 'F3P-17C' } }
+
+/** Each receipt once, and none of the entries that only explain another one ("memo"): the FEC leaves those out of its totals. */
+export const contributionsAmong = (receipts) => {
+  const seen = new Set()
+  return receipts.filter((receipt) => {
+    if (receipt.memo_code || receipt.memoed_subtotal || !(receipt.contribution_receipt_amount > 0)) return false
+    if (receipt.sub_id && seen.has(receipt.sub_id)) return false
+    seen.add(receipt.sub_id)
+    return true
+  })
+}
 
 const aggregateContributions = (contributions) => {
   const donorMap = {}
@@ -250,6 +304,7 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
       sort: '-contribution_receipt_amount',
       two_year_transaction_period: cycle,
     }
+    const lines = /^P/i.test(candidateId) ? LINES.president : LINES.congress
     const [individualResponse, committeeDonorResponse] = await Promise.all([
       fecApi.get('/schedules/schedule_a/', {
         params: {
@@ -257,20 +312,20 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
           // OpenFEC documents this filter as the non-earmarked individual
           // view to use when avoiding double-reported conduit transactions.
           is_individual: true,
+          line_number: lines.people,
         },
       }),
       fecApi.get('/schedules/schedule_a/', {
         params: {
           ...receiptParams,
-          contributor_type: 'committee',
+          line_number: lines.committees,
         },
       }),
     ])
 
-    const contributions = [
-      ...(individualResponse.data.results || []),
-      ...(committeeDonorResponse.data.results || []),
-    ]
+    const people = contributionsAmong(individualResponse.data.results || [])
+    const fromCommittees = contributionsAmong(committeeDonorResponse.data.results || [])
+    const contributions = contributionsAmong([...people, ...fromCommittees])
     console.log(`[Donations API] Found ${contributions.length} current-cycle itemized receipts`)
 
     const { donors, corporateDonors } = aggregateContributions(contributions)
@@ -280,6 +335,8 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
 
     return {
       donors,
+      // `donors` are the largest of these, by name.
+      receiptsRead: { people: people.length, organizations: people.filter((receipt) => receipt.entity_type && receipt.entity_type !== 'IND').length, committees: fromCommittees.length },
       corporateDonors,
       corporateCount: corporateDonors.length,
       totalRaised: totals?.receipts ?? null,
@@ -359,8 +416,12 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
       const score = (entry) => {
         const years = entry.election_years || []
         const latest = Math.max(0, ...years.filter(year => year <= activeCycle))
-        return (entry.state === state ? 10_000 : 0)
+        // The FEC can also have a race for president under the same name, with
+        // nothing in it. A race for Congress comes first.
+        return (entry.office === 'P' ? -20_000 : 0)
+          + (entry.state === state ? 10_000 : 0)
           + (years.includes(activeCycle) ? 5_000 : 0)
+          + (state && entry.incumbent_challenge === 'I' ? 2_500 : 0)
           + latest
       }
       return score(b) - score(a)
@@ -404,7 +465,9 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
 /**
  * Get money-votes correlation for a politician.
  * Matches industry sectors of donors against policy_area of bills they voted on.
- * Returns: [{industry, donationAmount, billsVotedOn, yeaPercent, policyAreas}]
+ * Only a yes or a no counts: a missed vote says nothing about a bill.
+ * Returns: [{industry, donationAmount, billsVotedOn, yeaPercent, policyAreas, topics}]
+ * `topics` has the yes and no votes of each policy area by itself: an industry can go by two of them.
  */
 export const getMoneyVotesCorrelation = async (industryBreakdown, votes, bills) => {
   // Lazy import to avoid circular dependency
@@ -421,23 +484,27 @@ export const getMoneyVotesCorrelation = async (industryBreakdown, votes, bills) 
     if (!policyAreas || policyAreas.length === 0) continue
 
     // Find bills matching this industry's policy areas
-    const matchingBillIds = bills
+    const areaOf = new Map(bills
       .filter(b => b.policy_area && policyAreas.includes(b.policy_area))
-      .map(b => b.id || b.bill_id)
+      .map(b => [b.id || b.bill_id, b.policy_area]))
 
-    if (matchingBillIds.length === 0) continue
+    if (areaOf.size === 0) continue
 
     // Find votes on those bills
     const matchingVotes = votes.filter(v => {
+      if (!/^(yea|yes|nay|no)$/i.test(v.position || '')) return false
       const billId = v.bill_id || v.bills?.id
-      return billId && matchingBillIds.includes(billId)
+      return billId && areaOf.has(billId)
     })
 
     if (matchingVotes.length === 0) continue
 
-    const yeaVotes = matchingVotes.filter(v =>
-      v.position === 'Yea' || v.position === 'Yes'
-    ).length
+    const topics = {}
+    for (const v of matchingVotes) {
+      const topic = topics[areaOf.get(v.bill_id || v.bills?.id)] ??= { yes: 0, no: 0 }
+      topic[/^y/i.test(v.position) ? 'yes' : 'no'] += 1
+    }
+    const yeaVotes = Object.values(topics).reduce((sum, topic) => sum + topic.yes, 0)
 
     correlations.push({
       industry: sector.industry,
@@ -448,10 +515,18 @@ export const getMoneyVotesCorrelation = async (industryBreakdown, votes, bills) 
       nayCount: matchingVotes.length - yeaVotes,
       yeaPercent: Math.round((yeaVotes / matchingVotes.length) * 100),
       policyAreas,
+      topics,
     })
   }
 
   return correlations.sort((a, b) => b.donationAmount - a.donationAmount)
+}
+
+/** Where the named donors come from, in a sentence. '' when that is not on record. */
+export const donorSample = ({ receiptsRead }) => {
+  const parts = [[receiptsRead?.people, receiptsRead?.organizations ? 'people and organizations' : 'people'], [receiptsRead?.committees, 'other political committees']].filter(([n]) => n > 0)
+    .map(([n, whom]) => `the ${n === 1 ? 'one largest contribution' : `${n} largest contributions`} from ${whom}`)
+  return parts.length ? `They are taken from ${parts.join(' and ')} to the main campaign committee. What its own other committees passed on to it is left out.` : ''
 }
 
 // Format currency for display

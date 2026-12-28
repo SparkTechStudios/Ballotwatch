@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { isFavorite, toggleFavorite } from '../services/userService'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import RecordLink from './RecordLink'
-import { displayName as readingName } from '../utils/tellYourRepDraft'
+import { readingName } from '../../shared/memberNames.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { recordSeatTitle, seatOf, seatPlace } from '../../shared/memberRecord.js'
 import '../styles/PoliticianCard.css'
@@ -82,7 +82,10 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
         </div>
 
         <div className="card-info">
-          <h3 className="card-name">{displayName}</h3>
+          {/* The whole card opens the profile for a mouse; the name is the link for everybody else. */}
+          <h3 className="card-name">
+            {bioguideId ? <Link to={memberPath(bioguideId, displayName)} onClick={(e) => e.stopPropagation()}>{displayName}</Link> : displayName}
+          </h3>
           <p className="card-role">{title}</p>
           <p className="card-location">{seatPlace({ chamber, state, district })}</p>
           <RecordLink bioguideId={bioguideId} name={displayName} className="card-record-link" />

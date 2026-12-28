@@ -4,7 +4,6 @@ import {
   billRef,
   buildScaffold,
   congressGovBillUrl,
-  displayName,
   lastName,
   memberRef,
   seatLabel,
@@ -93,10 +92,10 @@ describe('buildScaffold', () => {
 
 describe('helpers', () => {
   it('formats names, seats, references, and bill URLs', () => {
-    expect(displayName('Bean, Aaron')).toBe('Aaron Bean')
-    expect(displayName('Robert Aderholt')).toBe('Robert Aderholt')
     expect(lastName({ name: 'Robert B. Aderholt Jr.' })).toBe('Aderholt')
     expect(lastName({ name: 'Bean, Aaron', lastName: 'Bean' })).toBe('Bean')
+    expect(['Bean, Aaron', 'Van Drew, Jefferson', 'King, Angus S., Jr.', 'Weber, Randy K. Sr.', 'Randy K. Weber, Sr.', '', undefined].map((name) => lastName({ name })))
+      .toEqual(['Bean', 'Van Drew', 'King', 'Weber', 'Weber', '', ''])
     expect(seatLabel({ chamber: 'House of Representatives', state: 'ak', district: '0' })).toBe('AK-AL')
     expect(seatLabel({ chamber: 'house', state: 'TX', district: '07' })).toBe('TX-7')
     expect(seatLabel({ chamber: 'Senate', state: 'TX', district: '07' })).toBe('TX')

@@ -569,7 +569,7 @@ function BillsPage() {
         </aside>
 
         {/* RESULTS */}
-        <main className="results">
+        <div className="results">
           <div className="results-bar">
             <div className="results-count">
               {/* The bills from before can be of another Congress than the one asked for. */}
@@ -620,7 +620,7 @@ function BillsPage() {
               <button className="btn-outline" onClick={resetAll}>Reset filters</button>
             </div>
           )}
-        </main>
+        </div>
       </div>
 
     </div>

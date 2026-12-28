@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import RecordLink from './RecordLink'
 import { memberPath } from '../../shared/memberSlug.js'
+import { isSuffix, readingName } from '../../shared/memberNames.js'
 import SEO from './SEO'
 import { getAllCurrentMembers } from '../services/congress'
 import { listNote } from '../services/memberList'
@@ -26,18 +27,8 @@ function partyLetter(party) {
   return party ? String(party).charAt(0).toUpperCase() : '?'
 }
 
-// Congress.gov returns names as "Last, First [Suffix]"; flip to reading order.
-function displayName(member) {
-  const raw = member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim()
-  if (raw.includes(',')) {
-    const [last, rest] = raw.split(',')
-    return `${rest.trim()} ${last.trim()}`.trim()
-  }
-  return raw
-}
-
 function initialsOf(name) {
-  const parts = name.split(/\s+/).filter(Boolean)
+  const parts = name.split(/\s+/).filter((word) => word && !isSuffix(word))
   if (parts.length === 0) return '?'
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
@@ -86,7 +77,7 @@ function CompositionBlock({ name, term, total, majority, counts, note }) {
 // hold a second link.
 function MemberCard({ member }) {
   const [imgFailed, setImgFailed] = useState(false)
-  const name = displayName(member)
+  const name = readingName(member.name || `${member.firstName || ''} ${member.lastName || ''}`)
   const letter = partyLetter(member.party || member.partyName)
   const bioguideId = member.bioguideId || member.bioguide_id
   const imageUrl = !imgFailed ? (member.imageUrl || resolveMemberImageUrl(bioguideId)) : null
@@ -309,11 +300,11 @@ function AllPoliticians() {
 
       {visibleMembers.length > 0 ? (
         <>
-          <main className="members-grid">
+          <div className="members-grid">
             {visibleMembers.map((member) => (
               <MemberCard key={member.bioguideId || member.id} member={member} />
             ))}
-          </main>
+          </div>
           {hasMore && (
             <div className="members-foot">
               <button type="button" className="btn-outline" onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}>Load more members</button>

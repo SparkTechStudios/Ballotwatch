@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand'
 import { SHOW_BILL_ALERTS, SHOW_CHAMBER } from '../config/features'
-import { usePlatform } from '../utils/usePlatform'
 
 // The one site-wide footer, rendered once by App after <Routes>. It wraps
 // itself in `.bw` so the .bw-scoped footer styles in broadsheet.css apply on
@@ -11,15 +10,16 @@ const GITHUB_URL = 'https://github.com/Shoberman2/politalapp'
 
 // Every page of the site is here (test/components/Platform.reach.test.jsx).
 // `href` entries are static files or hash anchors that react-router's <Link>
-// won't serve or scroll to; everything else is a client-side route. `platform`
-// is the page a signed-in reader gets instead: the same list, with search.
+// won't serve or scroll to; everything else is a client-side route. Only the
+// website has it: signed in, the same pages are in the menu and under the
+// profile picture (src/config/platform.js).
 const COLUMNS = [
   {
     title: 'Explore',
     wide: true,
     links: [
       { label: 'My representatives', to: '/my-representative' },
-      { label: 'Members of Congress', to: '/members', platform: '/all' },
+      { label: 'Members of Congress', to: '/members' },
       { label: 'Bills', to: '/bills' },
       { label: 'This week', to: '/this-week' },
       { label: 'Ask your AI', to: '/ask-your-ai' },
@@ -73,8 +73,8 @@ const COLUMNS = [
   },
 ]
 
-function FooterLink({ link, platform }) {
-  if (link.to) return <Link to={(platform && link.platform) || link.to}>{link.label}</Link>
+function FooterLink({ link }) {
+  if (link.to) return <Link to={link.to}>{link.label}</Link>
   if (link.external) {
     return <a href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
   }
@@ -82,7 +82,6 @@ function FooterLink({ link, platform }) {
 }
 
 function Footer() {
-  const platform = usePlatform()
   return (
     <div className="bw bw-footer">
       <footer className="footer">
@@ -92,8 +91,8 @@ function Footer() {
               <nav className={col.wide ? 'footer-col is-wide' : 'footer-col'} key={col.title} aria-label={col.title}>
                 <h4>{col.title}</h4>
                 <ul>
-                  {col.links.filter((link) => link && !(platform && link.to === '/auth')).map((link) => (
-                    <li key={link.label}><FooterLink link={link} platform={platform} /></li>
+                  {col.links.filter(Boolean).map((link) => (
+                    <li key={link.label}><FooterLink link={link} /></li>
                   ))}
                 </ul>
               </nav>

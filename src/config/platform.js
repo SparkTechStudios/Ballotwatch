@@ -10,8 +10,8 @@ import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS, SHOW_CHAMBER } from './features'
 // this menu with the routes in src/App.jsx and fails when a page cannot be
 // reached. Take an entry out only when the founder asks for it in his own words.
 
-// The five main pages. On a phone they are the tabs at the bottom, where `tab`
-// is the shorter word. `also` lists the pages that belong under an entry.
+// The five main pages. On a phone they are the tabs at the bottom and on a tablet
+// the rail at the left, where `tab` is the shorter word. `also` lists the pages that belong under an entry.
 export const PLATFORM_MAIN = [
   { to: '/my-representative', label: 'My reps', icon: 'reps', also: /^\/find-my-representative/i },
   { to: '/all', label: 'Members of Congress', tab: 'Members', icon: 'members', also: /^\/(politician|member|members)(\/|$)/i },
@@ -46,11 +46,37 @@ export const PLATFORM_GROUPS = [
   },
 ]
 
+// What a signed-in reader finds under the profile picture (src/components/AccountSheet.jsx), below who they are. The platform has
+// no footer (founder, December 27, 2026: "I shouldn't see the nav anymore"), so what only the footer had stands here.
+export const PLATFORM_ABOUT = [
+  { to: '/contact', label: 'Contact' },
+  { to: '/about', label: 'About' },
+  { to: '/data-sources', label: 'Data sources' },
+  { to: '/methodology', label: 'Methodology' },
+  { to: '/methodology/ai-explanations', label: 'AI explanations' },
+  { to: '/methodology/corrections', label: 'Corrections' },
+  { to: '/open', label: 'Open data' },
+  { to: '/developers/docs', label: 'API docs' },
+  { href: '/developers#mcp', label: 'MCP' },
+  { href: '/llms.txt', label: 'llms.txt' },
+  { href: 'https://github.com/Shoberman2/politalapp', label: 'GitHub', external: true },
+  { to: '/privacy', label: 'Privacy' },
+  { to: '/terms', label: 'Terms' },
+]
+
 /** Every link of the menu, in order. */
 export const PLATFORM_LINKS = [...PLATFORM_MAIN, ...PLATFORM_GROUPS.flatMap((group) => group.links)]
 
-/** True where the reader is: on the entry's own page or on one that belongs to it. */
+// The routes take /all, /ALL/ and /%61ll for the same page, so the menu does too.
+function plain(pathname) {
+  let path = pathname
+  try { path = decodeURI(pathname) } catch { /* Not an address the routes can read either. */ }
+  return path.toLowerCase().replace(/\/+$/, '')
+}
+
+/** 'page' on the entry's own page, 'true' on one that belongs to it. What aria-current says. */
 export function isHere(link, pathname) {
-  const path = pathname.toLowerCase().replace(/\/+$/, '')
-  return path === link.to || path.startsWith(`${link.to}/`) || Boolean(link.also?.test(pathname))
+  const path = plain(pathname)
+  if (path === link.to) return 'page'
+  return path.startsWith(`${link.to}/`) || link.also?.test(path) ? 'true' : undefined
 }

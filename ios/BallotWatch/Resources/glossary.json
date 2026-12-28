@@ -316,7 +316,7 @@
     "voteWithParty": {
       "term": "Votes with party",
       "group": "votes",
-      "def": "How often a member voted the same way as most of their own party. It is a description, not a grade."
+      "def": "How often a member voted the same way as most of their own party, or of the one they caucus with. Independents count with the party they caucus with. It is a description, not a grade."
     },
     "voiceVote": {
       "term": "Voice vote",

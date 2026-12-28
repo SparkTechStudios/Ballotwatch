@@ -173,7 +173,43 @@ describe('getMemberDashboardData and a vote by name', () => {
     ], error: null };
     tableResponses['roll_calls'] = { data: null, error: { message: 'connection lost' } };
     const { votes } = await getMemberDashboardData('A000001');
-    expect(votes.map((v) => v.position)).toEqual([null, 'Nay', 'Not Voting']);
+    expect(votes.map((v) => [v.roll_call_id, v.position])).toEqual([['house-119-1-3', 'Nay'], ['senate-119-1-3', 'Not Voting'], ['house-119-1-2', null]]);
     warn.mockRestore();
+  });
+});
+
+// Value: protects=what "the newest votes" are, and that a failed read is no empty record; fails_when=the list ends in the middle of a day, a day is in no
+// order, or a page says "No recorded votes yet" while the database is down; why_new=it did all three until December 27, 2026; seam=the mocked client above
+describe('getMemberDashboardData and what it could read', () => {
+  const vote = (day, roll) => ({ politician_id: 'A000001', bill_id: null, roll_call_id: `house-119-2-${roll}`, voted_at: `2026-12-${day}`, position: 'Yea', bills: null });
+  const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+  it('leaves out the oldest day when it reads only a part of it, and puts each day in order', async () => {
+    // The mock gives what is there; the page asks for one more than it shows.
+    const all = [vote(12, 99), vote(12, 100), vote(11, 98), vote(10, 95), vote(10, 97)];
+    const rolls = async (limit) => { tableResponses['votes'] = { data: all.slice(0, limit + 1), error: null }; const { votes, complete } = await getMemberDashboardData('A000001', limit); return [complete, ...votes.map((v) => Number(v.roll_call_id.split('-').at(-1)))]; };
+    expect(await rolls(4)).toEqual([false, 100, 99, 98]);
+    // The next vote is of the day before, so this one is whole.
+    expect(await rolls(3)).toEqual([false, 100, 99, 98]);
+    expect(await rolls(5)).toEqual([true, 100, 99, 98, 97, 95]);
+    // One long day is still shown.
+    expect(await rolls(1)).toEqual([false, 99]);
+  });
+
+  it('says that the votes could not be read, and keeps the totals', async () => {
+    quiet();
+    tableResponses['votes'] = { data: null, error: { message: 'down' } };
+    tableResponses['member_stats'] = { data: { congress: 119, total_votes: 3, not_voting_count: 0 }, error: null };
+    expect(await getMemberDashboardData('A000001')).toMatchObject({ unread: true, votes: [], stats: { total_votes: 3 } });
+  });
+
+  it('says for how many yes and no votes it is not known how the parties voted', async () => {
+    quiet();
+    const missing = async (data, error = null) => { tableResponses['roll_call_stats'] = { data, error }; return (await getMemberDashboardData('A000001')).splitsMissing; };
+    tableResponses['votes'] = { data: [vote(12, 1), vote(12, 2), { ...vote(12, 3), position: 'Not Voting' }], error: null };
+    expect(await missing([1, 2].map((n) => ({ roll_call_id: `house-119-2-${n}` })))).toBe(0);
+    expect(await missing([{ roll_call_id: 'house-119-2-1' }])).toBe(1);
+    expect(await missing([])).toBe(2);
+    expect(await missing(null, { message: 'down' })).toBe(2);
   });
 });
