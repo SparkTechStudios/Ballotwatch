@@ -8,7 +8,7 @@ import fixture from '../fixtures/memberService.json'
 // what the served page, the record card and the iPhone app say: the rows and
 // the sentences come from the cases they all share.
 
-const { details, terms, donations } = vi.hoisted(() => ({ details: vi.fn(), terms: vi.fn(), donations: vi.fn(async () => null) }))
+const { details, terms, donations, analysis } = vi.hoisted(() => ({ details: vi.fn(), terms: vi.fn(), donations: vi.fn(async () => null), analysis: vi.fn(() => null) }))
 vi.mock('../../src/services/congress', () => ({ getMemberDetails: details }))
 vi.mock('../../src/services/memberTerms', () => ({ getAllTermsForMember: terms }))
 vi.mock('../../src/services/donations', async (original) => ({ ...await original(), getDonationsByPoliticianName: donations }))
@@ -18,7 +18,7 @@ vi.mock('../../src/services/myMembers', () => ({ findMembersForAddress: vi.fn(),
 vi.mock('../../src/services/district', () => ({ memberListNote: () => '' }))
 vi.mock('../../src/components/VoteDashboard', () => ({ default: () => <p>every vote</p> }))
 vi.mock('../../src/components/VotingRecordSummary', () => ({ default: () => null }))
-vi.mock('../../src/components/VotingPatternAnalysis', () => ({ default: () => null }))
+vi.mock('../../src/components/VotingPatternAnalysis', () => ({ default: (props) => analysis(props) }))
 
 import PoliticianDetail from '../../src/components/PoliticianDetail'
 
@@ -324,6 +324,8 @@ describe('the money of a member', () => {
       page = await open('Dina Titus', caseNamed(fixture.cases[0].name))
       await screen.findByRole('link', { name: 'View full FEC records' })
       expect(label()).toBe(says)
+      // The voting analysis goes by the same campaign.
+      expect(analysis.mock.lastCall[0].donations.candidate).toEqual({ id: 'S6NV00001', office })
     }
     donations.mockResolvedValue(null)
   })

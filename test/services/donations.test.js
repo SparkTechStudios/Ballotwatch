@@ -287,6 +287,7 @@ describe('FEC campaign finance service', () => {
     ['Adam Schiff', 'CA', 'S4CA00555', [['H0CA27085', 'SCHIFF, ADAM', 'I', [2022, 2024]], ['S4CA00555', 'SCHIFF, ADAM', 'I', [2024, 2030]]]],
     ['Ashley Hinson', 'IA', 'S6IA00314', [['H0IA01174', 'ARENHOLZ, ASHLEY HINSON', 'I', [2024, 2026]], ['S6IA00314', 'ARENHOLZ, ASHLEY HINSON', 'O', [2026]]]],
     ['Angie Craig', 'MN', 'S6MN00499', [['H6MN02131', 'CRAIG, ANGELA DAWN', 'I', [2024, 2026]], ['S6MN00499', 'CRAIG, ANGIE', 'O', [2026]]]],
+    ['Raja Krishnamoorthi', 'IL', 'S6IL00482', [['H6IL08147', 'KRISHNAMOORTHI, S. RAJA', 'I', [2024, 2026]], ['S6IL00482', 'KRISHNAMOORTHI, S', 'O', [2026]]]],
     // New in their seat, so the commission has them as a candidate still, and somebody with that last name who sat or sits there.
     ['Darline Graham', 'SC', 'S6SC04437', [['S6SC04437', 'GRAHAM, DARLINE', 'C', [2026]], ['S0SC00149', 'GRAHAM, LINDSEY O.', 'I', [2020, 2026]]]],
     ['Julie Johnson', 'TX', 'H4TX32089', [['H4TX32089', 'JOHNSON, JULIE', 'O', [2024, 2026]], ['H2TX00015', 'JOHNSON, EDDIE BERNICE', 'I', [2020, 2022]]]],
@@ -298,11 +299,13 @@ describe('FEC campaign finance service', () => {
     ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2026]]]],
     // Somebody else with every word of the name does not sit there.
     ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, GEORGE J', 'I', [2024, 2026]], ['H1TX00002', 'JONES, SAM SYNTHETIC', 'C', [2026]]]],
+    // An initial can be anybody's.
+    ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, SAM JOE', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, S', 'O', [2026]]]],
     // "HON." is no middle name.
     ['Sam Synthetic', 'TX', 'S1TX00002', [['H1TX00001', 'SYNTHETIC, SAM J.', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM HON.', 'O', [2026]]]],
     // Once a senator, and in the House since the last election.
     ['Sam Synthetic', 'TX', 'H1TX00001', [['S1TX00002', 'SYNTHETIC, SAM', 'I', [2022]], ['H1TX00001', 'SYNTHETIC, SAM', 'I', [2024, 2026]]]],
-    // The full name finds only a challenger, and the last name whoever sits there.
+    // Somebody else has the name that people use, and whoever sits there is on file with the whole one.
     ['Daniel Synthetic', 'TX', 'H1TX00001', [['H1TX00002', 'SYNTHETIC, DANIEL J', 'C', [2026]], ['H1TX00001', 'SYNTHETIC, DAN', 'I', [2024, 2026]]]],
     // Nobody's "Jr." is a "Sr.", also when the seat is on file without either.
     ['Chris Synthetic Jr.', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, CHRIS', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, CHRIS SR', 'C', [2026]]]],
@@ -311,7 +314,8 @@ describe('FEC campaign finance service', () => {
     vi.setSystemTime(new Date(`${day}T12:00:00Z`))
     const asked = answerWith(candidates, state)
     expect((await getDonationsByPoliticianName(name, state))?.candidate.id ?? null).toBe(id)
-    expect(asked.length).toBeLessThanOrEqual(2)
+    // One search. All readers share one allowance an hour there.
+    expect(asked).toEqual([name.replace(' Jr.', '').split(' ').at(-1)])
   })
 
   // The FEC goes on calling them an incumbent, or a challenger if they lost, and a relative can sit there now.
@@ -434,23 +438,13 @@ describe('FEC campaign finance service', () => {
     }
   })
 
-  it('goes by the full name when the search for the last name fails, and asks again next time', async () => {
+  it('has nothing when the search fails, and asks again next time', async () => {
     let isDown = true
-    const race = (candidate_id, name, incumbent_challenge) => ({ candidate_id, name, incumbent_challenge, office: 'H', state: 'OK', election_years: [2026] })
-    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
-      if (url !== '/candidates/search/') return { data: { results: url.endsWith('/totals/') ? [{ receipts: 5 }] : [] } }
-      if (params.q === 'Tedford' && isDown) throw new Error('timeout')
-      return { data: { results: [race('H6OK01235', 'TEDFORD, MARK', 'O'), ...(params.q === 'Tedford' ? [race('H6OK00001', 'TEDFORD, MARK L', 'I')] : [])] } }
-    })
-    const read = async () => (await getDonationsByPoliticianName('Mark Tedford', 'OK'))?.candidate.id
-    expect(await read()).toBe('H6OK01235')
+    const answer = answerWithTotals(inBoth().slice(0, 1), { 'H0IA01174 2026': 5 }), get = axiosMock.get.getMockImplementation()
+    axiosMock.get.mockImplementation(async (...asked) => { if (isDown) throw new Error('timeout'); return get(...asked) })
+    expect([await getDonationsByPoliticianName('Ashley Hinson', 'IA'), answer]).toEqual([null, []])
     isDown = false
-    expect(await read()).toBe('H6OK00001')
-    // Without anybody under the full name there is nothing to show.
-    isDown = true
-    localStorage.clear()
-    axiosMock.get.mockImplementation(async (url, { params }) => { if (params.q === 'Tedford') throw new Error('timeout'); return { data: { results: [] } } })
-    expect(await read()).toBeUndefined()
+    expect((await getDonationsByPoliticianName('Ashley Hinson', 'IA')).totalRaised).toBe(5)
   })
 
   it('keeps an answer for a day, and no longer', async () => {
@@ -462,8 +456,8 @@ describe('FEC campaign finance service', () => {
   it('shows the race that it knows when the other one cannot be read, and asks again next time', async () => {
     const raised = { 'H0IA01174 2026': 2, 'S6IA00314 2026': 'fails' }
     answerWithTotals(inBoth(), raised)
-    const read = async () => { const { candidate, totalRaised } = await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return [candidate.id, totalRaised] }
-    expect(await read()).toEqual(['H0IA01174', 2])
+    const read = async () => { const { candidate, totalRaised, isUnsure } = await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return [candidate.id, totalRaised, ...(isUnsure ? ['unsure'] : [])] }
+    expect(await read()).toEqual(['H0IA01174', 2, 'unsure'])
     raised['S6IA00314 2026'] = 9
     expect(await read()).toEqual(['S6IA00314', 9])
     // Now it is kept.

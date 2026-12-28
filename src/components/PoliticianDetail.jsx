@@ -415,7 +415,7 @@ function PoliticianDetail() {
 
       {/* VOTING PATTERN ANALYSIS: near the top, before the long vote history. */}
       <section className="pol-editorial pol-analysis-top">
-        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} />
+        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} donations={donations} />
       </section>
 
       {/* TENURE TIMELINE */}

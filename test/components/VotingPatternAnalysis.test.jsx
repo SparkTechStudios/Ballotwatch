@@ -20,8 +20,8 @@ const NOMINATION = { bill: null, roll_call: { question: 'On the Nomination', des
 const VOTES = [vote(1, 'Nay'), vote(2, 'Yea', { ...NOMINATION, roll_call_stats: { dem_yea: 45, dem_nay: 0, rep_yea: 5, rep_nay: 50, ind_yea: 0, ind_nay: 0 } }), vote(3, 'Not Voting'), ...Array.from({ length: 57 }, (_, i) => vote(i + 4, 'Yea'))]
 const SANDERS = { bioguideId: 'S000033', party: 'Independent', state: 'VT', directOrderName: 'Bernard Sanders' }
 
-const open = async (member) => {
-  const { container } = render(<VotingPatternAnalysis member={member} />)
+const open = async (member, donations) => {
+  const { container } = render(<VotingPatternAnalysis member={member} donations={donations} />)
   fireEvent.click(screen.getByRole('button', { name: 'Analyze voting patterns' }))
   await screen.findByText('Methodology and data sources')
   const flags = Object.fromEntries([...container.querySelectorAll('.vpa-flag')].map((each) => [each.querySelector('.vpa-flag-label').firstChild.textContent, [each.querySelector('.vpa-flag-pct').textContent, each.querySelector('.vpa-flag-desc').textContent]]))
@@ -111,6 +111,40 @@ describe('the voting analysis', () => {
     // Whoever is retired or works for somebody we do not know is no industry, however much they gave.
     services.donations.mockResolvedValue({ cycle: 2026, donors: [{ name: 'A', employer: 'ACME', totalAmount: 9, entityType: 'IND' }] })
     expect(await said()).toBe('We know the industry of none of their donors.')
+  })
+
+  // The page can show the race for the Senate while the one for the House cannot be read, and the other way round an hour later.
+  it('goes by the donors of the campaign on the page, and never keeps those of another one', async () => {
+    const campaign = (id, change) => ({ candidate: { id }, cycle: 2026, donors: [{ name: 'A', employer: 'ACME', totalAmount: 9, entityType: 'IND' }], ...change })
+    const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('vpa_S')).length
+    const about = 'Same way on donors’ industries'
+    services.donations.mockClear()
+    // What the page has is not asked for again.
+    expect((await open(SANDERS, campaign('S1'))).flags[about][1]).toBe('We know the industry of none of their donors.')
+    expect([services.donations.mock.calls.length, kept()]).toEqual([0, 1])
+    cleanup()
+    // It is there again with the same campaign, or while the page has none yet, and not with another race or cycle.
+    const { rerender } = render(<VotingPatternAnalysis member={SANDERS} />)
+    const isThere = () => screen.queryByText('Methodology and data sources') !== null
+    const seen = [null, campaign('S1'), campaign('H1'), campaign('S1', { cycle: 2024 }), campaign('S1')].map((donations) => { rerender(<VotingPatternAnalysis member={SANDERS} donations={donations} />); return isThere() })
+    expect(seen).toEqual([true, true, false, false, true])
+    cleanup()
+    // The choice between two races was not sure.
+    localStorage.clear()
+    await open(SANDERS, campaign('S1', { isUnsure: true }))
+    expect(kept()).toBe(0)
+    cleanup()
+    // The page is without the donors. The second try can bring them, or another race.
+    const without = campaign('S1', { donors: [], dataUnavailable: true })
+    for (const [answer, says, count] of [
+      [campaign('S1'), 'We know the industry of none of their donors.', 1], [campaign('H1'), 'We could not read who gave to this member’s campaign.', 0],
+      [without, 'We could not read who gave to this member’s campaign.', 0],
+    ]) {
+      localStorage.clear()
+      services.donations.mockResolvedValue(answer)
+      expect([(await open(SANDERS, without)).flags[about][1], kept()]).toEqual([says, count])
+      cleanup()
+    }
   })
 
   it('says nothing about the party when it could not be read how it voted', async () => {

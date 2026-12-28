@@ -92,7 +92,10 @@ function annotateRanked(votes, bioguideId, partyCode) {
   })
 }
 
-export default function VotingPatternAnalysis({ member }) {
+const campaignOf = (donations) => donations?.candidate ? `${donations.candidate.id} ${donations.cycle}` : null
+
+/** `donations`: what the page shows about their campaign, once it has that. The analysis goes by the same one. */
+export default function VotingPatternAnalysis({ member, donations = null }) {
   const bioguideId = member?.bioguideId || member?.id
   const partyCode = member?.partyHistory?.[0]?.partyName || member?.party || ''
   const state = member?.state || member?.terms?.[0]?.state
@@ -102,7 +105,8 @@ export default function VotingPatternAnalysis({ member }) {
   const seat = [others, state, chamber, district].join(' ')
   const displayName = member?.directOrderName || member?.invertedOrderName || `${member?.firstName ?? ''} ${member?.lastName ?? ''}`.trim()
 
-  const [analysis, setAnalysis] = useState(null)
+  const [found, setAnalysis] = useState(null)
+  const analysis = found?.campaign && donations && found.campaign !== campaignOf(donations) ? null : found
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [methodologyOpen, setMethodologyOpen] = useState(false)
@@ -144,12 +148,17 @@ export default function VotingPatternAnalysis({ member }) {
       let topDonorIndustries = []
       let correlations = []
       let donorsRead = false
+      let campaign = null
+      let isUnsure = false
       let cycle = null
       try {
-        const donationsData = await getDonationsByPoliticianName(displayName, state, { left: yearLeft(member) })
-        donorsRead = Boolean(donationsData && !donationsData.dataUnavailable)
-        cycle = donationsData?.cycle || null
-        if (donationsData?.donors?.length) {
+        // When the page is without the donors, they are asked for once more.
+        const donationsData = donations && !donations.dataUnavailable ? donations : await getDonationsByPoliticianName(displayName, state, { left: yearLeft(member) })
+        campaign = campaignOf(donationsData)
+        donorsRead = Boolean(donationsData && !donationsData.dataUnavailable) && (!donations || campaign === campaignOf(donations))
+        isUnsure = Boolean(donationsData?.isUnsure)
+        cycle = (donorsRead ? donationsData : donations ?? donationsData)?.cycle || null
+        if (donorsRead && donationsData.donors?.length) {
           topDonorIndustries = getIndustryBreakdown(donationsData.donors)
           const bills = dash.votes.map(v => v.bill).filter(Boolean)
           correlations = await getMoneyVotesCorrelation(topDonorIndustries, dash.votes, bills)
@@ -179,6 +188,7 @@ export default function VotingPatternAnalysis({ member }) {
       const result = {
         belowThreshold: false,
         seat,
+        campaign: donorsRead ? campaign : null,
         others,
         place: isOfDistrict({ state, district, chamber }) ? 'district' : 'state',
         score,
@@ -192,8 +202,8 @@ export default function VotingPatternAnalysis({ member }) {
         covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, until: dash.votes[0]?.voted_at || null, newestOnly: dash.complete === false },
       }
       setAnalysis(result)
-      // Without the donors it is only half of it, and they can come the next time.
-      if (donorsRead) cacheSet(bioguideId, result)
+      // Without the donors it is only half of it, and they can come the next time. So can the race that could not be read.
+      if (donorsRead && !isUnsure) cacheSet(bioguideId, result)
     } catch (err) {
       console.error('[VPA] Analysis failed:', err)
       setError('Could not complete analysis. Try again in a moment.')
