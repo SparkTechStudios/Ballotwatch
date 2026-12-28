@@ -25,7 +25,7 @@ import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
 import { hasOneSeat } from '../../shared/atLargeStates.js'
 import { wholePercent } from '../../shared/percent.js'
 
-export const VPA_SCHEMA_VERSION = '1.8'
+export const VPA_SCHEMA_VERSION = '1.9'
 
 // Classifier weights
 const W_PARTY = 0.60

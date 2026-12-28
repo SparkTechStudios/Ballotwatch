@@ -63,6 +63,8 @@ export const PROXY_SERVICES = {
     // The SPA previously fell back to OpenFEC's shared DEMO_KEY; keep that so
     // an unset key degrades to heavy rate limiting rather than a hard failure.
     fallbackKey: 'DEMO_KEY',
+    // The whole site has one allowance an hour, and a member's page asks six times. The FEC adds new reports once a day.
+    cacheControl: 'public, s-maxage=21600, stale-while-revalidate=86400',
     // Exactly the query parameters donations.js sends.
     params: ['q', 'state', 'cycle', 'per_page', 'committee_id', 'sort', 'two_year_transaction_period', 'is_individual', 'contributor_type', 'line_number'],
     forced: {},
@@ -278,7 +280,7 @@ export async function proxyUpstream({ service, method, url, env, fetchImpl = fet
     'Content-Type': safeType,
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': PROXY_CSP,
-    'Cache-Control': ok ? PROXY_CACHE_CONTROL : transient ? PROXY_ERROR_CACHE_CONTROL : 'no-store',
+    'Cache-Control': ok ? def.cacheControl ?? PROXY_CACHE_CONTROL : transient ? PROXY_ERROR_CACHE_CONTROL : 'no-store',
   }
   const retryAfter = upstream.headers.get('retry-after')
   if (retryAfter) headers['Retry-After'] = retryAfter

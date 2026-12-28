@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const axiosMock = vi.hoisted(() => {
   const get = vi.fn()
@@ -25,14 +25,17 @@ import {
   getCurrentFecCycle,
   getDonationsByPoliticianName,
   getMoneyVotesCorrelation,
-  contributionsAmong, donorSample, hasNamesake, isSamePerson,
+  contributionsAmong, donorSample, hasNamesake, isSamePerson, yearLeft,
 } from '../../src/services/donations.js'
 
 describe('FEC campaign finance service', () => {
   beforeEach(() => {
+    // Every race below is one of this cycle or of those before it.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 28) })
     axiosMock.get.mockReset()
     localStorage.clear()
   })
+  afterEach(() => { vi.useRealTimers() })
 
   it('derives the active two-year FEC cycle instead of freezing the query to 2024', () => {
     expect(getCurrentFecCycle(new Date('2025-01-01T00:00:00Z'))).toBe(2026)
@@ -173,6 +176,25 @@ describe('FEC campaign finance service', () => {
     })
   })
 
+  // Ruben Gallego: the FEC needed 15 seconds for the list of 200,000 receipts, and the page said "Unavailable" beside $65 million.
+  it('keeps the totals when only the list of donors does not come, and asks for it again next time', async () => {
+    let isSlow = true
+    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url === '/schedules/schedule_a/' && params.is_individual && isSlow) throw new Error('timeout')
+      if (url === '/schedules/schedule_a/') return { data: { results: [{ sub_id: `${params.line_number}`, contributor_name: 'DOE, JANE', entity_type: 'IND', contribution_receipt_amount: 5 }] } }
+      if (url.endsWith('/committees/')) return { data: { results: [{ committee_id: 'C00558627', name: 'GALLEGO FOR ARIZONA', designation: 'P', cycles: [2024] }] } }
+      if (url.endsWith('/totals/')) return { data: { results: [{ receipts: 65_000_000, disbursements: 64_000_000, last_cash_on_hand_end_period: 7, coverage_end_date: '2024-12-31' }] } }
+      return { data: { results: [{ candidate_id: 'S4AZ00139', name: 'GALLEGO, RUBEN', office: 'S', office_full: 'Senate', state: 'AZ', incumbent_challenge: 'I', election_years: [2024] }] } }
+    })
+    const read = () => getDonationsByPoliticianName('Ruben Gallego', 'AZ')
+    expect(await read()).toMatchObject({ totalRaised: 65_000_000, totalSpent: 64_000_000, cashOnHand: 7, cycle: 2024, coverageEndDate: '2024-12-31', donors: [], dataUnavailable: true })
+    isSlow = false
+    const again = await read()
+    expect(again.donors).toHaveLength(1)
+    expect(again).toMatchObject({ totalRaised: 65_000_000, receiptsRead: { people: 1, committees: 1 } })
+    expect(again).not.toHaveProperty('dataUnavailable')
+  })
+
   // Bernie Sanders: 4 entries, and the newest is an empty race for president.
   it('takes the race for Congress when the same name also has one for president', async () => {
     const entries = [
@@ -239,6 +261,236 @@ describe('FEC campaign finance service', () => {
     expect(await found([david, lee], 'Mike Lee', 'UT')).toBe('S0UT00165')
   })
 
+  /** The commission looks for each word as it is typed. */
+  const answerWith = (candidates, state) => {
+    const asked = []
+    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url !== '/candidates/search/') return { data: { results: [] } }
+      asked.push(params.q)
+      const words = params.q.toLowerCase().split(/[ ,]+/)
+      return { data: { results: candidates.filter(([, filed]) => words.every((word) => filed.toLowerCase().split(/[ ,().]+/).some((each) => each.startsWith(word))))
+        .map(([candidate_id, filed, incumbent_challenge, election_years]) => ({ candidate_id, name: filed, incumbent_challenge, election_years, office: candidate_id[0], state })) } }
+    })
+    return asked
+  }
+
+  // As the election commission had them on December 28, 2026. The page showed the money of a stranger, of a race from years ago, or none.
+  it.each([
+    ['Mike Kelly', 'PA', 'H0PA03271', [['H4PA03117', 'KELLY, MIKE', 'C', [2016, 2018]], ['H0PA03271', 'KELLY, GEORGE J JR', 'I', [2024, 2026]], ['H0PA11167', 'KELLY, BRIAN', 'C', [2010]]]],
+    ['Rick Allen', 'GA', 'H2GA12121', [['H0GA02241', 'ALLEN, RICK', 'C', [2010, 2012]], ['H2GA12121', 'ALLEN, RICHARD W', 'I', [2024, 2026]]]],
+    ['Andrew Ogles', 'TN', 'H2TN05446', [['H2TN04191', 'OGLES, WILLIAM ANDREW IV', 'C', [2002, 2006]], ['H2TN05446', 'OGLES, ANDY', 'I', [2022, 2024, 2026]]]],
+    ['Donald Davis', 'NC', 'H2NC02287', [['H4NC01053', 'DAVIS, DONALD (DON)', 'O', [2004]], ['H0NC03040', 'DAVIS, DONALD SPENCER', 'C', [1990, 1992]], ['H2NC02287', 'DAVIS, DON', 'I', [2022, 2024, 2026]]]],
+    ['Nick LaLota', 'NY', 'H2NY01190', [['H0NY02200', 'LALOTA, NICHOLAS JOSEPH', 'O', [2020]], ['H2NY01190', 'NICK, LALOTA', 'I', [2022, 2024, 2026]]]],
+    ['Roger Wicker', 'MS', 'S8MS00196', [['H4MS01078', 'WICKER, ROGER F.', 'I', [2006, 2008]], ['S8MS00196', 'WICKER, ROGER SEN.', 'I', [2018, 2024, 2030]]]],
+    ['John Boozman', 'AR', 'S0AR00150', [['H2AR03176', 'BOOZMAN, JOHN N', 'I', [2008, 2010]], ['S0AR00150', 'BOOZMAN, SEN. JOHN', 'I', [2016, 2022, 2028]]]],
+    ['Peter Welch', 'VT', 'S2VT00235', [['H6VT00160', 'WELCH, PETER', 'I', [2020, 2022]], ['H8VT00034', 'WELCH, PETER', 'C', [1988]], ['S2VT00235', 'WELCH, PETER', 'I', [2022, 2028]]]],
+    ['Adam Schiff', 'CA', 'S4CA00555', [['H0CA27085', 'SCHIFF, ADAM', 'I', [2022, 2024]], ['S4CA00555', 'SCHIFF, ADAM', 'I', [2024, 2030]]]],
+    ['Ashley Hinson', 'IA', 'S6IA00314', [['H0IA01174', 'ARENHOLZ, ASHLEY HINSON', 'I', [2024, 2026]], ['S6IA00314', 'ARENHOLZ, ASHLEY HINSON', 'O', [2026]]]],
+    ['Angie Craig', 'MN', 'S6MN00499', [['H6MN02131', 'CRAIG, ANGELA DAWN', 'I', [2024, 2026]], ['S6MN00499', 'CRAIG, ANGIE', 'O', [2026]]]],
+    ['Raja Krishnamoorthi', 'IL', 'S6IL00482', [['H6IL08147', 'KRISHNAMOORTHI, S. RAJA', 'I', [2024, 2026]], ['S6IL00482', 'KRISHNAMOORTHI, S', 'O', [2026]]]],
+    // New in their seat, so the commission has them as a candidate still, and somebody with that last name who sat or sits there.
+    ['Darline Graham', 'SC', 'S6SC04437', [['S6SC04437', 'GRAHAM, DARLINE', 'C', [2026]], ['S0SC00149', 'GRAHAM, LINDSEY O.', 'I', [2020, 2026]]]],
+    ['Julie Johnson', 'TX', 'H4TX32089', [['H4TX32089', 'JOHNSON, JULIE', 'O', [2024, 2026]], ['H2TX00015', 'JOHNSON, EDDIE BERNICE', 'I', [2020, 2022]]]],
+    ['Alan Armstrong', 'OK', null, [['H6OK01000', 'ARMSTRONG, JOHN', 'C', [2006]]]],
+    ['Dan Sullivan', 'AK', 'S4AK00214', [['S6AK00001', 'SULLIVAN, DANIEL J', 'C', [2026]], ['S4AK00214', 'SULLIVAN, DAN', 'I', [2020, 2026]]]],
+    // Two members of one last name, and none under the name that people use.
+    ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, ADAM', 'I', [2026]], ['H1TX00002', 'SYNTHETIC, BEN', 'I', [2026]]]],
+    // They have left, and the list of the comparison does not say so. Somebody else of that last name sits there.
+    ['Matt Gaetz', 'FL', 'H6FL01119', [['H6FL01119', 'GAETZ, MATT', 'I', [2020, 2022, 2024]]]],
+    ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, SAM', 'I', [2018, 2020]], ['H1TX00002', 'SYNTHETIC, BEN', 'I', [2024, 2026]]]],
+    // Nor does somebody of nearly the same name who sat there until four years ago.
+    ['Sam Synthetic', 'TX', 'H1TX00002', [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2020, 2022]], ['H1TX00002', 'SYNTHETIC, SAM B', 'O', [2026]]]],
+    ['Sam Synthetic', 'TX', 'S1TX00002', [['S1TX00001', 'SYNTHETIC, SAM A', 'I', [2012, 2018]], ['S1TX00002', 'SYNTHETIC, SAM B', 'O', [2026]]]],
+    // Two people of that name have left.
+    ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2008, 2010]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2006, 2012]]]],
+    // Two members whom only a middle name tells apart.
+    ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2026]]]],
+    // Somebody else with every word of the name does not sit there.
+    ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, GEORGE J', 'I', [2024, 2026]], ['H1TX00002', 'JONES, SAM SYNTHETIC', 'C', [2026]]]],
+    // An initial can be anybody's.
+    ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, SAM JOE', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, S', 'O', [2026]]]],
+    // "HON." is no middle name.
+    ['Sam Synthetic', 'TX', 'S1TX00002', [['H1TX00001', 'SYNTHETIC, SAM J.', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM HON.', 'O', [2026]]]],
+    // Once a senator, and in the House since the last election.
+    ['Sam Synthetic', 'TX', 'H1TX00001', [['S1TX00002', 'SYNTHETIC, SAM', 'I', [2022]], ['H1TX00001', 'SYNTHETIC, SAM', 'I', [2024, 2026]]]],
+    // Somebody else has the name that people use, and whoever sits there is on file with the whole one.
+    ['Daniel Synthetic', 'TX', 'H1TX00001', [['H1TX00002', 'SYNTHETIC, DANIEL J', 'C', [2026]], ['H1TX00001', 'SYNTHETIC, DAN', 'I', [2024, 2026]]]],
+    // Nobody's "Jr." is a "Sr.", also when the seat is on file without either.
+    ['Chris Synthetic Jr.', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, CHRIS', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, CHRIS SR', 'C', [2026]]]],
+  ].flatMap((each) => [[...each, '2026-12-28'], [...each, '2027-01-04']]))('takes the race that %s of %s has: %s', async (name, state, id, candidates, day) => {
+    // In the first days of a Congress the commission's next cycle has begun, and nobody has reported anything in it.
+    vi.setSystemTime(new Date(`${day}T12:00:00Z`))
+    const asked = answerWith(candidates, state)
+    expect((await getDonationsByPoliticianName(name, state))?.candidate.id ?? null).toBe(id)
+    // One search. All readers share one allowance an hour there.
+    expect(asked).toEqual([name.replace(' Jr.', '').split(' ').at(-1)])
+  })
+
+  // The FEC goes on calling them an incumbent, or a challenger if they lost, and a relative can sit there now.
+  it.each([
+    ['Rodney Davis', 'IL', 'H2IL13120', [['H2IL13120', 'DAVIS, RODNEY L', 'I', [2020, 2022]], ['H6IL07056', 'DAVIS, DANNY K', 'I', [2024, 2026]]]],
+    ['John Delaney', 'MD', 'H2MD06195', [['H2MD06195', 'DELANEY, JOHN K', 'I', [2016, 2018]], ['H4MD06241', 'MCCLAIN DELANEY, APRIL', 'I', [2024, 2026]]]],
+    ['John D. Dingell', 'MI', 'H6MI16034', [['H6MI16034', 'DINGELL, JOHN D. MR.', 'C', [2012, 2014]], ['H4MI12079', 'DINGELL, DEBBIE', 'I', [2024, 2026]]]],
+    ['Rick Boucher', 'VA', 'H2VA09010', [['H2VA09010', 'BOUCHER, FREDERICK C', 'I', [2008, 2010]]]],
+  ])('goes by the name for %s of %s, who has left Congress', async (name, state, id, candidates) => {
+    const asked = answerWith(candidates, state)
+    expect((await getDonationsByPoliticianName(name, state, { left: 2015 })).candidate.id).toBe(id)
+    // What the browser keeps of a member is not used for somebody of that name who has left.
+    asked.length = 0
+    await getDonationsByPoliticianName(name, state)
+    expect(asked).not.toHaveLength(0)
+  })
+
+  const inBoth = (years = [[2024, 2026], [2024, 2026]]) => [['H0IA01174', 'I', years[0]], ['S6IA00314', 'O', years[1]]]
+    .map(([candidate_id, incumbent_challenge, election_years]) => ({ candidate_id, name: 'ARENHOLZ, ASHLEY HINSON', office: candidate_id[0], state: 'IA', incumbent_challenge, election_years }))
+  /** `raised` by race and cycle: a sum, nothing for no report, or "fails". */
+  const answerWithTotals = (candidates, raised) => {
+    const asked = []
+    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url === '/candidates/search/') return { data: { results: candidates } }
+      const of = url.match(/^\/candidate\/(\w+)\/totals\/$/)?.[1], total = raised[`${of} ${params.cycle}`]
+      if (of) asked.push(`${of} ${params.cycle}`)
+      if (of && total === 'fails') throw new Error('timeout')
+      return { data: { results: of && total != null ? [{ receipts: total }] : [] } }
+    })
+    return asked
+  }
+
+  it.each([
+    ['only one has something in it', null, 15_598_096, 'S6IA00314'], ['the Senate has more', 2_079_000, 7_563_000, 'S6IA00314'],
+    ['the House has more', 2_152_000, 1_499_000, 'H0IA01174'], ['neither has anything yet', null, null, 'S6IA00314'],
+    ['a report of nothing is more than no report', 0, null, 'H0IA01174'], ['both have reported nothing', 0, 0, 'S6IA00314'],
+  ])('shows the race that has raised more when a member runs for both: %s', async (_, house, senate, id) => {
+    const asked = answerWithTotals(inBoth(), { 'H0IA01174 2026': house, 'S6IA00314 2026': senate })
+    const found = await getDonationsByPoliticianName('Ashley Hinson', 'IA')
+    expect([found.candidate.id, found.totalRaised, found.cycle]).toEqual([id, id[0] === 'H' ? house : senate, 2026])
+    // Each total once: the page needs the one that it shows, too.
+    expect(new Set(asked).size).toBe(asked.length)
+  })
+
+  it('shows the race for the seat that a senator from the House has, also when the one for the House has raised more', async () => {
+    answerWithTotals(inBoth([[2022, 2024], [2024]]).map((race) => ({ ...race, incumbent_challenge: 'I' })), { 'H0IA01174 2024': 9, 'S6IA00314 2024': 2 })
+    const { candidate, totalRaised } = await getDonationsByPoliticianName('Ashley Hinson', 'IA')
+    expect([candidate.id, totalRaised]).toEqual(['S6IA00314', 2])
+  })
+
+  it('shows the seat that somebody has had, who has left Congress long ago and then run for the Senate', async () => {
+    const asked = answerWithTotals(inBoth([[2020, 2022], [2024]]).map((race) => ({ ...race, name: 'HINSON, ASHLEY' })), { 'H0IA01174 2022': 2, 'S6IA00314 2024': 9 })
+    expect((await getDonationsByPoliticianName('Ashley Hinson', 'IA', { left: 2023 })).candidate.id).toBe('H0IA01174')
+    expect(asked).toEqual(['H0IA01174 2022'])
+    // On file for a race that has no report.
+    localStorage.clear()
+    answerWithTotals([{ candidate_id: 'S2OH00436', name: 'VANCE, J D', office: 'S', state: 'OH', incumbent_challenge: 'I', election_years: [2022, 2028] }], { 'S2OH00436 2022': 5 })
+    vi.setSystemTime(new Date('2027-01-04T12:00:00Z'))
+    expect(await getDonationsByPoliticianName('J. D. Vance', 'OH', { left: 2025 })).toMatchObject({ cycle: 2022, totalRaised: 5 })
+  })
+
+  // On January 3 whoever was not elected again leaves. Their page goes on showing the campaign that it showed the day before.
+  it('looks up whoever has just left as on their last day', async () => {
+    vi.setSystemTime(new Date('2027-01-04T12:00:00Z'))
+    const shown = async (candidates, raised, left) => {
+      localStorage.clear()
+      answerWithTotals(candidates, raised)
+      const { candidate, cycle } = await getDonationsByPoliticianName('Ashley Hinson', 'IA', { left })
+      return [candidate.id, cycle]
+    }
+    expect(await shown(inBoth(), { 'S6IA00314 2026': 9 }, 2027)).toEqual(['S6IA00314', 2026])
+    // The rule for members holds for whoever has left in this cycle, and for nobody who left before it.
+    const both = inBoth([[2024, 2026], [2026]]).map((race) => ({ ...race, name: 'HINSON, ASHLEY' }))
+    expect([await shown(both, { 'S6IA00314 2026': 9, 'H0IA01174 2026': 1 }, 2027), await shown(both, { 'S6IA00314 2026': 9, 'H0IA01174 2026': 1 }, 2026)]).toEqual([['S6IA00314', 2026], ['H0IA01174', 2026]])
+    // Who did not run again was elected two years earlier. On that day the other one, with a race since, was no member.
+    const [seat] = inBoth([[2022, 2024], []]), other = { ...seat, candidate_id: 'H1IA00001', name: 'HINSON, ASHLEY', incumbent_challenge: 'C', election_years: [2028] }
+    expect(await shown([other, seat], { 'H0IA01174 2024': 9, 'H1IA00001 2028': 9 }, 2027)).toEqual(['H0IA01174', 2024])
+  })
+
+  it('names the district of the election that the money is from, also from what the browser has kept', async () => {
+    const [seat] = inBoth(), johnson = { ...seat, candidate_id: 'H4TX32089', district: '33', election_years: [2024, 2026], election_districts: ['32', '33'] }
+    const read = async (race, raised, clear = true) => { if (clear) localStorage.clear(); answerWithTotals([race], raised); const { candidate, cycle } = await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return [candidate.district, cycle] }
+    expect(await read(johnson, { 'H4TX32089 2024': 5 })).toEqual(['32', 2024])
+    expect(await read(johnson, {}, false)).toEqual(['32', 2024])
+    expect(await read(johnson, { 'H4TX32089 2024': 5, 'H4TX32089 2026': 6 })).toEqual(['33', 2026])
+    // Without that list the FEC's one district is the newest one, and nobody knows the one before.
+    const { election_districts: _, ...without } = johnson
+    expect([await read(without, { 'H4TX32089 2024': 5 }), await read(without, { 'H4TX32089 2026': 6 })]).toEqual([[undefined, 2024], ['33', 2026]])
+  })
+
+  it('knows from their page at Congress.gov when somebody has left', () => {
+    const terms = [{ congress: 118, startYear: 2023 }, { congress: 117, startYear: 2021, endYear: 2023 }]
+    expect([{ currentMember: true, terms }, { terms }, undefined].map(yearLeft)).toEqual([undefined, undefined, undefined])
+    expect([terms, { item: terms }, [{ congress: 118, endYear: 2024 }], undefined].map((each) => yearLeft({ currentMember: false, terms: each }))).toEqual([2025, 2025, 2024, 0])
+  })
+
+  it('does not use what the browser has kept by an older rule', async () => {
+    const [house] = inBoth(), kept = JSON.stringify({ ts: Date.now(), data: { candidate: { id: 'H0IA00000' } } })
+    answerWithTotals([house], {})
+    for (const version of ['v5', 'v6']) localStorage.setItem(`fec_${version}_2026_ashley_hinson_ia`, kept)
+    expect((await getDonationsByPoliticianName('Ashley Hinson', 'IA')).candidate.id).toBe('H0IA01174')
+  })
+
+  it('shows the newest campaign that has a report, also when a member has filed for the next one', async () => {
+    vi.setSystemTime(new Date('2027-01-04T12:00:00Z'))
+    const shown = async (candidates, raised) => {
+      localStorage.clear()
+      answerWithTotals(candidates, raised)
+      const { candidate, cycle, totalRaised } = await getDonationsByPoliticianName('Ashley Hinson', 'IA')
+      return [candidate.id, cycle, totalRaised]
+    }
+    const [house, senate] = inBoth([[2026, 2028], [2028]])
+    expect(await shown([house], { 'H0IA01174 2026': 5 })).toEqual(['H0IA01174', 2026, 5])
+    expect(await shown([house, senate], { 'H0IA01174 2026': 5 })).toEqual(['H0IA01174', 2026, 5])
+    expect(await shown([house, senate], { 'H0IA01174 2026': 5, 'S6IA00314 2028': 1 })).toEqual(['S6IA00314', 2028, 1])
+    // A senator who is up in 2028, and nobody goes back further than one election.
+    const [, seat] = inBoth([[], [2016, 2022, 2028]])
+    expect(await shown([{ ...seat, incumbent_challenge: 'I' }], { 'S6IA00314 2022': 7, 'S6IA00314 2016': 3 })).toEqual(['S6IA00314', 2022, 7])
+    expect(await shown([{ ...seat, incumbent_challenge: 'I' }], { 'S6IA00314 2016': 3 })).toEqual(['S6IA00314', 2028, null])
+  })
+
+  // His father sat in the Senate until 2024, under the same name. Nothing of his stands on this page, whatever the answers are.
+  it.each([['fails', null], [null, null], [7, 7]])('never shows a seat from before beside the one that somebody has now (its total: %s)', async (house, total) => {
+    const [seat, other] = inBoth([[2022, 2024, 2026], [2012, 2018, 2024]])
+    for (const day of ['2026-12-28', '2027-01-04']) for (const challenge of ['I', 'C']) {
+      vi.setSystemTime(new Date(`${day}T12:00:00Z`))
+      localStorage.clear()
+      answerWithTotals([{ ...other, name: 'MENENDEZ, ROBERT', incumbent_challenge: challenge }, { ...seat, name: 'MENENDEZ, ROBERT J.' }], { 'H0IA01174 2026': house, 'H0IA01174 2024': house, 'S6IA00314 2024': 9 })
+      const found = await getDonationsByPoliticianName('Robert Menendez', 'IA')
+      expect([found.candidate.id, found.totalRaised]).toEqual(['H0IA01174', total])
+    }
+  })
+
+  it('has nothing when the search fails, and asks again next time', async () => {
+    let isDown = true
+    const answer = answerWithTotals(inBoth().slice(0, 1), { 'H0IA01174 2026': 5 }), get = axiosMock.get.getMockImplementation()
+    axiosMock.get.mockImplementation(async (...asked) => { if (isDown) throw new Error('timeout'); return get(...asked) })
+    expect([await getDonationsByPoliticianName('Ashley Hinson', 'IA'), answer]).toEqual([null, []])
+    isDown = false
+    expect((await getDonationsByPoliticianName('Ashley Hinson', 'IA')).totalRaised).toBe(5)
+  })
+
+  it('keeps an answer for a day, and no longer', async () => {
+    const asked = answerWithTotals(inBoth().slice(0, 1), { 'H0IA01174 2026': 5 })
+    const read = async (time) => { vi.setSystemTime(new Date(time)); asked.length = 0; await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return asked.length }
+    expect([await read('2026-12-28T12:00:00Z'), await read('2026-12-29T11:59:00Z'), await read('2026-12-29T12:01:00Z')]).toEqual([1, 0, 1])
+  })
+
+  it('shows the race that it knows when the other one cannot be read, and asks again next time', async () => {
+    const raised = { 'H0IA01174 2026': 2, 'S6IA00314 2026': 'fails' }
+    answerWithTotals(inBoth(), raised)
+    const read = async () => { const { candidate, totalRaised, isUnsure } = await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return [candidate.id, totalRaised, ...(isUnsure ? ['unsure'] : [])] }
+    expect(await read()).toEqual(['H0IA01174', 2, 'unsure'])
+    raised['S6IA00314 2026'] = 9
+    expect(await read()).toEqual(['S6IA00314', 9])
+    // Now it is kept.
+    raised['S6IA00314 2026'] = 1
+    expect(await read()).toEqual(['S6IA00314', 9])
+  })
+
+  // Of a member "MS." is a title. Of anybody else it tells two people apart, and the last election counts, with or without a report.
+  it('goes by the name as it is on file when there is no state', async () => {
+    answerWith([['H2MI08204', 'MILLER, CANDICE MS.', 'C', [2022]], ['H6MI12181', 'MILLER, CANDICE S.', 'I', [2014, 2016]]], 'MI')
+    const { candidate, cycle } = await getDonationsByPoliticianName('Candice Miller')
+    expect([candidate.id, cycle]).toEqual(['H6MI12181', 2016])
+  })
+
   it('says where the named donors come from', () => {
     expect(donorSample({ receiptsRead: { people: 100, committees: 87 } })).toBe('They are taken from the 100 largest contributions from people and the 87 largest contributions from other political committees to the main campaign committee. What its own other committees passed on to it is left out.')
     expect(donorSample({ receiptsRead: { people: 1, committees: 0 } })).toBe('They are taken from the one largest contribution from people to the main campaign committee. What its own other committees passed on to it is left out.')
@@ -294,10 +546,15 @@ describe('FEC campaign finance service', () => {
     expect(await found([tennessee, john('P1', 'KENNEDY, JOHN', 'P', 'US')], 'John Kennedy')).toBe('H4TN06192')
     // The member, who now runs for another office, and somebody of the same first and last name.
     const barry = john('H1', 'MOORE, BARRY', 'H', 'AL', { incumbent_challenge: 'I' }), senate = john('S1', 'MOORE, BARRY FELIX', 'S', 'AL', { election_years: [2026] })
-    expect(await found([barry, senate, john('H2', 'MOORE, BARRY T', 'H', 'AL', { election_years: [2026] })], 'Barry Moore', 'AL')).toBe('H1')
+    const other = john('H2', 'MOORE, BARRY T', 'H', 'AL', { election_years: [2026] })
+    expect(await found([barry, senate, other], 'Barry Moore', 'AL')).toBe('S1')
+    expect(await found([barry, other], 'Barry Moore', 'AL')).toBe('H1')
+    // Somebody of the same first and last name who runs for the Senate, and two of them.
+    expect(await found([{ ...barry, name: 'MOORE, BARRY FELIX' }, { ...senate, name: 'MOORE, BARRY T' }], 'Barry Moore', 'AL')).toBe('H1')
+    expect(await found([barry, senate, { ...senate, candidate_id: 'S2', name: 'MOORE, BARRY T' }], 'Barry Moore', 'AL')).toBe('H1')
     expect(await found([barry, senate], 'Barry Moore', 'AL')).toBe('S1')
-    // Running for both this time: the seat that he holds.
-    expect(await found([senate, { ...barry, election_years: [2026] }], 'Barry Moore', 'AL')).toBe('H1')
+    // The race for the House was opened first, and has nothing in it any more.
+    expect(await found([senate, { ...barry, election_years: [2024, 2026] }], 'Barry Moore', 'AL')).toBe('S1')
     expect(await found([{ ...barry, name: 'MOORE, BARRY F' }, senate], 'Barry Moore', 'AL')).toBe('S1')
   })
 

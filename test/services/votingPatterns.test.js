@@ -13,6 +13,8 @@ import {
 describe('VPA_SCHEMA_VERSION', () => {
   it('is exported and non-empty', () => {
     expect(VPA_SCHEMA_VERSION).toMatch(/^\d+\.\d+$/)
+    // Up to 1.8 an analysis could go by the donors of another race.
+    expect(['1.7', '1.8']).not.toContain(VPA_SCHEMA_VERSION)
   })
 })
 
