@@ -27,6 +27,7 @@ import {
   computeDistrictMismatch,
   computeMoneyAligned,
   donorIndustries,
+  isOfDistrict,
   rankNotableVotes,
 } from '../services/votingPatterns'
 import { narrateVotes } from '../services/votingPatternNarration'
@@ -179,7 +180,7 @@ export default function VotingPatternAnalysis({ member }) {
         belowThreshold: false,
         seat,
         others,
-        place: district || /^house/i.test(chamber || '') ? 'district' : 'state',
+        place: isOfDistrict({ state, district, chamber }) ? 'district' : 'state',
         score,
         crossover,
         mismatch,
@@ -471,9 +472,9 @@ function MethodologyModal({ onClose }) {
           </p>
           <p>
             <strong>Data sources:</strong> Congress.gov (roll-call votes, bills, policy areas),
-            FEC via the Campaign Finance section (donor industries), and 2024 presidential
-            margins by district/state (Daily Kos Elections, CC BY-SA 4.0; partial coverage
-            while full dataset is being imported).
+            FEC via the Campaign Finance section (donor industries), and who won each state in
+            the 2024 election for president. For House districts we have that of eight so far,
+            as The Downballot and Wikipedia give it.
           </p>
           <p>
             <strong>About the wording:</strong> Each sentence is built directly from the recorded

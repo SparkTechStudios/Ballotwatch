@@ -22,9 +22,10 @@ import { CAUCUS_OVERRIDES } from '../data/caucusOverrides.js'
 import { getDistrictLean } from '../data/districtLean2024.js'
 import { getStateLean } from '../data/stateLean2024.js'
 import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
+import { hasOneSeat } from '../../shared/atLargeStates.js'
 import { wholePercent } from '../../shared/percent.js'
 
-export const VPA_SCHEMA_VERSION = '1.7'
+export const VPA_SCHEMA_VERSION = '1.8'
 
 // Classifier weights
 const W_PARTY = 0.60
@@ -85,12 +86,12 @@ function donorTopics(topDonorIndustries, correlations) {
 /** How a member votes more often on a topic: 1 yes, 0 no. Null for fewer than three votes, or as many of one as of the other. */
 const usualWay = (topic) => (!topic || topic.yes + topic.no < MIN_TOPIC_VOTES || topic.yes === topic.no ? null : topic.yes > topic.no ? 1 : 0)
 
+/** Whether a part of a state elects this member. All of Alaska elects its one member of the House, as every state does its senators. */
+export const isOfDistrict = ({ state, district, chamber }) => !hasOneSeat(state) && Boolean(district || /^house/i.test(chamber || ''))
+
 // How the place that elects this member voted for president. Null for a House seat whose district is not known: the state
 // is not their district.
-const leanOf = ({ state, district, chamber }) => {
-  if (district) return getDistrictLean(state, district)
-  return /^house/i.test(chamber || '') ? null : getStateLean(state)
-}
+const leanOf = (seat) => (isOfDistrict(seat) ? getDistrictLean(seat.state, seat.district) : getStateLean(seat.state))
 
 /**
  * District-lean signal for a single vote.

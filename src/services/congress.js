@@ -4,7 +4,9 @@ import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberI
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
 import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
-import { senateVotes } from '../../shared/senateVoteList.js'
+import { senateField, senateVotes } from '../../shared/senateVoteList.js'
+import { plainName } from '../../shared/memberNames.js'
+import { toStateAbbr } from '../utils/states'
 
 import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
@@ -144,10 +146,11 @@ export const getMemberDetails = async (bioguideId) => {
  * Fetch Senate votes from senate.gov XML feeds.
  * Congress.gov API doesn't have a Senate vote list endpoint,
  * so we use the official senate.gov roll call XML instead.
+ * senate.gov does not let a browser read it for another site. Until it does, this fails there, and the page says that the votes
+ * could not be read.
  */
-const getSenateVotesFromXML = async (bioguideId, member, limit, congress, session) => {
+const getSenateVotesFromXML = async (member, state, limit, congress, session) => {
   const lastName = member?.lastName || member?.name?.split(',')[0] || ''
-  const state = member?.state || ''
 
   console.log(`[Senate XML] Fetching votes for ${lastName} (${state}), session ${session}`)
 
@@ -177,32 +180,21 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
         if (!response.ok) throw new Error(`Senate vote failed: ${response.status}`)
         const xml = await response.text()
 
-        // Find this member by last name + state
-        const memberRegex = new RegExp(
-          `<member>[\\s\\S]*?<last_name>${lastName}</last_name>[\\s\\S]*?<state>${state}</state>[\\s\\S]*?<vote_cast>([^<]+)</vote_cast>[\\s\\S]*?</member>`
-        )
-        const memberMatch = xml.match(memberRegex)
-        if (!memberMatch) return null
+        // By last name and state: the Senate writes "Lujan" and has two Scotts.
+        const own = [...xml.matchAll(/<member>[\s\S]*?<\/member>/g)].map(([entry]) => entry)
+          .find((entry) => plainName(senateField(entry, 'last_name')) === plainName(lastName) && senateField(entry, 'state') === state)
+        if (!own) return null
 
-        const rawPosition = memberMatch[1].trim()
+        const rawPosition = senateField(own, 'vote_cast')
         const position = rawPosition === 'Yea' ? 'Yea'
           : rawPosition === 'Nay' ? 'Nay'
           : rawPosition === 'Present' ? 'Present'
           : rawPosition === 'Not Voting' ? 'Not Voting'
           : rawPosition || 'Unknown'
 
-        // Extract vote date from the individual XML
-        const dateMatch = xml.match(/<vote_date>([^<]+)<\/vote_date>/)
-        const voteDate = dateMatch ? dateMatch[1].trim() : ''
-
-        // Parse the date (format: "March 26, 2026, 05:30 PM")
-        let formattedDate = ''
-        try {
-          const parsed = new Date(voteDate.replace(/,\s*\d{2}:\d{2}\s*(AM|PM)/, ''))
-          if (!isNaN(parsed.getTime())) {
-            formattedDate = parsed.toISOString().split('T')[0]
-          }
-        } catch (e) { /* use empty string */ }
+        // "March 26, 2026, 05:30 PM" is that day in the record, wherever somebody reads it.
+        const day = new Date(`${senateField(xml, 'vote_date').replace(/,\s*\d{1,2}:\d{2}\s*[AP]M$/, '')} UTC`)
+        const formattedDate = Number.isNaN(day.getTime()) ? '' : day.toISOString().slice(0, 10)
 
         const entry = entryMap.get(voteNum)
 
@@ -240,6 +232,20 @@ const unlessUnread = (found, results) => {
   return found
 }
 
+// Congress.gov gives a page of the House's votes in no order that it names, so all are read, 250 at a time, to know the newest.
+const PAGE = 250
+const listHouseVotes = async (congress) => {
+  const page = async (offset) => (await congressApi.get(`/house-vote/${congress}`, { params: { limit: PAGE, offset } })).data
+  const first = await page(0)
+  const others = Math.max(0, Math.ceil((first?.pagination?.count ?? 0) / PAGE) - 1)
+  const pages = [first, ...await Promise.all(Array.from({ length: others }, (_, at) => page((at + 1) * PAGE)))]
+  return pages.flatMap((answer) => answer?.houseRollCallVotes || []).filter((vote) => vote.rollCallNumber && vote.sessionNumber)
+    .sort((a, b) => b.sessionNumber - a.sessionNumber || b.rollCallNumber - a.rollCallNumber)
+}
+
+// How each member voted is one more request for every vote.
+const NEWEST_HOUSE_VOTES = 20
+
 /**
  * A member's newest votes from the official record: `votes`, and `source`, the site they come from. When they cannot be read,
  * `isUnread` and, if there are any, the newest bills that the member introduced in `introduced`. Those are no votes.
@@ -252,7 +258,8 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     const memberResponse = await congressApi.get(`/member/${bioguideId}`)
     const member = memberResponse.data.member
 
-    const termsArray = member?.terms?.item || []
+    // A list here, and { item: [...] } in the list of members.
+    const termsArray = member?.terms?.item || member?.terms || []
     const currentTerm = termsArray[termsArray.length - 1]
     const chamberRaw = currentTerm?.chamber?.toLowerCase() || ''
     const chamber = chamberRaw.includes('senate') ? 'senate' : 'house'
@@ -261,8 +268,9 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     console.log(`[Congress API] Member chamber: ${chamber}, Congress: ${currentCongress}`)
 
     if (chamber === 'senate') {
+      const state = toStateAbbr(member.state || currentTerm.stateCode)
       const session = now.getUTCFullYear() > getCongressStartYear(currentCongress) ? 2 : 1
-      const votes = await getSenateVotesFromXML(bioguideId, member, limit, currentCongress, session)
+      const votes = await getSenateVotesFromXML(member, state, limit, currentCongress, session)
         .catch((err) => {
           if (session !== 1) throw err
           return []
@@ -271,16 +279,12 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
         source: 'senate.gov',
         votes: votes.length || session !== 1
           ? votes
-          : await getSenateVotesFromXML(bioguideId, member, limit, currentCongress - 1, 2),
+          : await getSenateVotesFromXML(member, state, limit, currentCongress - 1, 2),
       }
     }
 
     // House: use Congress.gov API /house-vote/{congress}
     let voteCongress = currentCongress
-    const listHouseVotes = async (congress) => {
-      const response = await congressApi.get(`/house-vote/${congress}`, { params: { limit: 20 } })
-      return response.data?.houseRollCallVotes || []
-    }
     let votes = await listHouseVotes(voteCongress).catch((err) => {
       if (err.response?.status !== 404) throw err
       return []
@@ -291,9 +295,7 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     }
     console.log(`[Congress API] Found ${votes.length} house votes`)
 
-    const validVotes = votes
-      .filter(v => v.rollCallNumber && v.sessionNumber)
-      .slice(0, limit)
+    const validVotes = votes.slice(0, Math.min(limit, NEWEST_HOUSE_VOTES))
 
     const batchSize = 5
     const memberVotes = []
@@ -321,12 +323,13 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
 
           return {
             rollNumber: vote.rollCallNumber,
-            date: vote.startDate || vote.voteDate || vote.date,
-            question: vote.voteQuestion || vote.question || '',
-            description: vote.legislationType || vote.issue || '',
+            // "2025-09-08T18:56:00-04:00" is the day in Washington.
+            date: vote.startDate?.slice(0, 10) || '',
+            question: membersData.voteQuestion || '',
+            description: '',
             result: vote.result || '',
-            billNumber: vote.legislationNumber || null,
-            billTitle: vote.voteQuestion || vote.question || '',
+            billNumber: vote.legislationType && vote.legislationNumber ? `${vote.legislationType}${vote.legislationNumber}` : null,
+            billTitle: membersData.voteQuestion || '',
             position,
             chamber: 'house',
             congress: voteCongress

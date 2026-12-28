@@ -234,6 +234,27 @@ describe('computeDistrictMismatch', () => {
     })
     expect(result.available).toBe(false)
   })
+
+  // Every vote is a yes, as most Republicans voted, and against most Democrats.
+  const against = (partyCode, state, district, chamber = 'house') => computeDistrictMismatch({
+    bioguideId: 'T000001', partyCode, state, district, chamber,
+    votes: [{ position: 'Yea', roll_call_stats: { dem_yea: 10, dem_nay: 200, rep_yea: 200, rep_nay: 10 } }],
+  }).mismatchCount
+
+  // 2024 results by district, Wikipedia and The Downballot, read on December 27, 2026.
+  it.each([['PA', '7'], ['CA', '22'], ['MI', '7'], ['TX', '21'], ['FL', '27'], ['LA', '4']])('%s-%s voted for Trump', (state, district) => {
+    expect([against('R', state, district), against('D', state, district)]).toEqual([0, 0])
+  })
+  it.each([['CA', '11'], ['NY', '14']])('%s-%s voted for Harris', (state, district) => {
+    expect([against('R', state, district), against('D', state, district)]).toEqual([1, 1])
+  })
+
+  it('takes the whole state for the one member of the House whom it elects, and for a senator', () => {
+    for (const district of [null, '0']) expect([against('R', 'AK', district), against('D', 'VT', district)]).toEqual([0, 1])
+    expect([against('D', 'VT', null, 'senate'), against('D', 'PA', null, 'senate')]).toEqual([1, 0])
+    // Pennsylvania has 17 of them. Which one it is nobody knows here.
+    expect(computeDistrictMismatch({ bioguideId: 'T000001', partyCode: 'R', state: 'PA', district: null, chamber: 'house', votes: [makeVote()] }).available).toBe(false)
+  })
 })
 
 describe('two industries with the same topic', () => {

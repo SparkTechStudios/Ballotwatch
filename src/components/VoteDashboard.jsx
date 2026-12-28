@@ -207,7 +207,7 @@ function VoteDashboard({ bioguideId }) {
 
   const parseBillNumber = (billNumber, congress = getCurrentCongress()) => {
     if (!billNumber) return null
-    const match = billNumber.match(/^(HR|S|HRES|SRES|HJRES|SJRES|HCONRES|SCONRES)\.?\s*(\d+)$/i)
+    const match = billNumber.replace(/[.\s]/g, '').match(/^(HR|S|HRES|SRES|HJRES|SJRES|HCONRES|SCONRES)(\d+)$/i)
     if (match) {
       return { type: match[1].toLowerCase(), number: match[2], congress }
     }
@@ -399,7 +399,7 @@ function VoteDashboard({ bioguideId }) {
       <section className="vote-dashboard">
         {cards.length > 0 && (
           <div className="dash-stale-banner">
-            {votes.length > 0 ? `These votes come straight from ${source}, and there can be more than are shown here.`
+            {votes.length > 0 ? `These votes come straight from ${source}, newest first. There can be more than are shown here.`
               : 'The votes could not be read just now. These are the newest bills that this member introduced, from Congress.gov. They are not votes.'}
           </div>
         )}
@@ -427,7 +427,7 @@ function VoteDashboard({ bioguideId }) {
                         {sayPosition(card.position) || 'N/A'}
                       </span>
                     ) : <span className="dash-vote-badge dash-vote-sponsor">Introduced</span>}
-                    <span className="dash-card-date">{formatDate(card.date)}</span>
+                    <span className="dash-card-date">{[card.rollNumber && `Roll ${card.rollNumber}`, formatDate(card.date)].filter(Boolean).join(' · ')}</span>
                   </div>
                   <h4 className="dash-bill-title">
                     {card.billTitle || card.description || card.question || 'Vote'}

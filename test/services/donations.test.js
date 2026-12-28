@@ -227,6 +227,9 @@ describe('FEC campaign finance service', () => {
     expect(await found([other])).toBeNull()
     expect(await found([kelly, { ...other, incumbent_challenge: 'I' }])).toBeNull()
     expect(await found([kelly], 'Mike Kelly', '')).toBeNull()
+    // Nor when they ask for his father.
+    expect(await found([{ ...kelly, name: 'KELLY, GEORGE J JR' }], 'Mike Kelly Sr.')).toBeNull()
+    expect(await found([{ ...kelly, name: 'KELLY, GEORGE J JR' }], 'Mike Kelly jr')).toBe('H0PA03271')
     // Two people of the same name: the one who sits there.
     const [senator, challenger] = [['S4AK00214', 'SULLIVAN, DAN', 'I'], ['S6AK00001', 'SULLIVAN, DANIEL J', 'C']].map(([candidate_id, name, incumbent_challenge]) => ({ candidate_id, name, incumbent_challenge, office: 'S', state: 'AK', election_years: [2026] }))
     expect(await found([challenger, senator], 'Dan Sullivan', 'AK')).toBe('S4AK00214')
@@ -252,6 +255,7 @@ describe('FEC campaign finance service', () => {
   it.each([
     ['John F. Kennedy', 'KENNEDY, JOHN PERKINS', false], ['John F. Kennedy', 'KENNEDY, JOHN', false], ['John F. Kennedy', 'KENNEDY, JOHN F', true], ['John F. Kennedy', 'KENNEDY, JOHN FITZGERALD', true],
     ['John Fitzgerald Kennedy', 'KENNEDY, JOHN F', true], ['David Michael Lee', 'LEE, MICHAEL', false], ['Michael Lee', 'LEE, DAVID MICHAEL', false], ['Lee, Michael', 'LEE, MICHAEL J', true], ['Chris Van Hollen', 'VAN HOLLEN, CHRISTOPHER J', true], ['Chris Van Hollen', 'HOLLEN, CHRIS', false],
+    ['Robert F Kennedy Sr.', 'KENNEDY, ROBERT F JR', false], ['Kennedy, Robert F., Sr.', 'KENNEDY, ROBERT F JR', false], ['Robert F Kennedy Jr.', 'KENNEDY, ROBERT F JR', true], ['Robert F Kennedy', 'KENNEDY, ROBERT F JR', true], ['Robert F Kennedy III', 'KENNEDY, ROBERT F', true],
   ])('of anybody else every word has to fit: %s and %s: %s', (called, name, same) => expect(isSamePerson(called, name)).toBe(same))
 
   // The page shows one person's money, so two people of one name are nobody.
@@ -266,6 +270,8 @@ describe('FEC campaign finance service', () => {
     expect(await found([tennessee], 'John F. Kennedy')).toBeNull()
     expect(await found([tennessee, florida], 'John Kennedy')).toBeNull()
     expect(await found([tennessee, { ...florida, state: 'TN', name: 'KENNEDY, JOHN QUINCY' }], 'John Kennedy')).toBeNull()
+    // A father and his son.
+    expect(await found([{ ...tennessee, name: 'KENNEDY, JOHN JR' }, { ...florida, state: 'TN', name: 'KENNEDY, JOHN SR' }], 'John Kennedy')).toBeNull()
     // One person in more than one race, also for president, which is in no state.
     expect(await found([tennessee, john('P1', 'KENNEDY, JOHN', 'P', 'US')], 'John Kennedy')).toBe('H4TN06192')
     // The member, who now runs for another office, and somebody of the same first and last name.

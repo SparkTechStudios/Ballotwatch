@@ -89,6 +89,10 @@ describe('the voting analysis', () => {
     // Without one, the state is not their district.
     const unknown = await open({ bioguideId: 'P000198', party: 'Democratic', state: 'CA', district: null, chamber: 'house', terms, directOrderName: 'Nancy Pelosi' })
     expect(unknown.flags['Against how their district leans']).toEqual(['No data', 'We do not have the 2024 vote for president of this district.'])
+    cleanup()
+    // Vermont elects one member of the House, as a whole.
+    const vermont = await open({ bioguideId: 'B001318', party: 'Democratic', state: 'VT', district: null, chamber: 'house', directOrderName: 'Becca Balint' })
+    expect(vermont.flags['Against how their state leans'][1]).toBe('1 of 59 yes or no votes went against the way their state voted for president in 2024.')
   })
 
   it('says why there is nothing about the donors’ industries', async () => {

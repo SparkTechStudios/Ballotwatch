@@ -93,7 +93,7 @@ paths:
   /api/v1/members/{bioguideId}/stats:
     get:
       summary: Get voting statistics for one member
-      description: "One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus."
+      description: "One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. The party is the one the member belongs to today, for the whole Congress. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus."
       parameters:
         - $ref: "#/components/parameters/bioguideId"
       responses:
@@ -252,7 +252,7 @@ paths:
       parameters:
         - name: type
           in: query
-          description: party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes.
+          description: party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. Independents are counted with the party they caucus with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes or without a yes or no vote.
           schema:
             type: string
             enum: [party_loyalty, attendance, bills_by_area]

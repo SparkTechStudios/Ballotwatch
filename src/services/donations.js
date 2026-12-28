@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { FEC_PROXY_BASE, installProxyPaths } from './apiProxy'
-import { nameWords, sameGivenName } from '../../shared/memberNames.js'
+import { haveOtherSuffix, nameWords, readingName, sameGivenName } from '../../shared/memberNames.js'
 
 // OpenFEC is public data, but programmatic requests require an API key. The
 // same-origin proxy adds it server-side; the browser never holds it.
@@ -68,21 +68,10 @@ fecApi.interceptors.response.use(
 const normalizeNameForSearch = (name) => {
   if (!name) return ''
 
-  // Remove titles, suffixes, etc.
-  let normalized = name
-    .replace(/^(Rep\.|Sen\.|Representative|Senator)\s*/i, '')
-    .replace(/\s+(Jr\.|Sr\.|III|II|IV)$/i, '')
+  // Without titles and suffixes, also "Kennedy, Robert F., Sr."
+  return readingName(name.replace(/^(Rep\.|Sen\.|Representative|Senator)\s*/i, ''))
+    .replace(/\s+(Jr\.?|Sr\.?|III|II|IV)$/i, '')
     .trim()
-
-  // If name is "LastName, FirstName" format, convert to "FirstName LastName"
-  if (normalized.includes(',')) {
-    const parts = normalized.split(',').map(p => p.trim())
-    if (parts.length === 2) {
-      normalized = `${parts[1]} ${parts[0]}`
-    }
-  }
-
-  return normalized
 }
 
 // Extract last name for more reliable searching
@@ -99,11 +88,12 @@ const isSameWord = (one, other) => one === other || (Math.min(one.length, other.
  * Whether the FEC's "JOHNSON, JAMES MICHAEL" is the person somebody calls "Mike Johnson". "JOHNSON, ANDREW" is not, and a last
  * name alone is nobody. Of a member the state is known, so one given name that fits is enough, also a middle one. Of anybody else
  * every word has to fit, the first one the first: "KENNEDY, JOHN PERKINS" is no John F. Kennedy, "LEE, DAVID MICHAEL" no Mike Lee.
+ * And nobody's "Sr." is a "JR".
  */
 export const isSamePerson = (called, fecName, isMember = false) => {
   const words = nameWords(normalizeNameForSearch(called))
   const [last, ...rest] = String(fecName || '').split(',')
-  if (!words.length || !nameWords(last).includes(words.at(-1))) return false
+  if (!words.length || !nameWords(last).includes(words.at(-1)) || haveOtherSuffix(called, fecName)) return false
   const given = nameWords(rest.join(' ')), before = words.slice(0, -1), names = before.filter((word) => word.length > 1)
   // One initial says nothing: "K" is Kevin and Karen.
   if (!names.length) return before.length > 1 && given.join('').startsWith(before.join(''))
@@ -117,6 +107,7 @@ const isIncumbent = (candidate) => candidate.incumbent_challenge === 'I'
 
 // "MOORE, BARRY", "MOORE, BARRY F" and "MOORE, BARRY FELIX" can be one person. "MOORE, BARRY T" is somebody else than the last two.
 const canBeOne = (one, other) => {
+  if (haveOtherSuffix(one.name, other.name)) return false
   const [short, long] = [one, other].map((candidate) => nameWords(candidate.name).filter((word) => word !== 'mr' && word !== 'mrs')).sort((a, b) => a.length - b.length)
   return short.every((word) => long.some((each) => isSameWord(word, each)))
 }
@@ -173,7 +164,7 @@ export const searchCandidateByName = async (name, state = '') => {
       const here = state ? variantCandidates.filter(c => c.state === state) : variantCandidates
       const same = here.filter(c => isSamePerson(name, c.name, Boolean(state)))
       if (same.length > 0) return racesOfOne(same)
-      if (state) for (const c of here) if (isIncumbent(c) && nameWords(c.name.split(',')[0]).includes(nameWords(lastName).at(-1))) sitting.set(c.name, c)
+      if (state) for (const c of here) if (isIncumbent(c) && !haveOtherSuffix(name, c.name) && nameWords(c.name.split(',')[0]).includes(nameWords(lastName).at(-1))) sitting.set(c.name, c)
     }
 
     // The FEC can know a member by a name that nobody uses ("KELLY, GEORGE J" is Mike Kelly). A state comes only with a name of
