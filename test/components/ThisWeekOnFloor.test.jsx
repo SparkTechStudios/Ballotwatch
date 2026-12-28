@@ -132,10 +132,22 @@ describe('ThisWeekOnFloor', () => {
     expect(rows()).toHaveLength(20)
     fireEvent.click(button)
     expect(rows()).toHaveLength(79)
+    // The button is gone, so the next Tab must reach the first new bill.
+    expect(rows()[20]).toHaveFocus()
     expect(rows()[20]).toHaveTextContent('Passed by voice vote, September 15')
     expect(screen.getByText('H.R. 21').closest('a')).toHaveAttribute('href', '/bill/119/hr/21')
     expect(screen.getByText(/^Next week/)).toHaveTextContent('Next week · week of Sep 21')
     expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
+  })
+
+  it('moves the focus to next week when the first new bill is there', async () => {
+    const schedule = published([item(1)])
+    schedule.weeks[1] = { ...schedule.weeks[1], status: 'published', items: [item(2, { id: '2026-09-21:2', week: '2026-09-21' })] }
+    services.getFloorSchedule.mockResolvedValue(schedule)
+    services.getRecentFloorVotes.mockResolvedValue(VOTES)
+    const { container } = renderIt({ limit: 1 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all 2' }))
+    expect(container.querySelectorAll('.twof-row--scheduled')[1]).toHaveFocus()
   })
 
   it('ends a scheduled bill with the vote, with "no recorded vote yet", or with neither when nobody could check', async () => {

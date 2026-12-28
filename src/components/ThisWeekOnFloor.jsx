@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getFloorSchedule, SENATE_NOTE } from '../services/floorSchedule'
 import { getRecentFloorVotes, rollCallHref } from '../services/floorVotes'
@@ -58,11 +58,11 @@ const STEP_CLASS = { passed: resultClass('Passed'), failed: resultClass('Failed'
 // A scheduled item leads with the bill's title and ends with how the House
 // voted and how far the bill got since, or that no vote is recorded yet. When
 // the votes could not be checked (`vote` is undefined) it says neither.
-function ScheduledRow({ item }) {
+function ScheduledRow({ item, rowRef }) {
   const number = item.label || 'No number'
   const congressUrl = item.billId && congressGovBillUrl(...item.billId.split('-'))
   return (
-    <li className="twof-row twof-row--scheduled">
+    <li className="twof-row twof-row--scheduled" ref={rowRef} tabIndex={rowRef && -1}>
       <p className="twof-title">{item.title || 'Untitled floor item'}</p>
       <div className="twof-row-head">
         {item.billHref
@@ -106,8 +106,11 @@ function RecordedRow({ vote }) {
 }
 
 // The first `limit` items, and the rest of the House's list after "Show all".
+// The button goes away then, so the first new row takes the focus from it.
 function ScheduledColumn({ schedule, limit }) {
   const [whole, setWhole] = useState(false)
+  const firstNew = useRef(null)
+  useEffect(() => { if (whole) firstNew.current?.focus() }, [whole])
   if (schedule === undefined) {
     return <ul className="twof-list" aria-busy="true" aria-label="Loading the House floor schedule"><SkeletonRows count={Math.min(limit, 4)} /></ul>
   }
@@ -133,7 +136,8 @@ function ScheduledColumn({ schedule, limit }) {
     )
   }
 
-  const total = published.reduce((n, w) => n + w.items.length, 0)
+  const all = published.flatMap((w) => w.items)
+  const total = all.length
   let remaining = whole ? total : limit
   const groups = []
   for (const w of published) {
@@ -156,7 +160,7 @@ function ScheduledColumn({ schedule, limit }) {
             {week === nextWeek ? 'Next week' : 'This week'} · week of <span className="twof-mono">{weekLabel(week.week)}</span>
           </p>
           <ul className="twof-list">
-            {shown.map((item) => <ScheduledRow key={item.id} item={item} />)}
+            {shown.map((item) => <ScheduledRow key={item.id} item={item} rowRef={item === all[limit] ? firstNew : undefined} />)}
           </ul>
         </div>
       ))}
