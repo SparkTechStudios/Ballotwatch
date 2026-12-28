@@ -412,6 +412,9 @@ describe('FEC campaign finance service', () => {
     // Without that list the FEC's one district is the newest one, and nobody knows the one before.
     const { election_districts: _, ...without } = johnson
     expect([await read(without, { 'H4TX32089 2024': 5 }), await read(without, { 'H4TX32089 2026': 6 })]).toEqual([[undefined, 2024], ['33', 2026]])
+    // Elected in an odd year. When the next election is in the same cycle, the district is the newer one.
+    expect(await read({ ...johnson, election_years: [2023, 2026] }, { 'H4TX32089 2024': 5 })).toEqual(['32', 2024])
+    expect(await read({ ...johnson, election_years: [2025, 2026] }, { 'H4TX32089 2026': 6 })).toEqual(['33', 2026])
   })
 
   it('knows from their page at Congress.gov when somebody has left', () => {
@@ -443,6 +446,23 @@ describe('FEC campaign finance service', () => {
     const [, seat] = inBoth([[], [2016, 2022, 2028]])
     expect(await shown([{ ...seat, incumbent_challenge: 'I' }], { 'S6IA00314 2022': 7, 'S6IA00314 2016': 3 })).toEqual(['S6IA00314', 2022, 7])
     expect(await shown([{ ...seat, incumbent_challenge: 'I' }], { 'S6IA00314 2016': 3 })).toEqual(['S6IA00314', 2028, null])
+  })
+
+  // Kelly Morrison has filed for a special election to the Senate in 2027. The FEC has no cycle of 2027: that money is in the one of 2028.
+  it('finds the money of a special election in an odd year under the cycle after it', async () => {
+    vi.setSystemTime(new Date('2027-06-04T12:00:00Z'))
+    const [house, senate] = inBoth([[2024, 2026], [2027]]), [elected] = inBoth([[2027], []])
+    for (const [candidates, raised, expected] of [
+      [[house, senate], { 'H0IA01174 2026': 5 }, ['H0IA01174', 2026, 5]],
+      [[house, senate], { 'H0IA01174 2026': 5, 'S6IA00314 2028': 3 }, ['S6IA00314', 2028, 3]],
+      [[elected], { 'H0IA01174 2028': 4 }, ['H0IA01174', 2028, 4]],
+      [[elected], {}, ['H0IA01174', 2028, null]],
+    ]) {
+      localStorage.clear()
+      answerWithTotals(candidates, raised)
+      const { candidate, cycle, totalRaised } = await getDonationsByPoliticianName('Ashley Hinson', 'IA')
+      expect([candidate.id, cycle, totalRaised]).toEqual(expected)
+    }
   })
 
   // His father sat in the Senate until 2024, under the same name. Nothing of his stands on this page, whatever the answers are.

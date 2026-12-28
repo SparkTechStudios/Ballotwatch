@@ -138,6 +138,9 @@ export const hasNamesake = async (typed, state) => {
 // Whoever sits in Congress was elected no longer ago than their term: two years for the House, six for the Senate. The FEC calls
 // somebody who sat there long ago an incumbent too.
 const racesUntil = ({ election_years: years }, cycle) => (years || []).filter((year) => Number.isInteger(year) && year <= cycle).sort((a, b) => b - a)
+// A special election can be in an odd year, and the FEC files its money under the year after it.
+const cycleOf = (year) => year + year % 2
+const cyclesUntil = (candidate, cycle) => [...new Set(racesUntil(candidate, cycle).map(cycleOf))]
 const isRecent = (candidate, cycle) => racesUntil(candidate, cycle)[0] >= cycle - (candidate.office === 'S' ? 6 : 2)
 
 /**
@@ -324,7 +327,7 @@ const totalsOf = async (candidateId, cycle) => {
 
 /** The newest campaign in this race that has a report. A cycle begins on January 1, and its first reports come in April. */
 const newestCampaign = async (candidate, cycle) => {
-  const years = racesUntil(candidate, cycle)
+  const years = cyclesUntil(candidate, cycle)
   for (const year of years.slice(0, 2)) {
     const totals = await totalsOf(candidate.candidate_id, year)
     if (totals) return { candidate, cycle: year, totals }
@@ -452,7 +455,7 @@ function setCachedDonations(key, data) {
 
 // The district of that election. The FEC names the newest one, and Julie Johnson ran in the 32nd in 2024 and in the 33rd in 2026.
 const districtIn = ({ district, election_years: years = [], election_districts: districts = [] }, cycle) => (
-  districts[years.indexOf(cycle)] ?? (cycle >= Math.max(...years, 0) ? district : undefined)
+  districts[years.map(cycleOf).lastIndexOf(cycle)] ?? (cycle >= Math.max(...years, 0) ? district : undefined)
 )
 
 // Get donations summary for a politician by their name. With a state it is a member of Congress, or somebody
@@ -495,7 +498,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '', {
       }
       return score(b) - score(a)
     })
-    let campaign = { candidate: first, cycle: racesUntil(first, activeCycle)[0] ?? activeCycle }
+    let campaign = { candidate: first, cycle: cyclesUntil(first, activeCycle)[0] ?? activeCycle }
     let isUnsure = false
     if (state) {
       // The page shows the newest campaign that has a report. A member can run for the House and for the Senate, and of two in one
