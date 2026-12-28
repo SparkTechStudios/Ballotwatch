@@ -278,6 +278,8 @@ describe('FEC campaign finance service', () => {
     const barry = john('H1', 'MOORE, BARRY', 'H', 'AL', { incumbent_challenge: 'I' }), senate = john('S1', 'MOORE, BARRY FELIX', 'S', 'AL', { election_years: [2026] })
     expect(await found([barry, senate, john('H2', 'MOORE, BARRY T', 'H', 'AL', { election_years: [2026] })], 'Barry Moore', 'AL')).toBe('H1')
     expect(await found([barry, senate], 'Barry Moore', 'AL')).toBe('S1')
+    // Running for both this time: the seat that he holds.
+    expect(await found([senate, { ...barry, election_years: [2026] }], 'Barry Moore', 'AL')).toBe('H1')
     expect(await found([{ ...barry, name: 'MOORE, BARRY F' }, senate], 'Barry Moore', 'AL')).toBe('S1')
   })
 
