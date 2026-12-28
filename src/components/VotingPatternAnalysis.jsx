@@ -16,7 +16,7 @@ import { votesComparedWith } from '../../shared/caucus.js'
 import { useState, useEffect, useRef } from 'react'
 import { getCurrentCongress } from '../utils/congressUtil'
 import { getMemberDashboardData } from '../services/supabaseVotes'
-import { getDonationsByPoliticianName, getMoneyVotesCorrelation } from '../services/donations'
+import { getDonationsByPoliticianName, getMoneyVotesCorrelation, yearLeft } from '../services/donations'
 import { getIndustryBreakdown } from '../data/industryMap'
 import {
   VPA_SCHEMA_VERSION,
@@ -146,7 +146,7 @@ export default function VotingPatternAnalysis({ member }) {
       let donorsRead = false
       let cycle = null
       try {
-        const donationsData = await getDonationsByPoliticianName(displayName, state)
+        const donationsData = await getDonationsByPoliticianName(displayName, state, { left: yearLeft(member) })
         donorsRead = Boolean(donationsData && !donationsData.dataUnavailable)
         cycle = donationsData?.cycle || null
         if (donationsData?.donors?.length) {

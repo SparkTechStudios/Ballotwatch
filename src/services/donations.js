@@ -105,11 +105,14 @@ export const isSamePerson = (called, fecName, isMember = false) => {
 
 const isIncumbent = (candidate) => candidate.incumbent_challenge === 'I'
 
+const asFiled = (name) => nameWords(name).filter((word) => word !== 'mr' && word !== 'mrs')
+// Of a member without any title: the FEC has "WICKER, ROGER F." and "WICKER, ROGER SEN.".
+const asMember = (name) => readName(name).tokens
+
 // "MOORE, BARRY", "MOORE, BARRY F" and "MOORE, BARRY FELIX" can be one person. "MOORE, BARRY T" is somebody else than the last two.
-// Without titles: the FEC has "WICKER, ROGER F." and "WICKER, ROGER SEN.".
-const canBeOne = (one, other) => {
+const canBeOne = (one, other, wordsOf) => {
   if (haveOtherSuffix(one.name, other.name)) return false
-  const [short, long] = [one, other].map((candidate) => readName(candidate.name).tokens).sort((a, b) => a.length - b.length)
+  const [short, long] = [one, other].map((candidate) => wordsOf(candidate.name)).sort((a, b) => a.length - b.length)
   return short.every((word) => long.some((each) => isSameWord(word, each)))
 }
 
@@ -117,12 +120,12 @@ const canBeOne = (one, other) => {
  * The races of the one person whom these candidates are, or none. A member is the one who sits in Congress, also in the races from
  * before. A race for president is in no state. Two people of one name are nobody: the page would show the money of a stranger.
  */
-const racesOfOne = (candidates) => {
+const racesOfOne = (candidates, wordsOf = asFiled) => {
   const sitting = candidates.filter(isIncumbent)
-  const races = sitting.length ? candidates.filter((candidate) => sitting.some((member) => canBeOne(member, candidate))) : candidates
+  const races = sitting.length ? candidates.filter((candidate) => sitting.some((member) => canBeOne(member, candidate, wordsOf))) : candidates
   const states = new Set(races.filter(({ office }) => office !== 'P').map(({ state }) => state))
-  if (states.size < 2 && races.every((one) => races.every((other) => canBeOne(one, other)))) return races
-  return sitting.length && sitting.length < candidates.length ? racesOfOne(sitting) : []
+  if (states.size < 2 && races.every((one) => races.every((other) => canBeOne(one, other, wordsOf)))) return races
+  return sitting.length && sitting.length < candidates.length ? racesOfOne(sitting, wordsOf) : []
 }
 
 /** Whether somebody else than the member who sits for this state has run under just these words. Fails when the FEC does not answer. */
@@ -134,41 +137,47 @@ export const hasNamesake = async (typed, state) => {
 
 // Whoever sits in Congress was elected no longer ago than their term: two years for the House, six for the Senate. The FEC calls
 // somebody who sat there long ago an incumbent too.
-const lastRace = ({ election_years: years }, cycle) => Math.max(0, ...(years || []).filter((year) => year <= cycle))
-const isRecent = (candidate, cycle) => lastRace(candidate, cycle) >= cycle - (candidate.office === 'S' ? 6 : 2)
+const racesUntil = ({ election_years: years }, cycle) => (years || []).filter((year) => Number.isInteger(year) && year <= cycle).sort((a, b) => b - a)
+const isRecent = (candidate, cycle) => racesUntil(candidate, cycle)[0] >= cycle - (candidate.office === 'S' ? 6 : 2)
 
 /**
- * The races of a member of Congress among everybody whom the FEC has found in their state, or none. First comes the one who sits
- * there, with a race for the Senate beside it, then whoever has run since the last election under that name. A name can be that
- * of somebody else: "KELLY, MIKE" of Pennsylvania ran in 2016, and the member is "KELLY, GEORGE J JR".
+ * The races of somebody who sits in Congress now, among everybody whom the FEC has found in their state, or none. First comes the
+ * one who sits there, with a race for the Senate beside it, then whoever has run since the last election under that name. A name can
+ * be that of somebody else: "KELLY, MIKE" of Pennsylvania ran in 2016, and the member is "KELLY, GEORGE J JR".
  */
 const racesOfMember = (name, found, cycle) => {
-  const words = nameWords(normalizeNameForSearch(name)), here = found.filter(({ office }) => office !== 'P')
+  const words = nameWords(normalizeNameForSearch(name)), here = found.filter((candidate) => candidate.office !== 'P' && !haveOtherSuffix(name, candidate.name))
+  const areOne = (one, other) => canBeOne(one, other, asMember)
   // "NICK, LALOTA" is Nick LaLota, and "ARENHOLZ, ASHLEY HINSON" Ashley Hinson. That is certain only of who sits there.
-  const hasEveryWord = (candidate) => !haveOtherSuffix(name, candidate.name) && words.every((word) => nameWords(candidate.name).some((each) => sameGivenName(word, each)))
+  const hasEveryWord = (candidate) => words.every((word) => nameWords(candidate.name).some((each) => sameGivenName(word, each)))
   const isTheirs = (candidate) => isSamePerson(name, candidate.name, true) || (isIncumbent(candidate) && hasEveryWord(candidate))
   const recent = here.filter((candidate) => isRecent(candidate, cycle)), theirs = recent.filter(isTheirs), seats = theirs.filter(isIncumbent)
   if (seats.length) {
-    // A member of the House who has also run for the Senate, now or since then.
-    const next = recent.filter((candidate) => candidate.office === 'S' && !isIncumbent(candidate)
-      && seats.every((seat) => seat.office === 'H' && canBeOne(seat, candidate) && lastRace(candidate, cycle) >= lastRace(seat, cycle)))
+    // A member of the House who has also run for the Senate.
+    const next = recent.filter((candidate) => candidate.office === 'S' && !isIncumbent(candidate) && seats.every((seat) => seat.office === 'H' && areOne(seat, candidate)))
     if (next.length === 1) return [...next, ...seats]
     // And who has come from the House to the Senate sits there now.
-    const senate = seats.filter((seat) => seat.office === 'S' && seats.every((other) => canBeOne(seat, other) && lastRace(seat, cycle) >= lastRace(other, cycle)))
+    const senate = seats.filter((seat) => seat.office === 'S' && seats.every((other) => areOne(seat, other) && racesUntil(seat, cycle)[0] >= racesUntil(other, cycle)[0]))
     if (senate.length) return senate
-    return seats.every((one) => seats.every((other) => canBeOne(one, other))) ? seats : []
+    return seats.every((one) => seats.every((other) => areOne(one, other))) ? seats : []
   }
-  if (theirs.length) return racesOfOne(theirs)
+  if (theirs.length) return racesOfOne(theirs, asMember)
   // The FEC can know a member by a name that nobody uses. A state comes only with a name of our own record, so it is the one
   // member whom that state has under this last name. With two of them, or none, it is nobody.
-  const sitting = recent.filter((candidate) => isIncumbent(candidate) && !haveOtherSuffix(name, candidate.name) && nameWords(candidate.name.split(',')[0]).includes(words.at(-1)))
-  if (sitting.length) return new Set(sitting.map((candidate) => candidate.name)).size === 1 ? sitting : []
-  // Somebody who has left Congress.
-  return racesOfOne(here.filter((candidate) => isIncumbent(candidate) && isTheirs(candidate)))
+  const sitting = recent.filter((candidate) => isIncumbent(candidate) && nameWords(candidate.name.split(',')[0]).includes(words.at(-1)))
+  return new Set(sitting.map((candidate) => candidate.name)).size === 1 ? sitting : []
 }
 
-// Get candidate ID from FEC by name — tries multiple name formats for reliable matching. With a state it is a member of Congress.
-export const searchCandidateByName = async (name, state = '', cycle = getCurrentFecCycle()) => {
+/** The year in which somebody has left Congress, by their page at Congress.gov, or nothing while they sit there. */
+export const yearLeft = (member) => {
+  if (member?.currentMember !== false) return undefined
+  const terms = Array.isArray(member.terms) ? member.terms : member.terms?.item ?? []
+  return Math.max(0, ...terms.map(({ endYear, congress }) => endYear || (congress ? 1789 + 2 * congress : 0)))
+}
+
+// Get candidate ID from FEC by name — tries multiple name formats for reliable matching. With a state it is a member of Congress
+// (`isMember`), or somebody who has left it long ago.
+export const searchCandidateByName = async (name, state = '', { cycle = getCurrentFecCycle(), isMember = Boolean(state) } = {}) => {
   try {
     const searchName = normalizeNameForSearch(name)
     const lastName = getLastName(name)
@@ -179,15 +188,15 @@ export const searchCandidateByName = async (name, state = '', cycle = getCurrent
     console.log(`[Donations API] Searching FEC for candidate: "${searchName}" (first: ${firstName}, last: ${lastName})`)
 
     // Build search variants in order of specificity. No state has a hundred candidates of one last name, so that finds every member.
-    const searchVariants = state ? [searchName, lastName] : [
+    const searchVariants = isMember ? [searchName, lastName] : [
       searchName,                               // "John Smith"
       `${lastName}, ${firstName}`,              // "Smith, John" (FEC format)
       `${lastName} ${firstName}`,               // "Smith John"
       lastName                                   // "Smith" (broadest)
     ].filter(Boolean)
 
-    // Everybody of that state so far, once each.
-    const found = new Map()
+    // Everybody of that state so far, and who of them sits in Congress and has that last name.
+    const found = new Map(), sitting = new Map()
 
     for (const variant of searchVariants) {
       console.log(`[Donations API] Trying search variant: "${variant}"`)
@@ -203,18 +212,22 @@ export const searchCandidateByName = async (name, state = '', cycle = getCurrent
       const variantCandidates = response.data.results || []
       console.log(`[Donations API] Variant "${variant}" found ${variantCandidates.length} candidates`)
 
-      if (state) {
-        // Never somebody of another state. Whoever sits there is the answer; anybody else only when nobody does under any of these names.
-        for (const candidate of variantCandidates) if (candidate.state === state) found.set(candidate.candidate_id, candidate)
+      // Never somebody of another state, and never somebody who only has the same last name.
+      const here = state ? variantCandidates.filter(c => c.state === state) : variantCandidates
+      if (isMember) {
+        // Whoever sits there is the answer; anybody else only when nobody does under any of these names.
+        for (const candidate of here) found.set(candidate.candidate_id, candidate)
         const races = racesOfMember(name, [...found.values()], cycle)
         if (races.some((candidate) => isIncumbent(candidate) && isRecent(candidate, cycle)) || variant === lastName) return races
         continue
       }
-      // Never somebody who only has the same last name.
-      const same = variantCandidates.filter((candidate) => isSamePerson(name, candidate.name))
+      const same = here.filter(c => isSamePerson(name, c.name, Boolean(state)))
       if (same.length > 0) return racesOfOne(same)
+      if (state) for (const c of here) if (isIncumbent(c) && !haveOtherSuffix(name, c.name) && nameWords(c.name.split(',')[0]).includes(nameWords(lastName).at(-1))) sitting.set(c.name, c)
     }
-    return []
+
+    // Who has left can be on file by another name too, as "BOUCHER, FREDERICK C".
+    return sitting.size === 1 ? [...sitting.values()] : []
   } catch (error) {
     console.error('[Donations API] Error searching candidates:', error.response?.data || error.message)
     return []
@@ -302,22 +315,35 @@ const aggregateContributions = (contributions) => {
   }
 }
 
-// Get current-cycle totals and top itemized receipts for a candidate.
-export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle()) => {
+/** What a candidate has raised and spent in one cycle, or null without a report. Fails when the FEC does not answer. */
+const totalsOf = async (candidateId, cycle) => {
+  const { data } = await fecApi.get('/candidate/' + candidateId + '/totals/', { params: { cycle, per_page: 1 } })
+  return data.results?.[0] || null
+}
+
+/** The newest campaign in this race that has a report. A cycle begins on January 1, and its first reports come in April. */
+const newestCampaign = async (candidate, cycle) => {
+  const years = racesUntil(candidate, cycle)
+  for (const year of years.slice(0, 2)) {
+    const totals = await totalsOf(candidate.candidate_id, year)
+    if (totals) return { candidate, cycle: year, totals }
+  }
+  return { candidate, cycle: years[0] ?? cycle, totals: null }
+}
+
+// Get the totals of one cycle and the top itemized receipts for a candidate. `known`: the totals, when somebody has read them.
+export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle(), known = undefined) => {
   try {
     console.log(`[Donations API] Fetching cycle ${cycle} finance data for candidate ID: ${candidateId}`)
 
-    const [committeeResponse, totalsResponse] = await Promise.all([
+    const [committeeResponse, totals] = await Promise.all([
       fecApi.get('/candidate/' + candidateId + '/committees/', {
         params: { cycle, per_page: 100 },
       }),
-      fecApi.get('/candidate/' + candidateId + '/totals/', {
-        params: { cycle, per_page: 1 },
-      }),
+      known === undefined ? totalsOf(candidateId, cycle) : known,
     ])
 
     const committees = committeeResponse.data.results || []
-    const totals = totalsResponse.data.results?.[0] || null
     console.log(`[Donations API] Found ${committees.length} committees`)
 
     const summary = {
@@ -423,12 +449,16 @@ function setCachedDonations(key, data) {
   } catch { /* localStorage full or unavailable */ }
 }
 
-// Get donations summary for a politician by their name
-export const getDonationsByPoliticianName = async (politicianName, state = '') => {
+// Get donations summary for a politician by their name. With a state it is a member of Congress, or somebody
+// who has `left` it in that year.
+export const getDonationsByPoliticianName = async (politicianName, state = '', { left = undefined } = {}) => {
   try {
     const activeCycle = getCurrentFecCycle()
+    // Whoever has left in this cycle is looked up as on their last day, by the rule for members. Later they are a name on file.
+    const isMember = Boolean(state) && !(left < activeCycle - 1)
+    const lastDay = isMember && left ? 2 * Math.ceil((left - 1) / 2) : activeCycle
     // Check cache first
-    const cacheKey = `${FEC_CACHE_VERSION}_${activeCycle}_${politicianName}_${state}`.toLowerCase().replace(/\s+/g, '_')
+    const cacheKey = `${FEC_CACHE_VERSION}_${activeCycle}_${politicianName}_${state}${state && !isMember ? '_left' : ''}`.toLowerCase().replace(/\s+/g, '_')
     const cached = getCachedDonations(cacheKey)
     if (cached) {
       console.log(`[Donations API] Cache hit for: ${politicianName}`)
@@ -438,7 +468,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
     console.log(`[Donations API] Getting donations for: ${politicianName}, state: ${state}`)
 
     // Search for the candidate, passing state for filtering
-    const candidates = await searchCandidateByName(politicianName, state, activeCycle)
+    const candidates = await searchCandidateByName(politicianName, state, { cycle: lastDay, isMember })
 
     if (candidates.length === 0) {
       console.log(`[Donations API] No FEC candidate found for: ${politicianName}`)
@@ -448,7 +478,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
     const [first, ...others] = [...candidates].sort((a, b) => {
       const score = (entry) => {
         const years = entry.election_years || []
-        const latest = lastRace(entry, activeCycle)
+        const latest = racesUntil(entry, activeCycle)[0] || 0
         // The FEC can also have a race for president under the same name, with
         // nothing in it. A race for Congress comes first.
         return (entry.office === 'P' ? -20_000 : 0)
@@ -459,26 +489,24 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
       }
       return score(b) - score(a)
     })
-    // A member can run for the House and for the Senate in one cycle. The page shows the race that has raised more.
-    const other = state && others.find(({ office, ...race }) => office !== first.office && office !== 'P' && lastRace(race, activeCycle) === lastRace(first, activeCycle))
-    const raised = async (race) => {
-      const { data } = await fecApi.get(`/candidate/${race.candidate_id}/totals/`, { params: { cycle: lastRace(race, activeCycle), per_page: 1 } })
-      return data.results?.[0]?.receipts ?? 0
+    let campaign = { candidate: first, cycle: racesUntil(first, activeCycle)[0] ?? activeCycle }
+    let isUnsure = false
+    if (state) {
+      // The page shows the newest campaign that has a report. A member can run for the House and for the Senate, and of two in one
+      // cycle it is the one that has raised more. When the FEC does not answer for one of them, it is the other one, and not for long.
+      const races = [first, isMember && others.find(({ office }) => office !== first.office && office !== 'P')].filter(Boolean)
+      const answers = await Promise.allSettled(races.map((race) => newestCampaign(race, activeCycle)))
+      const campaigns = answers.flatMap(({ value }) => value ?? [])
+      isUnsure = campaigns.length < races.length
+      campaigns.sort((a, b) => Boolean(b.totals) - Boolean(a.totals) || b.cycle - a.cycle || (b.totals?.receipts ?? 0) - (a.totals?.receipts ?? 0) || (b.candidate.office === 'S') - (a.candidate.office === 'S'))
+      if (campaigns.length) campaign = campaigns[0]
     }
-    const [ofFirst, ofOther] = other ? await Promise.all([first, other].map(raised)) : []
-    const candidate = other && (ofOther > ofFirst || (ofOther === ofFirst && other.office === 'S')) ? other : first
-
-    const eligibleCycles = (candidate.election_years || [])
-      .filter(year => Number.isInteger(year) && year <= activeCycle)
-      .sort((a, b) => b - a)
-    const selectedCycle = candidate.election_years?.includes(activeCycle)
-      ? activeCycle
-      : eligibleCycles[0] || activeCycle
+    const { candidate, cycle: selectedCycle, totals } = campaign
 
     console.log(`[Donations API] Using candidate: ${candidate.name} (${candidate.candidate_id}) - ${candidate.state}`)
 
     // Get donors for this candidate
-    const donorData = await getCandidateDonors(candidate.candidate_id, selectedCycle)
+    const donorData = await getCandidateDonors(candidate.candidate_id, selectedCycle, totals)
 
     const result = {
       candidate: {
@@ -494,7 +522,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
     }
 
     // Never turn a transient FEC failure into a 24-hour cached "$0" claim.
-    if (!result.dataUnavailable) setCachedDonations(cacheKey, result)
+    if (!result.dataUnavailable && !isUnsure) setCachedDonations(cacheKey, result)
 
     return result
   } catch (error) {

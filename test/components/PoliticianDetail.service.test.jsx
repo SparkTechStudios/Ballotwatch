@@ -175,6 +175,11 @@ describe('the page while nobody can say', () => {
     expect(page.service).toBeNull()
     expect(page.history.at(-1)).toBe('119th Congress | House · R · FL')
     expectNoOffice(page)
+    // Whose campaign it is goes by another rule for somebody who has left.
+    expect(donations).toHaveBeenLastCalledWith('Matt Gaetz', 'FL', { left: 2027 })
+    cleanup()
+    await open('Dina Titus', caseNamed(fixture.cases[0].name))
+    expect(donations).toHaveBeenLastCalledWith('Dina Titus', expect.any(String), { left: undefined })
   })
 })
 

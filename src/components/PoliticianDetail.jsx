@@ -6,7 +6,7 @@ import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberIm
 import { parsePhotoAttribution } from '../utils/photoAttribution'
 import { toStateAbbr, toStateName } from '../utils/states'
 import { BILL_CONGRESS_MIN } from '../utils/congressUtil'
-import { donorSample, getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation } from '../services/donations'
+import { donorSample, getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation, yearLeft } from '../services/donations'
 import { getIndustryBreakdown, formatCurrency as formatCompact } from '../data/industryMap'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { InfoTip } from './Tooltip'
@@ -115,7 +115,7 @@ function PoliticianDetail() {
       const displayName = memberData.directOrderName || memberData.invertedOrderName || `${memberData.firstName} ${memberData.lastName}`
       const rawState = memberData.state || getTermsArray(memberData.terms)[0]?.state
       const state = toStateAbbr(rawState)
-      const donationsData = await getDonationsByPoliticianName(displayName, state)
+      const donationsData = await getDonationsByPoliticianName(displayName, state, { left: yearLeft(memberData) })
       if (isGone()) return
       setDonations(donationsData)
 

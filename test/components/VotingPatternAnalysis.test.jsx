@@ -101,6 +101,11 @@ describe('the voting analysis', () => {
     expect(await said()).toBe('None of these votes was a yes or a no about topics of the industries of their largest named donors in the 2026 election cycle.')
     services.donations.mockResolvedValue(null)
     expect(await said()).toBe('We could not read who gave to this member’s campaign.')
+    expect(services.donations).toHaveBeenLastCalledWith('Bernard Sanders', 'VT', { left: undefined })
+    localStorage.clear()
+    await open({ ...SANDERS, currentMember: false, terms: [{ congress: 118, startYear: 2023, endYear: 2025 }, { congress: 117, startYear: 2021 }] })
+    expect(services.donations).toHaveBeenLastCalledWith('Bernard Sanders', 'VT', { left: 2025 })
+    cleanup()
     // Whoever is retired or works for somebody we do not know is no industry, however much they gave.
     services.donations.mockResolvedValue({ cycle: 2026, donors: [{ name: 'A', employer: 'ACME', totalAmount: 9, entityType: 'IND' }] })
     expect(await said()).toBe('We know the industry of none of their donors.')
