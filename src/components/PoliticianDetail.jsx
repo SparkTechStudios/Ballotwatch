@@ -482,13 +482,16 @@ function PoliticianDetail() {
             </div>
             {industryData.length > 0 && (
               <div className="pol-industry-list">
-                <h3 className="pol-rail-h3">By industry</h3>
-                {industryData.slice(0, 8).map((sector, i) => {
+                <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>
+                <p className="pol-rail-note">
+                  The {donations.donors.length} largest donors on record by name, {formatCompact(industryData.reduce((sum, sector) => sum + sector.totalAmount, 0))}: a part of the total, sorted by the employer they reported.
+                </p>
+                {industryData.map((sector, i) => {
                   const max = industryData[0]?.totalAmount || 1
                   const widthPct = Math.max((sector.totalAmount / max) * 100, 2)
                   return (
                     <div key={i} className="pol-ind-row">
-                      <div className="pol-ind-label">{sector.industry}</div>
+                      <div className="pol-ind-label">{sector.industry === 'Other' ? 'No industry found' : sector.industry}</div>
                       <div className="pol-ind-bar"><div className="pol-ind-fill" style={{ width: `${widthPct}%` }}></div></div>
                       <div className="pol-ind-amount">{formatCompact(sector.totalAmount)}</div>
                     </div>
@@ -527,7 +530,7 @@ function PoliticianDetail() {
         {/* TOP DONORS */}
         {donations?.donors && donations.donors.length > 0 && (
           <div className="pol-donors-block">
-            <h3 className="pol-correlation-h3"><Term def="Donations big enough that the campaign had to report who gave them to the FEC (generally over $200)." label="Largest itemized receipts">Largest named donations</Term></h3>
+            <h3 className="pol-correlation-h3"><Term def="Donations big enough that the campaign had to report who gave them to the FEC (generally over $200)." label="Largest itemized receipts">Largest Named Donations</Term></h3>
             <div className="pol-donors-list">
               {donations.donors.slice(0, 10).map((donor, i) => (
                 <div key={i} className="pol-donor-row">

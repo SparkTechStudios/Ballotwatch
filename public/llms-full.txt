@@ -270,7 +270,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 
@@ -311,7 +311,7 @@ Parameters:
 
 Get aggregate statistics
 Parameters:
-  - type (query, string) [one of party_loyalty, attendance, bills_by_area]
+  - type (query, string): party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. An independent without a caucus is not in it. [one of party_loyalty, attendance, bills_by_area]
   - chamber (query, string) [one of house, senate]
   - limit (query, integer) [range 1..100; default 20]
 

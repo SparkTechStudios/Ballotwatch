@@ -5,6 +5,22 @@ import { getDonationsByPoliticianName } from '../services/donations'
 import { getIndustryBreakdown, formatCurrency } from '../data/industryMap'
 import '../styles/DonationComparison.css'
 import Term from './Term'
+import { recordDate } from '../utils/recordDate.js'
+
+// The two can be of different elections, so each total says which one it is for.
+function Raised({ data }) {
+  const through = recordDate(data.coverageEndDate)
+  return (
+    <>
+      <span className="comparison-total">{data.totalRaised == null ? 'Total not available' : formatCurrency(data.totalRaised)}</span>
+      {data.totalRaised != null && (
+        <span className="comparison-when">
+          raised in the {data.cycle} election cycle{through ? `, through ${through}` : ''}
+        </span>
+      )}
+    </>
+  )
+}
 
 function DonationComparison() {
   const navigate = useNavigate()
@@ -122,15 +138,25 @@ function DonationComparison() {
             <div className="comparison-col-label" />
             <div className="comparison-col">
               <h3>{dataA?.candidate?.name || nameA}</h3>
-              {dataA && <span className="comparison-total">{formatCurrency(dataA.totalRaised)} raised</span>}
+              {dataA && <Raised data={dataA} />}
               {!dataA && <span className="comparison-no-data">No data</span>}
             </div>
             <div className="comparison-col">
               <h3>{dataB?.candidate?.name || nameB}</h3>
-              {dataB && <span className="comparison-total">{formatCurrency(dataB.totalRaised)} raised</span>}
+              {dataB && <Raised data={dataB} />}
               {!dataB && <span className="comparison-no-data">No data</span>}
             </div>
           </div>
+
+          {allIndustries.length > 0 && (
+            <div className="comparison-about">
+              <h2>The Largest Named Donors, By Industry</h2>
+              <p>
+                Not the whole total: {[[dataA, nameA], [dataB, nameB]].filter(([data]) => data?.donors?.length)
+                  .map(([data, name]) => `the ${data.donors.length} largest donors on record by name for ${data.candidate?.name || name}`).join(', and ')}, sorted by the employer they reported.
+              </p>
+            </div>
+          )}
 
           {allIndustries.map(industry => {
             const amtA = getAmount(industryA, industry)
@@ -138,7 +164,7 @@ function DonationComparison() {
 
             return (
               <div key={industry} className="comparison-row">
-                <div className="comparison-col-label">{industry}</div>
+                <div className="comparison-col-label">{industry === 'Other' ? 'No industry found' : industry}</div>
                 <div className="comparison-col">
                   <div className="comparison-bar-track">
                     <div

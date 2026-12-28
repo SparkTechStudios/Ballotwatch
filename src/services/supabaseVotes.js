@@ -118,6 +118,8 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
       : votes.map(v => (v.position === 'Not Voting' && /^house-/i.test(v.roll_call_id || '') ? { ...v, position: null } : v))
 
     return {
+      // Whether these are all of the member's votes, or only the newest ones.
+      complete: votes.length < limit,
       votes: shown.map(v => ({
         politician_id: v.politician_id,
         bill_id: v.bill_id,

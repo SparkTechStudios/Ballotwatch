@@ -22,6 +22,7 @@ import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
 import { absentLine, ballotView, partyLine, partySplit, resultSource, RESULT_SOURCES, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
 import { candidateLine } from '../../shared/namedBallot.js'
 import { partyAgreement } from '../../shared/latestMemberStats.js'
+import { votesComparedWith } from '../../shared/caucus.js'
 import { memberTally, memberTallySentence, memberFaq, memberFaqJsonLd as faqJsonLd } from '../../shared/memberFaq.js'
 
 
@@ -215,7 +216,7 @@ export function renderMemberBody(m) {
     ['Yes', Number(stats.yea_count) || 0],
     ['No', Number(stats.nay_count) || 0],
     ['Not voting', Number(stats.not_voting_count) || 0],
-    ...(partyAgreement(stats) === null ? [] : [['Votes with party', `${partyAgreement(stats)}%`]]),
+    ...(partyAgreement(stats, m) === null ? [] : [[`With most ${votesComparedWith(m.id, m.party)}`, `${partyAgreement(stats, m)}% of yes and no votes`]]),
   ] : []
   // One row per vote, in the class names VoteDashboard.jsx uses: the bill's
   // title leads when it has one, otherwise the question does.

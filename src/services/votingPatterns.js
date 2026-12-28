@@ -23,7 +23,7 @@ import { getDistrictLean } from '../data/districtLean2024.js'
 import { getStateLean } from '../data/stateLean2024.js'
 import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
 
-export const VPA_SCHEMA_VERSION = '1.2'
+export const VPA_SCHEMA_VERSION = '1.3'
 
 // Classifier weights
 const W_PARTY = 0.60
@@ -53,12 +53,13 @@ export function effectivePartyCode(bioguideId, partyCode) {
  * Return party majority direction on a roll call for a given party.
  * @param {object|null} stats - roll_call_stats row with dem_yea/dem_nay/etc.
  * @param {'D'|'R'|'I'} effParty
- * @returns {0|1|null} 1 = party majority Yea, 0 = majority Nay, null = unknown
+ * @returns {0|1|null} 1 = party majority Yea, 0 = majority Nay, null = unknown,
+ *   and for an independent without a caucus, whose majority would be themselves
  */
 export function partyMajorityDirection(stats, effParty) {
-  if (!stats || !effParty) return null
-  const yea = effParty === 'D' ? stats.dem_yea : effParty === 'R' ? stats.rep_yea : stats.ind_yea
-  const nay = effParty === 'D' ? stats.dem_nay : effParty === 'R' ? stats.rep_nay : stats.ind_nay
+  if (!stats || !effParty || effParty === 'I') return null
+  const yea = effParty === 'D' ? stats.dem_yea : stats.rep_yea
+  const nay = effParty === 'D' ? stats.dem_nay : stats.rep_nay
   if ((yea ?? 0) + (nay ?? 0) === 0) return null
   return yea > nay ? 1 : 0
 }

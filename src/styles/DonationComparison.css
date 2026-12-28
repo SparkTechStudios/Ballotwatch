@@ -19,6 +19,10 @@
 .comparison-header-row { align-items: end; margin-bottom: 48px; }
 .comparison-header-row h3 { margin: 0; color: var(--ink); font-size: clamp(25px, 2.6vw, 38px); font-weight: 650; line-height: 1.06; letter-spacing: -0.043em; overflow-wrap: break-word; }
 .comparison-total { color: var(--ink); font-size: clamp(21px, 1.9vw, 27px); font-weight: 600; letter-spacing: -0.035em; }
+.comparison-when { font-size: 17px; line-height: 1.4; }
+.comparison-about { margin-bottom: 28px; }
+.comparison-about h2 { margin: 0; color: var(--ink); font-size: clamp(25px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
+.comparison-about p { max-width: 44em; margin: 12px 0 0; font-size: 18px; line-height: 1.5; }
 .comparison-no-data { color: var(--ink-3); font-size: 18px; }
 .comparison-row { padding: 12px 0; }
 .comparison-col-label { color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -0.018em; }

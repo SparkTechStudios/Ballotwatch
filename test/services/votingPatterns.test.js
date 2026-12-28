@@ -45,8 +45,8 @@ describe('partyMajorityDirection', () => {
   it('returns 0 (Nay) for R when rep_nay > rep_yea', () => {
     expect(partyMajorityDirection(stats, 'R')).toBe(0)
   })
-  it('returns 1 for I when ind_yea > ind_nay', () => {
-    expect(partyMajorityDirection(stats, 'I')).toBe(1)
+  it('returns null for an independent without a caucus, whose majority would be themselves', () => {
+    expect(partyMajorityDirection(stats, 'I')).toBe(null)
   })
   it('returns null when stats is null', () => {
     expect(partyMajorityDirection(null, 'D')).toBe(null)

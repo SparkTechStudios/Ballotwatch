@@ -10,10 +10,10 @@
 @keyframes vpa-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* The score: one very large number. */
+.vpa-covers { max-width: 44em; margin: 0 0 clamp(36px, 4.4vw, 64px); color: var(--ink-2); font-size: 18px; line-height: 1.5; }
 .vpa-score-block { margin-bottom: clamp(56px, 6.4vw, 96px); }
-.vpa-score-number-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px clamp(16px, 2vw, 28px); margin-bottom: 24px; }
-.vpa-score-number { margin-left: -.03em; color: var(--ink); font-size: clamp(104px, 17vw, 248px); font-weight: 680; line-height: .78; letter-spacing: -0.07em; }
-.vpa-score-label { color: var(--ink); font-size: clamp(26px, 3.4vw, 48px); font-weight: 680; line-height: 1; letter-spacing: -0.045em; }
+.vpa-score-number { display: block; margin: 0 0 clamp(14px, 1.6vw, 24px) -.03em; font-size: clamp(88px, 13vw, 196px); font-weight: 680; line-height: .84; letter-spacing: -0.03em; }
+.vpa-score-label { margin: 0 0 14px; color: var(--ink); font-size: clamp(24px, 2.7vw, 38px); font-weight: 600; line-height: 1.15; letter-spacing: -0.03em; text-wrap: balance; }
 .vpa-score-caption { max-width: 38em; margin: 0; color: var(--ink-2); font-size: 18px; line-height: 1.5; }
 
 /* Comparison bars */
@@ -34,8 +34,8 @@
 .vpa-notable-coltitle { margin: 0 0 28px; color: var(--ink-3); font-size: 18px; font-weight: 550; letter-spacing: -0.015em; }
 .vpa-notable-list { display: grid; gap: 32px; margin: 0; padding: 0; list-style: none; }
 .vpa-notable-bill { display: block; color: var(--ink); font-size: 20px; font-weight: 600; line-height: 1.22; letter-spacing: -0.024em; }
-.vpa-notable-stats { display: block; margin-top: 6px; color: var(--ink-3); font-size: 16px; }
-.vpa-notable-narration, .vpa-notable-empty { margin: 6px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.5; }
+.vpa-notable-about, .vpa-notable-stats { display: block; margin-top: 6px; color: var(--ink-3); font-size: 16px; line-height: 1.4; }
+.vpa-notable-narration, .vpa-notable-empty { display: block; margin: 6px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.5; }
 
 .vpa-footer { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 48px; }
 .vpa-footer .btn-text { min-height: 44px; }

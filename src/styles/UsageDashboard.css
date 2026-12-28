@@ -10,18 +10,24 @@
   font-weight: 500; letter-spacing: -0.01em; cursor: pointer;
 }
 
-/* Figures: plain numbers, no boxes. */
-.usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 44px 32px; margin-bottom: clamp(80px, 9vw, 128px); }
-.usage-stat-value { display: block; margin-left: -.03em; color: var(--ink); font-size: clamp(56px, 7.4vw, 108px); font-weight: 680; line-height: .84; letter-spacing: -0.055em; }
-.usage-stat-label { display: block; margin-top: 18px; font-size: 18px; }
+/* One number first, then the rest smaller. No boxes. */
+.usage-lead { margin: 0 0 clamp(48px, 5.5vw, 80px); color: var(--ink); font-size: clamp(25px, 2.6vw, 38px); font-weight: 600; line-height: 1.12; letter-spacing: -0.038em; }
+.usage-lead strong { display: block; margin: 0 0 clamp(14px, 1.6vw, 24px) -.03em; font-size: clamp(88px, 13vw, 196px); font-weight: 680; line-height: .84; letter-spacing: -0.03em; }
+.usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 36px 32px; margin: 0 0 clamp(80px, 9vw, 128px); }
+.usage-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.usage-stats dt { margin-top: 8px; font-size: 18px; line-height: 1.35; }
+.usage-stats dd { margin: 0; color: var(--ink); font-size: clamp(32px, 3.4vw, 48px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
 
 .usage-chart-section { margin-bottom: clamp(80px, 9vw, 128px); }
-.usage-chart-section h3, .usage-empty h3 { margin: 0 0 clamp(28px, 3.2vw, 44px); color: var(--ink); font-size: clamp(32px, 4.2vw, 56px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
-.usage-bar-chart { display: flex; gap: 10px; align-items: stretch; height: 280px; overflow-x: auto; }
-.usage-bar-item { display: grid; flex: 1 0 44px; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; justify-items: center; }
-.usage-bar-count { grid-row: 1; color: var(--ink); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.usage-bar-fill { grid-row: 2; align-self: end; width: 100%; max-width: 56px; min-height: 3px; border-radius: 10px; background: var(--accent); transition: height .3s ease; }
-.usage-bar-label { grid-row: 3; color: var(--ink-3); font-size: 15px; font-variant-numeric: tabular-nums; }
+.usage-chart-section h2, .usage-empty h2 { margin: 0 0 clamp(28px, 3.2vw, 44px); color: var(--ink); font-size: clamp(32px, 4.2vw, 56px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
+.usage-bar-chart, .usage-endpoint-list { margin: 0; padding: 0; list-style: none; }
+.usage-bar-chart { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: clamp(3px, .5vw, 10px); height: 280px; }
+.usage-bar-item { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; justify-items: center; min-width: 0; }
+.usage-bar-count { grid-row: 1; color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-bar-track { display: flex; grid-row: 2; align-items: flex-end; width: 100%; max-width: 56px; min-height: 0; }
+.usage-bar-fill { width: 100%; height: var(--part); min-height: 3px; border-radius: 8px; background: var(--accent); }
+.usage-bar-label { grid-row: 3; color: var(--ink-3); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (min-width: 1100px) { .usage-bar-month { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 .usage-endpoint-list { display: grid; gap: 18px; }
 .usage-endpoint-row { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; }
@@ -31,6 +37,16 @@
 
 @media (max-width: 760px) {
   .usage-header { flex-direction: column; align-items: flex-start; gap: 20px; }
-  .usage-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .usage-stat-label { font-size: 17px; }
+  .usage-endpoint-row { display: grid; gap: 2px; }
+}
+/* A month has no room for its columns beside each other: a row for each day. */
+@media (max-width: 1099.98px) {
+  .usage-bar-chart { grid-auto-flow: row; gap: 6px; height: auto; }
+  .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) minmax(44px, auto); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
+  .usage-bar-label, .usage-bar-track, .usage-bar-count { grid-row: 1; }
+  .usage-bar-track { max-width: none; height: 14px; border-radius: 7px; background: var(--surface-dim); }
+  .usage-bar-fill { width: var(--part); height: 100%; border-radius: 7px; }
+  .usage-bar-fill[style*="--part: 0%"] { display: none; }
+  .usage-bar-label { font-size: 16px; }
+  .usage-bar-count { font-size: 16px; text-align: right; }
 }

@@ -7,12 +7,12 @@
  *       → votingPatterns.js (pure compute)
  *       → votingPatternNarration.js (deterministic record-based wording)
  *       → write localStorage (vpa_ + vpa_index eviction at 25 reps)
- *       → render Signal Agreement percentage + 3 comparison bars + notable vote groups
+ *       → render how much went as expected + 3 comparison bars + the closest votes
  *   No model dependency: recorded stats and wording render together
  * ─────────────────────────────────────────────
  */
 
-import { sayPosition } from '../../shared/voteWords.js'
+import { votesComparedWith } from '../../shared/caucus.js'
 import { useState, useEffect, useRef } from 'react'
 import { getCurrentCongress } from '../utils/congressUtil'
 import { getMemberDashboardData } from '../services/supabaseVotes'
@@ -29,6 +29,7 @@ import {
   rankNotableVotes,
 } from '../services/votingPatterns'
 import { narrateVotes } from '../services/votingPatternNarration'
+import { recordDate } from '../utils/recordDate.js'
 import '../styles/VotingPatternAnalysis.css'
 import Term, { InfoDot } from './Term'
 
@@ -81,8 +82,8 @@ function annotateRanked(votes, bioguideId, partyCode) {
     const matched = actual !== null && pDir !== null ? (actual === pDir ? 1 : 0) : null
     const yea = ((v.roll_call_stats?.dem_yea ?? 0) + (v.roll_call_stats?.rep_yea ?? 0) + (v.roll_call_stats?.ind_yea ?? 0))
     const nay = ((v.roll_call_stats?.dem_nay ?? 0) + (v.roll_call_stats?.rep_nay ?? 0) + (v.roll_call_stats?.ind_nay ?? 0))
-    const margin = yea + nay > 0 ? Math.abs(yea - nay) : null
-    return { vote: v, actual, pDir, matched, margin }
+    const tally = yea + nay > 0 ? { yes: yea, no: nay } : null
+    return { vote: v, actual, pDir, matched, tally, others: votesComparedWith(bioguideId, partyCode) }
   })
 }
 
@@ -155,6 +156,8 @@ export default function VotingPatternAnalysis({ member }) {
 
       const result = {
         belowThreshold: false,
+        others: votesComparedWith(bioguideId, partyCode),
+        place: district ? 'district' : 'state',
         score,
         crossover,
         mismatch,
@@ -163,6 +166,7 @@ export default function VotingPatternAnalysis({ member }) {
         atypical: annotatedAtypical.map((a, i) => ({ ...a, narration: atypicalN[i] })),
         degraded: degA || degB,
         generatedAt: Date.now(),
+        covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, newestOnly: dash.complete === false },
       }
       setAnalysis(result)
       cacheSet(bioguideId, result)
@@ -190,7 +194,7 @@ export default function VotingPatternAnalysis({ member }) {
           <p className="vpa-teaser">
             See how often this member voted the same way as most of their own <span style={{ whiteSpace: 'nowrap' }}><Term id="party">party</Term>,</span>{' '}
             how their votes compare with how their <Term id="district">district</Term> voted for president,
-            and how they line up with the industries that gave to their campaign. Notable votes are explained from the recorded data.
+            and how they vote on the industries that gave to their campaign. The closest votes are listed too.
           </p>
           <button
             type="button"
@@ -229,6 +233,11 @@ export default function VotingPatternAnalysis({ member }) {
 
       {analysis && !analysis.belowThreshold && (
         <div className="vpa-content">
+          {analysis.covers && (
+            <p className="vpa-covers">
+              {analysis.covers.newestOnly ? `The newest ${analysis.covers.votes}` : `All ${analysis.covers.votes}`} recorded votes{analysis.covers.since ? `, since ${recordDate(analysis.covers.since)}` : ''}. Only a yes or a no can be compared.
+            </p>
+          )}
           <ScoreBlock analysis={analysis} />
           <Flags analysis={analysis} />
           <NotableVotes analysis={analysis} />
@@ -248,48 +257,40 @@ export default function VotingPatternAnalysis({ member }) {
   )
 }
 
+const listed = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
 function ScoreBlock({ analysis }) {
-  const s = analysis.score
+  const { score: s, others, place } = analysis
   if (!s || s.score === null) {
     return (
       <div className="vpa-score-block">
-        <p className="vpa-score-caption">
-          Signal agreement unavailable: insufficient comparison coverage across votes.
-        </p>
+        <p className="vpa-score-caption">There is too little to compare these votes with.</p>
       </div>
     )
   }
+  const { usable, party, district, donor } = s.signalCoverage
+  const basis = [
+    party > 0 && `how most ${others} voted`,
+    district > 0 && `how their ${place} voted for president in 2024`,
+    donor > 0 && `how they usually vote on their largest donors’ industries (for ${donor} of these votes)`,
+  ].filter(Boolean)
   return (
     <div className="vpa-score-block">
-      <div className="vpa-score-number-row">
-        <span className="vpa-score-number" aria-hidden="true">{s.score}%</span>
-        <span className="vpa-score-label"><Term def="The share of yes-or-no votes where this member voted the way the comparisons predicted: mostly with their party, plus their district's lean and their donors' industries. Higher means more predictable, not better." label="Signal Agreement">Signal Agreement</Term></span>
-      </div>
+      <p className="vpa-score-label"><strong className="vpa-score-number">{s.score}%</strong> of {usable} yes or no votes went as expected</p>
       <p className="vpa-score-caption">
-        Share of substantive votes that matched the available comparison signals.
-        Based on {s.signalCoverage?.usable ?? 0} substantive votes.
+        What to expect is our own estimate, from {listed(basis)}. A higher number means easier to predict, not better.
       </p>
-      <span className="visually-hidden">
-        Signal Agreement: {s.score} out of 100, based on {s.signalCoverage?.usable ?? 0} substantive votes.
-      </span>
     </div>
   )
 }
 
-function FlagBar({ label, def, rate, description, ariaLabel }) {
+function FlagBar({ label, def, rate, description }) {
   const pct = typeof rate === 'number' ? Math.max(0, Math.min(100, rate)) : null
   return (
     <div className="vpa-flag">
       <div className="vpa-flag-row">
         <span className="vpa-flag-label">{label}{def && <InfoDot def={def} label={label} />}</span>
-        <span
-          className="vpa-flag-track"
-          role="progressbar"
-          aria-valuenow={pct ?? 0}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label={ariaLabel}
-        >
+        <span className="vpa-flag-track" aria-hidden="true">
           {pct !== null && <span className="vpa-flag-fill" style={{ width: `${pct}%` }} />}
         </span>
         <span className="vpa-flag-pct">{pct !== null ? `${pct}%` : 'No data'}</span>
@@ -300,64 +301,62 @@ function FlagBar({ label, def, rate, description, ariaLabel }) {
 }
 
 function Flags({ analysis }) {
-  const { crossover, mismatch, money } = analysis
+  const { crossover, mismatch, money, others, place } = analysis
+  const nobody = 'An independent, and no party caucus is on record, so there is no party to compare with.'
 
   const moneyDesc = money?.available
-    ? `Of ${money.industryVotes} industry-tagged votes, ${money.alignedCount} matched the recorded vote pattern for top donor industries.`
+    ? `${money.alignedCount} of ${money.industryVotes} votes about the industries that gave the most went the way this member usually votes on them.`
     : money?.industryVotes > 0
-      ? `Insufficient industry-tagged votes for money alignment.`
-      : `No donor-industry data available for this member.`
+      ? `Only ${money.industryVotes} recorded votes were about the industries that gave the most. That is too few to say anything.`
+      : `We know the industry of none of their donors.`
 
-  const crossoverDesc = crossover?.substantiveCount
-    ? `Voted differently from the party majority on ${crossover.crossoverCount} of ${crossover.substantiveCount} substantive votes${
+  const crossoverDesc = !others ? nobody : crossover?.substantiveCount
+    ? `${crossover.crossoverCount} of ${crossover.substantiveCount} yes or no votes.${
         crossover.topPolicyAreas.length > 0
-          ? `. Most crossovers: ${crossover.topPolicyAreas.map(p => `${p.area} (${p.crossPct}%)`).join(', ')}.`
-          : '.'
+          ? ` Most often about ${listed(crossover.topPolicyAreas.map(p => `${p.area} (${p.crossCount} of ${p.total})`))}.`
+          : ''
       }`
-    : 'Not enough comparable votes to compute crossover rate.'
+    : 'There are too few votes to compare.'
 
-  const mismatchDesc = mismatch?.available
-    ? `${mismatch.mismatchCount} votes differed from the district's 2024 presidential lean out of ${mismatch.substantiveCount} substantive votes.`
-    : `District lean not available. It is shown as a rate when this member's district is included in the data set.`
+  const compared = mismatch?.available && mismatch.substantiveCount > 0
+  const mismatchDesc = compared
+    ? `${mismatch.mismatchCount} of ${mismatch.substantiveCount} yes or no votes went against the way their ${place} voted for president in 2024.`
+    : !others ? nobody : `We do not have the 2024 vote for president of this ${place}.`
 
   return (
     <div className="vpa-flags">
       <FlagBar
-        label="Donor-industry overlap"
-        def="Of the votes on topics tied to the industries that gave the most to this member's campaign, how many went the way those industries' pattern suggests. Overlap is not proof the money changed a vote."
+        label={`Against most ${others || 'of their party'}`}
+        def="How often this member voted the opposite way from most of their own party, or of the one they caucus with."
+        rate={others && crossover?.substantiveCount ? crossover.crossoverRate : null}
+        description={crossoverDesc}
+      />
+      <FlagBar
+        label={`Against how their ${place} leans`}
+        def={`A ${place} that voted for this member's party for president counts as expecting a vote with that party, and any other ${place} as expecting a vote against it.`}
+        rate={compared ? mismatch.mismatchRate : null}
+        description={mismatchDesc}
+      />
+      <FlagBar
+        label="Same way on donors’ industries"
+        def="On the topics of the industries that gave the most to this member's campaign: how often they voted the way they usually vote on that industry. It does not show that money changed a vote."
         rate={money?.available ? money.alignmentRate : null}
         description={moneyDesc}
-        ariaLabel={`Donor-industry overlap: ${money?.alignmentRate ?? 'unavailable'}%`}
-      />
-      <FlagBar
-        label="Different from party majority"
-        def="How often this member voted the opposite way from most of their own party."
-        rate={crossover?.substantiveCount ? crossover.crossoverRate : null}
-        description={crossoverDesc}
-        ariaLabel={`Different from party majority: ${crossover?.crossoverRate ?? 'unavailable'}%`}
-      />
-      <FlagBar
-        label="District-lean difference"
-        def="How often this member's vote went against the way their district leaned in the 2024 presidential election."
-        rate={mismatch?.available ? mismatch.mismatchRate : null}
-        description={mismatchDesc}
-        ariaLabel={`District-lean difference: ${mismatch?.mismatchRate ?? 'unavailable'}%`}
       />
     </div>
   )
 }
 
 function NotableVotes({ analysis }) {
-  const { typical, atypical } = analysis
+  const { typical, atypical, others } = analysis
+  if (!others) return null
   return (
     <div className="vpa-notable">
-      <h3 className="vpa-notable-heading">Notable Votes</h3>
-      <p className="vpa-notable-subtitle">
-        Ranked by vote margin. {typical?.length ?? 0} matched the party majority and {atypical?.length ?? 0} differed from it.
-      </p>
+      <h3 className="vpa-notable-heading">The Closest Votes</h3>
+      <p className="vpa-notable-subtitle">The closest count first, then the newest vote.</p>
       <div className="vpa-notable-grid">
-        <NotableColumn title="Matched Party Majority" items={typical ?? []} empty="No party-majority matches with substantive roll-call data." />
-        <NotableColumn title="Different From Party Majority" items={atypical ?? []} empty="No substantive votes differed from the party majority in this data set." />
+        <NotableColumn title={`With Most ${others}`} items={typical ?? []} empty={`No yes or no vote went with most ${others}.`} />
+        <NotableColumn title={`Against Most ${others}`} items={atypical ?? []} empty={`No yes or no vote went against most ${others}.`} />
       </div>
     </div>
   )
@@ -371,20 +370,21 @@ function NotableColumn({ title, items, empty }) {
         <p className="vpa-notable-empty">{empty}</p>
       ) : (
         <ul className="vpa-notable-list">
-          {items.map((item, i) => (
-            <li className="vpa-notable-item" key={item.vote.roll_call_id || i}>
-              <div className="vpa-notable-meta">
-                <span className="vpa-notable-bill">{item.vote.bill?.title ?? 'Unlabeled measure'}</span>
+          {items.map(({ vote, narration, tally }, i) => {
+            // A nomination has no bill: then the question is the title, and the name of the person says what it was about.
+            const { question, description } = vote.roll_call || {}
+            const about = vote.bill?.title ? question : description
+            return (
+              <li className="vpa-notable-item" key={vote.roll_call_id || i}>
+                <span className="vpa-notable-bill">{vote.bill?.title || question || 'A vote without a title on record'}</span>
+                {about && <span className="vpa-notable-about">{about}</span>}
+                <span className="vpa-notable-narration">{narration}</span>
                 <span className="vpa-notable-stats">
-                  {sayPosition(item.vote.position) || 'No position'}
-                  {item.margin != null && ` · margin ${item.margin}`}
+                  {[tally && `${tally.yes} yes, ${tally.no} no`, vote.voted_at && recordDate(vote.voted_at)].filter(Boolean).join(' · ')}
                 </span>
-              </div>
-              <aside className="vpa-notable-narration" aria-label="AI narration">
-                {item.narration}
-              </aside>
-            </li>
-          ))}
+              </li>
+            )
+          })}
         </ul>
       )}
     </div>
@@ -398,24 +398,24 @@ function MethodologyModal({ onClose }) {
         <h2 id="vpa-method-title" className="vpa-modal-title">Methodology</h2>
         <div className="vpa-modal-body">
           <p>
-            <strong>Signal Agreement</strong> is the percentage of substantive votes (Yea / Nay)
-            where the member's position matched a deterministic comparison. The comparison
-            combines up to three descriptive signals:
+            <strong>The first number</strong> is the percentage of yes or no votes
+            that went the way a fixed calculation expected. The calculation
+            combines up to three things:
           </p>
           <ul>
-            <li><strong>Party majority direction</strong>: how most of the member's effective party voted on that roll call (weight 60%).</li>
+            <li><strong>Party majority direction</strong>: how most of the member's party, or of the one they caucus with, voted on that roll call (weight 60%).</li>
             <li><strong>Donor-industry direction</strong>: when the bill's policy area matches the member's top 5 donor industries, uses the member's historical voting pattern on that industry (weight 25%).</li>
             <li><strong>District lean</strong>: compares the vote with the district's 2024 presidential lean relative to the member's party (weight 15%).</li>
           </ul>
           <p>
-            Missing signals are handled by renormalizing the remaining weights.
-            The comparison baseline is Yea when the weighted sum is at least 0.5.
+            When one of them is missing, the others count for more. A yes is expected
+            when the weighted sum is at least 0.5.
           </p>
           <p>
-            <strong>Notable votes</strong> are ranked by vote margin (closest first), then by
-            most recent. One column lists close substantive votes matching the member's
-            party majority. The other lists close substantive votes that differed from it.
-            Ranking is deterministic and does not use the LLM.
+            <strong>The closest votes</strong> are in order of how many votes lay between yes
+            and no, then the most recent first. One column lists those where the member voted
+            with most of the party, the other those where they voted against it.
+            No AI is involved.
           </p>
           <p>
             <strong>Data sources:</strong> Congress.gov (roll-call votes, bills, policy areas),
@@ -424,9 +424,8 @@ function MethodologyModal({ onClose }) {
             while full dataset is being imported).
           </p>
           <p>
-            <strong>About the wording:</strong> Each one-sentence description is built
-            directly from the recorded position and party-majority comparison. No model
-            generates or interprets these sentences.
+            <strong>About the wording:</strong> Each sentence is built directly from the recorded
+            position and how most of the party voted. No AI writes or interprets them.
           </p>
         </div>
         <button type="button" className="vpa-modal-close btn-outline" onClick={onClose}>Close</button>

@@ -5,9 +5,7 @@ import { getMemberDashboardData } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
 import { sayPosition, sayVote, votedWords } from '../../shared/voteWords.js'
-import { speakerVotes } from '../../shared/memberRecord.js'
 import { recordDate } from '../utils/recordDate.js'
-import { partyAgreement } from '../../shared/latestMemberStats.js'
 import '../styles/VoteDashboard.css'
 
 // ┌─────────────────────────────────────────────────────────────────────┐
@@ -134,8 +132,6 @@ function VoteDashboard({ bioguideId }) {
   // so a glossary-term click inside another component (e.g. VotingHistory) on
   // the same page doesn't accidentally close (or fail to close) our tooltip.
   const containerRef = useRef(null)
-  const statsRef = useRef(null)
-  const [statsAnimated, setStatsAnimated] = useState(false)
 
   useEffect(() => {
     loadData()
@@ -155,14 +151,6 @@ function VoteDashboard({ bioguideId }) {
     document.addEventListener('click', handleClickOutside)
     return () => document.removeEventListener('click', handleClickOutside)
   }, [])
-
-  // Animate stats bar on first render
-  useEffect(() => {
-    if (!loading && dashData?.stats && statsRef.current) {
-      const timer = setTimeout(() => setStatsAnimated(true), 100)
-      return () => clearTimeout(timer)
-    }
-  }, [loading, dashData])
 
   const loadData = async () => {
     setLoading(true)
@@ -251,7 +239,6 @@ function VoteDashboard({ bioguideId }) {
     return (
       <section className="vote-dashboard">
         <div className="dash-loading">
-          <div className="dash-skeleton-stats"></div>
           <div className="dash-skeleton-card"></div>
           <div className="dash-skeleton-card"></div>
           <div className="dash-skeleton-card"></div>
@@ -262,9 +249,8 @@ function VoteDashboard({ bioguideId }) {
 
   // Supabase data available
   if (dashData) {
-    const { votes, stats, isStale, lastRun } = dashData
+    const { votes, complete, isStale, lastRun } = dashData
     const displayVotes = votes.slice(0, visibleCount)
-    const agreement = partyAgreement(stats)
 
     return (
       <section className="vote-dashboard" ref={containerRef}>
@@ -275,42 +261,11 @@ function VoteDashboard({ bioguideId }) {
           </div>
         )}
 
-        {/* Stats Bar */}
-        {stats && stats.total_votes >= 5 && (
-          <div className="dash-stats-bar" ref={statsRef}>
-            <div className="dash-stat-primary">
-              <span className={`dash-stat-number ${statsAnimated ? 'animated' : ''}`}>
-                {agreement === null ? 'Not listed' : `${agreement}%`}
-              </span>
-              <span className="dash-stat-label">Party-majority match</span>
-              <div className="dash-loyalty-bar">
-                <div
-                  className="dash-loyalty-fill"
-                  style={{ width: statsAnimated ? `${agreement ?? 0}%` : '0%' }}
-                />
-              </div>
-            </div>
-
-            <div className="dash-stat-secondary">
-              <span className="dash-stat-number-sm">
-                {stats.total_votes - stats.not_voting_count}
-              </span>
-              <span className="dash-stat-label">
-                of {stats.total_votes} votes cast
-              </span>
-              <span className="dash-stat-detail">
-                {Math.round(((stats.total_votes - stats.not_voting_count) / stats.total_votes) * 100)}% attendance
-              </span>
-            </div>
-
-            <div className="dash-stat-breakdown">
-              <span className="dash-count dash-count-yea">{stats.yea_count} Yes</span>
-              <span className="dash-count dash-count-nay">{stats.nay_count} No</span>
-              <span className="dash-count dash-count-other">{stats.present_count} Present</span>
-              {speakerVotes(stats) > 0 && <span className="dash-count dash-count-other">{speakerVotes(stats)} By name</span>}
-              <span className="dash-count dash-count-other">{stats.not_voting_count} Missed</span>
-            </div>
-          </div>
+        {/* The totals are in The Record, Up Front (VotingRecordSummary.jsx). */}
+        {votes.length > 0 && (
+          <p className="pol-section-label">
+            {complete === false ? `The newest ${votes.length} recorded votes` : votes.length === 1 ? 'The one recorded vote' : `All ${votes.length} recorded votes`}, newest first
+          </p>
         )}
 
         {/* Vote Cards */}
@@ -364,6 +319,9 @@ function VoteDashboard({ bioguideId }) {
                   ) : (
                     <h4 className="dash-bill-title">{billTitle}</h4>
                   )}
+
+                  {/* One bill can come up many times: what this vote was on. */}
+                  {!isProcedural && procQuestion && procQuestion !== billTitle && <p className="dash-card-question">{procQuestion}</p>}
 
                   {/* Description: for bill votes use bill summary; for
                       procedural votes use roll_call.description if present. */}

@@ -39,14 +39,31 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+// What a reader is told: the time, the one big line, the line below it, and a row for each way to vote.
+const text = (container, selector) => container.querySelector(selector)?.textContent.trim()
+const said = async ({ container }) => {
+  await screen.findByRole('heading', { name: 'The Record, Up Front' })
+  return {
+    over: text(container, '.pol-record-congress'),
+    lead: text(container, '.pol-record-lead'),
+    note: text(container, '.pol-record-note'),
+    rows: Object.fromEntries([...container.querySelectorAll('.pol-record-rows li')].map((row) => [text(row, '.pol-record-row-label'), `${text(row, '.pol-record-row-n')}, ${text(row, '.pol-record-row-share')}`])),
+  }
+}
+const open = (props = {}) => said(render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" {...props} />))
+const answer = (data) => services.getMemberDashboardData.mockResolvedValue({ votes: [], ...data })
+
 describe('VotingRecordSummary', () => {
   it('puts the sourced ideology estimate and voting history in the first summary', async () => {
-    render(<VotingRecordSummary bioguideId="O000172" party="Democratic" displayName="Alexandria Ocasio-Cortez" />)
+    const { lead, note, rows } = await open({ bioguideId: 'O000172', party: 'Democratic', displayName: 'Alexandria Ocasio-Cortez' })
 
-    expect(await screen.findByText('Liberal-aligned voting record')).toBeInTheDocument()
-    expect(screen.getByText('90%')).toBeInTheDocument()
-    expect(screen.getByText('92%')).toBeInTheDocument()
+    expect(lead).toBe('92% of 90 yes or no votes went with most Democrats')
+    expect(note).toBe('The other 8% went against them, or the Democrats were evenly split. This describes the record. It is not a grade.')
+    expect(rows).toEqual({ Yes: '60, 60%', No: '30, 30%', Present: '0, 0%', Missed: '10, 10%' })
+    expect(screen.getByRole('heading', { name: /^Voted In 90 Of 100/ })).toBeInTheDocument()
+    expect(screen.getByText('Liberal-aligned voting record')).toBeInTheDocument()
     expect(screen.getByText('Official party: Democratic')).toBeInTheDocument()
+    expect(screen.getByText('Estimated by Voteview from 535 votes in the 119th Congress, high confidence')).toBeInTheDocument()
   })
 
   it('states that analysis is not self-identification and declines unsupported narrow labels', async () => {
@@ -64,26 +81,62 @@ describe('VotingRecordSummary', () => {
   })
 })
 
+// Value: protects=whom the party figure is about; fails_when=an independent is compared with themselves (100% "with party" for Kevin Kiley), or a
+//   figure from the newest votes stands beside a total of all of them; why_new=both were on the page until December 27, 2026; seam=the mocked services above
+describe('VotingRecordSummary and the party figure', () => {
+  const stats = { congress: 119, total_votes: 1000, yea_count: 600, nay_count: 300, present_count: 1, not_voting_count: 99, party_loyalty_pct: 100 }
+
+  it('compares nobody with themselves', async () => {
+    answer({ stats })
+    const { lead, note, rows } = await open({ bioguideId: 'K000401', party: 'Independent', displayName: 'Kevin Kiley' })
+    expect(lead).toBe('901 of 1,000 recorded votes cast')
+    expect(note).toBe('Kevin Kiley is not compared with a party: an independent, and no party caucus is on record.')
+    expect(rows).toEqual({ Yes: '600, 60%', No: '300, 30%', Present: '1, under 1%', Missed: '99, 10%' })
+  })
+
+  it('says with whom an independent caucuses, and that nothing was against them at 100%', async () => {
+    answer({ stats })
+    const { lead, note } = await open({ bioguideId: 'S000033', party: 'Independent', displayName: 'Bernard Sanders' })
+    expect(lead).toBe('100% of 900 yes or no votes went with most Democrats')
+    expect(note).toBe('Bernard Sanders is an independent who caucuses with the Democrats. This describes the record. It is not a grade.')
+  })
+
+  it('has one figure from the totals, whatever the newest votes would give', async () => {
+    const against = { position: 'Nay', voted_at: '2026-12-10', roll_call_id: 'house-119-2-500', roll_call_stats: { dem_yea: 5, dem_nay: 200, rep_yea: 210, rep_nay: 3, ind_yea: 0, ind_nay: 0 } }
+    answer({ stats: { ...stats, party_loyalty_pct: 84 }, votes: [against], complete: false })
+    const { lead, over } = await open()
+    expect(lead).toBe('84% of 900 yes or no votes went with most Republicans')
+    expect(over).toMatch(/^119th Congress, /)
+    expect(document.body.textContent).not.toMatch(/Breaks from party/)
+  })
+
+  it('says so when only the newest votes could be read', async () => {
+    const votes = [1, 2].map((n) => ({ position: 'Yea', voted_at: '2026-12-10', roll_call_id: `house-119-2-${n}`, roll_call_stats: { dem_yea: 5, dem_nay: 200, rep_yea: 210, rep_nay: 3, ind_yea: 0, ind_nay: 0 } }))
+    answer({ stats: null, votes, complete: false })
+    const { lead, over } = await open()
+    expect(over).toBe('The newest 2 votes in the 119th Congress')
+    expect(lead).toBe('100% of 2 yes or no votes went with most Republicans')
+  })
+})
+
 // Value: protects=participation after an election of the Speaker; fails_when=a vote by name counts as missed; why_new=it is in total_votes only; seam=the mocked services above
 describe('VotingRecordSummary and a vote by name', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-02-01T12:00:00Z') }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('counts it as a vote cast', async () => {
-    services.getMemberDashboardData.mockResolvedValue({ stats: { total_votes: 10, yea_count: 6, nay_count: 3, present_count: 0, not_voting_count: 0, party_loyalty_pct: 92 }, votes: [] })
-    render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
-    expect(await screen.findByText('100%')).toBeInTheDocument()
+    answer({ stats: { total_votes: 10, yea_count: 6, nay_count: 3, present_count: 0, not_voting_count: 0, party_loyalty_pct: 92 } })
+    expect((await open()).rows).toEqual({ Yes: '6, 60%', No: '3, 30%', Present: '0, 0%', 'For Speaker, by name': '1, 10%', Missed: '0, 0%' })
+    expect(screen.getByRole('heading', { name: /^Voted In 10 Of 10/ })).toBeInTheDocument()
   })
 
   it('has no figure for agreeing with a party before the first yes or no', async () => {
-    const stats = { total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }
-    services.getMemberDashboardData.mockResolvedValue({ stats, votes: [] })
-    const figure = () => screen.getByText('Votes with own party').closest('div').querySelector('dd').textContent
-    const { unmount } = render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
-    expect(await screen.findByText('100%')).toBeInTheDocument()
-    expect(figure()).toBe('Not listed')
-    unmount()
-    services.getMemberDashboardData.mockResolvedValue({ stats: { ...stats, total_votes: 2, nay_count: 1 }, votes: [] })
-    render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
-    expect(await screen.findByText('100%')).toBeInTheDocument()
-    expect(figure()).toBe('0%')
+    const stats = { congress: 120, total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }
+    answer({ stats })
+    expect(await open()).toMatchObject({ lead: '1 of 1 recorded vote cast', note: 'There is no yes or no vote yet to compare with other Republicans.' })
+    cleanup()
+    answer({ stats: { ...stats, total_votes: 2, nay_count: 1 } })
+    expect((await open()).lead).toBe('0% of 1 yes or no vote went with most Republicans')
   })
 
   // The votes read go back into the Congress before; the ideology data is from the 119th until it is replaced.
@@ -92,27 +145,25 @@ describe('VotingRecordSummary and a vote by name', () => {
     const speaker = { position: 'Candidate', candidate: 'Johnson (LA)', voted_at: '2027-01-03', roll_call_id: 'house-120-1-2', roll_call_stats: null }
     const stats = { congress: 120, total_votes: 1, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }
     const show = async (data) => {
-      services.getMemberDashboardData.mockResolvedValue(data)
-      const { container, unmount } = render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
-      await screen.findByText('Recorded votes')
-      const out = [container.querySelector('.pol-record-congress').textContent, ...[...container.querySelectorAll('.pol-record-stats dd')].map((dd) => dd.textContent), container.querySelector('.pol-record-source-line').textContent]
-      unmount()
-      return out
+      answer(data)
+      const { over, lead } = await open()
+      const from = screen.getByText(/^Estimated by Voteview/).textContent
+      cleanup()
+      return [over, lead, from]
     }
-    const estimate = 'Official party: RepublicanHigh model confidence'
-    expect(await show({ stats, votes: [speaker, against] })).toEqual(['120th Congress', '1', '100%', 'Not listed', 'Not listed', `${estimate}, from the 119th Congress`])
+    const estimate = 'Estimated by Voteview from 535 votes in the 119th Congress, high confidence'
+    const now = ['120th Congress, since January 3, 2027', '1 of 1 recorded vote cast', estimate]
+    expect(await show({ stats, votes: [speaker, against] })).toEqual(now)
     // Without totals the newest vote says which Congress it is.
-    expect(await show({ stats: null, votes: [speaker, against] })).toEqual(['120th Congress', '1', '100%', 'Not listed', 'Not listed', `${estimate}, from the 119th Congress`])
-    expect(await show({ stats: { ...stats, congress: 119, nay_count: 1, party_loyalty_pct: 0 }, votes: [against] })).toEqual(['119th Congress', '1', '100%', '0%', '100%', estimate])
+    expect(await show({ stats: null, votes: [speaker, against] })).toEqual(now)
+    expect(await show({ stats: { ...stats, congress: 119, nay_count: 1 }, votes: [against] })).toEqual(['119th Congress, January 3, 2025 to January 3, 2027', '0% of 1 yes or no vote went with most Republicans', estimate])
   })
 
   it('counts it the same from the votes alone, and leaves out a vote whose name is not on record', async () => {
     const votes = [{ position: 'Candidate', candidate: 'Emmer' }, { position: 'Yea' }, { position: 'Nay' }, { position: 'Not Voting' }, { position: null }]
       .map((v, i) => ({ ...v, roll_call_id: `house-119-1-${i + 2}`, voted_at: '2025-01-03' }))
-    services.getMemberDashboardData.mockResolvedValue({ stats: null, votes })
-    render(<VotingRecordSummary bioguideId="J000299" party="Republican" displayName="Mike Johnson" />)
+    answer({ stats: null, votes })
     // Three of four: the fifth is neither cast nor missed.
-    expect(await screen.findByText('75%')).toBeInTheDocument()
-    expect(screen.getByText('4')).toBeInTheDocument()
+    expect((await open()).rows).toEqual({ Yes: '1, 25%', No: '1, 25%', Present: '0, 0%', 'For Speaker, by name': '1, 25%', Missed: '1, 25%' })
   })
 })
