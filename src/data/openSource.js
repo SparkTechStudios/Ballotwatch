@@ -195,7 +195,7 @@ export const METHODOLOGY_PAGES = [
     sections: [
       {
         heading: 'Candidate matching',
-        body: 'BallotWatch matches names and states to FEC candidate records, then aggregates available donation records.',
+        body: 'BallotWatch matches names and states to FEC candidate records. It takes the race for the seat that a member holds. When a member of the House has run for the Senate too, it takes the race that has raised more. Then it aggregates available donation records.',
       },
       {
         heading: 'Industry mapping',

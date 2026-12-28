@@ -214,6 +214,8 @@ function PoliticianDetail() {
     district: Number(currentTerm?.congress) === service.seated ? currentTerm.district : null,
   }, service)
   const seat = { chamber, state: stateAbbr, district, service }
+  // A member of the House who runs for the Senate raises the money there.
+  const raceElsewhere = chamber && donations?.candidate?.office && donations.candidate.office.toLowerCase() !== chamber && donations.candidate.office
   const namedTotal = industryData.reduce((sum, sector) => sum + sector.totalAmount, 0)
   // The chamber and its Congress come from the same place.
   const seatCongress = service.status === 'unknown' ? currentTerm?.congress ?? service.seat?.congress : service.seat.congress
@@ -445,7 +447,7 @@ function PoliticianDetail() {
       <section className="pol-editorial">
         <h2 className="pol-section-title">Where The Money Comes From</h2>
         <p className="pol-section-label">
-          <Term id="campaignFinance">Campaign finance</Term> · {donations?.cycle ? `${donations.cycle} election cycle` : 'most recent election cycle'}
+          <Term id="campaignFinance">Campaign finance</Term>{raceElsewhere && ` · Race for the ${raceElsewhere}`} · {donations?.cycle ? `${donations.cycle} election cycle` : 'most recent election cycle'}
         </p>
         {donationsLoading ? (
           <div className="pol-section-loading">

@@ -304,6 +304,16 @@ describe('the money of a member', () => {
     expect((await screen.findByRole('link', { name: 'View full FEC records' })).getAttribute('href')).toBe('https://www.fec.gov/data/candidate/H8CA05035/')
     expect(page.container.querySelector('.pol-fec-source').textContent).toMatch(/^Candidate totals include all authorized committees\.View full/)
     expect(page.container.querySelector('.pol-donors-block')).toBeNull()
+    // Which race it is, when it is not the one for the seat.
+    const label = () => [...page.container.querySelectorAll('.pol-section-label')].map((each) => each.textContent).find((each) => each.startsWith('Campaign finance'))
+    expect(label()).toBe('Campaign finance · 2026 election cycle')
+    for (const [office, says] of [['Senate', 'Campaign finance · 2026 election cycle'], ['House', 'Campaign finance · Race for the House · 2026 election cycle']]) {
+      cleanup()
+      donations.mockResolvedValue(money({ candidate: { id: 'S6NV00001', office } }))
+      page = await open('Dina Titus', caseNamed(fixture.cases[0].name))
+      await screen.findByRole('link', { name: 'View full FEC records' })
+      expect(label()).toBe(says)
+    }
     donations.mockResolvedValue(null)
   })
 })

@@ -1,11 +1,11 @@
 import axios from 'axios'
 import { FEC_PROXY_BASE, installProxyPaths } from './apiProxy'
-import { haveOtherSuffix, nameWords, readingName, sameGivenName } from '../../shared/memberNames.js'
+import { haveOtherSuffix, nameWords, readName, readingName, sameGivenName } from '../../shared/memberNames.js'
 
 // OpenFEC is public data, but programmatic requests require an API key. The
 // same-origin proxy adds it server-side; the browser never holds it.
 const FEC_BASE_URL = FEC_PROXY_BASE
-const FEC_CACHE_VERSION = 'v6'
+const FEC_CACHE_VERSION = 'v7'
 
 console.log('[Donations API] Initializing...')
 
@@ -106,9 +106,10 @@ export const isSamePerson = (called, fecName, isMember = false) => {
 const isIncumbent = (candidate) => candidate.incumbent_challenge === 'I'
 
 // "MOORE, BARRY", "MOORE, BARRY F" and "MOORE, BARRY FELIX" can be one person. "MOORE, BARRY T" is somebody else than the last two.
+// Without titles: the FEC has "WICKER, ROGER F." and "WICKER, ROGER SEN.".
 const canBeOne = (one, other) => {
   if (haveOtherSuffix(one.name, other.name)) return false
-  const [short, long] = [one, other].map((candidate) => nameWords(candidate.name).filter((word) => word !== 'mr' && word !== 'mrs')).sort((a, b) => a.length - b.length)
+  const [short, long] = [one, other].map((candidate) => readName(candidate.name).tokens).sort((a, b) => a.length - b.length)
   return short.every((word) => long.some((each) => isSameWord(word, each)))
 }
 
@@ -131,8 +132,43 @@ export const hasNamesake = async (typed, state) => {
   return data.results.some((candidate) => !(isIncumbent(candidate) && candidate.state === state) && words.every((word) => nameWords(candidate.name).includes(word)))
 }
 
-// Get candidate ID from FEC by name — tries multiple name formats for reliable matching
-export const searchCandidateByName = async (name, state = '') => {
+// Whoever sits in Congress was elected no longer ago than their term: two years for the House, six for the Senate. The FEC calls
+// somebody who sat there long ago an incumbent too.
+const lastRace = ({ election_years: years }, cycle) => Math.max(0, ...(years || []).filter((year) => year <= cycle))
+const isRecent = (candidate, cycle) => lastRace(candidate, cycle) >= cycle - (candidate.office === 'S' ? 6 : 2)
+
+/**
+ * The race of a member of Congress among everybody whom the FEC has found in their state, or none. First comes the one who sits
+ * there, with a race for the Senate beside it, then whoever has run since the last election under that name. A name can be that of somebody else: "KELLY, MIKE" of
+ * Pennsylvania ran in 2016, and the member is "KELLY, GEORGE J JR".
+ */
+const racesOfMember = (name, found, cycle) => {
+  const words = nameWords(normalizeNameForSearch(name)), here = found.filter(({ office }) => office !== 'P')
+  // "NICK, LALOTA" is Nick LaLota, and "ARENHOLZ, ASHLEY HINSON" Ashley Hinson. That is certain only of who sits there.
+  const hasEveryWord = (candidate) => !haveOtherSuffix(name, candidate.name) && words.every((word) => nameWords(candidate.name).some((each) => sameGivenName(word, each)))
+  const isTheirs = (candidate) => isSamePerson(name, candidate.name, true) || (isIncumbent(candidate) && hasEveryWord(candidate))
+  const recent = here.filter((candidate) => isRecent(candidate, cycle)), theirs = recent.filter(isTheirs), seats = theirs.filter(isIncumbent)
+  if (seats.length) {
+    // A member of the House who has also run for the Senate, now or since then.
+    const next = recent.filter((candidate) => candidate.office === 'S' && !isIncumbent(candidate)
+      && seats.every((seat) => seat.office === 'H' && canBeOne(seat, candidate) && lastRace(candidate, cycle) >= lastRace(seat, cycle)))
+    if (next.length === 1) return [...next, ...seats]
+    // And who has come from the House to the Senate sits there now.
+    const senate = seats.filter((seat) => seat.office === 'S' && seats.every((other) => canBeOne(seat, other) && lastRace(seat, cycle) >= lastRace(other, cycle)))
+    if (senate.length) return senate
+    return seats.every((one) => seats.every((other) => canBeOne(one, other))) ? seats : []
+  }
+  if (theirs.length) return racesOfOne(theirs)
+  // The FEC can know a member by a name that nobody uses. A state comes only with a name of our own record, so it is the one
+  // member whom that state has under this last name. With two of them, or none, it is nobody.
+  const sitting = recent.filter((candidate) => isIncumbent(candidate) && !haveOtherSuffix(name, candidate.name) && nameWords(candidate.name.split(',')[0]).includes(words.at(-1)))
+  if (sitting.length) return new Set(sitting.map((candidate) => candidate.name)).size === 1 ? sitting : []
+  // Somebody who has left Congress.
+  return racesOfOne(here.filter((candidate) => isIncumbent(candidate) && isTheirs(candidate)))
+}
+
+// Get candidate ID from FEC by name — tries multiple name formats for reliable matching. With a state it is a member of Congress.
+export const searchCandidateByName = async (name, state = '', cycle = getCurrentFecCycle()) => {
   try {
     const searchName = normalizeNameForSearch(name)
     const lastName = getLastName(name)
@@ -142,16 +178,16 @@ export const searchCandidateByName = async (name, state = '') => {
 
     console.log(`[Donations API] Searching FEC for candidate: "${searchName}" (first: ${firstName}, last: ${lastName})`)
 
-    // Build search variants in order of specificity
-    const searchVariants = [
+    // Build search variants in order of specificity. No state has a hundred candidates of one last name, so that finds every member.
+    const searchVariants = state ? [searchName, lastName] : [
       searchName,                               // "John Smith"
       `${lastName}, ${firstName}`,              // "Smith, John" (FEC format)
       `${lastName} ${firstName}`,               // "Smith John"
       lastName                                   // "Smith" (broadest)
     ].filter(Boolean)
 
-    // Who sits in Congress for that state and has that last name.
-    const sitting = new Map()
+    // Everybody of that state so far, once each.
+    const found = new Map()
 
     for (const variant of searchVariants) {
       console.log(`[Donations API] Trying search variant: "${variant}"`)
@@ -167,16 +203,18 @@ export const searchCandidateByName = async (name, state = '') => {
       const variantCandidates = response.data.results || []
       console.log(`[Donations API] Variant "${variant}" found ${variantCandidates.length} candidates`)
 
-      // Never somebody of another state, and never somebody who only has the same last name.
-      const here = state ? variantCandidates.filter(c => c.state === state) : variantCandidates
-      const same = here.filter(c => isSamePerson(name, c.name, Boolean(state)))
+      if (state) {
+        // Never somebody of another state. Whoever sits there is the answer; anybody else only when nobody does under any of these names.
+        for (const candidate of variantCandidates) if (candidate.state === state) found.set(candidate.candidate_id, candidate)
+        const races = racesOfMember(name, [...found.values()], cycle)
+        if (races.some((candidate) => isIncumbent(candidate) && isRecent(candidate, cycle)) || variant === lastName) return races
+        continue
+      }
+      // Never somebody who only has the same last name.
+      const same = variantCandidates.filter((candidate) => isSamePerson(name, candidate.name))
       if (same.length > 0) return racesOfOne(same)
-      if (state) for (const c of here) if (isIncumbent(c) && !haveOtherSuffix(name, c.name) && nameWords(c.name.split(',')[0]).includes(nameWords(lastName).at(-1))) sitting.set(c.name, c)
     }
-
-    // The FEC can know a member by a name that nobody uses ("KELLY, GEORGE J" is Mike Kelly). A state comes only with a name of
-    // our own record, so it is the one member whom that state has under this last name. With two of them, or none, it is nobody.
-    return sitting.size === 1 ? [...sitting.values()] : []
+    return []
   } catch (error) {
     console.error('[Donations API] Error searching candidates:', error.response?.data || error.message)
     return []
@@ -405,17 +443,17 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
     console.log(`[Donations API] Getting donations for: ${politicianName}, state: ${state}`)
 
     // Search for the candidate, passing state for filtering
-    const candidates = await searchCandidateByName(politicianName, state)
+    const candidates = await searchCandidateByName(politicianName, state, activeCycle)
 
     if (candidates.length === 0) {
       console.log(`[Donations API] No FEC candidate found for: ${politicianName}`)
       return null
     }
 
-    const candidate = [...candidates].sort((a, b) => {
+    const [first, ...others] = [...candidates].sort((a, b) => {
       const score = (entry) => {
         const years = entry.election_years || []
-        const latest = Math.max(0, ...years.filter(year => year <= activeCycle))
+        const latest = lastRace(entry, activeCycle)
         // The FEC can also have a race for president under the same name, with
         // nothing in it. A race for Congress comes first.
         return (entry.office === 'P' ? -20_000 : 0)
@@ -425,7 +463,15 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
           + latest
       }
       return score(b) - score(a)
-    })[0]
+    })
+    // A member can run for the House and for the Senate in one cycle. The page shows the race that has raised more.
+    const other = state && others.find(({ office, ...race }) => office !== first.office && office !== 'P' && lastRace(race, activeCycle) === lastRace(first, activeCycle))
+    const raised = async (race) => {
+      const { data } = await fecApi.get(`/candidate/${race.candidate_id}/totals/`, { params: { cycle: lastRace(race, activeCycle), per_page: 1 } })
+      return data.results?.[0]?.receipts ?? 0
+    }
+    const [ofFirst, ofOther] = other ? await Promise.all([first, other].map(raised)) : []
+    const candidate = other && (ofOther > ofFirst || (ofOther === ofFirst && other.office === 'S')) ? other : first
 
     const eligibleCycles = (candidate.election_years || [])
       .filter(year => Number.isInteger(year) && year <= activeCycle)

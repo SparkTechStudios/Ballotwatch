@@ -3,6 +3,13 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.1] - 2026-12-28
+
+### Fixed
+
+- **30 members had the wrong campaign under "Where The Money Comes From", or none.** Eight senators who came from the House had their last race for the House: Jim Banks, Lisa Blunt Rochester, John Curtis, Ruben Gallego, Andy Kim, Adam Schiff, Elissa Slotkin and Peter Welch. Of the 17 members of the House who ran for the Senate this year, 14 had their race for the House, which has raised less or nothing. When a member has two races in one cycle, the page now shows the one that has raised more. Mike Kelly had the race of somebody else of that name from 2018. Rick Allen, Andrew Ogles and Nick LaLota had their own from years ago. Donald Davis, Ashley Hinson, Roger Wicker and John Boozman had none, because the election commission writes their names in another way.
+- The page says when the race is not for the seat that the member holds: "Race for the Senate".
+
 ## [0.17.1.0] - 2026-12-27
 
 ### Changed
