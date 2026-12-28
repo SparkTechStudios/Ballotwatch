@@ -490,6 +490,7 @@ function PoliticianDetail() {
                 )}
               </div>
             </div>
+            {donations.dataUnavailable && <p className="pol-no-data">Who gave could not be read just now. Load the page again in a moment.</p>}
             {namedTotal > 0 && (
               <div className="pol-industry-list">
                 <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>

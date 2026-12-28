@@ -304,6 +304,12 @@ describe('the money of a member', () => {
     expect((await screen.findByRole('link', { name: 'View full FEC records' })).getAttribute('href')).toBe('https://www.fec.gov/data/candidate/H8CA05035/')
     expect(page.container.querySelector('.pol-fec-source').textContent).toMatch(/^Candidate totals include all authorized committees\.View full/)
     expect(page.container.querySelector('.pol-donors-block')).toBeNull()
+    expect(page.container.textContent).not.toContain('could not be read just now')
+    cleanup()
+    donations.mockResolvedValue(money({ dataUnavailable: true }))
+    page = await open('Dina Titus', caseNamed(fixture.cases[0].name))
+    await screen.findByText('Who gave could not be read just now. Load the page again in a moment.')
+    expect(page.container.querySelector('.pol-money-big-number').textContent).toBe('$2,467,979')
     // Which race it is, when it is not the one for the seat.
     const label = () => [...page.container.querySelectorAll('.pol-section-label')].map((each) => each.textContent).find((each) => each.startsWith('Campaign finance'))
     expect(label()).toBe('Campaign finance · 2026 election cycle')

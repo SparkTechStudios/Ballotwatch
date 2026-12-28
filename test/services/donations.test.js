@@ -176,6 +176,25 @@ describe('FEC campaign finance service', () => {
     })
   })
 
+  // Ruben Gallego: the FEC needed 15 seconds for the list of 200,000 receipts, and the page said "Unavailable" beside $65 million.
+  it('keeps the totals when only the list of donors does not come, and asks for it again next time', async () => {
+    let isSlow = true
+    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url === '/schedules/schedule_a/' && params.is_individual && isSlow) throw new Error('timeout')
+      if (url === '/schedules/schedule_a/') return { data: { results: [{ sub_id: `${params.line_number}`, contributor_name: 'DOE, JANE', entity_type: 'IND', contribution_receipt_amount: 5 }] } }
+      if (url.endsWith('/committees/')) return { data: { results: [{ committee_id: 'C00558627', name: 'GALLEGO FOR ARIZONA', designation: 'P', cycles: [2024] }] } }
+      if (url.endsWith('/totals/')) return { data: { results: [{ receipts: 65_000_000, disbursements: 64_000_000, last_cash_on_hand_end_period: 7, coverage_end_date: '2024-12-31' }] } }
+      return { data: { results: [{ candidate_id: 'S4AZ00139', name: 'GALLEGO, RUBEN', office: 'S', office_full: 'Senate', state: 'AZ', incumbent_challenge: 'I', election_years: [2024] }] } }
+    })
+    const read = () => getDonationsByPoliticianName('Ruben Gallego', 'AZ')
+    expect(await read()).toMatchObject({ totalRaised: 65_000_000, totalSpent: 64_000_000, cashOnHand: 7, cycle: 2024, coverageEndDate: '2024-12-31', donors: [], dataUnavailable: true })
+    isSlow = false
+    const again = await read()
+    expect(again.donors).toHaveLength(1)
+    expect(again).toMatchObject({ totalRaised: 65_000_000, receiptsRead: { people: 1, committees: 1 } })
+    expect(again).not.toHaveProperty('dataUnavailable')
+  })
+
   // Bernie Sanders: 4 entries, and the newest is an empty race for president.
   it('takes the race for Congress when the same name also has one for president', async () => {
     const entries = [

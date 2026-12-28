@@ -320,18 +320,21 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
     const totals = totalsResponse.data.results?.[0] || null
     console.log(`[Donations API] Found ${committees.length} committees`)
 
-    if (committees.length === 0) {
-      return {
-        donors: [],
-        totalRaised: totals?.receipts ?? null,
-        totalSpent: totals?.disbursements ?? null,
-        individualTotal: totals?.individual_contributions ?? null,
-        pacTotal: totals?.other_political_committee_contributions ?? null,
-        committees: [],
-        cycle,
-        coverageEndDate: totals?.coverage_end_date || null,
-      }
+    const summary = {
+      totalRaised: totals?.receipts ?? null,
+      totalSpent: totals?.disbursements ?? null,
+      cashOnHand: totals?.last_cash_on_hand_end_period ?? null,
+      individualTotal: totals?.individual_contributions ?? null,
+      pacTotal: totals?.other_political_committee_contributions ?? null,
+      cycle,
+      coverageEndDate: totals?.coverage_end_date || null,
+      committees: committees.map(c => ({
+        id: c.committee_id,
+        name: c.name,
+        designation: c.designation,
+      })),
     }
+    if (committees.length === 0) return { donors: [], ...summary }
 
     const mainCommittee = primaryCommitteeForCycle(committees, cycle)
     const committeeId = mainCommittee.committee_id
@@ -343,7 +346,7 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
       two_year_transaction_period: cycle,
     }
     const lines = /^P/i.test(candidateId) ? LINES.president : LINES.congress
-    const [individualResponse, committeeDonorResponse] = await Promise.all([
+    const receipts = await Promise.all([
       fecApi.get('/schedules/schedule_a/', {
         params: {
           ...receiptParams,
@@ -359,8 +362,11 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
           line_number: lines.committees,
         },
       }),
-    ])
+    ]).catch((error) => console.error('[Donations API] Error fetching receipts:', error.message))
+    // For a campaign with hundreds of thousands of receipts the FEC can need longer than the proxy waits. The totals are known.
+    if (!receipts) return { donors: [], ...summary, dataUnavailable: true }
 
+    const [individualResponse, committeeDonorResponse] = receipts
     const people = contributionsAmong(individualResponse.data.results || [])
     const fromCommittees = contributionsAmong(committeeDonorResponse.data.results || [])
     const contributions = contributionsAmong([...people, ...fromCommittees])
@@ -377,19 +383,8 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
       receiptsRead: { people: people.length, organizations: people.filter((receipt) => receipt.entity_type && receipt.entity_type !== 'IND').length, committees: fromCommittees.length },
       corporateDonors,
       corporateCount: corporateDonors.length,
-      totalRaised: totals?.receipts ?? null,
-      totalSpent: totals?.disbursements ?? null,
-      cashOnHand: totals?.last_cash_on_hand_end_period ?? null,
-      individualTotal: totals?.individual_contributions ?? null,
-      pacTotal: totals?.other_political_committee_contributions ?? null,
+      ...summary,
       orgTotal: 0,
-      cycle,
-      coverageEndDate: totals?.coverage_end_date || null,
-      committees: committees.map(c => ({
-        id: c.committee_id,
-        name: c.name,
-        designation: c.designation,
-      })),
     }
   } catch (error) {
     console.error('[Donations API] Error fetching donors:', error.message)
