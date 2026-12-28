@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - On My reps: "Look up a ZIP code or another address", and "Write To A Senator", the letter about one vote that until now stood on the landing page only.
-- My reps keeps whom and which district a lookup found, in the browser and for that account only, so the panel can name them without another lookup. Another address and "Clear" delete it, and it counts for one Congress. The privacy page says so.
+- My reps keeps the district that a lookup found, in the browser and for that account only, so the panel can name who represents the reader without another lookup. The names come from the list of members each time. Another address and "Clear" delete the district, and it counts for one Congress. The privacy page says so.
 - A browser check on every pull request that nothing in the menus is cut off, on two lines or outside the window, also with the menu open and scrolled, and that nothing of a page lies under the picture, the rail or the tabs.
 
 ### Removed

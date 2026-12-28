@@ -53,7 +53,7 @@ export const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(oth
 export const saveUserAddress = (address, owner) => {
   dropHeldAddress()
   const data = getUserData(owner)
-  if (!isSame(data.address, address)) delete data.representatives
+  if (!isSame(data.address, address)) delete data.seat
   data.address = address
   saveUserData(data, owner)
   return address
@@ -94,28 +94,30 @@ export const clearUserAddress = (owner) => {
   dropHeldAddress()
   const data = getUserData(owner)
   delete data.address
-  delete data.representatives
+  delete data.seat
   saveUserData(data, owner)
 }
 
 /**
- * Who a lookup found for the saved address, and the seat it lies in, to name
- * them in the account (AccountSheet.jsx) and to show them again without asking
- * the Census (MyPolitician.jsx). They belong to that address and to one
- * Congress. `address` is the one that was looked up: when another tab has saved
- * a different one meanwhile, or somebody has pressed "Clear", nobody is kept.
+ * The seat that the saved address lies in: its state and district, from a
+ * lookup. With it nobody has to ask the Census again to say who holds it
+ * (AccountSheet.jsx, MyPolitician.jsx). Never their names: those are in the
+ * list of members, and can be others tomorrow. The seat belongs to that address
+ * and to one Congress. `address` is the one that was looked up: when another tab
+ * has saved a different one meanwhile, or somebody has pressed "Clear", nothing
+ * is kept.
  */
-export const saveRepresentatives = ({ people, congress, state, district }, address, owner) => {
+export const saveSeat = ({ congress, state, district }, address, owner) => {
   const data = getUserData(owner)
   if (!data.address || !isSame(data.address, address)) return
-  data.representatives = { people: people.map(({ bioguideId, name, chamber, state, district }) => ({ bioguideId, name, chamber, state, district })), congress, state, district }
+  data.seat = { congress, state, district }
   saveUserData(data, owner)
 }
 
-/** What the last lookup of the saved address found in this Congress, or null. */
-export const getRepresentatives = (congress, owner) => {
-  const { address, representatives } = getUserData(owner)
-  return address && representatives?.congress === congress ? representatives : null
+/** The seat of the saved address in this Congress, or null. */
+export const getSeat = (congress, owner) => {
+  const { address, seat } = getUserData(owner)
+  return address && seat?.congress === congress ? seat : null
 }
 
 // Add politician to favorites

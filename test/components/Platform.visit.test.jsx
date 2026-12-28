@@ -141,6 +141,41 @@ describe('the website is for people who are not signed in', () => {
   })
 })
 
+// Signing in ends nothing (src/utils/useReaderTurn.js), also when it happens in another tab and takes the landing page away.
+describe('a letter that a visitor is writing', () => {
+  const message = () => screen.getByRole('textbox', { name: 'Your message' })
+  const senator = () => screen.getByRole('combobox', { name: 'Senator' })
+  const visitor = async () => {
+    auth.user = null
+    const { rerender } = open('/')
+    fireEvent.change(senator(), { target: { value: 'C000127' } })
+    fireEvent.click(screen.getByLabelText('I disagree'))
+    fireEvent.change(message(), { target: { value: 'My edited letter' } })
+    return async (user) => { auth.user = user; await act(async () => { rerender(site('/')) }) }
+  }
+
+  it('goes on under My reps when they sign in, with its senator and their view', async () => {
+    const become = await visitor()
+    await become({ id: 'u1', email: 'reader@example.com' })
+    await waitFor(() => expect(where()).toBe('/my-representative'))
+    expect(message()).toHaveValue('My edited letter')
+    expect(senator()).toHaveValue('C000127')
+    expect(screen.getByLabelText('I disagree')).toBeChecked()
+  })
+
+  it('is not there for the next account, and what an account writes is not there for a visitor', async () => {
+    const become = await visitor()
+    await become({ id: 'u1', email: 'reader@example.com' })
+    fireEvent.change(message(), { target: { value: 'Written by the first account' } })
+    await become({ id: 'u2', email: 'other@example.com' })
+    expect(message().value).toMatch(/^Dear Senator/)
+    await become(null)
+    cleanup()
+    open('/')
+    expect(message().value).toMatch(/^Dear Senator/)
+  })
+})
+
 // Pages that only another page links to: from an entry of the menu, by what is pressed there.
 describe('the pages behind a page', () => {
   it.each(BEHIND)('opens from %s: %j', async (start, steps) => {

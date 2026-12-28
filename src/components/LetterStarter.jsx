@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FEATURED_VOTE, senatorsToWrite } from '../data/featuredVote'
+import { dropLetter, keepLetter, letterInHand } from '../utils/letterInHand'
 import { toStateName } from '../utils/states'
 import { useTermStarted } from '../utils/useTermStarted'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
@@ -29,18 +30,26 @@ const START_NOTE = 'You send it yourself, on the senator’s official page.'
 const [chamber, congress, session, roll] = FEATURED_VOTE.id.split('-')
 const REF = voteRef({ congress, chamber, session, roll })
 
-// `first`: whom to begin with, when one of them is on the list (a signed-in reader's own senators, once they are known).
-export default function LetterStarter({ first = [] }) {
+// `first`: whom to begin with, when one of them is on the list (a signed-in reader's own senators; undefined while nobody knows them).
+// `keep`: this one is a visitor's, and whoever signs in goes on with it under My reps (letterInHand.js).
+export default function LetterStarter({ first, keep = false }) {
   const started = useTermStarted()
   const senators = useMemo(() => senatorsToWrite(started ? Infinity : undefined).sort((a, b) => toStateName(a.state).localeCompare(toStateName(b.state)) || a.last.localeCompare(b.last)), [started])
-  const usual = () => senators.find((s) => first.includes(s.id)) || senators.find((s) => s.id === 'C001088') || senators[0]
-  const [who, setWho] = useState(usual)
-  const [view, setView] = useState('agree')
-  const [text, setText] = useState(() => letter(parts(who, 'agree')))
+  const usual = () => senators.find((s) => first?.includes(s.id)) || senators.find((s) => s.id === 'C001088') || senators[0]
+  const [begun] = useState(() => (keep ? null : letterInHand()))
+  const [who, setWho] = useState(() => begun?.who || usual())
+  const [view, setView] = useState(begun?.view || 'agree')
+  const [text, setText] = useState(() => begun?.text ?? letter(parts(who, 'agree')))
   const [note, setNote] = useState(START_NOTE)
   const box = useRef(null)
-  const drafts = useRef({}) // senator id -> the message as the reader left it
-  const counted = useRef(new Set())
+  const drafts = useRef(begun?.drafts || {}) // senator id -> the message as the reader left it
+  const counted = useRef(begun?.counted || new Set())
+  const newest = useRef(null)
+  newest.current = { who, view, text, drafts: drafts.current, counted: counted.current }
+  useEffect(() => {
+    dropLetter() // it is here now, or a new one begins
+    return () => { if (keep && counted.current.size) keepLetter(newest.current) }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   function countStart(member) {
     if (counted.current.has(member)) return
     counted.current.add(member)
@@ -80,8 +89,8 @@ export default function LetterStarter({ first = [] }) {
 
   // Whoever has done something here keeps their senator and their message.
   useEffect(() => {
-    if (first.length && !counted.current.size) changeWho(usual())
-  }, [first.join()]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (first && !counted.current.size) changeWho(usual())
+  }, [first?.join()]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // On January 3 some senators leave. An untouched message moves on to a sitting
   // senator; an edited one stays, with its senator still on the list.

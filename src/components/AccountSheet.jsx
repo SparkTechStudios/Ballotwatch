@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand'
 import { PLATFORM_ABOUT } from '../config/platform'
-import { getRepresentatives, getUserAddress, USER_DATA_SAVED } from '../services/userService'
+import { getHouseRepForDistrict, getSenatorsForState } from '../services/district'
+import { getSeat, getUserAddress, USER_DATA_SAVED } from '../services/userService'
 import { initialsOf, nameOf } from '../utils/initialsOf'
 import { toStateName } from '../utils/states'
 import { quietAround } from '../utils/useNavSheet'
@@ -15,6 +16,23 @@ const STORAGE_KEY = 'bw-theme'
 
 function currentTheme() {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+}
+
+// Whoever holds the seats of the saved address now, from the list of members:
+// null while that is read, and nobody when it cannot be read or no seat is known.
+function useWhoSpeaksFor(seat) {
+  const [found, setFound] = useState({ key: '', people: [] })
+  const key = seat ? `${seat.congress} ${seat.state} ${seat.district}` : ''
+  useEffect(() => {
+    if (!key) return undefined
+    let ended = false
+    Promise.all([getHouseRepForDistrict(seat.state, seat.district), getSenatorsForState(seat.state)])
+      .then(([member, senators]) => [member, ...senators].filter(Boolean), () => [])
+      .then((people) => { if (!ended) setFound({ key, people }) })
+    return () => { ended = true }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!key) return []
+  return found.key === key ? found.people : null
 }
 
 /**
@@ -32,7 +50,7 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
   const scrim = useRef(null)
   const name = nameOf(user)
   const address = getUserAddress(user.id)
-  const people = getRepresentatives(useSeatedCongress(), user.id)?.people || []
+  const people = useWhoSpeaksFor(getSeat(useSeatedCongress(), user.id))
 
   useEffect(() => {
     const previous = document.activeElement
@@ -87,7 +105,8 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
 
         <section className="account-part">
           <h3>Your representatives</h3>
-          {people.map((person) => (
+          {!people && <span className="skeleton account-waiting" role="status" aria-label="Reading who represents you" />}
+          {people?.map((person) => (
             <Link className="account-row" key={person.bioguideId} to={memberPath(person.bioguideId, readingName(person.name))}>
               {readingName(person.name)} <span>{recordSeatTitle(person)}, {seatPlace({ ...person, state: toStateName(person.state) })}</span>
             </Link>

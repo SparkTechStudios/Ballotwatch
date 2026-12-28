@@ -15,14 +15,14 @@ vi.mock('../../src/services/district', async (original) => ({ ...await original(
 vi.mock('../../src/services/memberTerms', () => ({ getServices: async () => new Map() }))
 vi.mock('../../src/utils/measure', () => ({ measure: mocks.measure }))
 import MyPolitician from '../../src/components/MyPolitician'
-import { clearUserAddress, getRepresentatives, saveRepresentatives, saveUserAddress } from '../../src/services/userService'
+import { clearUserAddress, getSeat, saveSeat, saveUserAddress } from '../../src/services/userService'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
 
 const HOME = { street: '1 Main St', city: 'Seattle', state: 'WA', zip: '98101' }
 const THERE = { street: '9 Lake Rd', city: 'Burlington', state: 'VT', zip: '05401' }
 const JAYAPAL = { bioguideId: 'J000298', name: 'Jayapal, Pramila', chamber: 'house', state: 'WA', district: '7', party: 'Democratic' }
 const CANTWELL = { bioguideId: 'C000127', name: 'Cantwell, Maria', chamber: 'senate', state: 'WA', party: 'Democratic' }
-const known = () => saveRepresentatives({ people: [JAYAPAL, CANTWELL], congress: getSeatedCongress(), state: 'WA', district: '7' }, HOME, 'anna')
+const known = () => saveSeat({ congress: getSeatedCongress(), state: 'WA', district: '7' }, HOME, 'anna')
 let go
 function Elsewhere() { go = useNavigate(); return <Link to="/my-representative#address">the panel’s link</Link> }
 const show = (state, search = '') => render(
@@ -75,26 +75,38 @@ describe('opening the site, signed in', () => {
     await waitFor(() => expect(lookups()).toEqual(['lookup_first']))
   })
 
-  it('names whoever holds the seat now, here and in the panel', async () => {
-    known()
-    mocks.house.mockResolvedValue({ ...JAYAPAL, bioguideId: 'N000001', name: 'Newcomer, Nora' })
+  it('keeps no seat when nobody could tell the district, so the next time asks again', async () => {
+    mocks.geocode.mockResolvedValue(null)
     show({ arrived: true })
-    expect(await screen.findByRole('heading', { level: 3, name: 'Nora Newcomer' })).toBeInTheDocument()
-    await waitFor(() => expect(getRepresentatives(getSeatedCongress(), 'anna').people.map(({ name }) => name)).toEqual(['Newcomer, Nora', 'Cantwell, Maria']))
-    expect(lookups()).toEqual([])
+    await waitFor(() => expect(lookups()).toEqual(['lookup_first']))
+    expect(getSeat(getSeatedCongress(), 'anna')).toBeNull()
+  })
+
+  // A page that opened with an older seat is still reading the list of members when another tab has looked the address up anew.
+  it('changes nothing of the seat that another tab has found meanwhile', async () => {
+    known()
+    let answer
+    mocks.senators.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    show({ arrived: true })
+    saveSeat({ congress: getSeatedCongress(), state: 'WA', district: '8' }, HOME, 'anna')
+    await act(async () => { answer([CANTWELL]) })
+    await theirRep()
+    expect(getSeat(getSeatedCongress(), 'anna').district).toBe('8')
   })
 
   it.each([
     ['My reps itself is a lookup', undefined, known],
     ['so is the first time, with nothing to go by', { arrived: true }, () => {}],
-    ['and a new Congress', { arrived: true }, () => saveRepresentatives({ people: [JAYAPAL], congress: getSeatedCongress() - 1, state: 'WA', district: '7' }, HOME, 'anna')],
+    ['and a new Congress', { arrived: true }, () => saveSeat({ congress: getSeatedCongress() - 1, state: 'WA', district: '7' }, HOME, 'anna')],
   ])('%s', async (_, state, before) => {
     before()
     show(state)
     expect(await theirRep()).toBeInTheDocument()
     expect(mocks.geocode).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(lookups()).toEqual(['lookup_first']))
-    expect(getRepresentatives(getSeatedCongress(), 'anna')).toMatchObject({ state: 'WA', district: '7', people: [{ bioguideId: 'J000298' }, { bioguideId: 'C000127' }] })
+    // The seat is kept, and never who holds it.
+    expect(getSeat(getSeatedCongress(), 'anna')).toEqual({ congress: getSeatedCongress(), state: 'WA', district: '7' })
+    expect(stored()).not.toMatch(/Jayapal|Cantwell/)
   })
 })
 
@@ -106,9 +118,9 @@ describe('what a lookup found', () => {
     saveUserAddress(THERE, 'anna')
     await act(async () => { answer({ state: 'WA', district: '7' }) })
     expect(await theirRep()).toBeInTheDocument()
-    expect(getRepresentatives(getSeatedCongress(), 'anna')).toBeNull()
+    expect(getSeat(getSeatedCongress(), 'anna')).toBeNull()
     expect(stored()).toContain('9 Lake Rd')
-    expect(stored()).not.toMatch(/Jayapal|1 Main St/)
+    expect(stored()).not.toMatch(/seat|1 Main St/)
   })
 
   it('goes with "Clear", and the address with it', async () => {
@@ -116,16 +128,16 @@ describe('what a lookup found', () => {
     show({ arrived: true })
     await theirRep()
     fireEvent.click(screen.getByRole('button', { name: 'Clear', hidden: true }))
-    expect(stored()).not.toMatch(/Jayapal|Main St|98101|"WA"/)
+    expect(stored()).not.toMatch(/seat|Main St|98101|"WA"/)
     // The same address again begins with nobody.
     saveUserAddress(HOME, 'anna')
-    expect(getRepresentatives(getSeatedCongress(), 'anna')).toBeNull()
+    expect(getSeat(getSeatedCongress(), 'anna')).toBeNull()
   })
 
   it('goes with another address, also when the lookup of that one fails', () => {
     known()
     saveUserAddress(THERE, 'anna')
-    expect(stored()).not.toMatch(/Jayapal|1 Main St/)
+    expect(stored()).not.toMatch(/seat|1 Main St/)
   })
 })
 
@@ -157,15 +169,39 @@ describe('another tab', () => {
     await theirRep()
     const balint = { ...JAYAPAL, bioguideId: 'B001318', name: 'Balint, Becca', state: 'VT', district: '0' }
     mocks.house.mockResolvedValue(balint)
-    // The address is stored before anybody is found.
+    mocks.senators.mockResolvedValue([])
+    // The address is stored before anybody is found: nobody of the one before stays with it.
     await inAnotherTab(() => saveUserAddress(THERE, 'anna'))
-    expect(await theirRep()).toBeInTheDocument()
-    await inAnotherTab(() => saveRepresentatives({ people: [balint], congress: getSeatedCongress(), state: 'VT', district: '0' }, THERE, 'anna'))
+    expect(document.body).not.toHaveTextContent(/1 Main St|Jayapal/)
+    expect(field()).toHaveValue('9 Lake Rd')
+    await inAnotherTab(() => saveSeat({ congress: getSeatedCongress(), state: 'VT', district: '0' }, THERE, 'anna'))
     expect(await screen.findByRole('heading', { level: 3, name: 'Becca Balint' })).toBeInTheDocument()
     expect(document.body).toHaveTextContent('Representing 9 Lake Rd, Burlington, VT 05401')
     expect(field()).toHaveValue('9 Lake Rd')
     expect(mocks.geocode).toHaveBeenCalledTimes(1)
     expect(lookups()).toEqual(['lookup_first'])
+  })
+})
+
+// The letter on a bill's or a member's page keeps a ZIP code and its state, without a street (TellYourRep.jsx).
+describe('another tab, and only a ZIP code', () => {
+  const zip = { state: 'VT', zip: '05401' }
+  const values = () => ['street', 'city', 'state', 'zip'].map((id) => document.querySelector(`#${id}`).value)
+
+  it('goes with "Clear"', async () => {
+    saveUserAddress(zip, 'anna')
+    show()
+    expect(values()).toEqual(['', '', 'VT', '05401'])
+    await inAnotherTab(() => clearUserAddress('anna'))
+    expect(values()).toEqual(['', '', '', ''])
+  })
+
+  it('takes the place of the address before, and nobody of that one stays', async () => {
+    show()
+    await theirRep()
+    await inAnotherTab(() => saveUserAddress(zip, 'anna'))
+    expect(values()).toEqual(['', '', 'VT', '05401'])
+    expect(document.body).not.toHaveTextContent(/Main St|Seattle|Jayapal/)
   })
 })
 
@@ -182,6 +218,13 @@ describe('the other tools on My reps', () => {
   it('says on the way to that lookup who comes from the study', () => {
     show(undefined, '?from=pilot-update')
     expect(screen.getByRole('link', { name: 'Look up a ZIP code or another address' })).toHaveAttribute('href', '/find-my-representative?from=pilot-update')
+  })
+
+  it('does not go on writing to the senator of an address that is gone', async () => {
+    show()
+    await theirRep()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear', hidden: true }))
+    expect(screen.getByRole('textbox', { name: 'Your message' }).value).not.toMatch(/Cantwell|Washington/)
   })
 
   it('keeps a letter that somebody is writing, whatever they look up', async () => {

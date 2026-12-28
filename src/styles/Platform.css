@@ -253,6 +253,8 @@ button.platform-avatar:hover { transform: scale(1.05); }
   text-align: left;
 }
 .bw .account-appearance { flex-wrap: wrap; }
+/* As high as the three lines that most readers have, so the panel does not jump. */
+.account-waiting { display: block; height: 118px; margin: 4px 0; border-radius: 12px; }
 .bw :is(a, button).account-row { cursor: pointer; }
 .bw :is(a, button).account-row:hover { background: var(--surface-dim); }
 .bw .account-row > span:not(.sheet-label) { color: var(--ink-2); font-size: 16px; font-weight: 400; text-align: right; }

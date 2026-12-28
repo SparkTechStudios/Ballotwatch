@@ -21,8 +21,8 @@ import {
   getUserAddress,
   clearUserAddress,
   getFavorites,
-  saveRepresentatives,
-  getRepresentatives,
+  saveSeat,
+  getSeat,
   isSame
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
@@ -53,7 +53,8 @@ export default function MyPolitician() {
   // The newest lookup. Clearing the address or leaving the page ends the one
   // that is running: it shows nothing and is not counted.
   const lookup = useRef(0)
-  const asked = useRef(null) // the address of the newest lookup
+  const about = useRef(savedAddress) // the saved address that this page is about
+  const asked = useRef(false) // whether it has been looked up here
   const congress = useSeatedCongress()
   const lookedUpIn = useRef(congress)
   const change = useRef(null)
@@ -89,22 +90,19 @@ export default function MyPolitician() {
       // Whoever only opened the site (Home.jsx) has not asked for a lookup, also
       // when they come back to that page or load it again: the seat that the
       // last one found is enough, and the address stays here.
-      findRepresentatives(savedAddress, state?.arrived ? getRepresentatives(congress, owner) : null)
+      findRepresentatives(savedAddress, state?.arrived ? getSeat(congress, owner) : null)
     }
     return () => { lookup.current += 1 }
   }, [])
 
-  // Another tab can clear the address, or look up a different one. This page
-  // goes along: at once with "Clear", and else when that tab has found somebody.
+  // Another tab can clear the address or save a different one. This page goes
+  // along at once, and shows who holds the seat as soon as that tab knows it.
   useEffect(() => {
     const follow = () => {
       const saved = getUserAddress(owner)
-      if (isSame(saved, asked.current)) return
-      if (!saved) return beginAgain()
-      const found = getRepresentatives(lookedUpIn.current, owner)
-      if (!found) return
-      setFormData({ street: saved.street || '', city: saved.city || '', state: saved.state || '', zip: saved.zip || '' })
-      findRepresentatives(saved, found)
+      if (!isSame(saved, about.current)) beginAgain(saved)
+      const seat = getSeat(lookedUpIn.current, owner)
+      if (seat && !asked.current) findRepresentatives(saved, seat)
     }
     window.addEventListener('storage', follow)
     return () => window.removeEventListener('storage', follow)
@@ -128,7 +126,8 @@ export default function MyPolitician() {
       return
     }
 
-    asked.current = data
+    about.current = data
+    asked.current = true
     const mine = lookup.current += 1
     const ended = () => lookup.current !== mine
 
@@ -174,7 +173,6 @@ export default function MyPolitician() {
       setPlace({ ...data, state: resolvedState })
       let found = null
       let failed = false
-      const people = []
 
       // Fetch House rep and Senators in parallel
       const housePromise = resolvedDistrict !== null
@@ -182,7 +180,6 @@ export default function MyPolitician() {
             .then(rep => {
               if (ended()) return
               setHouseRep(rep)
-              if (rep) people.push(rep)
               setLoadingHouse(false)
               if (rep) found = isDelegateJurisdiction(resolvedState) ? 'delegate' : 'house'
             })
@@ -198,7 +195,6 @@ export default function MyPolitician() {
         .then(sens => {
           if (ended()) return
           setSenators(sens)
-          people.push(...sens)
           setLoadingSenators(false)
           if (sens.length) found ??= 'senate'
         })
@@ -217,9 +213,12 @@ export default function MyPolitician() {
         return
       }
       if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
-      if (!known) countLookup(by, found)
-      // Also without a lookup: somebody else can hold the seat by now.
-      if (!failed) saveRepresentatives({ people, congress, state: resolvedState, district: resolvedDistrict }, data, owner)
+      if (known) return
+      countLookup(by, found)
+      // An address whose district nobody could tell is looked up again the next
+      // time, or shown when another tab has found it.
+      if (resolvedDistrict === null) asked.current = false
+      else saveSeat({ congress, state: resolvedState, district: resolvedDistrict }, data, owner)
 
     } catch (err) {
       if (ended()) return
@@ -238,22 +237,24 @@ export default function MyPolitician() {
     findRepresentatives()
   }
 
-  const beginAgain = () => {
+  // Nobody has been looked up for this address on this page, or there is none.
+  const beginAgain = (address) => {
     lookup.current += 1
-    asked.current = null
+    about.current = address
+    asked.current = false
     setLoadingHouse(false)
     setLoadingSenators(false)
-    setFormData({ street: '', city: '', state: '', zip: '' })
+    setFormData({ street: address?.street || '', city: address?.city || '', state: address?.state || '', zip: address?.zip || '' })
     setPlace(null)
     setHouseRep(null)
     setSenators([])
-    setHasSearched(false)
+    setHasSearched(Boolean(address?.state))
     setError(null)
   }
 
   const handleReset = () => {
     clearUserAddress(owner)
-    beginAgain()
+    beginAgain(null)
   }
 
   const isLoading = loadingHouse || loadingSenators
@@ -263,7 +264,7 @@ export default function MyPolitician() {
   const hasSenators = !isDelegateJurisdiction(place?.state)
   // The people come first. The form is the page only until it has somebody to
   // show, or when there is something to put right in it.
-  const about = place || formData
+  const where = place || formData
   const showPeople = isLoading || Boolean(hasResults)
   const form = (
     <RepresentativeAddressForm
@@ -290,7 +291,7 @@ export default function MyPolitician() {
         <>
           <div className="page-header">
             <h1>Your Representatives</h1>
-            <p>Representing {about.street}{about.city ? `, ${about.city}` : ''}, {about.state} {about.zip}</p>
+            <p>Representing {where.street}{where.city ? `, ${where.city}` : ''}, {where.state} {where.zip}</p>
             {note && <p>{note}</p>}
           </div>
           <div className="address-line">
@@ -378,7 +379,7 @@ export default function MyPolitician() {
       <section className="reps-write" aria-labelledby="reps-write-h">
         <h2 id="reps-write-h">Write To A Senator</h2>
         <p>About the {FEATURED_VOTE.chamber} vote of {FEATURED_VOTE.date}: <Link to={FEATURED_VOTE.path}>{FEATURED_VOTE.title}</Link>. BallotWatch starts the message. You make it yours.</p>
-        <LetterStarter first={senators.map((senator) => senator.bioguideId)} />
+        <LetterStarter first={isLoading ? undefined : senators.map((senator) => senator.bioguideId)} />
       </section>
     </div>
   )
