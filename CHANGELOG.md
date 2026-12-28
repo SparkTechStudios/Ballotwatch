@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.6] - 2026-12-28
+
+### Fixed
+
+- A desk in the Senate chamber says "Loading history" from the first moment it opens. For an instant it said "No prior occupants recorded", also for desks with a long history. The automatic check of the code failed when it caught that instant.
+
 ## [0.17.1.5] - 2026-12-28
 
 ### Fixed
