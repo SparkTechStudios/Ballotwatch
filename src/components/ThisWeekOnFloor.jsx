@@ -105,7 +105,9 @@ function RecordedRow({ vote }) {
   )
 }
 
+// The first `limit` items, and the rest of the House's list after "Show all".
 function ScheduledColumn({ schedule, limit }) {
+  const [whole, setWhole] = useState(false)
   if (schedule === undefined) {
     return <ul className="twof-list" aria-busy="true" aria-label="Loading the House floor schedule"><SkeletonRows count={Math.min(limit, 4)} /></ul>
   }
@@ -131,15 +133,15 @@ function ScheduledColumn({ schedule, limit }) {
     )
   }
 
-  let remaining = limit
+  const total = published.reduce((n, w) => n + w.items.length, 0)
+  let remaining = whole ? total : limit
   const groups = []
   for (const w of published) {
     if (remaining <= 0) break
     const shown = w.items.slice(0, remaining)
     remaining -= shown.length
-    groups.push({ week: w, shown, hidden: w.items.length - shown.length })
+    groups.push({ week: w, shown })
   }
-  const hiddenWeeks = published.slice(groups.length)
   const notChecked = groups.some(({ shown }) => shown.some((item) => item.billId && item.vote === undefined))
 
   return (
@@ -148,7 +150,7 @@ function ScheduledColumn({ schedule, limit }) {
       {thisWeek && thisWeek.status !== 'published' && (
         <p className="twof-note">Nothing published for this week (<span className="twof-mono">{weekLabel(thisWeek.week)}</span>).</p>
       )}
-      {groups.map(({ week, shown, hidden }) => (
+      {groups.map(({ week, shown }) => (
         <div className="twof-week" key={week.week}>
           <p className="twof-week-label">
             {week === nextWeek ? 'Next week' : 'This week'} · week of <span className="twof-mono">{weekLabel(week.week)}</span>
@@ -156,18 +158,11 @@ function ScheduledColumn({ schedule, limit }) {
           <ul className="twof-list">
             {shown.map((item) => <ScheduledRow key={item.id} item={item} />)}
           </ul>
-          {hidden > 0 && (
-            <a className="twof-more" href={week.sourceUrl} target="_blank" rel="noopener noreferrer">
-              {hidden} more on the official schedule
-            </a>
-          )}
         </div>
       ))}
-      {hiddenWeeks.map((w) => (
-        <a key={w.week} className="twof-more" href={w.sourceUrl} target="_blank" rel="noopener noreferrer">
-          Week of {weekLabel(w.week)}: {w.items.length} items on the official schedule
-        </a>
-      ))}
+      {!whole && total > limit && (
+        <p className="twof-all"><button type="button" className="btn-outline" onClick={() => setWhole(true)}>Show all {total}</button></p>
+      )}
     </>
   )
 }

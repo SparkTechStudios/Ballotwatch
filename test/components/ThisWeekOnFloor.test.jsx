@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 const { services } = vi.hoisted(() => ({
@@ -107,7 +107,8 @@ describe('ThisWeekOnFloor', () => {
     expect(screen.getByText('H.R. 1').closest('a')).toHaveAttribute('href', '/bill/119/hr/1')
     expect(screen.getAllByText('Tell your rep before the vote')[0].closest('a')).toHaveAttribute('href', '/bill/119/hr/1#tell-your-rep')
     expect(screen.getAllByText('Suspension')).toHaveLength(3)
-    expect(screen.getByText('1 more on the official schedule')).toHaveAttribute('href', SOURCE)
+    expect(screen.getByRole('button', { name: 'Show all 4' })).toBeInTheDocument()
+    expect(screen.getAllByText('docs.house.gov')[0]).toHaveAttribute('href', SOURCE)
 
     await screen.findByText('380 yes, 40 no')
     expect(screen.getByText('Passed')).toBeInTheDocument()
@@ -115,6 +116,26 @@ describe('ThisWeekOnFloor', () => {
     // A vote with no trustworthy tally shows no tally or result.
     expect(container.querySelectorAll('.twof-row--recorded')).toHaveLength(2)
     expect(container.querySelectorAll('.twof-tally')).toHaveLength(1)
+  })
+
+  // Value: protects=every bill on the House's list can be read here with its result; fails_when=the list ends at the limit;
+  //   why_new=58 of the 78 bills of September 14, 2026 had no line on the page; seam=the mocked services above; no_claim=that the list is the House's own
+  it('shows the whole list of both weeks after "Show all"', async () => {
+    const schedule = published(Array.from({ length: 78 }, (_, i) => item(i + 1)))
+    schedule.weeks[1] = { ...schedule.weeks[1], status: 'published', items: [item(79, { id: '2026-09-21:79', week: '2026-09-21' })] }
+    schedule.weeks[0].items[20].steps = [{ step: 'passed', how: 'by voice vote', date: '2026-09-15' }]
+    services.getFloorSchedule.mockResolvedValue(schedule)
+    services.getRecentFloorVotes.mockResolvedValue(VOTES)
+    const { container } = renderIt({ limit: 20 })
+    const button = await screen.findByRole('button', { name: 'Show all 79' })
+    const rows = () => container.querySelectorAll('.twof-row--scheduled')
+    expect(rows()).toHaveLength(20)
+    fireEvent.click(button)
+    expect(rows()).toHaveLength(79)
+    expect(rows()[20]).toHaveTextContent('Passed by voice vote, September 15')
+    expect(screen.getByText('H.R. 21').closest('a')).toHaveAttribute('href', '/bill/119/hr/21')
+    expect(screen.getByText(/^Next week/)).toHaveTextContent('Next week · week of Sep 21')
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
   })
 
   it('ends a scheduled bill with the vote, with "no recorded vote yet", or with neither when nobody could check', async () => {

@@ -3,6 +3,16 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.2] - 2026-12-28
+
+### Fixed
+
+- The weekly page ends the House's list with "Show all", which opens every bill of this week and the next with its result and its link. It stopped at 20: of the 78 bills of September 14, 58 had no line. The served page and its Markdown always carry the whole list, and link each week's official schedule.
+
+### Removed
+
+- "58 more on the official schedule", and the same link for a whole week, which sent readers away for the rest of the list. Every bill's line still links to docs.house.gov.
+
 ## [0.17.1.1] - 2026-12-28
 
 ### Fixed

@@ -131,6 +131,24 @@ describe('/this-week, as served', () => {
     expect(md).toContain('Many bills pass by voice, with no recorded vote.')
   })
 
+  it('carries every bill of both weeks, with its link and its result', async () => {
+    const all = Array.from({ length: 78 }, (_, i) => `119-hr-${9001 + i}`)
+    const schedule = await withRecordedVotes({ weeks: [week('2026-12-14', [...all, '119-s-2440']), week('2026-12-21', ['119-s-6088'])] })
+    const html = renderThisWeekBody(page(schedule))
+    const md = thisWeekMarkdown(page(schedule))
+    for (const id of [...all, '119-s-2440', '119-s-6088']) {
+      const path = `/bill/${id.replaceAll('-', '/')}`
+      expect(html).toContain(`<a href="${path}">`)
+      expect(md).toContain(`(https://www.ballotwatch.io${path})`)
+    }
+    for (const text of [html, md]) {
+      expect(text).toContain('House roll call 381')
+      expect(text).toContain('House roll call 382')
+      expect(text).toContain('https://docs.house.gov/floor/Default.aspx?date=2026-12-14')
+      expect(text).not.toMatch(/\d+ more/)
+    }
+  })
+
   it('says neither "voted" nor "not voted" when the votes could not be checked', () => {
     const unchecked = page({ weeks: [week('2026-12-14', ids)] })
     for (const text of [renderThisWeekBody(unchecked), thisWeekMarkdown(unchecked)]) {
