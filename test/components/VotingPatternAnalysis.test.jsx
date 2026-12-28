@@ -102,6 +102,8 @@ describe('the voting analysis', () => {
     services.donations.mockResolvedValue(null)
     expect(await said()).toBe('We could not read who gave to this member’s campaign.')
     expect(services.donations).toHaveBeenLastCalledWith('Bernard Sanders', 'VT', { left: undefined })
+    // An analysis without the donors is not kept.
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('vpa_S'))).toEqual([])
     localStorage.clear()
     await open({ ...SANDERS, currentMember: false, terms: [{ congress: 118, startYear: 2023, endYear: 2025 }, { congress: 117, startYear: 2021 }] })
     expect(services.donations).toHaveBeenLastCalledWith('Bernard Sanders', 'VT', { left: 2025 })

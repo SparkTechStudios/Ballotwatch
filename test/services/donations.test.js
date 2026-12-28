@@ -294,12 +294,16 @@ describe('FEC campaign finance service', () => {
     ['Dan Sullivan', 'AK', 'S4AK00214', [['S6AK00001', 'SULLIVAN, DANIEL J', 'C', [2026]], ['S4AK00214', 'SULLIVAN, DAN', 'I', [2020, 2026]]]],
     // Two members of one last name, and none under the name that people use.
     ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, ADAM', 'I', [2026]], ['H1TX00002', 'SYNTHETIC, BEN', 'I', [2026]]]],
+    // Two members whom only a middle name tells apart.
+    ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2026]]]],
     // Somebody else with every word of the name does not sit there.
     ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, GEORGE J', 'I', [2024, 2026]], ['H1TX00002', 'JONES, SAM SYNTHETIC', 'C', [2026]]]],
     // "HON." is no middle name.
     ['Sam Synthetic', 'TX', 'S1TX00002', [['H1TX00001', 'SYNTHETIC, SAM J.', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM HON.', 'O', [2026]]]],
     // Once a senator, and in the House since the last election.
     ['Sam Synthetic', 'TX', 'H1TX00001', [['S1TX00002', 'SYNTHETIC, SAM', 'I', [2022]], ['H1TX00001', 'SYNTHETIC, SAM', 'I', [2024, 2026]]]],
+    // The full name finds only a challenger, and the last name whoever sits there.
+    ['Daniel Synthetic', 'TX', 'H1TX00001', [['H1TX00002', 'SYNTHETIC, DANIEL J', 'C', [2026]], ['H1TX00001', 'SYNTHETIC, DAN', 'I', [2024, 2026]]]],
     // Nobody's "Jr." is a "Sr.", also when the seat is on file without either.
     ['Chris Synthetic Jr.', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, CHRIS', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, CHRIS SR', 'C', [2026]]]],
   ].flatMap((each) => [[...each, '2026-12-28'], [...each, '2027-01-04']]))('takes the race that %s of %s has: %s', async (name, state, id, candidates, day) => {
@@ -379,6 +383,9 @@ describe('FEC campaign finance service', () => {
       return [candidate.id, cycle]
     }
     expect(await shown(inBoth(), { 'S6IA00314 2026': 9 }, 2027)).toEqual(['S6IA00314', 2026])
+    // The rule for members holds for whoever has left in this cycle, and for nobody who left before it.
+    const both = inBoth([[2024, 2026], [2026]]).map((race) => ({ ...race, name: 'HINSON, ASHLEY' }))
+    expect([await shown(both, { 'S6IA00314 2026': 9, 'H0IA01174 2026': 1 }, 2027), await shown(both, { 'S6IA00314 2026': 9, 'H0IA01174 2026': 1 }, 2026)]).toEqual([['S6IA00314', 2026], ['H0IA01174', 2026]])
     // Who did not run again was elected two years earlier. On that day the other one, with a race since, was no member.
     const [seat] = inBoth([[2022, 2024], []]), other = { ...seat, candidate_id: 'H1IA00001', name: 'HINSON, ASHLEY', incumbent_challenge: 'C', election_years: [2028] }
     expect(await shown([other, seat], { 'H0IA01174 2024': 9, 'H1IA00001 2028': 9 }, 2027)).toEqual(['H0IA01174', 2024])
@@ -413,6 +420,43 @@ describe('FEC campaign finance service', () => {
     const [, seat] = inBoth([[], [2016, 2022, 2028]])
     expect(await shown([{ ...seat, incumbent_challenge: 'I' }], { 'S6IA00314 2022': 7, 'S6IA00314 2016': 3 })).toEqual(['S6IA00314', 2022, 7])
     expect(await shown([{ ...seat, incumbent_challenge: 'I' }], { 'S6IA00314 2016': 3 })).toEqual(['S6IA00314', 2028, null])
+  })
+
+  // His father sat in the Senate until 2024, under the same name. Nothing of his stands on this page, whatever the answers are.
+  it.each([['fails', null], [null, null], [7, 7]])('never shows a seat from before beside the one that somebody has now (its total: %s)', async (house, total) => {
+    const [seat, other] = inBoth([[2022, 2024, 2026], [2012, 2018, 2024]])
+    for (const day of ['2026-12-28', '2027-01-04']) for (const challenge of ['I', 'C']) {
+      vi.setSystemTime(new Date(`${day}T12:00:00Z`))
+      localStorage.clear()
+      answerWithTotals([{ ...other, name: 'MENENDEZ, ROBERT', incumbent_challenge: challenge }, { ...seat, name: 'MENENDEZ, ROBERT J.' }], { 'H0IA01174 2026': house, 'H0IA01174 2024': house, 'S6IA00314 2024': 9 })
+      const found = await getDonationsByPoliticianName('Robert Menendez', 'IA')
+      expect([found.candidate.id, found.totalRaised]).toEqual(['H0IA01174', total])
+    }
+  })
+
+  it('goes by the full name when the search for the last name fails, and asks again next time', async () => {
+    let isDown = true
+    const race = (candidate_id, name, incumbent_challenge) => ({ candidate_id, name, incumbent_challenge, office: 'H', state: 'OK', election_years: [2026] })
+    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url !== '/candidates/search/') return { data: { results: url.endsWith('/totals/') ? [{ receipts: 5 }] : [] } }
+      if (params.q === 'Tedford' && isDown) throw new Error('timeout')
+      return { data: { results: [race('H6OK01235', 'TEDFORD, MARK', 'O'), ...(params.q === 'Tedford' ? [race('H6OK00001', 'TEDFORD, MARK L', 'I')] : [])] } }
+    })
+    const read = async () => (await getDonationsByPoliticianName('Mark Tedford', 'OK'))?.candidate.id
+    expect(await read()).toBe('H6OK01235')
+    isDown = false
+    expect(await read()).toBe('H6OK00001')
+    // Without anybody under the full name there is nothing to show.
+    isDown = true
+    localStorage.clear()
+    axiosMock.get.mockImplementation(async (url, { params }) => { if (params.q === 'Tedford') throw new Error('timeout'); return { data: { results: [] } } })
+    expect(await read()).toBeUndefined()
+  })
+
+  it('keeps an answer for a day, and no longer', async () => {
+    const asked = answerWithTotals(inBoth().slice(0, 1), { 'H0IA01174 2026': 5 })
+    const read = async (time) => { vi.setSystemTime(new Date(time)); asked.length = 0; await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return asked.length }
+    expect([await read('2026-12-28T12:00:00Z'), await read('2026-12-29T11:59:00Z'), await read('2026-12-29T12:01:00Z')]).toEqual([1, 0, 1])
   })
 
   it('shows the race that it knows when the other one cannot be read, and asks again next time', async () => {

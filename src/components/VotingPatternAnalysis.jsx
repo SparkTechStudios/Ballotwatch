@@ -192,7 +192,8 @@ export default function VotingPatternAnalysis({ member }) {
         covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, until: dash.votes[0]?.voted_at || null, newestOnly: dash.complete === false },
       }
       setAnalysis(result)
-      cacheSet(bioguideId, result)
+      // Without the donors it is only half of it, and they can come the next time.
+      if (donorsRead) cacheSet(bioguideId, result)
     } catch (err) {
       console.error('[VPA] Analysis failed:', err)
       setError('Could not complete analysis. Try again in a moment.')
