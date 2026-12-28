@@ -10,8 +10,8 @@ import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS, SHOW_CHAMBER } from './features'
 // this menu with the routes in src/App.jsx and fails when a page cannot be
 // reached. Take an entry out only when the founder asks for it in his own words.
 
-// The five main pages. On a phone they are the tabs at the bottom, where `tab`
-// is the shorter word. `also` lists the pages that belong under an entry.
+// The five main pages. On a phone they are the tabs at the bottom and on a tablet
+// the rail at the left, where `tab` is the shorter word. `also` lists the pages that belong under an entry.
 export const PLATFORM_MAIN = [
   { to: '/my-representative', label: 'My reps', icon: 'reps', also: /^\/find-my-representative/i },
   { to: '/all', label: 'Members of Congress', tab: 'Members', icon: 'members', also: /^\/(politician|member|members)(\/|$)/i },
@@ -44,6 +44,24 @@ export const PLATFORM_GROUPS = [
       { to: '/developers', label: 'For developers', also: /^\/open\/?$/i },
     ],
   },
+]
+
+// What a signed-in reader finds under the profile picture (src/components/AccountSheet.jsx), below who they are. The platform has
+// no footer (founder, December 27, 2026: "I shouldn't see the nav anymore"), so what only the footer had stands here.
+export const PLATFORM_ABOUT = [
+  { to: '/contact', label: 'Contact' },
+  { to: '/about', label: 'About' },
+  { to: '/data-sources', label: 'Data sources' },
+  { to: '/methodology', label: 'Methodology' },
+  { to: '/methodology/ai-explanations', label: 'AI explanations' },
+  { to: '/methodology/corrections', label: 'Corrections' },
+  { to: '/open', label: 'Open data' },
+  { to: '/developers/docs', label: 'API docs' },
+  { href: '/developers#mcp', label: 'MCP' },
+  { href: '/llms.txt', label: 'llms.txt' },
+  { href: 'https://github.com/Shoberman2/politalapp', label: 'GitHub', external: true },
+  { to: '/privacy', label: 'Privacy' },
+  { to: '/terms', label: 'Terms' },
 ]
 
 /** Every link of the menu, in order. */

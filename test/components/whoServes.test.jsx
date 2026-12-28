@@ -19,7 +19,7 @@ vi.mock('../../src/services/memberTerms', () => ({ getServices: mocks.services }
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: mocks.byDistrict, findMembersForAddress: mocks.byAddress, getMemberContact: async () => ({}) }))
 vi.mock('../../src/services/congress', () => ({ getAllCurrentMembers: mocks.everybody }))
 vi.mock('../../src/services/userService', () => ({
-  getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
+  getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), saveSeat: (seat) => seat, holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
 }))
 vi.mock('@vercel/analytics', () => ({ track: mocks.track }))
 vi.mock('react-simple-maps', () => ({ ComposableMap: ({ children }) => <svg>{children}</svg>, ZoomableGroup: ({ children }) => <g>{children}</g>, Geographies: () => null, Geography: () => null }))
@@ -209,10 +209,11 @@ describe('a lookup that is open when the Congress changes', () => {
     mocks.house.mockResolvedValue(null)
     mocks.senators.mockResolvedValue([{ ...cantwell, name: 'Murray, Patty', bioguideId: 'M001111' }])
     show(<MyPolitician />)
-    await screen.findByText(/Patty Murray|Murray, Patty/)
+    // Not her line in the list of senators to write to, further down on the page.
+    await screen.findByRole('heading', { name: 'Patty Murray' })
     expect(mocks.track).toHaveBeenCalledTimes(1)
     turn()
-    expect(screen.queryByText(/Patty Murray|Murray, Patty/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Patty Murray' })).toBeNull()
     expect(screen.getByText(AGAIN)).toBeTruthy()
     await waitFor(() => expect(mocks.services).toHaveBeenCalledTimes(2))
     expect(mocks.track).toHaveBeenCalledTimes(1)

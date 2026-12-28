@@ -10,6 +10,7 @@ vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => auth }))
 
 import Measurement, { ACCOUNT_PAGES } from '../../src/components/Measurement'
 import { countedPath, pageKind } from '../../src/utils/pageKind'
+import { leavingState } from '../../src/utils/usePlatform'
 
 let go
 function Page() { go = useNavigate(); return null }
@@ -48,6 +49,22 @@ describe('page views', () => {
   it('counts where a redirect leads, not the page that redirects', async () => {
     open('/no-such-page'); await settle()
     expect(views()).toEqual([['/', '/']])
+  })
+
+  it('counts the landing page for whoever is signing out, once, and for nobody who is signed in', async () => {
+    auth.user = { id: 'a', last_sign_in_at: '2026-12-27T12:00:00Z' }
+    const { rerender } = open('/'); await settle()
+    expect(views()).toEqual([])
+    act(() => go('/', { state: leavingState(auth.user) })); await settle()
+    expect(views()).toEqual([['/', '/']])
+    // The session ends a little later. Somebody who has signed in again since and comes back here goes on to the platform.
+    auth.user = null
+    rerender(app()); await settle()
+    act(() => go('/privacy')); await settle()
+    auth.user = { id: 'a', last_sign_in_at: '2026-12-27T13:00:00Z' }
+    act(() => go(-1))
+    await waitFor(() => expect(window.location.pathname).toBe('/')); await settle()
+    expect(views()).toEqual([['/', '/'], ['/privacy', '/privacy']])
   })
 
   it('counts a page that needs an account once it can be shown', async () => {

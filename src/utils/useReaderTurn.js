@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { forgetZip } from '../services/lookupZip'
+import { dropLetter } from './letterInHand'
 import { isSigningIn } from './usePlatform'
 
 /**
@@ -28,6 +29,7 @@ export function useReaderTurn() {
     last.current = id
     if (!ended) return
     forgetZip()
+    dropLetter()
     if (isSigningIn(pathname)) return
     navigate({ pathname, search }, { replace: true })
     setTurn((count) => count + 1)

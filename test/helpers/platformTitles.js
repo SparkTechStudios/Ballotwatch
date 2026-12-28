@@ -22,7 +22,7 @@ export const TITLES = {
   '/developers': 'Build With Congressional Data',
 }
 
-// The words of the menu's entries, and the shorter ones of the tabs and the bar. A link nobody can read is no way in.
+// The words of the menu's entries, and the shorter ones of the tabs and the rail. A link nobody can read is no way in.
 export const LABELS = {
   '/my-representative': 'My reps', '/all': 'Members of Congress', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask your AI',
   '/map': 'District map', '/compare': 'Campaign funding', '/chamber': 'Senate chamber', '/shutdown-tracker': 'Shutdown tracker',
@@ -33,6 +33,7 @@ export const TABS = { '/my-representative': 'My reps', '/all': 'Members', '/bill
 
 // Pages that only another page links to: where one starts, and then what is pressed, where it leads and what stands there.
 export const BEHIND = [
+  ['/my-representative', [[/^Look up a ZIP code or another address$/, '/find-my-representative', 'Find Your Representatives']]],
   ['/developers', [[/^Get your API key$/, '/developers/keys', 'API Keys'], [/^View usage$/, '/developers/usage', 'API Usage']]],
   ['/developers', [[/^Read the docs$/, '/developers/docs', 'API Reference']]],
   ['/chamber', [[/^House$/, `/chamber/${getCurrentCongress()}/house`, 'The House Chamber']]],
@@ -60,7 +61,7 @@ export const RECORDS = {
   '/chamber/moment/:momentSlug': '/chamber/moment/some-day',
 }
 
-// Pages the menu leaves out, and where a signed-in reader finds each one instead.
+// Pages the menu leaves out. A visitor has them in the footer, a signed-in reader under the profile picture.
 const FOOTER_TITLES = {
   '/about': 'An Open, Nonpartisan Record Of Congress', '/contact': 'How To Reach Us', '/privacy': 'Privacy Notice', '/terms': 'Terms Of Use',
   '/data-sources': 'How We Get Our Data', '/methodology': 'How Each Number Is Made',
@@ -68,15 +69,22 @@ const FOOTER_TITLES = {
 }
 export const IN_THE_FOOTER = Object.keys(FOOTER_TITLES)
 
-// Every link of the footer for a signed-in reader, with its words.
+// Every link of the website's footer, with its words.
 export const FOOTER = {
-  '/my-representative': 'My representatives', '/all': 'Members of Congress', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask your AI',
+  '/my-representative': 'My representatives', '/members': 'Members of Congress', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask your AI',
   '/incoming-congress': 'The new Congress', '/map': 'District map', '/compare': 'Campaign funding', '/chamber': 'Senate chamber',
-  '/shutdown-tracker': 'Shutdown tracker', '/ai-congress': 'AI Congress',
+  '/shutdown-tracker': 'Shutdown tracker', '/ai-congress': 'AI Congress', '/auth': 'Sign in',
   '/how-it-works': 'How it works', '/glossary': 'Glossary', '/government': 'How the government works', '/blog': 'Blog', '/data-sources': 'Data sources',
   '/methodology': 'Methodology', '/methodology/ai-explanations': 'AI explanations', '/methodology/corrections': 'Corrections',
   '/developers': 'For developers', '/developers/docs': 'API docs', '/open': 'Open data', '/llms.txt': 'llms.txt', '/developers#mcp': 'MCP',
   '/about': 'About', '/contact': 'Contact', 'https://github.com/Shoberman2/politalapp': 'GitHub', '/privacy': 'Privacy', '/terms': 'Terms',
+}
+
+// What stands under the profile picture of a signed-in reader, below their own account: all that the footer has and the menu has not.
+export const ABOUT = {
+  '/contact': 'Contact', '/about': 'About', '/data-sources': 'Data sources', '/methodology': 'Methodology',
+  '/methodology/ai-explanations': 'AI explanations', '/methodology/corrections': 'Corrections', '/open': 'Open data', '/developers/docs': 'API docs',
+  '/developers#mcp': 'MCP', '/llms.txt': 'llms.txt', 'https://github.com/Shoberman2/politalapp': 'GitHub', '/privacy': 'Privacy', '/terms': 'Terms',
 }
 
 // Every page where the menu has to stand, and what stands there. In test/e2e/platform.spec.ts nothing answers for the database but

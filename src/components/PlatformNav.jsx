@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import AccountSheet from './AccountSheet'
 import { useAuth } from '../context/AuthContext'
 import { BRAND } from '../config/brand'
 import { DEFAULT_SIGNED_IN_PATH } from '../config/access'
 import { PLATFORM_GROUPS, PLATFORM_MAIN, isHere } from '../config/platform'
+import { initialsOf } from '../utils/initialsOf'
 import { useNavSheet } from '../utils/useNavSheet'
 import { useSignOut } from '../utils/useSignOut'
 import '../styles/Platform.css'
@@ -41,18 +42,23 @@ function Brand() {
 }
 
 /**
- * The menu of the platform, on every page a signed-in reader opens. The whole
- * list stands at the left of a wide window. On a smaller one it is a sheet
- * behind the menu button, and on a phone the five main pages are tabs at the
- * bottom as well. The entries are in src/config/platform.js.
+ * What stands around every page of a signed-in reader. No bar across the top
+ * and no footer: those are the website's (founder, December 27, 2026). The
+ * whole menu stands at the left of a wide window. On a tablet the five main
+ * pages are a rail there, on a phone they are tabs at the bottom, and the menu
+ * button opens the rest as a sheet. The profile picture is at the top right.
+ * The entries are in src/config/platform.js.
  */
 export default function PlatformNav() {
   const { user } = useAuth()
   const location = useLocation()
   const signOut = useSignOut()
   const [open, setOpen] = useState(false)
-  const [accountOpen, setAccountOpen] = useState(false)
+  const [isAccountOpen, setAccountOpen] = useState(false)
+  // The panel hangs under the picture: `under` is how far down the window that ends. On a page that is scrolled the picture is held in the window.
+  const [place, setPlace] = useState(null)
   const button = useRef(null)
+  const corner = useRef(null)
   const closeAccount = useCallback(() => setAccountOpen(false), [])
 
   // Any move closes them, also to another spot on the same page.
@@ -61,15 +67,34 @@ export default function PlatformNav() {
     setAccountOpen(false)
   }, [location])
 
+  // Measured once the menu has closed, which moves the page, and again when the window changes. (The corner, because the picture grows under the mouse.)
+  useLayoutEffect(() => {
+    if (!isAccountOpen) return undefined
+    const measure = () => {
+      const { offsetTop, offsetHeight } = corner.current
+      const [whole, bottom] = [offsetTop + offsetHeight, corner.current.getBoundingClientRect().bottom]
+      setPlace((was) => (was?.isHeld || bottom < whole ? { under: whole, isHeld: true } : { under: bottom, isHeld: false }))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      setPlace(null)
+    }
+  }, [isAccountOpen])
+
   useNavSheet(open, setOpen, { button, root: '.platform-nav', first: '.platform-menu a', wide: '(min-width: 1100px)' })
 
   return (
     <div className="bw platform-nav">
-      <header className="platform-bar">
+      <div className="platform-rail">
         <Brand />
-        <nav className="platform-bar-links" aria-label="Main pages">
-          {PLATFORM_MAIN.map((link) => <MenuLink key={link.to} link={link} short />)}
+        <nav className="platform-tabs" aria-label="Main pages">
+          {PLATFORM_MAIN.map((link) => <MenuLink key={link.to} link={link} icon short />)}
         </nav>
+      </div>
+
+      <div className={`platform-corner ${place?.isHeld ? 'is-held' : ''}`} ref={corner}>
         <button
           ref={button}
           type="button"
@@ -79,9 +104,16 @@ export default function PlatformNav() {
           aria-expanded={open}
           aria-controls="platform-menu"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={open ? 'M6 6l12 12M18 6L6 18' : 'M4 8h16M4 16h16'} /></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d={open ? 'M6 6l12 12M18 6L6 18' : 'M4 8h16M4 16h16'} /></svg>
+          <span>Menu</span>
         </button>
-      </header>
+        {/* A stored session may be over. Its place is kept, and the picture comes with the reader. */}
+        {user ? (
+          <button type="button" className="platform-avatar" aria-label="Your account" aria-haspopup="dialog" aria-expanded={isAccountOpen} onClick={() => { setOpen(false); setAccountOpen(true) }}>
+            <span aria-hidden="true">{initialsOf(user)}</span>
+          </button>
+        ) : <span className="platform-avatar is-waiting" aria-hidden="true" />}
+      </div>
 
       {/* Closed with the click, not only after the move: the new page has to be free to take the focus. */}
       <div className={`platform-side ${open ? 'is-open' : ''}`} id="platform-menu" onClick={(e) => { if (e.target.closest('a')) setOpen(false) }}>
@@ -99,22 +131,10 @@ export default function PlatformNav() {
             </div>
           ))}
         </nav>
-        {/* A stored session may be over. Its place is kept, and Account comes with the reader. */}
-        {user ? (
-          <button type="button" className="platform-account" aria-haspopup="dialog" onClick={() => { setOpen(false); setAccountOpen(true) }}>
-            Account
-            {user.email && <small>{user.email}</small>}
-          </button>
-        ) : <span className="platform-account" aria-hidden="true">&nbsp;<small>&nbsp;</small></span>}
+        <p className="platform-studio"><img className="studio-mark" src="/sparktech-studios.svg" width="26" height="26" alt="" /> SparkTech Studios</p>
       </div>
 
-      {!open && (
-        <nav className="platform-tabs" aria-label="Tabs">
-          {PLATFORM_MAIN.map((link) => <MenuLink key={link.to} link={link} icon short />)}
-        </nav>
-      )}
-
-      {accountOpen && user && <AccountSheet email={user.email} onClose={closeAccount} onSignOut={signOut} opener={button} />}
+      {isAccountOpen && place && user && <AccountSheet user={user} under={place.under} onClose={closeAccount} onSignOut={signOut} />}
     </div>
   )
 }
