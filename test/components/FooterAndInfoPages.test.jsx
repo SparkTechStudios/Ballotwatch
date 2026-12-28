@@ -59,15 +59,13 @@ describe('site-wide footer', () => {
     expect(exploreLinks.at(-1).getAttribute('href')).toBe('/auth')
   })
 
-  it('asks nobody to sign in who has, except on the landing page, which shows no signed-in state', () => {
+  it("is the website's: a signed-in reader has none (what it had for them is under the profile picture)", () => {
     auth.user = { id: 'u1' }
-    const signIn = (path) => {
+    for (const path of ['/about', '/', '/privacy']) {
       const { container, unmount } = renderAt(path)
-      const found = [...container.querySelectorAll('footer.footer a')].filter((a) => a.textContent === 'Sign in').length
+      expect([path, container.querySelector('footer.footer')]).toEqual([path, null])
       unmount()
-      return found
     }
-    expect([signIn('/about'), signIn('/')]).toEqual([0, 1])
   })
 
   // Extended by /ship test coverage audit (2026-11-17).

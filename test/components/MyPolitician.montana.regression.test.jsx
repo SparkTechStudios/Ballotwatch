@@ -20,6 +20,7 @@ const { district, user } = vi.hoisted(() => ({
     saveUserAddress: vi.fn(),
     getUserAddress: vi.fn(),
     clearUserAddress: vi.fn(),
+    saveSeat: (seat) => seat,
     getFavorites: vi.fn(() => []),
     isFavorite: vi.fn(() => false),
     toggleFavorite: vi.fn(),

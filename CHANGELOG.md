@@ -3,6 +3,28 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.0.0] - 2026-12-27
+
+### Changed
+
+- **Signed in, BallotWatch is a portal of its own.** The bar across the top and the website's footer are gone there. The menu stands at the left of a computer, on a tablet the five main pages are a rail with "Menu" under them, and on a phone they stay tabs at the bottom.
+- **A profile picture at the top right of every page** with the reader's initials. It opens a panel right under it, on a phone a sheet from the bottom: name and email, their representatives and address, light or dark, API keys and usage, and signing out. Below them is everything the footer had: contact, about, data sources, methodology, AI explanations, corrections, open data, API docs, MCP, llms.txt, GitHub, privacy and terms.
+- Whoever is signed in and opens the site's address is on My reps. That goes by the district that the last lookup found: the address stays in the browser, and nothing is counted as a lookup. Without one from this Congress (the first time after this release, and once after January 3) it looks the saved address up, as My reps does each time it is opened in another way. An invitation to the lookup study leads to the lookup that can accept it. The landing page is for people who are not signed in.
+- On a computer the menu fits whole on a window down to 600 pixels high. Every entry of the menus stays on one line from a phone 320 pixels wide on, also on its side, and nothing of the open menu runs under the profile picture or the close button. Those two stay in the window while it is open, also when a tablet is turned.
+- With larger letters (a browser's text zoom, a phone's text size) the words of the row at the top and of the tabs take a second line. Until now the row ran out of the window, on a phone with the menu button.
+- The studio's mark stands at the foot of the menu and in the panel.
+
+### Added
+
+- On My reps: "Look up a ZIP code or another address", and "Write To A Senator", the letter about one vote that until now stood on the landing page only.
+- My reps keeps the district that a lookup found, in the browser and for that account only, so the panel can name who represents the reader without another lookup. The names come from the list of members. Another address and "Clear" delete it, a lookup that finds no district takes its place, and it counts for one Congress. The privacy page says what is kept. Of two tabs that look the same address up, the later question counts.
+- "Change address" under the profile picture leads to the form. Nobody is looked up before it is sent, and the form opens again when something is wrong with the address.
+- A browser check on every pull request that nothing in the menus is cut off, on two lines or outside the window, also with the menu open and scrolled, and that nothing of a page lies under the picture, the rail or the tabs.
+
+### Removed
+
+- For a signed-in reader: the website's footer, the bar at the top of a tablet and of a phone, "Account" at the foot of the menu, and the landing page. Every page that they led to is in the menu, under the profile picture or on My reps.
+
 ## [0.16.6.2] - 2026-12-27
 
 ### Fixed

@@ -20,9 +20,14 @@ export const getUserData = (owner) => {
   }
 }
 
+// The browser tells only the other tabs that something was stored ("storage").
+// This is for what is open in the same one.
+export const USER_DATA_SAVED = 'bw-user-data-saved'
+
 // Save user data
 const saveUserData = (data, owner) => {
   try { localStorage.setItem(keyOf(owner), JSON.stringify(data)) } catch { /* storage unavailable */ }
+  window.dispatchEvent(new Event(USER_DATA_SAVED))
 }
 
 // Until this moment the browser kept one `userData` for everybody who used it,
@@ -42,10 +47,13 @@ export const giveOldDataAnOwner = () => {
   } catch { /* storage blocked or full: it waits where it is, and nothing reads it there */ }
 }
 
+export const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other)
+
 // Save user address. The newest one wins, so nothing older may still be waiting.
 export const saveUserAddress = (address, owner) => {
   dropHeldAddress()
   const data = getUserData(owner)
+  if (!isSame(data.address, address)) delete data.seat
   data.address = address
   saveUserData(data, owner)
   return address
@@ -86,7 +94,46 @@ export const clearUserAddress = (owner) => {
   dropHeldAddress()
   const data = getUserData(owner)
   delete data.address
+  delete data.seat
   saveUserData(data, owner)
+}
+
+/**
+ * The seat that the saved address lies in: its state and district, from a
+ * lookup. With it nobody has to ask the Census again to say who holds it
+ * (AccountSheet.jsx, MyPolitician.jsx). Never their names: those are in the
+ * list of members, and can be others tomorrow. The seat belongs to that address
+ * and to one Congress.
+ *
+ * `address` is the one that was looked up: when another tab has saved a
+ * different one meanwhile, or somebody has pressed "Clear", nothing is kept.
+ * `asked` is when that lookup began. Two tabs can look the same address up, and
+ * the answer to the newer question stays, whichever comes last. That goes for
+ * "nobody could tell the district" (null) too: it takes the older answer away,
+ * and keeps an even older one from coming back.
+ *
+ * Returns the seat to go by: this one, or a newer one that is kept already.
+ */
+export const saveSeat = ({ congress, state, district, asked }, address, owner) => {
+  const seat = { congress, state, district, asked }
+  const data = getUserData(owner)
+  if (!data.address || !isSame(data.address, address)) return seat
+  if (data.seat?.congress === congress && data.seat.asked > asked) return data.seat
+  data.seat = seat
+  saveUserData(data, owner)
+  return seat
+}
+
+/** What the last lookup of the saved address in this Congress said, also when that is no district. Null without one. */
+export const getLastLookup = (congress, owner) => {
+  const { address, seat } = getUserData(owner)
+  return address && seat?.congress === congress ? seat : null
+}
+
+/** The seat of the saved address in this Congress, or null. */
+export const getSeat = (congress, owner) => {
+  const seat = getLastLookup(congress, owner)
+  return seat && seat.district !== null ? seat : null
 }
 
 // Add politician to favorites
