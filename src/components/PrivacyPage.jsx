@@ -11,7 +11,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-export const PRIVACY_UPDATED = 'December 27, 2026'
+export const PRIVACY_UPDATED = 'December 28, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -182,10 +182,19 @@ export function PrivacyText({ H = 'h2' }) {
               any other. Each carries how you looked (ZIP code, street address or saved address) and what was found
               (House member, delegate or Senate).
             </li>
+            <li>
+              <code>rep_lookup</code>: this browser’s first finished lookup of a week. It carries whether there was one
+              in an earlier week and how many weeks ago the first one was, never which page you were on.
+            </li>
             <li><code>lookup_no_match</code> and <code>lookup_error</code>: how you looked.</li>
             <li>
+              <code>signup_opened</code>: somebody opened the form that creates an account. It carries whether that was
+              to save what a lookup found.
+            </li>
+            <li>
               <code>signed_up</code> and <code>signed_in</code>: an account was created, or somebody signed in. Each
-              carries whether it was with email or Google.
+              carries whether it was with email or Google. <code>signed_up</code> also carries whether it was to save
+              what a lookup found.
             </li>
             <li><code>draft_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
             <li><code>contact_page_opened</code>: the vote, bill or member page it is about, and the member’s Bioguide ID.</li>
@@ -244,7 +253,7 @@ export function PrivacyText({ H = 'h2' }) {
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
               about, and when you marked it. Never the message text. Up to 200 entries.
             </li>
-            <li><code>bw-lookup-week</code>: a number for the week of your last lookup, so we can count how many people come back. Nothing about who or where.</li>
+            <li><code>bw-lookup-week</code> and <code>bw-first-lookup-week</code>: a number for the week of your last and of your first lookup, so we can count how many people come back, and after how many weeks. Nothing about who or where.</li>
             <li><code>bw-counted-account</code>: when an account you made here with Google was created, so that it is counted once.</li>
             <li><code>bw-agreed-terms</code>: the date of the terms you agreed to here, so that “Continue with Google” does not show them every time.</li>
             <li><code>bw-theme</code>: your light or dark theme choice, set under Account when you are signed in.</li>

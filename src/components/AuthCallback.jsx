@@ -74,7 +74,7 @@ function AuthCallback() {
         const { data: { session }, error: sessionError } = await supabase.auth.getSession()
         if (sessionError) throw sessionError
         if (!session) throw new Error('Sign-in did not finish. Please try again.')
-        if (signedIn && !isResetPath(next)) countSignIn(signedIn)
+        if (signedIn && !isResetPath(next)) countSignIn(signedIn, next)
         if (cancelled) return
         // Only a reset link that signed the reader in here opens the password form.
         if (code && isResetPath(next)) markRecovery()

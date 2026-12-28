@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 
 // The sign-in page: email/password sign in and sign up, the ?next= round trip,
@@ -30,6 +30,7 @@ function renderAt(path) {
           <Route path="/auth" element={<Auth />} />
           <Route path="*" element={<Where />} />
         </Routes>
+        <Link to="/auth">Footer</Link>
       </MemoryRouter>
     </HelmetProvider>,
   )
@@ -101,7 +102,7 @@ describe('Auth: an address waiting for this sign-up', () => {
     answer({ data: { session: {}, user: { identities: [{}], created_at: now, last_sign_in_at: now } }, error: null })
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine'))
     expect(getUserAddress()).toEqual(address)
-    expect(track.mock.calls).toEqual([['signed_up', { method: 'email' }]])
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'lookup' }], ['signed_up', { method: 'email', from: 'lookup' }]])
   })
 
   it('is not taken by an account that signed in from another tab', () => {
@@ -110,7 +111,7 @@ describe('Auth: an address waiting for this sign-up', () => {
     rerender(tree(page))
     expect(screen.getByTestId('where').textContent).toBe('/my-representative?kept=mine')
     expect(getUserAddress()).toBeNull()
-    expect(track).not.toHaveBeenCalled() // counted in the tab that signed in
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'lookup' }]]) // the sign-in is counted in its own tab
   })
 
   it('is not taken from the "check your email" page by an account in another tab', async () => {
@@ -230,7 +231,7 @@ describe('Auth: email and password', () => {
     fill('new@b.co', 'secret2')
     submit()
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bills'))
-    expect(track.mock.calls).toEqual([['signed_up', { method: 'email' }], ['signed_in', { method: 'email' }]])
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'other' }], ['signed_up', { method: 'email', from: 'other' }], ['signed_in', { method: 'email' }]])
   })
 
   it('sign-up with a session goes straight to ?next=', async () => {
@@ -250,6 +251,38 @@ describe('Auth: email and password', () => {
     await screen.findByRole('alert')
     fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+// Value: protects=how many people stop at the sign-up: who got to the form, without who made an account;
+//   fails_when=a reader who only signs in, or has an account, counts, or one opening counts twice;
+//   why_new=only finished sign-ups were counted; seam=page + the analytics call
+describe('Auth: counting who opens the sign-up', () => {
+  const afterLookup = '/auth?mode=signup&next=%2Fmy-representative%3Fkept%3Dmine'
+  beforeEach(() => track.mockReset())
+
+  it('counts the form once, also when its reader makes a mistake or goes on to sign in', async () => {
+    auth.signUp.mockResolvedValue({ data: null, error: { message: 'User already registered' } })
+    renderAt(afterLookup)
+    fill()
+    signUp()
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('link', { name: 'Footer' }))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Welcome Back')
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'lookup' }]])
+  })
+
+  it('counts nobody who came to sign in, until they ask for an account', () => {
+    renderAt('/auth?next=%2Fbills')
+    expect(track).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
+    expect(track.mock.calls).toEqual([['signup_opened', { from: 'other' }]])
+  })
+
+  it.each([['whose session is still loading', { loading: true }], ['who is signed in', { user: { id: 'a' } }]])('does not count a reader %s', (_, state) => {
+    Object.assign(auth, state)
+    renderAt(afterLookup)
+    expect(track).not.toHaveBeenCalled()
   })
 })
 
