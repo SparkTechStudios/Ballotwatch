@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import DonationComparison from '../../src/components/DonationComparison'
 
-vi.mock('../../src/services/typedMember', () => ({ typedMember: async (typed) => ({ McConnell: { name: 'Mitch McConnell', state: 'KY' }, Johnson: { isSeveral: true }, 'Mike Johnson': { isUnread: true } })[typed] ?? { isSeveral: false } }))
+vi.mock('../../src/services/typedMember', () => ({ typedMember: async (typed) => ({ McConnell: { name: 'Mitch McConnell', state: 'KY' }, Johnson: { isSeveral: true }, 'Mike Johnson': { isUnread: true }, 'Jamie Jordan': { isSeveral: true, member: 'Jim Jordan' } })[typed] ?? { isSeveral: false } }))
 vi.mock('../../src/services/donations', () => ({
   getDonationsByPoliticianName: vi.fn(),
   formatCurrency: (amount) => `$${Math.round(amount).toLocaleString()}`,
@@ -39,7 +39,7 @@ it('says "No data" for a side that could not be read, and whose each amount is',
   // Whoever named no employer has no row, whatever their own name sounds like.
   expect([...container.querySelectorAll('.comparison-row')].map((row) => [...row.querySelectorAll('.comparison-col-label, .comparison-amount')].map((each) => each.textContent)))
     .toEqual([['Technology', 'PELOSI, NANCY: $5K, 71%', 'Somebody Else: No data']])
-  expect(screen.getByText(/2 donors for the first member, no data for the second\. Each share is of what those donors gave together\./)).toBeInTheDocument()
+  expect(screen.getByText(/2 donors for the first member, no data for the second\. Each share is of what those donors gave together\. The industry is our own estimate, from the employer and the occupation that a person reported and from the name of a committee\./)).toBeInTheDocument()
   // Two people can have one name, and a missing total still has its election.
   expect([...container.querySelectorAll('.comparison-header-row .comparison-col')[0].children].map((each) => each.textContent)).toEqual(['PELOSI, NANCY', 'House, California, District 11', 'Total not available', 'for the 2026 election cycle'])
 })
@@ -57,7 +57,9 @@ it('asks for a fuller name instead of showing somebody', async () => {
   compare('Johnson', 'McConnell')
   expect(await screen.findByText('“Johnson” can be more than one person. Type a first and a last name.')).toBeInTheDocument()
   compare('McConnell', 'Mike Johnson')
-  expect(await screen.findByText('We could not read the list of members just now. Try again in a moment.')).toBeInTheDocument()
+  expect(await screen.findByText('We could not look up who that is just now. Try again in a moment.')).toBeInTheDocument()
+  compare('Jamie Jordan', 'McConnell')
+  expect(await screen.findByText('“Jamie Jordan” can be more than one person. Type “Jim Jordan” for the member of Congress. For somebody else, add the middle name.')).toBeInTheDocument()
   expect(getDonationsByPoliticianName).not.toHaveBeenCalled()
 })
 

@@ -124,6 +124,13 @@ const racesOfOne = (candidates) => {
   return sitting.length && sitting.length < candidates.length ? racesOfOne(sitting) : []
 }
 
+/** Whether somebody else than the member who sits for this state has run under just these words. Fails when the FEC does not answer. */
+export const hasNamesake = async (typed, state) => {
+  const words = nameWords(normalizeNameForSearch(typed))
+  const { data } = await fecApi.get('/candidates/search/', { params: { q: words.join(' '), per_page: 100 } })
+  return data.results.some((candidate) => !(isIncumbent(candidate) && candidate.state === state) && words.every((word) => nameWords(candidate.name).includes(word)))
+}
+
 // Get candidate ID from FEC by name — tries multiple name formats for reliable matching
 export const searchCandidateByName = async (name, state = '') => {
   try {

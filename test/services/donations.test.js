@@ -25,7 +25,7 @@ import {
   getCurrentFecCycle,
   getDonationsByPoliticianName,
   getMoneyVotesCorrelation,
-  contributionsAmong, donorSample, isSamePerson,
+  contributionsAmong, donorSample, hasNamesake, isSamePerson,
 } from '../../src/services/donations.js'
 
 describe('FEC campaign finance service', () => {
@@ -257,6 +257,24 @@ describe('FEC campaign finance service', () => {
     ['John Fitzgerald Kennedy', 'KENNEDY, JOHN F', true], ['David Michael Lee', 'LEE, MICHAEL', false], ['Michael Lee', 'LEE, DAVID MICHAEL', false], ['Lee, Michael', 'LEE, MICHAEL J', true], ['Chris Van Hollen', 'VAN HOLLEN, CHRISTOPHER J', true], ['Chris Van Hollen', 'HOLLEN, CHRIS', false],
     ['Robert F Kennedy Sr.', 'KENNEDY, ROBERT F JR', false], ['Kennedy, Robert F., Sr.', 'KENNEDY, ROBERT F JR', false], ['Robert F Kennedy Jr.', 'KENNEDY, ROBERT F JR', true], ['Robert F Kennedy', 'KENNEDY, ROBERT F JR', true], ['Robert F Kennedy III', 'KENNEDY, ROBERT F', true],
   ])('of anybody else every word has to fit: %s and %s: %s', (called, name, same) => expect(isSamePerson(called, name)).toBe(same))
+
+  it('knows whether somebody else has run under just these words', async () => {
+    const asked = []
+    const answer = (...results) => axiosMock.get.mockImplementation(async (url, { params }) => { asked.push([url, params]); return { data: { results } } })
+    const jamie = { name: 'JORDAN, JAMIE KAYE MS.', state: 'TX', incumbent_challenge: 'C' }, jim = { name: 'JORDAN, JAMES D.', state: 'OH', incumbent_challenge: 'I' }
+    answer(jim, jamie, { name: 'JORDAN, BARBARA', state: 'TX', incumbent_challenge: 'C' })
+    expect(await hasNamesake('Jamie Jordan', 'OH')).toBe(true)
+    expect(asked).toEqual([['/candidates/search/', { q: 'jamie jordan', per_page: 100 }]])
+    answer(jim, { name: 'JORDAN, BARBARA', state: 'TX', incumbent_challenge: 'C' })
+    expect(await hasNamesake('Jamie Jordan', 'OH')).toBe(false)
+    // The member under this very name is nobody else.
+    answer({ name: 'SCOTT, BOBBY', state: 'VA', incumbent_challenge: 'I' })
+    expect(await hasNamesake('Bobby Scott', 'VA')).toBe(false)
+    answer({ name: 'SCOTT, BOBBY', state: 'VA', incumbent_challenge: 'C' })
+    expect(await hasNamesake('Bobby Scott', 'VA')).toBe(true)
+    axiosMock.get.mockRejectedValue(new Error('down'))
+    await expect(hasNamesake('Jamie Jordan', 'OH')).rejects.toThrow('down')
+  })
 
   // The page shows one person's money, so two people of one name are nobody.
   it('takes nobody when it can be two people', async () => {

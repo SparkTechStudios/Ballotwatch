@@ -492,7 +492,7 @@ function PoliticianDetail() {
               <div className="pol-industry-list">
                 <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>
                 <p className="pol-rail-note">
-                  The {donations.donors.length} donors with the most under one name, {formatCompact(namedTotal)} together: a part of the total. {donorSample(donations)} They are sorted by the employer they reported, and a committee by its name. Each share is of that {formatCompact(namedTotal)}.
+                  The {donations.donors.length} donors with the most under one name, {formatCompact(namedTotal)} together: a part of the total. {donorSample(donations)} The industry is our own estimate, from the employer and the occupation that a person reported and from the name of a committee. Each share is of that {formatCompact(namedTotal)}.
                 </p>
                 {industryData.map((sector, i) => {
                   const max = industryData[0]?.totalAmount || 1

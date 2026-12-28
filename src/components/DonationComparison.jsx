@@ -38,8 +38,9 @@ const isUnread = (data) => !data || Boolean(data.dataUnavailable)
 const counted = (data) => isUnread(data) ? 'no data' : data.donors?.length ? `${data.donors.length} donor${data.donors.length === 1 ? '' : 's'}` : 'no named donors'
 
 // Why nobody can be looked up under a typed name, or nothing.
-const problemWith = (typed, member) => member.isSeveral ? `“${typed}” can be more than one person. Type a first and a last name.`
-  : member.isUnread ? 'We could not read the list of members just now. Try again in a moment.' : ''
+const problemWith = (typed, member) => member.member ? `“${typed}” can be more than one person. Type “${member.member}” for the member of Congress. For somebody else, add the middle name.`
+  : member.isSeveral ? `“${typed}” can be more than one person. Type a first and a last name.`
+  : member.isUnread ? 'We could not look up who that is just now. Try again in a moment.' : ''
 
 function DonationComparison() {
   const navigate = useNavigate()
@@ -179,7 +180,7 @@ function DonationComparison() {
             <div className="comparison-about">
               <h2>The Largest Named Donors, By Industry</h2>
               <p>
-                Not the whole total, only the donors with the most under one name in each campaign’s largest contributions, up to 100 from people and organizations and up to 100 from other political committees: {counted(dataA)} for the first member, {counted(dataB)} for the second. Each share is of what those donors gave together. They are sorted by the employer they reported, a committee by its name. Who is retired, self-employed or named no employer has no row here.
+                Not the whole total, only the donors with the most under one name in each campaign’s largest contributions, up to 100 from people and organizations and up to 100 from other political committees: {counted(dataA)} for the first member, {counted(dataB)} for the second. Each share is of what those donors gave together. The industry is our own estimate, from the employer and the occupation that a person reported and from the name of a committee. Who is retired, self-employed or named no employer has no row here.
               </p>
             </div>
           )}
