@@ -321,6 +321,9 @@ final class MembersDirectoryTests: XCTestCase {
         XCTAssertEqual(try name("Simon, Lateefah"), "Lateefah Simon")
         XCTAssertEqual(try name("Bishop, Sanford D., Jr."), "Sanford D. Bishop Jr.")
         XCTAssertEqual(try name("Madonna"), "Madonna")
+        // Congress.gov writes it both ways, and once between the first and the last name (December 2026).
+        XCTAssertEqual(try name("Weber, Randy K. Sr."), "Randy K. Weber Sr.")
+        XCTAssertEqual(try name("King, Angus S., Jr."), "Angus S. King Jr.")
     }
 }
 
@@ -703,6 +706,23 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(model.effectiveParty, .democrat)
         XCTAssertEqual(model.loyalty, 0)
         XCTAssertEqual([model.notable?.typical.count, model.notable?.atypical.count], [0, 6])
+    }
+
+    /// Nobody agrees with themselves "100%". The stored figure of an independent without a caucus did (Kevin Kiley, December 2026).
+    func testAnIndependentWithoutACaucusIsComparedWithNobody() async {
+        var from = sources([term("HERN", district: "1", state: "OK", party: "I")])
+        from.votes = { _, _ in (0..<50).map { self.vote("Yea", "r\($0)", "2026-12-10") } }
+        from.splits = { ids in ids.map { .init(rollCallID: $0, demYea: 5, demNay: 200, repYea: 200, repNay: 5, indYea: 1, indNay: 0) } }
+        let fromVotes = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
+        await fromVotes.load()
+        XCTAssertEqual(fromVotes.effectiveParty, .independent)
+        XCTAssertNil(fromVotes.loyalty)
+        XCTAssertEqual([fromVotes.notable?.typical.count ?? 0, fromVotes.notable?.atypical.count ?? 0], [0, 0])
+        from.stats = { _ in MemberStats(politicianID: "HERN", congress: 119, totalVotes: 50, yeaCount: 50, nayCount: 0, presentCount: 0, notVotingCount: 0, partyLoyaltyPct: 100) }
+        let fromTotals = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
+        await fromTotals.load()
+        XCTAssertNil(fromTotals.loyalty)
+        XCTAssertEqual(fromTotals.attendance, 100)
     }
 
     /// District lines belong to one Congress.

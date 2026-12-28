@@ -17,6 +17,58 @@ final class FECServiceTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.contains("cycle=2026"))
     }
 
+    private func finance(_ name: String, _ state: String, _ candidates: [[String: Any]], people: [[String: Any]] = [], committees: [[String: Any]] = []) async throws -> (FECService.CampaignFinance, [String?]) {
+        let asked = Asked()
+        let found = try await Stub.serving({ request in
+            guard let url = request.url, url.path.contains("/fec/"), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+            let query = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
+            var results: [[String: Any]] = []
+            if url.path.hasSuffix("candidates/search") { results = candidates; asked.note(query["state"]) }
+            else if url.path.hasSuffix("totals") { results = [["receipts": 5.0]] }
+            else if url.path.hasSuffix("committees") { results = [["committee_id": "C1", "name": "For Congress", "designation": "P"]] }
+            else if query["line_number"] == "F3-11AI", query["is_individual"] == "true" { results = people }
+            else if query["line_number"] == "F3-11C" { results = committees }
+            else { results = [["contributor_name": "A LINE THAT IS NO GIFT", "contribution_receipt_amount": 99_999]] }
+            return .init(body: String(decoding: try! JSONSerialization.data(withJSONObject: ["results": results]), as: UTF8.self))
+        }, { try await FECService.campaignFinance(name: name, state: state, chamber: .house) })
+        return (found, asked.states)
+    }
+    private final class Asked: @unchecked Sendable {
+        private let lock = NSLock(); private var all: [String?] = []
+        func note(_ state: String?) { lock.withLock { all.append(state) } }
+        var states: [String?] { lock.withLock { all } }
+    }
+    private func candidate(_ id: String, _ name: String, _ state: String, _ challenge: String, _ years: [Int] = [2026]) -> [String: Any] {
+        ["candidate_id": id, "name": name, "state": state, "office": "H", "incumbent_challenge": challenge, "election_years": years]
+    }
+
+    /// Transfers, refunds and lines that only explain another one stood among the donors, and one receipt could count twice.
+    func testTheDonorsAreOnlyWhoGave() async throws {
+        let one: [String: Any] = ["contributor_name": "DOE, JANE", "contribution_receipt_amount": 3_500, "entity_type": "IND", "sub_id": "1"]
+        let (finance, states) = try await finance("Nancy Pelosi", "CA", [candidate("H1", "PELOSI, NANCY", "CA", "I")],
+            people: [one, one, ["contributor_name": "ACTBLUE", "contribution_receipt_amount": 9_000, "memo_code": "X", "sub_id": "2"],
+                     ["contributor_name": "REFUNDED", "contribution_receipt_amount": -50, "sub_id": "3"]],
+            committees: [["contributor_name": "A PAC", "contribution_receipt_amount": 5_000, "entity_type": "PAC", "sub_id": "4"]])
+        XCTAssertEqual(finance.largestReceipts.map(\.name), ["A PAC", "DOE, JANE"])
+        XCTAssertEqual(finance.largestReceipts.map(\.amount), [5_000, 3_500])
+        XCTAssertEqual(states, ["CA"])
+    }
+
+    /// The FEC finds everybody with that last name.
+    func testNobodyElseWithTheSameLastName() async throws {
+        let andrew = candidate("H-ANDREW", "JOHNSON, ANDREW", "LA", "C"), speaker = candidate("H-MIKE", "JOHNSON, JAMES MICHAEL", "LA", "I", [2024])
+        let (mike, _) = try await finance("Mike Johnson", "LA", [andrew, speaker])
+        XCTAssertEqual(mike.candidateID, "H-MIKE")
+        // Nobody calls Mike Kelly by the name on file, so it is the one who sits for that state.
+        let kelly = candidate("H-KELLY", "KELLY, GEORGE J JR", "PA", "I"), other = candidate("H-OTHER", "KELLY, ROBERT", "PA", "C")
+        let (found, _) = try await finance("Mike Kelly", "PA", [other, kelly])
+        XCTAssertEqual(found.candidateID, "H-KELLY")
+        do {
+            _ = try await finance("Mike Johnson", "LA", [andrew])
+            XCTFail("somebody else's money")
+        } catch { XCTAssertEqual((error as? FECService.ServiceError)?.errorDescription, FECService.ServiceError.candidateNotFound.errorDescription) }
+    }
+
     func testCoverageDateDoesNotShiftToPriorDay() {
         let date = DateParsing.date(from: "2026-06-30")
         XCTAssertEqual(DateParsing.medium(date), "Jun 30, 2026")

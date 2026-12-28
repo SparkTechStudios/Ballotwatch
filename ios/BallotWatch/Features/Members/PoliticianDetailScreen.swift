@@ -385,6 +385,7 @@ final class PoliticianDetailModel: ObservableObject {
         return percent(known.filter { $0 != .notVoting }.count, of: known.count)
     }
     var loyalty: Int? {
+        guard effectiveParty != .independent else { return nil }
         // The totals are of one Congress and the votes below can go back into the
         // one before, so the votes only answer while there are no totals.
         if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }

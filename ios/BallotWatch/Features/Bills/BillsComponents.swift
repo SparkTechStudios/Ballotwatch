@@ -70,9 +70,7 @@ extension BillPage {
     static func readableName(_ raw: String) -> String {
         let name = raw.replacingOccurrences(of: #"^(Rep|Sen|Del|Rescom)\.\s*|\s*\[[^\]]+\]\s*$"#,
                                             with: "", options: .regularExpression).trimmed
-        let parts = name.components(separatedBy: ",").map(\.trimmed)
-        guard parts.count >= 2, !parts[1].isEmpty else { return name }
-        return ([parts[1], parts[0]] + parts.dropFirst(2)).joined(separator: " ")
+        return MemberNames.reading(name)
     }
 
     static func personName(_ person: BillsCongressGov.Person) -> String {

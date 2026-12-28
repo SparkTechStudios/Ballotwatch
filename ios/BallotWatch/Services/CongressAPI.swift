@@ -54,11 +54,7 @@ enum CongressAPI {
 
         /// The API returns "Simon, Lateefah" and "Bishop, Sanford D., Jr." in
         /// list responses, "Lateefah Simon" in detail. Normalize to natural order.
-        var displayName: String {
-            let parts = name.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count > 1 else { return name }
-            return ([parts[1], parts[0]] + parts.dropFirst(2)).joined(separator: " ")
-        }
+        var displayName: String { MemberNames.reading(name) }
 
         var chamber: Chamber? {
             guard let raw = terms?.item?.last?.chamber else {

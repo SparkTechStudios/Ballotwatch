@@ -5,7 +5,9 @@ import Foundation
 /// Candidate totals come from `/candidate/{id}/totals/`. Committee metadata
 /// does not contain receipts, which was the source of the web app's former $0
 /// totals. The receipt list is intentionally limited to the largest itemized
-/// receipts for the selected candidate's principal campaign committee.
+/// contributions to the selected candidate's principal campaign committee: the
+/// lines 11(a)(i) and 11(c) of its report. On the others are transfers from the
+/// campaign's own committees, loans, refunds and interest, which nobody gave.
 enum FECService {
     /// The BallotWatch proxy (`api/proxy/fec.js`) adds the OpenFEC key
     /// server-side; paths and parameters must be on its allow-list.
@@ -88,9 +90,7 @@ enum FECService {
         date: Date = Date()
     ) async throws -> CampaignFinance {
         let activeCycle = currentCycle(for: date)
-        let candidates = try await searchCandidates(name: name)
-            .filter { $0.state.caseInsensitiveCompare(state) == .orderedSame }
-            .filter { $0.office == (chamber == .house ? "H" : "S") }
+        let candidates = try await searchCandidates(name: name, state: state, chamber: chamber)
 
         guard let candidate = candidates.max(by: {
             candidateScore($0, activeCycle: activeCycle) < candidateScore($1, activeCycle: activeCycle)
@@ -128,13 +128,13 @@ enum FECService {
             ]
             async let peopleTask: APIResponse<Receipt> = request(
                 path: "schedules/schedule_a",
-                query: common.merging(["is_individual": "true"], uniquingKeysWith: { _, new in new })
+                query: common.merging(["is_individual": "true", "line_number": "F3-11AI"], uniquingKeysWith: { _, new in new })
             )
             async let committeesTask: APIResponse<Receipt> = request(
                 path: "schedules/schedule_a",
-                query: common.merging(["contributor_type": "committee"], uniquingKeysWith: { _, new in new })
+                query: common.merging(["line_number": "F3-11C"], uniquingKeysWith: { _, new in new })
             )
-            receipts = try await peopleTask.results + committeesTask.results
+            receipts = contributions(among: try await peopleTask.results + committeesTask.results)
         } else {
             receipts = []
         }
@@ -155,22 +155,43 @@ enum FECService {
         )
     }
 
-    private static func searchCandidates(name: String) async throws -> [Candidate] {
+    /// Each receipt once, and none of the entries that only explain another one ("memo").
+    private static func contributions(among receipts: [Receipt]) -> [Receipt] {
+        var seen = Set<String>()
+        return receipts.filter { receipt in
+            guard receipt.memoCode == nil, receipt.isMemo != true, (receipt.amount ?? 0) > 0 else { return false }
+            return receipt.subID.map { seen.insert($0).inserted } ?? true
+        }
+    }
+
+    /// The candidacies of this member. The FEC finds everybody with that last name, so the first name has to fit too. It can also
+    /// know a member by a name that nobody uses ("KELLY, GEORGE J" is Mike Kelly): then it is the one who sits for that state.
+    private static func searchCandidates(name: String, state: String, chamber: Chamber) async throws -> [Candidate] {
         let normalized = normalize(name)
         let parts = normalized.split(separator: " ").map(String.init)
         let first = parts.first ?? ""
         let last = parts.last ?? normalized
         let variants = [normalized, "\(last), \(first)", "\(last) \(first)", last]
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        var sitting: [String: Candidate] = [:]
 
         for variant in variants {
             let response: APIResponse<Candidate> = try await request(
                 path: "candidates/search",
-                query: ["q": variant, "per_page": "20"]
+                query: ["q": variant, "state": state, "per_page": "100"]
             )
-            if !response.results.isEmpty { return response.results }
+            let here = response.results.filter {
+                $0.state.caseInsensitiveCompare(state) == .orderedSame && $0.office == (chamber == .house ? "H" : "S")
+            }
+            let same = here.filter { MemberNames.isSame(name, asFiled: $0.name) }
+            let seated = same.filter { $0.challenge == "I" }
+            if !same.isEmpty { return seated.isEmpty ? same : seated }
+            guard let last = MemberNames.last(name) else { return [] }
+            for candidate in here where candidate.challenge == "I" && MemberNames.words(candidate.name.components(separatedBy: ",")[0]).contains(last) {
+                sitting[candidate.name] = candidate
+            }
         }
-        return []
+        return sitting.count == 1 ? Array(sitting.values) : []
     }
 
     private static func normalize(_ name: String) -> String {
@@ -292,6 +313,8 @@ enum FECService {
         let office: String
         let cycles: [Int]?
         let electionYears: [Int]?
+        /// "I" for whoever sits in the seat.
+        let challenge: String?
 
         var availableCycles: [Int] { Array(Set((cycles ?? []) + (electionYears ?? []))) }
 
@@ -299,6 +322,7 @@ enum FECService {
             case name, state, office, cycles
             case candidateID = "candidate_id"
             case electionYears = "election_years"
+            case challenge = "incumbent_challenge"
         }
     }
 
@@ -337,8 +361,14 @@ enum FECService {
         let state: String?
         let amount: Double?
         let entityType: String?
+        let subID: String?
+        let memoCode: String?
+        let isMemo: Bool?
 
         enum CodingKeys: String, CodingKey {
+            case subID = "sub_id"
+            case memoCode = "memo_code"
+            case isMemo = "memoed_subtotal"
             case contributorName = "contributor_name"
             case employer = "contributor_employer"
             case state = "contributor_state"

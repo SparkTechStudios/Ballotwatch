@@ -45,6 +45,26 @@ enum MemberNames {
     /// The last name, or the last part of a double one.
     static func last(_ name: String) -> String? { words(name).last { !suffixes.contains($0) } }
 
+    /// A name as people read it. Congress.gov writes "Bean, Aaron", "King, Angus S., Jr.", "Weber, Randy K. Sr." and, on the
+    /// member's own page, "Randy K. Weber, Sr.".
+    static func reading(_ name: String) -> String {
+        let parts = name.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+        let rest = parts.dropFirst().joined(separator: " ").split(whereSeparator: \.isWhitespace).map(String.init)
+        let isSuffix = { (word: String) in words(word).first.map(suffixes.contains) == true }
+        return (rest.filter { !isSuffix($0) } + [parts[0]] + rest.filter(isSuffix)).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Whether the FEC's "JOHNSON, JAMES MICHAEL" is the member somebody calls "Mike Johnson". "JOHNSON, ANDREW" is not.
+    static func isSame(_ called: String, asFiled filed: String) -> Bool {
+        let parts = filed.components(separatedBy: ",")
+        let mine = words(called).filter { !suffixes.contains($0) }, given = words(parts.dropFirst().joined(separator: " "))
+        guard let last = mine.last, words(parts[0]).contains(last) else { return false }
+        let before = mine.dropLast(), names = before.filter { $0.count > 1 }, joined = given.joined()
+        // One initial says nothing: "K" is Kevin and Karen.
+        if names.isEmpty { return before.count > 1 && joined.hasPrefix(before.joined()) }
+        return names.contains { word in given.contains { $0 == word || forms[word]?.contains($0) == true } || (word.count == 2 && joined.hasPrefix(word)) }
+    }
+
     /// Whether each of these words is in the name, or another form of the first name ("chuck" for Charles).
     static func fits(_ name: String, _ typed: [String]) -> Bool {
         let parts = words(name), plain = parts.joined(separator: " ")
