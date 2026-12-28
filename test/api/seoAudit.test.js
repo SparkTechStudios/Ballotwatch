@@ -125,6 +125,17 @@ describe('/this-week and /developers prerender', () => {
     expect(res.body).not.toMatch(/No recorded vote yet|Not voted on yet/)
   })
 
+  it('is cached briefly while Congress.gov does not answer for a bill', async () => {
+    const [week] = schedule.weeks
+    const data = { ...schedule, weeks: [{ ...week, items: [{ ...week.items[0], bill_id: '119-hr-1234', recorded_vote: null, official_steps: null }] }] }
+    mocks.loadFloorSchedule.mockResolvedValue({ allFailed: false, data })
+    mocks.getHomeVotes.mockResolvedValue(votes)
+    const res = makeRes()
+    await handler(req({ kind: 'this-week' }), res)
+    expect(res.getHeader('cache-control')).toBe('public, s-maxage=60, stale-while-revalidate=600')
+    expect(res.body).toContain('We couldn’t check Congress.gov right now')
+  })
+
   it('answers Accept: text/markdown for /this-week and /developers', async () => {
     mocks.loadFloorSchedule.mockResolvedValue({ allFailed: false, data: schedule })
     mocks.getHomeVotes.mockResolvedValue(votes)

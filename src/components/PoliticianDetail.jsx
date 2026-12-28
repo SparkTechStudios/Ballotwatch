@@ -6,7 +6,7 @@ import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberIm
 import { parsePhotoAttribution } from '../utils/photoAttribution'
 import { toStateAbbr, toStateName } from '../utils/states'
 import { BILL_CONGRESS_MIN } from '../utils/congressUtil'
-import { donorSample, getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation } from '../services/donations'
+import { donorSample, getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation, yearLeft } from '../services/donations'
 import { getIndustryBreakdown, formatCurrency as formatCompact } from '../data/industryMap'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { InfoTip } from './Tooltip'
@@ -89,7 +89,7 @@ function PoliticianDetail() {
       setCareerTerms(termRows)
       setError(null)
       setLoading(false)
-      fetchDonations(memberData, id)
+      fetchDonations(memberData, question)
     } catch (err) {
       console.error('[PoliticianDetail] Error loading member:', err)
       if (wanted.current !== id || isShown() || asked.current !== question) return
@@ -104,8 +104,11 @@ function PoliticianDetail() {
     return []
   }
 
-  const fetchDonations = async (memberData, id) => {
-    const isGone = () => shown.current.id !== id
+  const donationsAnswer = useRef(null)
+  const fetchDonations = async (memberData, question) => {
+    // Another member is on the page by now, or this one was read again, and only the last answer counts.
+    const { id } = shown.current
+    const isGone = () => shown.current.question !== question
     try {
       setDonationsLoading(true)
       // Nothing of the member before stays beside this one.
@@ -115,7 +118,8 @@ function PoliticianDetail() {
       const displayName = memberData.directOrderName || memberData.invertedOrderName || `${memberData.firstName} ${memberData.lastName}`
       const rawState = memberData.state || getTermsArray(memberData.terms)[0]?.state
       const state = toStateAbbr(rawState)
-      const donationsData = await getDonationsByPoliticianName(displayName, state)
+      donationsAnswer.current = getDonationsByPoliticianName(displayName, state, { left: yearLeft(memberData) })
+      const donationsData = await donationsAnswer.current
       if (isGone()) return
       setDonations(donationsData)
 
@@ -214,6 +218,8 @@ function PoliticianDetail() {
     district: Number(currentTerm?.congress) === service.seated ? currentTerm.district : null,
   }, service)
   const seat = { chamber, state: stateAbbr, district, service }
+  // A member of the House who runs for the Senate raises the money there.
+  const raceElsewhere = chamber && donations?.candidate?.office && donations.candidate.office.toLowerCase() !== chamber && donations.candidate.office
   const namedTotal = industryData.reduce((sum, sector) => sum + sector.totalAmount, 0)
   // The chamber and its Congress come from the same place.
   const seatCongress = service.status === 'unknown' ? currentTerm?.congress ?? service.seat?.congress : service.seat.congress
@@ -413,7 +419,7 @@ function PoliticianDetail() {
 
       {/* VOTING PATTERN ANALYSIS: near the top, before the long vote history. */}
       <section className="pol-editorial pol-analysis-top">
-        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} />
+        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} donations={donations} donationsAnswer={donationsAnswer} />
       </section>
 
       {/* TENURE TIMELINE */}
@@ -445,7 +451,7 @@ function PoliticianDetail() {
       <section className="pol-editorial">
         <h2 className="pol-section-title">Where The Money Comes From</h2>
         <p className="pol-section-label">
-          <Term id="campaignFinance">Campaign finance</Term> · {donations?.cycle ? `${donations.cycle} election cycle` : 'most recent election cycle'}
+          <Term id="campaignFinance">Campaign finance</Term>{raceElsewhere && ` · Race for the ${raceElsewhere}`} · {donations?.cycle ? `${donations.cycle} election cycle` : 'most recent election cycle'}
         </p>
         {donationsLoading ? (
           <div className="pol-section-loading">
@@ -488,6 +494,7 @@ function PoliticianDetail() {
                 )}
               </div>
             </div>
+            {donations.dataUnavailable && <p className="pol-no-data">Who gave could not be read just now. Load the page again in a moment.</p>}
             {namedTotal > 0 && (
               <div className="pol-industry-list">
                 <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>

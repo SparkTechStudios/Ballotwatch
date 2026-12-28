@@ -182,6 +182,10 @@ describe('proxyUpstream key handling', () => {
     const ok = await proxyUpstream({ service: 'congress', method: 'GET', url: '/api/proxy/congress/member', env, fetchImpl: okFetch() })
     expect(ok.status).toBe(200)
     expect(ok.headers['Cache-Control']).toBe(PROXY_CACHE_CONTROL)
+    // The whole site has one allowance an hour at the FEC, so its answers count for longer, and its failures do not.
+    const fec = async (status) => (await proxyUpstream({ service: 'fec', method: 'GET', url: '/api/proxy/fec/candidates/search?q=x', env: { FEC_API_KEY: 'k' },
+      fetchImpl: async () => new Response('{}', { status, headers: { 'content-type': 'application/json' } }) })).headers['Cache-Control']
+    expect([await fec(200), await fec(429), await fec(404)]).toEqual(['public, s-maxage=21600, stale-while-revalidate=86400', PROXY_ERROR_CACHE_CONTROL, 'no-store'])
     expect(PROXY_CACHE_CONTROL).toBe('public, s-maxage=300, stale-while-revalidate=3600')
   })
 

@@ -3,6 +3,46 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.4] - 2026-12-28
+
+### Fixed
+
+- **At least 33 members had the wrong campaign under "Where The Money Comes From", or none.** Eight senators who came from the House had their last race for the House: Jim Banks, Lisa Blunt Rochester, John Curtis, Ruben Gallego, Andy Kim, Adam Schiff, Elissa Slotkin and Peter Welch. Of the 18 members of the House who ran for the Senate this year, 15 had their race for the House. In the election commission's lists ten of those have raised less, and five show the same sum under both races. Raja Krishnamoorthi's page said $3.9 million, and his campaign for the Senate raised $31.6 million. When a member has two races under one name in the same cycle, the page now shows the one that has raised more. Mike Kelly had the race of somebody else of that name from 2018. Rick Allen, Nick LaLota, Stephen Lynch, Andrew Ogles and Deborah Ross had their own from years ago. Donald Davis, Ashley Hinson, Roger Wicker and John Boozman had none, because the election commission writes their names in another way.
+- **On January 1 the money of 33 members would have gone.** The election commission's next cycle begins that day, and its first reports come in April. It has 32 senators whose seat is up in 2028 on file for that already, and Alexandria Ocasio-Cortez and Pablo José Hernández. Only John Boozman had nothing to lose. The page shows the newest campaign that has a report. So Ryan Zinke, Bonnie Watson Coleman and Julie Johnson, who have none for 2026, have their campaign of 2024 again. The comparison names the district of that election.
+- Whoever loses their seat on January 3 keeps the campaign that their page showed the day before. For people who left longer ago the rule is the old one.
+- The voting analysis goes by the donors of the campaign that the page shows. It asked for them a second time by itself. When the donors could not be read, the analysis is not kept in the browser for a day any more.
+- When a member's page reads everything again at the start of a Congress, only the newest answer about the money counts, whichever comes last.
+- The page says when the race is not for the seat that the member holds: "Race for the Senate".
+- The site keeps an answer of the election commission for six hours (it was five minutes). All readers together have one allowance an hour there, and on a busy day it would have run out.
+- When only the list of donors does not come, the totals stay, and the page says that the donors could not be read. For the largest campaigns the election commission can need more than 15 seconds for that list, and the page said "Unavailable" for everything.
+
+## [0.17.1.3] - 2026-12-28
+
+### Fixed
+
+- `npm run traffic` shows people and probable programs on two lines. A Linux desktop that came from a search engine is probably a program: 18 of the 27 visitors of December 25 to 27. The weeks and the list of where people came from follow the same rule. `--json` has the new fields `probablyPrograms` and `peopleFromWithoutPrograms`, and the older ones keep their meaning. The site collects what it did before.
+
+## [0.17.1.2] - 2026-12-28
+
+### Fixed
+
+- The weekly page ends the House's list with "Show all", which opens every bill of this week and the next with its result and its link. It stopped at 20: of the 78 bills of September 14, 58 had no line. The served page and its Markdown always carry the whole list, and link each week's official schedule.
+
+### Removed
+
+- "58 more on the official schedule", and the same link for a whole week, which sent readers away for the rest of the list. Every bill's line still links to docs.house.gov.
+
+## [0.17.1.1] - 2026-12-28
+
+### Fixed
+
+- The weekly page says how far every bill on the House's list got, also when it passed without a counted vote: "Passed by voice vote, December 21", "With the President since December 22", vetoed, or became law. 13 of the 16 bills of December 21 said "No recorded vote yet" and "Tell your rep before the vote" after the House had passed them. Both are said only while no official step shows that the House has decided, and when Congress.gov does not answer, the bill's line says that.
+- Every bill's line links to Congress.gov, also when its vote was counted.
+
+### Added
+
+- `official_steps` on each bill of `GET /api/v1/floor/schedule`, read from Congress.gov and kept for an hour.
+
 ## [0.17.1.0] - 2026-12-27
 
 ### Changed

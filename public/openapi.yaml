@@ -335,8 +335,9 @@ paths:
         "Bills This Week" XML on docs.house.gov. The schedule names a week, not
         a day, and a listing is not a guarantee of a vote. Items later removed
         from the schedule are omitted. Each bill carries the House's recorded
-        vote on it since that week began. The Senate does not publish a weekly
-        floor schedule in this format, so only the House is covered.
+        vote on it and its official steps since that week began. The Senate does
+        not publish a weekly floor schedule in this format, so only the House is
+        covered.
       parameters:
         - name: week
           in: query
@@ -892,6 +893,26 @@ components:
                   source_url:
                     type: string
                     example: https://clerk.house.gov/Votes/2026382
+              official_steps:
+                type: [array, "null"]
+                description: >
+                  What Congress.gov proves about the bill since the week began,
+                  also without a recorded vote: how the House decided, then the
+                  President's part. Empty when they show no decision, null when
+                  they could not all be read. Left out like recorded_vote,
+                  and for weeks that began more than 28 days ago.
+                items:
+                  type: object
+                  properties:
+                    step:
+                      type: string
+                      enum: [passed, failed, with_president, vetoed, law]
+                    how:
+                      type: [string, "null"]
+                      enum: [by voice vote, without objection, null]
+                    date:
+                      type: string
+                      format: date
     RollCall:
       type: object
       properties:
