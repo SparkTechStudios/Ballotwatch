@@ -20,7 +20,8 @@ import { ordinalCongress } from '../../shared/memberRecord.js'
 
 function DeskLineagePanel({ desk, politician, congress, onClose, isMobile = false }) {
   const [lineage, setLineage] = useState([])
-  const [loading, setLoading] = useState(false)
+  // True from the first picture on: until the history is read, "none" is not known.
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const panelRef = useRef(null)

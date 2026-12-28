@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { cleanup, render, screen, within } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,6 +14,7 @@ vi.mock('../../src/components/SEO', () => ({ default: () => null }))
 vi.mock('../../src/services/congress', () => ({ getCongressRoster: async () => [] }))
 
 import ChamberPage from '../../src/components/ChamberPage'
+import DeskLineagePanel from '../../src/components/DeskLineagePanel'
 
 const term = (bioguide_id, term_start, term_end = null, source = 'congress_gov+congress_legislators') =>
   ({ bioguide_id, congress: 119, chamber: 'senate', state: 'OH', district: null, party: 'R', term_start, term_end, source })
@@ -68,6 +70,18 @@ const openDesk = async (id) => {
 }
 
 describe('a Senate desk', () => {
+  it('says nothing about its past before that has been read', () => {
+    // The first picture of the drawer, drawn before anything is asked for.
+    const first = renderToStaticMarkup(<DeskLineagePanel desk={{ desk_id: 1, serving: true }} politician={null} congress={119} />)
+    expect(first).toContain('Loading history')
+    expect(first).not.toContain('No prior occupants')
+  })
+
+  it('says so when nobody sat there before', async () => {
+    tables.senate_desk_lineage = []
+    expect(await openDesk(1)).toHaveTextContent('No prior occupants recorded.')
+  })
+
   it('shows the senator who sits there now', async () => {
     const drawer = await openDesk(1)
     expect(drawer).toHaveTextContent('Current senatorSusan Collins')
