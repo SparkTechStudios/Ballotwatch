@@ -359,7 +359,10 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
       const score = (entry) => {
         const years = entry.election_years || []
         const latest = Math.max(0, ...years.filter(year => year <= activeCycle))
-        return (entry.state === state ? 10_000 : 0)
+        // The FEC can also have a race for president under the same name, with
+        // nothing in it. A race for Congress comes first.
+        return (entry.office === 'P' ? -20_000 : 0)
+          + (entry.state === state ? 10_000 : 0)
           + (years.includes(activeCycle) ? 5_000 : 0)
           + latest
       }

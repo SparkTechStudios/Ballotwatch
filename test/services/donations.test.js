@@ -23,6 +23,7 @@ vi.mock('axios', () => ({
 import {
   getCandidateDonors,
   getCurrentFecCycle,
+  getDonationsByPoliticianName,
 } from '../../src/services/donations.js'
 
 describe('FEC campaign finance service', () => {
@@ -132,5 +133,25 @@ describe('FEC campaign finance service', () => {
       totalSpent: null,
       dataUnavailable: true,
     })
+  })
+
+  // Bernie Sanders: 4 entries, and the newest is an empty race for president.
+  it('takes the race for Congress when the same name also has one for president', async () => {
+    const entries = [
+      { candidate_id: 'P40019242', name: 'SANDERS, BERNARD', office: 'P', state: 'US', election_years: [2024] },
+      { candidate_id: 'H8VT01016', name: 'SANDERS, BERNARD', office: 'H', state: 'VT', election_years: [2002, 2004] },
+      { candidate_id: 'S4VT00033', name: 'SANDERS, BERNARD', office: 'S', state: 'VT', election_years: [2018, 2024] },
+    ]
+    const answer = (found) => axiosMock.get.mockImplementation(async (url) => ({
+      data: { results: url === '/candidates/search/' ? found : [] },
+    }))
+
+    answer(entries)
+    expect((await getDonationsByPoliticianName('Bernard Sanders')).candidate.id).toBe('S4VT00033')
+
+    // Whoever only ran for president is still found.
+    answer([entries[0]])
+    localStorage.clear()
+    expect((await getDonationsByPoliticianName('Bernard Sanders')).candidate.id).toBe('P40019242')
   })
 })
