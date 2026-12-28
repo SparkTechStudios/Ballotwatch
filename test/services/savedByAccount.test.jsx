@@ -40,7 +40,8 @@ afterEach(() => { cleanup(); localStorage.clear(); window.history.replaceState(n
 
 describe('the site, with two accounts at one computer', () => {
   const site = (path) => <HelmetProvider><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></HelmetProvider>
-  const filled = () => [...document.querySelectorAll('main input')].map((input) => input.value).join('')
+  // What stands in the fields. "I agree" and "I disagree" of the letter are choices, not something typed.
+  const filled = () => [...document.querySelectorAll('main input:not([type="radio"])')].map((input) => input.value).join('')
 
   it('shows each account its own address, people and favorites on My reps', async () => {
     saveUserAddress(HOME, ANNA.id)

@@ -209,10 +209,11 @@ describe('a lookup that is open when the Congress changes', () => {
     mocks.house.mockResolvedValue(null)
     mocks.senators.mockResolvedValue([{ ...cantwell, name: 'Murray, Patty', bioguideId: 'M001111' }])
     show(<MyPolitician />)
-    await screen.findByText(/Patty Murray|Murray, Patty/)
+    // Not her line in the list of senators to write to, further down on the page.
+    await screen.findByRole('heading', { name: 'Patty Murray' })
     expect(mocks.track).toHaveBeenCalledTimes(1)
     turn()
-    expect(screen.queryByText(/Patty Murray|Murray, Patty/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Patty Murray' })).toBeNull()
     expect(screen.getByText(AGAIN)).toBeTruthy()
     await waitFor(() => expect(mocks.services).toHaveBeenCalledTimes(2))
     expect(mocks.track).toHaveBeenCalledTimes(1)

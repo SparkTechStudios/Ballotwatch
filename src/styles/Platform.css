@@ -187,7 +187,8 @@ button.platform-avatar:hover { transform: scale(1.05); }
 /* The narrowest phones: every word of the menu on one line. */
 @media (max-width: 375px) {
   .platform-side.is-open .platform-main a { font-size: 26px; gap: 12px; }
-  .platform-side.is-open .platform-menu { column-gap: 14px; }
+  /* As wide as their words: the page the reader is on is bolder, and "The new Congress" needs all of the room then. */
+  .platform-side.is-open .platform-menu { grid-template-columns: auto auto; justify-content: space-between; column-gap: 14px; }
   .platform-side.is-open .platform-group a { font-size: 17px; letter-spacing: -0.03em; }
 }
 /* A long phone on its side: the five beside the rest, and all of it beside the corner. */
