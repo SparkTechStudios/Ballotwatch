@@ -30,6 +30,7 @@ import {
 } from './_lib/renderInfo.js'
 import { loadFloorSchedule, resolveFloorWeeks } from './_lib/floorSchedule.js'
 import { withRecordedVotes } from './_lib/scheduledVotes.js'
+import { stepsMissing } from './_lib/officialSteps.js'
 import { getDataUpdatedAt } from './_lib/etlMeta.js'
 import { buildRollCallId, rollCallPath } from './_lib/rollCallResult.js'
 import { originFrom } from './_lib/request.js'
@@ -154,7 +155,8 @@ export function resolveTarget(query) {
 // to the briefly cached no-votes page instead of an uncached fallback.
 const HOME_READ_TIMEOUT_MS = 2500
 // These wait for the schedule first; together they stay under DATA_TIMEOUT_MS.
-const SCHEDULED_VOTES_TIMEOUT_MS = 1500
+// Congress.gov takes about two seconds; a bill without its answer says so.
+const SCHEDULED_VOTES_TIMEOUT_MS = 2400
 
 async function loadHome() {
   const [votes, updatedAt] = await Promise.all([
@@ -170,7 +172,7 @@ async function loadHome() {
 async function loadThisWeek() {
   const [schedule, votes, updatedAt] = await Promise.all([
     withTimeout(loadFloorSchedule(resolveFloorWeeks()), HOME_READ_TIMEOUT_MS, 'floor schedule')
-      .then((r) => (r.allFailed ? null : withTimeout(withRecordedVotes(r.data), SCHEDULED_VOTES_TIMEOUT_MS, 'scheduled votes')
+      .then((r) => (r.allFailed ? null : withTimeout(withRecordedVotes(r.data, SCHEDULED_VOTES_TIMEOUT_MS - 200), SCHEDULED_VOTES_TIMEOUT_MS, 'scheduled votes')
         .catch((err) => { console.error('[prerender] votes on scheduled bills unavailable:', err.message); return r.data })))
       .catch((err) => { console.error('[prerender] floor schedule unavailable:', err.message); return null }),
     withTimeout(getHomeVotes(), HOME_READ_TIMEOUT_MS, 'recent votes').catch((err) => { console.error('[prerender] recent votes unavailable:', err.message); return null }),
@@ -278,7 +280,7 @@ export default async function handler(req, res) {
 
     const cache = data.kind === 'home'
       ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
-      : data.kind === 'this-week' ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
+      : data.kind === 'this-week' ? (data.votes && !stepsMissing(data.schedule) ? HOME_CACHE : HOME_DEGRADED_CACHE)
         : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : withinCongress(PAGE_CACHE, new Date(), began)
 
     // The app-shell pages (/all, /bills, /my-representative, /auth) have no text view.

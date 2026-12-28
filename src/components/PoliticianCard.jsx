@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { isFavorite, toggleFavorite } from '../services/userService'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import RecordLink from './RecordLink'
+import { readingName } from '../../shared/memberNames.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { recordSeatTitle, seatOf, seatPlace } from '../../shared/memberRecord.js'
 import '../styles/PoliticianCard.css'
@@ -10,13 +12,14 @@ import { InfoDot } from './Term'
 
 function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) {
   const navigate = useNavigate()
+  const owner = useAuth().user?.id
   const [favorited, setFavorited] = useState(false)
 
   useEffect(() => {
     if (showFavorite && politician.bioguideId) {
-      setFavorited(isFavorite(politician.bioguideId))
+      setFavorited(isFavorite(politician.bioguideId, owner))
     }
-  }, [politician.bioguideId, showFavorite])
+  }, [politician.bioguideId, showFavorite, owner])
 
   const getPartyAbbr = (party) => {
     if (party === 'Democrat' || party === 'Democratic') return 'D'
@@ -25,7 +28,7 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
     return party?.charAt(0) || '?'
   }
 
-  const displayName = politician.name || `${politician.firstName || ''} ${politician.lastName || ''}`.trim()
+  const displayName = readingName(politician.name) || `${politician.firstName || ''} ${politician.lastName || ''}`.trim()
   const bioguideId = politician.bioguideId || politician.bioguide_id
   // High-res unitedstates portrait, with the congress.gov thumbnail as an
   // onError fallback (see handleMemberPhotoError).
@@ -47,7 +50,7 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
 
   const handleFavoriteClick = (e) => {
     e.stopPropagation()
-    const newStatus = toggleFavorite(politician)
+    const newStatus = toggleFavorite(politician, owner)
     setFavorited(newStatus)
     if (onFavoriteChange) {
       onFavoriteChange(newStatus)
@@ -79,7 +82,10 @@ function PoliticianCard({ politician, showFavorite = false, onFavoriteChange }) 
         </div>
 
         <div className="card-info">
-          <h3 className="card-name">{displayName}</h3>
+          {/* The whole card opens the profile for a mouse; the name is the link for everybody else. */}
+          <h3 className="card-name">
+            {bioguideId ? <Link to={memberPath(bioguideId, displayName)} onClick={(e) => e.stopPropagation()}>{displayName}</Link> : displayName}
+          </h3>
           <p className="card-role">{title}</p>
           <p className="card-location">{seatPlace({ chamber, state, district })}</p>
           <RecordLink bioguideId={bioguideId} name={displayName} className="card-record-link" />

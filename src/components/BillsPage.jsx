@@ -436,7 +436,7 @@ function BillsPage() {
       {/* ===== MASTHEAD ===== */}
       <header className="page-masthead">
         <div className="pm-inner">
-          <h1 className="pm-title">The Bills Desk</h1>
+          <h1 className="pm-title">Bills In Congress</h1>
           <p className="pm-deck">Every bill introduced in the U.S. House and Senate, searchable, sourced and explained in plain English. Updated daily from the official Congress.gov record.</p>
           <p className="pm-deck pm-primer">
             New to this? A bill is a proposed law<InfoDot id="bill" />. Its label says where it started:
@@ -569,7 +569,7 @@ function BillsPage() {
         </aside>
 
         {/* RESULTS */}
-        <main className="results">
+        <div className="results">
           <div className="results-bar">
             <div className="results-count">
               {/* The bills from before can be of another Congress than the one asked for. */}
@@ -620,7 +620,7 @@ function BillsPage() {
               <button className="btn-outline" onClick={resetAll}>Reset filters</button>
             </div>
           )}
-        </main>
+        </div>
       </div>
 
     </div>

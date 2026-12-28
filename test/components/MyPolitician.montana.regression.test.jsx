@@ -20,6 +20,7 @@ const { district, user } = vi.hoisted(() => ({
     saveUserAddress: vi.fn(),
     getUserAddress: vi.fn(),
     clearUserAddress: vi.fn(),
+    saveSeat: (seat) => seat,
     getFavorites: vi.fn(() => []),
     isFavorite: vi.fn(() => false),
     toggleFavorite: vi.fn(),
@@ -62,7 +63,7 @@ describe('MyPolitician — the saved address', () => {
     await waitFor(() => expect(container.querySelector('form button[type="submit"]').disabled).toBe(false))
     await waitFor(() => expect(track).toHaveBeenLastCalledWith('lookup_first', { by: 'saved', found: 'house' }))
     fireEvent.submit(container.querySelector('form'))
-    expect(user.saveUserAddress).toHaveBeenCalledWith({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' })
+    expect(user.saveUserAddress).toHaveBeenCalledWith({ street: '1 Main St', city: 'Burlington', state: 'VT', zip: '05401' }, undefined)
     await waitFor(() => expect(track).toHaveBeenLastCalledWith('lookup_again', { by: 'address', found: 'house' }))
   })
 })

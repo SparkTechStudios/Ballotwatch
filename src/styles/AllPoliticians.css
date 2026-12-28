@@ -2,30 +2,32 @@
    The two chambers as numbers, then every member as a portrait with a name
    under it. Scoped under `.members-register`. */
 .members-register { color: var(--ink-2); }
-.members-register .pm-inner, .members-register .ss-inner, .members-register .members-toolbar, .members-register .members-grid { max-width: calc(var(--maxw) + var(--gutter) * 2); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
-.members-register .pm-inner { padding-top: clamp(48px, 5.4vw, 84px); }
-.members-register .pm-title { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(46px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
-.members-register .pm-deck { max-width: 42em; margin: 22px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
+.members-register :is(.pm-inner, .composition, .ss-inner, .members-toolbar, .members-grid) { max-width: calc(var(--maxw) + var(--gutter) * 2); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
+.members-register .pm-inner { padding-top: var(--tool-top); }
+.members-register .pm-title { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; }
+.members-register .pm-deck { max-width: 46em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
+.members-register .pm-deck a { color: var(--accent); }
+.members-register .pm-deck a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---- the chambers: the counts in ink, the bar in party colours ---- */
-.members-register .composition { display: grid; grid-template-columns: 1fr 1fr; gap: 56px clamp(48px, 7vw, 104px); margin-top: clamp(52px, 6vw, 88px); }
+.members-register .composition { display: grid; grid-template-columns: 1fr 1fr; gap: 32px clamp(32px, 3vw, 56px); margin-top: 32px; }
 .members-register .comp-block { min-width: 0; }
 .members-register .comp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; }
-.members-register .ch-name { color: var(--ink); font-size: clamp(25px, 2.3vw, 34px); font-weight: 650; letter-spacing: -0.042em; }
+.members-register .ch-name { color: var(--ink); font-size: 21px; font-weight: 650; letter-spacing: -0.03em; }
 .members-register .ch-total { color: var(--ink-3); font-size: 16px; }
-.members-register .comp-legend { display: flex; flex-wrap: wrap; gap: 24px clamp(20px, 2.4vw, 36px); margin-top: 28px; font-size: 17px; }
-.members-register .comp-legend b { display: block; margin: 0 0 12px -.03em; color: var(--ink); font-size: clamp(48px, 5.2vw, 76px); font-weight: 680; line-height: .84; letter-spacing: -0.055em; }
+.members-register .comp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 16px; }
+.members-register .comp-legend b { margin-right: 2px; color: var(--ink); font-size: 18px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .members-register .comp-legend i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 50%; }
-.members-register .comp-bar { display: flex; gap: 4px; height: 14px; margin-top: 24px; }
+.members-register .comp-bar { display: flex; gap: 3px; height: 12px; margin-top: 12px; }
 .members-register .comp-seg { min-width: 5px; border-radius: 7px; }
 .members-register :is(.comp-seg.d, .lg-d) { background: var(--dem); }
 .members-register :is(.comp-seg.r, .lg-r) { background: var(--rep); }
 .members-register :is(.comp-seg.i, .lg-i) { background: var(--ind); }
 .members-register :is(.comp-seg.v, .lg-v) { background: var(--rule-strong); }
-.members-register .comp-note { margin: 14px 0 0; color: var(--ink-3); font-size: 16px; }
+.members-register .comp-note { margin: 10px 0 0; color: var(--ink-3); font-size: 16px; }
 
 /* ---- search: one row of pills (sticky under the nav) ---- */
-.members-register .search-shell { position: sticky; z-index: 50; top: var(--nav-h); margin-top: clamp(56px, 6vw, 88px); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.members-register .search-shell { position: sticky; z-index: 50; top: var(--nav-h); margin-top: 24px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 .members-register .ss-inner { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding-top: 12px; padding-bottom: 12px; }
 .members-register .search-field { display: flex; flex: 1 1 300px; align-items: center; gap: 14px; min-width: 0; height: 60px; padding: 0 26px; border-radius: 999px; background: var(--surface-dim); transition: box-shadow .15s ease; }
 .members-register .search-field:focus-within { box-shadow: 0 0 0 2px var(--accent); }
@@ -38,7 +40,7 @@
   font-weight: 500; letter-spacing: -0.01em; text-overflow: ellipsis; cursor: pointer;
 }
 
-.members-register .members-toolbar { padding-top: 28px; }
+.members-register .members-toolbar { padding-top: 12px; }
 .members-register .mt-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
 .members-register .mt-count { font-size: 17px; }
 .members-register .mt-count b { color: var(--ink); font-weight: 650; }
@@ -46,7 +48,7 @@
 .members-register .mt-chip.active { background: var(--bg); box-shadow: var(--shadow-sm); }
 
 /* ---- the members ---- */
-.members-register .members-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(44px, 4.6vw, 68px) clamp(20px, 2.4vw, 34px); padding-top: 40px; padding-bottom: 56px; }
+.members-register .members-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(44px, 4.6vw, 68px) clamp(20px, 2.4vw, 34px); padding-top: 28px; padding-bottom: 56px; }
 .members-register .member-card { position: relative; min-width: 0; }
 .members-register .mc-photo { position: relative; overflow: hidden; aspect-ratio: 28 / 34; border-radius: 28px; background: var(--surface-dim); }
 .members-register .mc-photo img { position: relative; z-index: 1; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; transition: transform .35s var(--ease); }
@@ -80,7 +82,11 @@
   .members-register .filter-pill { flex: 1 1 0; }
 }
 @media (max-width: 760px) {
-  .members-register .search-shell { position: static; }
+  /* The search and the faces first, the counts of the chambers under them. */
+  .members-register { display: flex; flex-direction: column; }
+  .members-register > * { width: 100%; }
+  .members-register .composition { order: 1; margin-top: 8px; margin-bottom: 24px; }
+  .members-register .search-shell { position: static; margin-top: 12px; }
   .members-register .search-field { flex-basis: 100%; padding: 0 22px; }
   .members-register .filter-pill { flex: 1 1 40%; min-width: 0; padding: 0 40px 0 20px; background-position: right 18px center; }
   .members-register .filter-pill:first-of-type { flex-basis: 100%; }
@@ -94,7 +100,5 @@
 }
 @media (max-width: 340px) { .members-register .members-grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* ---- loading / error states (render outside the .members-register root) ---- */
-.all-politicians-loading, .all-politicians-error { max-width: 700px; min-height: 50vh; margin: 0 auto; padding: 120px 20px; color: var(--ink-2); font-size: 18px; text-align: center; }
-.all-politicians-loading p { margin-top: 16px; }
-.all-politicians-loading .loading-spinner { margin: 0 auto; }
+/* ---- the error state (renders outside the .members-register root) ---- */
+.all-politicians-error { max-width: 700px; min-height: 50vh; margin: 0 auto; padding: 120px 20px; color: var(--ink-2); font-size: 18px; text-align: center; }

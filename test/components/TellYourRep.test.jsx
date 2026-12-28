@@ -130,7 +130,7 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     expectAnonymousEvents(mine)
     expect(lookups.getMemberContact).not.toHaveBeenCalled()
     expect(lookups.findMembersForAddress).not.toHaveBeenCalled()
-    expect(localStorage.getItem('userData')).toBeNull() // nothing stored, least of all the message
+    expect(localStorage.getItem('userData:visitor')).toBeNull() // nothing stored, least of all the message
     expectNoSubmissionAnywhere(container)
 
     // Reset restores the outline; closing returns focus to the button.
@@ -167,7 +167,7 @@ describe('TellYourRep', { timeout: 20000 }, () => {
   })
 
   it('resolves the person’s own members from the saved address and shows how each voted', async () => {
-    localStorage.setItem('userData', JSON.stringify({ address: ADDRESS }))
+    localStorage.setItem('userData:visitor', JSON.stringify({ address: ADDRESS }))
     lookups.findMembersForAddress.mockResolvedValue({ state: 'CA', district: '11', members: [padilla, pelosi, schiff] })
     const { container } = render(<TellYourRep context={voteContext} />)
 
@@ -222,7 +222,7 @@ describe('TellYourRep', { timeout: 20000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find my members' }))
     await screen.findByRole('radio', { name: /Nick Begich/ })
     expect(lookups.findMembersForAddress).toHaveBeenCalledWith({ zip: '99501', street: '', city: '', state: '' })
-    expect(JSON.parse(localStorage.getItem('userData')).address).toEqual({ street: '', city: '', state: 'AK', zip: '99501' })
+    expect(JSON.parse(localStorage.getItem('userData:visitor')).address).toEqual({ street: '', city: '', state: 'AK', zip: '99501' })
     // The letter is written right after the names appear.
     await waitFor(() => expect(textarea().value).toContain('I am a constituent in AK-AL.'))
     expect(analytics.track).toHaveBeenCalledWith('draft_opened', { ref: 'bill:119-hr-1', member: 'B001323' })

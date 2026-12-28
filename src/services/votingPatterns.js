@@ -22,8 +22,10 @@ import { CAUCUS_OVERRIDES } from '../data/caucusOverrides.js'
 import { getDistrictLean } from '../data/districtLean2024.js'
 import { getStateLean } from '../data/stateLean2024.js'
 import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
+import { hasOneSeat } from '../../shared/atLargeStates.js'
+import { wholePercent } from '../../shared/percent.js'
 
-export const VPA_SCHEMA_VERSION = '1.2'
+export const VPA_SCHEMA_VERSION = '1.8'
 
 // Classifier weights
 const W_PARTY = 0.60
@@ -32,6 +34,7 @@ const W_DISTRICT = 0.15
 
 const MIN_VOTES_FOR_ANALYSIS = 50
 const MIN_INDUSTRY_VOTES = 10
+const MIN_TOPIC_VOTES = 3
 const NOTABLE_TYPICAL_COUNT = 6
 const NOTABLE_ATYPICAL_COUNT = 6
 const TOP_DONOR_INDUSTRIES = 5
@@ -54,34 +57,41 @@ export function effectivePartyCode(bioguideId, partyCode) {
  * @param {object|null} stats - roll_call_stats row with dem_yea/dem_nay/etc.
  * @param {'D'|'R'|'I'} effParty
  * @returns {0|1|null} 1 = party majority Yea, 0 = majority Nay, null = unknown
+ *   or evenly split, and for an independent without a caucus, whose majority
+ *   would be themselves
  */
 export function partyMajorityDirection(stats, effParty) {
-  if (!stats || !effParty) return null
-  const yea = effParty === 'D' ? stats.dem_yea : effParty === 'R' ? stats.rep_yea : stats.ind_yea
-  const nay = effParty === 'D' ? stats.dem_nay : effParty === 'R' ? stats.rep_nay : stats.ind_nay
-  if ((yea ?? 0) + (nay ?? 0) === 0) return null
+  if (!stats || !effParty || effParty === 'I') return null
+  const yea = effParty === 'D' ? stats.dem_yea : stats.rep_yea
+  const nay = effParty === 'D' ? stats.dem_nay : stats.rep_nay
+  if ((yea ?? 0) === (nay ?? 0)) return null
   return yea > nay ? 1 : 0
 }
 
+/** The largest donor industries that go by a topic of bills. "Retired" and "Other" are none. */
+export const donorIndustries = (breakdown) => (breakdown || []).filter(({ industry }) => INDUSTRY_TO_POLICY[industry]).slice(0, TOP_DONOR_INDUSTRIES)
+
 /**
- * Donor-industry signal for a single vote.
- * Returns 1 if bill's policy area maps to a top-donor industry and the rep
- * historically votes Yea on that industry's bills, 0 if historically Nay,
- * null if no industry match or insufficient correlation data.
+ * The member's yes and no votes on each topic (policy area) of those industries. Two industries can go by the same topic
+ * (Technology, Telecom & Media): it is here once.
  */
-function donorSignal(bill, topDonorIndustries, correlations) {
-  if (!bill?.policy_area) return null
-  if (!topDonorIndustries?.length) return null
-  const top = topDonorIndustries.slice(0, TOP_DONOR_INDUSTRIES).map(i => i.industry)
-  for (const industry of top) {
-    const policies = INDUSTRY_TO_POLICY[industry]
-    if (!policies?.includes(bill.policy_area)) continue
-    const corr = correlations?.find(c => c.industry === industry)
-    if (!corr || corr.billsVotedOn < 3) return null
-    return corr.yeaPercent >= 50 ? 1 : 0
+function donorTopics(topDonorIndustries, correlations) {
+  const topics = new Map()
+  for (const { industry } of donorIndustries(topDonorIndustries)) {
+    for (const [area, votes] of Object.entries(correlations?.find(c => c.industry === industry)?.topics ?? {})) topics.set(area, votes)
   }
-  return null
+  return topics
 }
+
+/** How a member votes more often on a topic: 1 yes, 0 no. Null for fewer than three votes, or as many of one as of the other. */
+const usualWay = (topic) => (!topic || topic.yes + topic.no < MIN_TOPIC_VOTES || topic.yes === topic.no ? null : topic.yes > topic.no ? 1 : 0)
+
+/** Whether a part of a state elects this member. All of Alaska elects its one member of the House, as every state does its senators. */
+export const isOfDistrict = ({ state, district, chamber }) => !hasOneSeat(state) && Boolean(district || /^house/i.test(chamber || ''))
+
+// How the place that elects this member voted for president. Null for a House seat whose district is not known: the state
+// is not their district.
+const leanOf = (seat) => (isOfDistrict(seat) ? getDistrictLean(seat.state, seat.district) : getStateLean(seat.state))
 
 /**
  * District-lean signal for a single vote.
@@ -133,16 +143,20 @@ function positionToNumeric(position) {
  * @param {string} args.partyCode
  * @param {string|null} args.state
  * @param {string|null} args.district
+ * @param {string|null} args.chamber
  * @param {Array} args.votes - joined vote+bill+roll_call_stats rows
  * @param {Array} args.topDonorIndustries - from getIndustryBreakdown()
  * @param {Array} args.correlations - from getMoneyVotesCorrelation()
  * @returns {{score:number|null, totalVotes:number, matched:number, signalCoverage:object}}
+ *   `decided` says for how many votes the party decided what to expect, and for how many the donors'
+ *   industries. `neither`: for these there is nothing to go by. The party's 60 outweigh the other 40, and the district says nothing without the party.
  */
 export function computePatternMatchScore({
   bioguideId,
   partyCode,
   state,
   district,
+  chamber,
   votes,
   topDonorIndustries,
   correlations,
@@ -151,10 +165,12 @@ export function computePatternMatchScore({
     return { score: null, totalVotes: votes?.length ?? 0, matched: 0, signalCoverage: {} }
   }
   const effParty = effectivePartyCode(bioguideId, partyCode)
-  const lean = district ? getDistrictLean(state, district) : getStateLean(state)
+  const lean = leanOf({ state, district, chamber })
+  const topics = donorTopics(topDonorIndustries, correlations)
 
   let matched = 0
   let usable = 0
+  let neither = 0
   let partyHits = 0
   let donorHits = 0
   let districtHits = 0
@@ -167,14 +183,17 @@ export function computePatternMatchScore({
     const bill = v.bill ?? null
 
     const pDir = partyMajorityDirection(stats, effParty)
-    const dSig = donorSignal(bill, topDonorIndustries, correlations)
+    const dSig = usualWay(topics.get(bill?.policy_area))
     const ddSig = pDir !== null ? districtSignal(lean, effParty, pDir) : null
 
     const hasParty = pDir !== null
     const hasDonor = dSig !== null
     const hasDistrict = ddSig !== null
 
-    if (!hasParty && !hasDonor && !hasDistrict) continue
+    if (!hasParty && !hasDonor && !hasDistrict) {
+      neither++
+      continue
+    }
 
     if (hasParty) partyHits++
     if (hasDonor) donorHits++
@@ -190,27 +209,30 @@ export function computePatternMatchScore({
     usable++
   }
 
-  const score = usable === 0 ? null : Math.round((matched / usable) * 100)
+  const score = wholePercent(matched, usable)
   return {
     score,
     totalVotes: votes.length,
     matched,
     signalCoverage: { party: partyHits, donor: donorHits, district: districtHits, usable },
+    decided: { party: partyHits, donor: usable - partyHits, neither },
   }
 }
 
 /**
  * Party crossover: percent of substantive votes where the rep voted against
- * their effective party's majority.
+ * their effective party's majority. `leftOut` is how many yes and no votes have
+ * no such majority, because it was even or is not known.
  */
 export function computePartyCrossover({ bioguideId, partyCode, votes }) {
   const effParty = effectivePartyCode(bioguideId, partyCode)
   if (!votes?.length) {
-    return { crossoverRate: 0, crossoverCount: 0, substantiveCount: 0, topPolicyAreas: [] }
+    return { crossoverRate: 0, crossoverCount: 0, substantiveCount: 0, leftOut: 0, topPolicyAreas: [] }
   }
 
   let crossovers = 0
   let substantive = 0
+  let leftOut = 0
   const policyCrosses = {}
   const policyTotals = {}
 
@@ -218,7 +240,10 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
     const actual = positionToNumeric(v.position)
     if (actual === null) continue
     const pDir = partyMajorityDirection(v.roll_call_stats, effParty)
-    if (pDir === null) continue
+    if (pDir === null) {
+      leftOut++
+      continue
+    }
     substantive++
     const policy = v.bill?.policy_area
     if (policy) policyTotals[policy] = (policyTotals[policy] || 0) + 1
@@ -240,9 +265,10 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
     .slice(0, 3)
 
   return {
-    crossoverRate: substantive === 0 ? 0 : Math.round((crossovers / substantive) * 100),
+    crossoverRate: wholePercent(crossovers, substantive) ?? 0,
     crossoverCount: crossovers,
     substantiveCount: substantive,
+    leftOut,
     topPolicyAreas,
   }
 }
@@ -252,9 +278,9 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
  * predicted by their district's 2024 presidential lean.
  * Returns count and rate; UI renders "not available" if lean is missing.
  */
-export function computeDistrictMismatch({ bioguideId, partyCode, state, district, votes }) {
+export function computeDistrictMismatch({ bioguideId, partyCode, state, district, chamber, votes }) {
   const effParty = effectivePartyCode(bioguideId, partyCode)
-  const lean = district ? getDistrictLean(state, district) : getStateLean(state)
+  const lean = leanOf({ state, district, chamber })
   if (!lean || !votes?.length) {
     return { mismatchRate: null, mismatchCount: 0, substantiveCount: 0, available: false }
   }
@@ -274,7 +300,7 @@ export function computeDistrictMismatch({ bioguideId, partyCode, state, district
   }
 
   return {
-    mismatchRate: substantive === 0 ? 0 : Math.round((mismatches / substantive) * 100),
+    mismatchRate: wholePercent(mismatches, substantive) ?? 0,
     mismatchCount: mismatches,
     substantiveCount: substantive,
     available: true,
@@ -282,27 +308,23 @@ export function computeDistrictMismatch({ bioguideId, partyCode, state, district
 }
 
 /**
- * Money-aligned votes: reuses existing per-industry correlations.
- * Returns single aggregated percentage across all top-5 donor industries.
+ * Money-aligned votes: on the topics of the donors' industries, how many votes went the way the member votes more often on
+ * that topic. A topic without such a way (`usualWay`) is in neither number. `aboutThem` is every yes and no on these topics.
  */
 export function computeMoneyAligned({ topDonorIndustries, correlations }) {
-  if (!correlations?.length || !topDonorIndustries?.length) {
-    return { alignmentRate: null, alignedCount: 0, industryVotes: 0, available: false }
-  }
-  const top5 = topDonorIndustries.slice(0, TOP_DONOR_INDUSTRIES).map(i => i.industry)
-  const relevant = correlations.filter(c => top5.includes(c.industry))
-  const industryVotes = relevant.reduce((sum, c) => sum + c.billsVotedOn, 0)
+  const all = [...donorTopics(topDonorIndustries, correlations).values()]
+  const counted = all.filter(topic => usualWay(topic) !== null)
+  const sum = (topics) => topics.reduce((total, { yes, no }) => total + yes + no, 0)
+  const [aboutThem, industryVotes] = [sum(all), sum(counted)]
   if (industryVotes < MIN_INDUSTRY_VOTES) {
-    return { alignmentRate: null, alignedCount: 0, industryVotes, available: false }
+    return { alignmentRate: null, alignedCount: 0, industryVotes, aboutThem, available: false }
   }
-  const alignedCount = relevant.reduce(
-    (sum, c) => sum + (c.yeaPercent >= 50 ? c.yeaCount : c.nayCount),
-    0,
-  )
+  const alignedCount = counted.reduce((total, { yes, no }) => total + Math.max(yes, no), 0)
   return {
-    alignmentRate: Math.round((alignedCount / industryVotes) * 100),
+    alignmentRate: wholePercent(alignedCount, industryVotes),
     alignedCount,
     industryVotes,
+    aboutThem,
     available: true,
   }
 }

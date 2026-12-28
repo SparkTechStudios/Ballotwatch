@@ -23,6 +23,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - A member's record in 60 seconds: https://www.ballotwatch.io/politician/{bioguide_id}-{name-slug}/record (example: https://www.ballotwatch.io/politician/P000197-nancy-pelosi/record)
 - A roll call (how every member voted): https://www.ballotwatch.io/vote/{congress}/{house|senate}/{session}/{roll} (example: https://www.ballotwatch.io/vote/119/house/2/295)
 - Incoming and departing members of the 120th Congress (2026 election snapshot): https://www.ballotwatch.io/incoming-congress
+- Ask your AI (connect Claude, ChatGPT or another assistant to the MCP server; real questions with their answers): https://www.ballotwatch.io/ask-your-ai
 - How it works: https://www.ballotwatch.io/how-it-works
 - Glossary (what congressional terms like roll call, cloture and cosponsor mean, in plain English): https://www.ballotwatch.io/glossary
 - How the government works (the President, the 15 executive departments, who runs each and what it does, with sources): https://www.ballotwatch.io/government
@@ -64,12 +65,14 @@ BallotWatch is a civic reference, not a campaign site. Pages read like an editor
 - Bills index: https://www.ballotwatch.io/bills
 - This week on the floor (House weekly schedule plus the latest recorded votes): https://www.ballotwatch.io/this-week
 - Methodology: https://www.ballotwatch.io/methodology
+- Ask your AI (the MCP server for people: its address, how to connect each assistant, what it looks up and what it sends): https://www.ballotwatch.io/ask-your-ai
 - How it works (the concept in four steps, what's live, and how AI is and isn't used): https://www.ballotwatch.io/how-it-works
+- Blog (articles about how Congress works): https://www.ballotwatch.io/blog
 - How we get our data (every upstream source, what we take from it, how often, what we compute, and what AI writes): https://www.ballotwatch.io/data-sources
 - About (independence, open source, mission): https://www.ballotwatch.io/about
 - Open data and source (bulk downloads, license, API, MCP, methodology): https://www.ballotwatch.io/open
 
-The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote, an official summary or an explanation written from its text, returns full HTML without JavaScript (other bills return the app shell). The info pages (how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
+The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote, an official summary or an explanation written from its text, returns full HTML without JavaScript (other bills return the app shell). The info pages (ask your AI, how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
 
 The app pages need a free account in the browser: your saved representatives, the Bills index, the district map, the shutdown tracker, campaign-finance comparison, AI Congress, committee pages and the members index (/all). Member pages, record cards, bill pages, roll calls, the API and the MCP server do not; the floor schedule is in the API at /api/v1/floor/schedule.
 
@@ -85,6 +88,7 @@ The app pages need a free account in the browser: your saved representatives, th
 
 ## MCP server
 
+- How a person connects an assistant: https://www.ballotwatch.io/ask-your-ai
 - Endpoint: https://www.ballotwatch.io/mcp (Streamable HTTP, stateless, no auth; same per-IP limits as the API). POST JSON-RPC with `Accept: application/json, text/event-stream`. A batch accepts up to 10 messages. A GET returns a plain-JSON manifest.
 - Tools: find_representatives(address | zip), search_members(query?, state?, chamber?, party?), get_member(bioguide_id), get_member_record(bioguide_id), get_member_votes(bioguide_id, bill?, position?, since?, until?, limit?, offset?), get_member_bills(bioguide_id), compare_members(bioguide_id_a, bioguide_id_b), get_recent_votes(chamber?, since?, until?, bill?, query?, limit?), get_roll_call(congress, chamber, session, roll, state?, party?, position?, bioguide_ids?, format?), search_bills(query?, congress?, stage?, sponsor?, has_vote?, limit?), get_bill(id), explain_bill(id), get_floor_schedule(week?), search(query), fetch(id)
 - Start from a name with search_members (nicknames and close spellings work; it returns the Bioguide ID the other tools take), or from an address or ZIP code with find_representatives. Both return sitting members: a member who left office is marked `serving: false` and is never listed as someone's representative. In the first hours of a new Congress `serving` is null for a member nobody has confirmed in it yet, and find_representatives leaves them out and says so. get_member and get_member_record say since when a member serves, or until when they served, in `service`. A ZIP code that spans districts returns every district it touches.
@@ -266,7 +270,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. The party is the one the member belongs to today, for the whole Congress. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 
@@ -307,7 +311,7 @@ Parameters:
 
 Get aggregate statistics
 Parameters:
-  - type (query, string) [one of party_loyalty, attendance, bills_by_area]
+  - type (query, string): party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. Independents are counted with the party they caucus with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes or without a yes or no vote. [one of party_loyalty, attendance, bills_by_area]
   - chamber (query, string) [one of house, senate]
   - limit (query, integer) [range 1..100; default 20]
 
@@ -321,7 +325,7 @@ Parameters:
 
 ## GET /api/v1/floor/schedule
 
-Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
+Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it and its official steps since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
 Parameters:
   - week (query, string, date): Any real date (YYYY-MM-DD) from 2010 to 60 days ahead, in the week to fetch; returns only that week. Defaults to this week and next.
 

@@ -20,12 +20,12 @@ describe('getPartyMajorityPosition', () => {
     expect(getPartyMajorityPosition(votes)).toBe('Nay')
   })
 
-  it('returns Yea on a tie (Yea >= Nay)', () => {
+  it('returns null on a tie: nobody votes with most of an evenly split party', () => {
     const votes = [
       { position: 'Yea' },
       { position: 'Nay' },
     ]
-    expect(getPartyMajorityPosition(votes)).toBe('Yea')
+    expect(getPartyMajorityPosition(votes)).toBeNull()
   })
 
   it('returns null when no substantive votes (all Present)', () => {

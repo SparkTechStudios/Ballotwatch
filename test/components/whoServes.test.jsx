@@ -19,7 +19,7 @@ vi.mock('../../src/services/memberTerms', () => ({ getServices: mocks.services }
 vi.mock('../../src/services/myMembers', () => ({ findMembersForDistrict: mocks.byDistrict, findMembersForAddress: mocks.byAddress, getMemberContact: async () => ({}) }))
 vi.mock('../../src/services/congress', () => ({ getAllCurrentMembers: mocks.everybody }))
 vi.mock('../../src/services/userService', () => ({
-  getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
+  getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: vi.fn(), clearUserAddress: vi.fn(), saveSeat: (seat) => seat, holdAddress: vi.fn(), isFavorite: () => true, toggleFavorite: vi.fn(),
 }))
 vi.mock('@vercel/analytics', () => ({ track: mocks.track }))
 vi.mock('react-simple-maps', () => ({ ComposableMap: ({ children }) => <svg>{children}</svg>, ZoomableGroup: ({ children }) => <g>{children}</g>, Geographies: () => null, Geography: () => null }))
@@ -96,18 +96,19 @@ describe('My Representatives', () => {
     mocks.senators.mockResolvedValue([cantwell])
     await open()
     expect(await screen.findByText(NOTE)).toBeTruthy()
-    expect(card('Cantwell, Maria')).toEqual(['Senator', 'WA'])
+    // The record files Cantwell under C; the page shows the name as people say it.
+    expect(card('Maria Cantwell')).toEqual(['Senator', 'WA'])
   })
 
   it('says who among the saved favorites has left', async () => {
     const now = new Date('2026-12-25T15:00:00Z')
-    const saved = [['Lindsey Graham', 'G000359', 'senate', 'SC'], ['Eleanor Holmes Norton, a delegate', 'N000147', 'house', 'DC'], ['Kevin Hern', 'H001082', 'house', 'OK']]
-    mocks.favorites.mockReturnValue(saved.map(([name, bioguideId, chamber, state]) => ({ bioguideId, name, party: 'Republican', state, chamber })))
+    const saved = [['Lindsey Graham', 'G000359', 'senate', 'SC'], ['Eleanor Holmes Norton', 'N000147', 'house', 'DC', 'Norton, Eleanor Holmes'], ['Kevin Hern', 'H001082', 'house', 'OK']]
+    mocks.favorites.mockReturnValue(saved.map(([name, bioguideId, chamber, state, filed = name]) => ({ bioguideId, name: filed, party: 'Republican', state, chamber })))
     mocks.services.mockResolvedValue(new Map(saved.map(([name, id]) => [id, memberService(fixture.cases.find((c) => c.name.startsWith(name)).rows, now)])))
     show(<MyPolitician />)
     await waitFor(() => expect(card('Lindsey Graham')).toEqual(['Former Senator', 'SC']))
     expect(mocks.services).toHaveBeenCalledWith(['G000359', 'N000147', 'H001082'])
-    expect(card('Eleanor Holmes Norton, a delegate')).toEqual(['Delegate', 'DC'])
+    expect(card('Eleanor Holmes Norton')).toEqual(['Delegate', 'DC'])
     // Saved while he was in the House.
     expect(card('Kevin Hern')).toEqual(['Senator', 'OK'])
   })
@@ -208,10 +209,11 @@ describe('a lookup that is open when the Congress changes', () => {
     mocks.house.mockResolvedValue(null)
     mocks.senators.mockResolvedValue([{ ...cantwell, name: 'Murray, Patty', bioguideId: 'M001111' }])
     show(<MyPolitician />)
-    await screen.findByText(/Patty Murray|Murray, Patty/)
+    // Not her line in the list of senators to write to, further down on the page.
+    await screen.findByRole('heading', { name: 'Patty Murray' })
     expect(mocks.track).toHaveBeenCalledTimes(1)
     turn()
-    expect(screen.queryByText(/Patty Murray|Murray, Patty/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Patty Murray' })).toBeNull()
     expect(screen.getByText(AGAIN)).toBeTruthy()
     await waitFor(() => expect(mocks.services).toHaveBeenCalledTimes(2))
     expect(mocks.track).toHaveBeenCalledTimes(1)

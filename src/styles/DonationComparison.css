@@ -2,10 +2,10 @@
    button, then the totals large and one bar each per industry. */
 .main-content:has(.donation-comparison) { max-width: calc(var(--maxw) + var(--gutter) * 2); padding-left: var(--gutter); padding-right: var(--gutter); }
 .donation-comparison { width: 100%; padding-bottom: 48px; color: var(--ink-2); }
-.donation-comparison h1 { margin: clamp(0px, 2vw, 32px) 0 0 -.03em; color: var(--ink); font-size: clamp(46px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; text-wrap: balance; }
-.comparison-subtitle { max-width: 36em; text-wrap: balance; margin: 22px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
+.donation-comparison h1 { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
+.comparison-subtitle { max-width: 36em; text-wrap: balance; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
 
-.comparison-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 16px; align-items: end; max-width: 1000px; margin-top: clamp(36px, 4vw, 56px); }
+.comparison-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 16px; align-items: end; max-width: 1000px; margin-top: 28px; }
 .comparison-input-group { min-width: 0; }
 .comparison-input-group label { display: block; margin-bottom: 8px; color: var(--ink); font-size: 17px; font-weight: 550; letter-spacing: -0.012em; }
 .comparison-input-group .field { height: 60px; padding: 0 26px; border-radius: 999px; }
@@ -14,16 +14,20 @@
 .comparison-error { margin: 24px 0 0; color: var(--error); font-size: 18px; }
 
 /* Results */
-.comparison-results { margin-top: clamp(72px, 8vw, 120px); }
+.comparison-results { margin-top: 56px; }
 .comparison-header-row, .comparison-row { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr) minmax(0, 1fr); gap: 16px clamp(28px, 4vw, 60px); align-items: center; }
 .comparison-header-row { align-items: end; margin-bottom: 48px; }
 .comparison-header-row h3 { margin: 0; color: var(--ink); font-size: clamp(25px, 2.6vw, 38px); font-weight: 650; line-height: 1.06; letter-spacing: -0.043em; overflow-wrap: break-word; }
 .comparison-total { color: var(--ink); font-size: clamp(21px, 1.9vw, 27px); font-weight: 600; letter-spacing: -0.035em; }
+.comparison-when { font-size: 17px; line-height: 1.4; }
+.comparison-about { margin-bottom: 28px; }
+.comparison-about h2 { margin: 0; color: var(--ink); font-size: clamp(25px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
+.comparison-about p { max-width: 44em; margin: 12px 0 0; font-size: 18px; line-height: 1.5; }
 .comparison-no-data { color: var(--ink-3); font-size: 18px; }
 .comparison-row { padding: 12px 0; }
 .comparison-col-label { color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -0.018em; }
 .comparison-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.comparison-row .comparison-col { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 16px; align-items: center; }
+.comparison-row .comparison-col { display: grid; grid-template-columns: minmax(0, 1fr) 172px; gap: 16px; align-items: center; }
 .comparison-bar-track { height: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
 .comparison-bar-fill { height: 100%; border-radius: 7px; transition: width .6s var(--ease); }
 /* Two series, two neutral marks: the accent and ink. */
@@ -35,9 +39,14 @@
   .comparison-inputs { grid-template-columns: minmax(0, 1fr); }
   .comparison-vs { padding: 0; }
   .comparison-header-row, .comparison-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .comparison-header-row { align-items: start; }
   .comparison-header-row .comparison-col-label { display: none; }
   .comparison-row .comparison-col-label { grid-column: 1 / -1; }
   .comparison-row .comparison-col { display: flex; align-items: stretch; }
   .comparison-row { gap: 10px 20px; padding: 16px 0; }
 }
 @media (max-width: 760px) { .main-content:has(.donation-comparison) { padding-left: 20px; padding-right: 20px; } }
+
+@media (max-width: 360px) {
+  .comparison-header-row h3 { font-size: 20px; letter-spacing: -0.03em; }
+}

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import { InfoDot } from './Term'
@@ -38,7 +39,7 @@ function GlossaryPage() {
         image="https://www.ballotwatch.io/gov/og-glossary.jpg"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">Congress, Explained In Plain English</h1>
           <p className="ip-lede">
@@ -47,7 +48,7 @@ function GlossaryPage() {
             you can tap it for the same explanation.
           </p>
         </div>
-      </section>
+      </PageHead>
 
       <section>
         <div className="ip-inner">

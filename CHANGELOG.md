@@ -3,13 +3,130 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
-## [0.16.5.6] - 2026-12-27
+## [0.17.1.4] - 2026-12-28
 
 ### Added
 
 - `npm run traffic` begins with this week: how many people looked up their representatives, how many of them had also done so in an earlier week, how many opened the sign-up from Find my reps, and how many of those made no account.
 - `rep_lookup`: a browser's first finished lookup of a week, with whether it had one in an earlier week and how many weeks ago its first one was. It carries no page address.
 - Opening the form that creates an account is counted, and a new account says whether a lookup led to it. The privacy notice lists all of this.
+
+## [0.17.1.3] - 2026-12-28
+
+### Fixed
+
+- `npm run traffic` shows people and probable programs on two lines. A Linux desktop that came from a search engine is probably a program: 18 of the 27 visitors of December 25 to 27. The weeks and the list of where people came from follow the same rule. `--json` has the new fields `probablyPrograms` and `peopleFromWithoutPrograms`, and the older ones keep their meaning. The site collects what it did before.
+
+## [0.17.1.2] - 2026-12-28
+
+### Fixed
+
+- The weekly page ends the House's list with "Show all", which opens every bill of this week and the next with its result and its link. It stopped at 20: of the 78 bills of September 14, 58 had no line. The served page and its Markdown always carry the whole list, and link each week's official schedule.
+
+### Removed
+
+- "58 more on the official schedule", and the same link for a whole week, which sent readers away for the rest of the list. Every bill's line still links to docs.house.gov.
+
+## [0.17.1.1] - 2026-12-28
+
+### Fixed
+
+- The weekly page says how far every bill on the House's list got, also when it passed without a counted vote: "Passed by voice vote, December 21", "With the President since December 22", vetoed, or became law. 13 of the 16 bills of December 21 said "No recorded vote yet" and "Tell your rep before the vote" after the House had passed them. Both are said only while no official step shows that the House has decided, and when Congress.gov does not answer, the bill's line says that.
+- Every bill's line links to Congress.gov, also when its vote was counted.
+
+### Added
+
+- `official_steps` on each bill of `GET /api/v1/floor/schedule`, read from Congress.gov and kept for an hour.
+
+## [0.17.1.0] - 2026-12-27
+
+### Changed
+
+- **Every number about a member says what it counts and over what time.** "The Record, Up Front" opens with one big number, "95% of 914 yes or no votes went with most Democrats", with the Congress and its first day, and one row for each way to vote with a bar, the count and the share. Until now four names stood for the same two figures.
+- "Voting Pattern Analysis" says which votes it covers, from which day to which, and what it goes by, only with what was really used. "The Closest Votes" gives each vote its question, how the member and most of the party voted, the count and the roll call's number. What the browser keeps of it counts for a day, and only for the same party and seat.
+- The donors' industries say where the named donors come from and that they are a part of the total, each with its share. The comparison of two members gives each total its race and its election cycle and each amount its share, and says "No data" where the campaign finance record did not answer.
+- API usage has exact counts, every day by name, and the limit for each key.
+
+### Fixed
+
+- **Bernie Sanders voted with most Democrats 95% of the time and Angus King 88%. The site said 84% and 99%:** the nightly count compared the two independents with each other instead of with the Democrats they caucus with. A few others change by one point, because an evenly split party has no majority now, and 100% is only for all votes and 0% only for none. The pages and the API say that independents count with the party they caucus with. The stored figures were counted anew with this release.
+- An independent without a caucus, Kevin Kiley, was compared with himself: "100% with own party". Now there is no party figure, on the page, in the API (`party_loyalty_pct` is null), in the MCP server, in the Markdown and in the ranking.
+- The analysis counted a missed vote as a no when it looked at the donors' industries, counted a vote twice when two industries go by the same topic, took as many yes as no for a yes, added up the votes on two topics when an industry goes by both, called itself a measure of how easy somebody is to predict, and compared a member with the district of an earlier term. Pennsylvania's 7th district stood as won by Harris in 2024; Trump won it. The eight districts we have are now checked against two sources, and Alaska, Delaware, the Dakotas, Vermont and Wyoming are compared as the one district that each is. Each of its numbers says which votes it leaves out: those on which most of the party did not vote one way, or on which that is not known yet.
+- **The named donors are only people, organizations and committees that gave.** A transfer from the campaign's own fundraising committee, a refund, interest and the entries that only explain another one stood among them, and a receipt that two lists have counted twice. For Nancy Pelosi that was $433,000 instead of $80,000. The largest "donor" was her own fundraising committee.
+- The comparison of two members took an empty race for president for Bernie Sanders, and Andrew Johnson of New York for "Mike Johnson". A typed name has to fit one member of Congress, with every word whole: "Ryan Zink" is not Ryan Zinke, and for "Jamie Jordan" the page asks whether Jim Jordan is meant. Then the money is that of the candidate with the same first name, or of the member who sits for that state. Of somebody who is not in Congress every word of the name has to fit, and only one person may have it: "John F. Kennedy" was John Perkins Kennedy of Tennessee, and a "Jr." is nobody's "Sr." Otherwise the page asks for a fuller name, or there is no data. The page names the race.
+- A list of votes that could not be read said "No recorded votes yet". It says that it could not be read, also below, where it said "Loading from Congress.gov" over an empty list. When the official record stands in for our own copy, the page names the site it comes from and has the newest votes of the House with their question, bill and roll call number (it took twenty from the middle of the list, and looked for senators there too), and bills and amendments that the member introduced are "Introduced" and no votes (they were "Voted Sponsor"). The title of a vote links its bill, also for a keyboard. The summary counts the votes whose answer is not known in a row of their own. Votes of one day are in their order.
+- The API usage page counted at most 1,000 requests, divided the requests of all keys, or of a week, by the monthly limit of one key, and said "0 requests" when the plan, the keys or the count could not be read. A long name of a key breaks, and two keys of one name have the start of the key beside it.
+- With larger letters the buttons under the analysis, under the votes and on API usage ran out of a small phone's window.
+
+## [0.17.0.0] - 2026-12-27
+
+### Changed
+
+- **Signed in, BallotWatch is a portal of its own.** The bar across the top and the website's footer are gone there. The menu stands at the left of a computer, on a tablet the five main pages are a rail with "Menu" under them, and on a phone they stay tabs at the bottom.
+- **A profile picture at the top right of every page** with the reader's initials. It opens a panel right under it, on a phone a sheet from the bottom: name and email, their representatives and address, light or dark, API keys and usage, and signing out. Below them is everything the footer had: contact, about, data sources, methodology, AI explanations, corrections, open data, API docs, MCP, llms.txt, GitHub, privacy and terms.
+- Whoever is signed in and opens the site's address is on My reps. That goes by the district that the last lookup found: the address stays in the browser, and nothing is counted as a lookup. Without one from this Congress (the first time after this release, and once after January 3) it looks the saved address up, as My reps does each time it is opened in another way. An invitation to the lookup study leads to the lookup that can accept it. The landing page is for people who are not signed in.
+- On a computer the menu fits whole on a window down to 600 pixels high. Every entry of the menus stays on one line from a phone 320 pixels wide on, also on its side, and nothing of the open menu runs under the profile picture or the close button. Those two stay in the window while it is open, also when a tablet is turned.
+- With larger letters (a browser's text zoom, a phone's text size) the words of the row at the top and of the tabs take a second line. Until now the row ran out of the window, on a phone with the menu button.
+- The studio's mark stands at the foot of the menu and in the panel.
+
+### Added
+
+- On My reps: "Look up a ZIP code or another address", and "Write To A Senator", the letter about one vote that until now stood on the landing page only.
+- My reps keeps the district that a lookup found, in the browser and for that account only, so the panel can name who represents the reader without another lookup. The names come from the list of members. Another address and "Clear" delete it, a lookup that finds no district takes its place, and it counts for one Congress. The privacy page says what is kept. Of two tabs that look the same address up, the later question counts.
+- "Change address" under the profile picture leads to the form. Nobody is looked up before it is sent, and the form opens again when something is wrong with the address.
+- A browser check on every pull request that nothing in the menus is cut off, on two lines or outside the window, also with the menu open and scrolled, and that nothing of a page lies under the picture, the rail or the tabs.
+
+### Removed
+
+- For a signed-in reader: the website's footer, the bar at the top of a tablet and of a phone, "Account" at the foot of the menu, and the landing page. Every page that they led to is in the menu, under the profile picture or on My reps.
+
+## [0.16.6.2] - 2026-12-27
+
+### Fixed
+
+- Names with "Jr." or "Sr." read right on My reps, in the letter tool, in the address lookup and in the list of members: "Angus S. King Jr." and "Randy K. Weber Sr.". Until now they were "Angus S., Jr. King" and "Randy K. Sr. Weber". One function writes the name everywhere now (`readingName` in `shared/memberNames.js`).
+
+## [0.16.6.1] - 2026-12-27
+
+### Fixed
+
+- The name on a member's card on My reps is a link to the profile, so a keyboard gets there too. Until now only a click on the card did.
+- The menu says "current page" to a screen reader also at addresses like `/ALL/`.
+- The lists of members and bills had a second main region inside the page's own. Each page has one now.
+
+## [0.16.6.0] - 2026-12-27
+
+### Added
+
+- **A navigation of its own for signed-in readers.** Since October 6 they had the landing page's few links around every page, so the members list, the bills, the map and the other tools could be reached through the footer only, or not at all. Now a menu with every feature stands at the left of every page. On a smaller window it is a sheet with the five main pages in a bar, and on a phone those five are tabs at the bottom.
+- **Ask your AI** (`/ask-your-ai`): the MCP server for people. Its address with a Copy button, three real questions with Claude's own answers word for word, how to connect Claude, ChatGPT, Claude Code, Codex and any other assistant, what it can look up, and what it sends. The home page shows one more question with its answer.
+- Members and Ask your AI are in the website's top row, and the server draws the same row.
+- The footer lists every page of the site. The blog with its 40 articles, the map, campaign funding, the Senate chamber, the shutdown tracker, the new Congress and AI Congress were not in it.
+- Three checks that fail when a page cannot be reached: `Platform.reach.test.jsx` compares the routes with the menu, the top row and the footer, `Platform.visit.test.jsx` clicks through the real app, and `test/e2e/platform.spec.ts` does it in a real Chrome on every pull request, from a small phone to a wide window: it signs in on the landing page, and looks for the menu on every page.
+
+### Changed
+
+- My reps opens with the people. The address is one line, and the form to change it opens from there. On a phone each person is a row, so all three are in view.
+- Inside the platform, lists, tools and pages to read open on white with one size of title at one left edge. Members, votes, bills and articles keep the sky.
+- "The Members Register" is now "Members Of Congress" and "The Bills Desk" is "Bills In Congress".
+- Names on My reps read first name first.
+- The lists show the shape of what is coming while they load, not a spinner.
+- The studio's mark in the footer is its whole gold logo.
+- The menu becomes a sheet below 1100 pixels, not 940.
+- A link opens a page at its top, or at the part it names, and takes the keyboard's focus along. The app kept the place where the reader was on the last page.
+- The account sheet keeps the focus until it closes.
+
+### Fixed
+
+- **Whoever signed in on the landing page was sent back to it,** and it never shows that somebody is signed in: the same page again, with the same few links. Signing in there leads to My reps now, also with Google or from a confirmation email. From any other page a reader comes back to that page, as before.
+- **The address one account saved showed to the next account in the same browser.** Address and favorites now belong to the account, also in the letter tool, and a page that is open when an account ends starts anew. What was saved before goes to the account that was signed in here by December 27, 2026, 3 AM Eastern. In every other case it is put aside in the browser and shown to nobody.
+- Account and the reader's email address no longer show in the header while setting a new password.
+- Without JavaScript the header has its links at every width, not only on a wide window.
+
+### Removed
+
+- For signed-in readers: the website's top row with its "Find my reps" button, the closing band "Who Speaks For You?" (My reps is first in the menu; whoever takes part in the lookup study keeps it), and the sky behind the titles of lists, tools and pages to read.
+- The old blue icon of the studio.
 
 ## [0.16.5.5] - 2026-12-26
 

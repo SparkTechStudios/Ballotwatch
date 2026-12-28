@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import { SHOW_BILL_ALERTS, SHOW_BRIEFINGS } from '../config/features'
@@ -10,7 +11,7 @@ import '../styles/InfoPage.css'
 // reviewed by counsel. Have counsel review it before relying on it, and update
 // it whenever data handling changes.
 
-export const PRIVACY_UPDATED = 'December 27, 2026'
+export const PRIVACY_UPDATED = 'December 28, 2026'
 const REPO_URL = 'https://github.com/Shoberman2/politalapp'
 
 function ContactLine() {
@@ -63,7 +64,11 @@ export function PrivacyText({ H = 'h2' }) {
             When you enter a street address, your browser sends it to the U.S. Census Bureau’s public geocoder to find
             your district. Neither request goes through {BRAND.name}’s servers, and we never log or store them.
             Your browser saves the address when you choose to save it from lookup or look it up in the
-            signed-in app. You can remove it by clearing this site’s data in your browser.
+            signed-in app. My reps looks up the saved address again each time you open it, with two exceptions.
+            When you open {BRAND.name} while you are signed in, you are on My reps too. That page, also when you
+            come back to it or reload it, goes by the district the last lookup found, and sends the address only when
+            it has none from this Congress. And “Change address” sends nothing until you press “Find my reps”. You can
+            remove the address with “Clear” there, or by clearing this site’s data in your browser.
           </p>
         </div>
       </section>
@@ -242,7 +247,7 @@ export function PrivacyText({ H = 'h2' }) {
             at any time by clearing this site’s data. The site’s local storage holds:
           </p>
           <ul className="ip-bullets" data-testid="storage-keys">
-            <li><code>userData</code>: the address you entered to find your representatives, and any members you saved as favorites.</li>
+            <li><code>userData</code>: the address you entered to find your representatives, the district that the last lookup of it found and when that was, and any members you saved as favorites. Each account that signs in here has its own (<code>userData:</code> and the account’s number), and visitors have theirs.</li>
             <li><code>bw-pending-address</code>: an address you asked to save before you had an account. It moves to <code>userData</code> when you finish that sign-up. It is thrown away if someone signs in another way or saves another address first, and ignored after 30 minutes.</li>
             <li>
               <code>wrote:v1</code>: the messages you marked as sent: the member, the bill, vote, or member page it was
@@ -343,13 +348,13 @@ function PrivacyPage() {
         path="/privacy"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">Privacy Notice</h1>
           <p className="ip-lede">{privacyLede}</p>
           <p className="ip-updated">Last updated: {PRIVACY_UPDATED}</p>
         </div>
-      </section>
+      </PageHead>
 
       <PrivacyText />
     </div>

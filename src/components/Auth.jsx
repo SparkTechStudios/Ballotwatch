@@ -147,7 +147,7 @@ function Auth() {
         if (error) {
           setError(friendlyAuthError(error))
         } else {
-          claimHeldAddress(nextPath)
+          claimHeldAddress(nextPath, data?.session?.user?.id)
           countSignIn(data?.session)
           navigate(nextPath)
         }
@@ -157,7 +157,7 @@ function Auth() {
         if (error) {
           setError(friendlyAuthError(error))
         } else if (data?.session) {
-          claimHeldAddress(nextPath)
+          claimHeldAddress(nextPath, data?.session?.user?.id)
           navigate(nextPath)
         } else {
           // Email confirmation is on: there is no session until the link is

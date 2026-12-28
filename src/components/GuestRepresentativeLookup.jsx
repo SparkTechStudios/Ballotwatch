@@ -10,7 +10,7 @@ import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../s
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
-import { displayName } from '../utils/tellYourRepDraft'
+import { readingName } from '../../shared/memberNames.js'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import { pendingZip, forgetZip } from '../services/lookupZip'
@@ -18,6 +18,7 @@ import ZipLookup from './ZipLookup'
 import LookupStudy from './LookupStudy'
 import RecordLink from './RecordLink'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import '../styles/MyPolitician.css'
 
@@ -139,7 +140,7 @@ export default function GuestRepresentativeLookup() {
   }
 
   function saveAddress() {
-    if (user) saveUserAddress(result.address)
+    if (user) saveUserAddress(result.address, user.id)
     else holdAddress(result.address, addressKey)
   }
 
@@ -206,8 +207,8 @@ export default function GuestRepresentativeLookup() {
           {result.members.map(member => (
             <li key={member.bioguideId}>
               <img src={congressImageUrl(member.bioguideId)} width="450" height="550" alt="" onError={(e) => handleMemberPhotoError(e, member.bioguideId, (img) => { img.style.visibility = 'hidden' })} />
-              <span><b>{displayName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.state === 'PR' ? 'Resident Commissioner' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
-              <RecordLink bioguideId={member.bioguideId} name={displayName(member.name)} onClick={recordPilotRecordClick} />
+              <span><b>{readingName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.state === 'PR' ? 'Resident Commissioner' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
+              <RecordLink bioguideId={member.bioguideId} name={readingName(member.name)} onClick={recordPilotRecordClick} />
             </li>
           ))}
         </ul>
@@ -223,9 +224,9 @@ export default function GuestRepresentativeLookup() {
     <div className="my-politician guest-lookup">
       <SEO noindex title="Find My Representative" path={GUEST_LOOKUP_PATH}
         description="Find your House member and senators and read their votes." />
-      <div className="page-header sky">
+      <PageHead as="div" className="page-header">
         <h1>Find Your Representatives</h1>
-      </div>
+      </PageHead>
 
       <LookupStudy />
 

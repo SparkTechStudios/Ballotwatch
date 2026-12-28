@@ -1,4 +1,5 @@
 import { Link, Navigate, useParams } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import InfoIndex from './InfoIndex'
 import { BRAND } from '../config/brand'
@@ -23,7 +24,7 @@ function MethodologyIndex() {
         path="/methodology"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">How Each Number Is Made</h1>
           <p className="ip-lede">
@@ -31,7 +32,7 @@ function MethodologyIndex() {
             the caveat that belongs beside it.
           </p>
         </div>
-      </section>
+      </PageHead>
 
       <section>
         <div className="ip-inner">
@@ -54,12 +55,12 @@ function MethodologyDetail({ page }) {
         path={`/methodology/${page.slug}`}
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">{titleCase(page.title)}</h1>
           <p className="ip-lede">{page.dek}</p>
         </div>
-      </section>
+      </PageHead>
 
       <section>
         <div className="ip-inner">

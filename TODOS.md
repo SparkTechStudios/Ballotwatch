@@ -176,9 +176,9 @@
 
 ## Refresh district-lean data yearly
 **Priority:** Low
-**Blocked by:** Daily Kos Elections publishing new data (typically December of election years) AND the static data becoming stale enough to cause wrong "district mismatch" flags
-**Context:** `src/data/districtLean2024.js` and `src/data/stateLean2024.js` were imported from Daily Kos Elections 2024 presidential-by-CD data. The "district-lean mismatch" dimension of the voting-pattern analysis (shipped 2026-04-17) uses these to detect when a rep voted against their district's partisan lean. Redistricting, special elections, and partisan drift will slowly decay accuracy starting around 2027. Likely fine until 2028 elections publish fresh data.
-**What to do:** When 2028 or 2030 data is available: download the latest Daily Kos spreadsheet (CC BY-SA 4.0), regenerate the two JS files, bump the classifier's cache `schemaVersion` so in-flight caches recompute. Update attribution in UI methodology modal.
+**Blocked by:** Nothing. The members of the 120th Congress (January 3, 2027) are elected on new lines in several states
+**Context:** `src/data/districtLean2024.js` and `src/data/stateLean2024.js` hold who won in 2024: every state, and eight of the 435 House districts, on the lines of November 2024 (read from Wikipedia and compared with The Downballot, 2026-12-27; the rough first values had PA-7 the wrong way round). The "district-lean mismatch" dimension of the voting-pattern analysis (shipped 2026-04-17) uses these to detect when a rep voted against their district's partisan lean. Redistricting, special elections, and partisan drift will slowly decay accuracy starting around 2027. Likely fine until 2028 elections publish fresh data.
+**What to do:** Take all 435 districts from The Downballot's 2024 results by district, for the lines of the Congress in question, regenerate the two JS files, bump the classifier's cache `schemaVersion` so in-flight caches recompute. Update attribution in UI methodology modal.
 
 ## Quarterly committee glossary review
 **Priority:** P3 (Low)

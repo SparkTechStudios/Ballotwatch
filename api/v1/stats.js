@@ -5,6 +5,10 @@ import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
 import { allRows } from '../../shared/allRows.js'
 import { totalsAndAbsences, withoutUnnamed } from '../../shared/namedBallot.js'
+import { votesComparedWith } from '../../shared/caucus.js'
+
+// Independents without a caucus are read and left out, so that the list is as long as it was asked for.
+const SPARE = 20
 
 // Twenty reads for one small answer that changes once a night, so an instance keeps it for a while.
 const AREAS_TTL_MS = 15 * 60_000
@@ -58,7 +62,7 @@ async function route(req) {
         // Nobody agrees or disagrees with a party before the first yes or no vote.
         .or('yea_count.gt.0,nay_count.gt.0')
         .order('party_loyalty_pct', { ascending: false })
-        .limit(limitParam)
+        .limit(limitParam + SPARE)
 
       if (chamber) {
         // Filter via join - get politicians in that chamber
@@ -76,9 +80,10 @@ async function route(req) {
       const { data, error } = await query
       if (error) throw error
 
+      const rankings = (data || []).filter((r) => votesComparedWith(r.politician_id, r.politicians?.party)).slice(0, limitParam)
       logUsage(auth.key, '/v1/stats', 'GET', 200, Date.now() - start)
       return jsonResponse({
-        data: { type: 'party_loyalty', rankings: data || [] },
+        data: { type: 'party_loyalty', rankings },
         meta: { api_version: 'v1', data_updated_at: await getDataUpdatedAt() },
       })
     }

@@ -8,10 +8,10 @@ import fixture from '../fixtures/memberService.json'
 // what the served page, the record card and the iPhone app say: the rows and
 // the sentences come from the cases they all share.
 
-const { details, terms } = vi.hoisted(() => ({ details: vi.fn(), terms: vi.fn() }))
+const { details, terms, donations } = vi.hoisted(() => ({ details: vi.fn(), terms: vi.fn(), donations: vi.fn(async () => null) }))
 vi.mock('../../src/services/congress', () => ({ getMemberDetails: details }))
 vi.mock('../../src/services/memberTerms', () => ({ getAllTermsForMember: terms }))
-vi.mock('../../src/services/donations', () => ({ getDonationsByPoliticianName: async () => null, formatCurrency: String, getMoneyVotesCorrelation: async () => [] }))
+vi.mock('../../src/services/donations', async (original) => ({ ...await original(), getDonationsByPoliticianName: donations }))
 vi.mock('../../src/services/supabaseVotes', () => ({ getMemberDashboardData: async () => null }))
 vi.mock('../../src/services/memberRecord', () => ({ getMemberFaqFacts: async () => null }))
 vi.mock('../../src/services/myMembers', () => ({ findMembersForAddress: vi.fn(), getMemberContact: vi.fn() }))
@@ -284,5 +284,26 @@ describe('the page around a change that the dates do not have yet', () => {
     await waitFor(() => expect(page.container.textContent).toContain('We are still updating who serves in it.'))
     expect(page.container.textContent).toContain('Barry Moore')
     expect(page.container.textContent).not.toMatch(/Write to|could not load/)
+  })
+})
+
+// Value: protects=where a member's money comes from, in true words, and the way to the official record; fails_when=an organization is called a person, or a
+//   campaign without a named donor loses the link to the commission; why_new=review of December 27, 2026; seam=the mocked donations
+describe('the money of a member', () => {
+  it('says who gave, and keeps the source when nobody is named', async () => {
+    const money = (change) => ({ candidate: { id: 'H8CA05035' }, cycle: 2026, totalRaised: 2_467_979, donors: [], receiptsRead: { people: 0, organizations: 0, committees: 0 }, ...change })
+    donations.mockResolvedValue(money({ receiptsRead: { people: 100, organizations: 2, committees: 12 }, donors: [{ name: 'A BAND OF INDIANS', entityType: 'ORG', totalAmount: 3500 }, { name: 'DOE, JANE', employer: 'GOOGLE', entityType: 'IND', totalAmount: 1000 }] }))
+    let page = await open('Dina Titus', caseNamed(fixture.cases[0].name))
+    await screen.findByText(/^The 2 donors with the most under one name/)
+    expect(page.container.querySelector('.pol-industry-list .pol-rail-note').textContent).toMatch(/the 100 largest contributions from people and organizations and the 12 largest contributions from other political committees/)
+    expect([...page.container.querySelectorAll('.pol-donor-info')].map((each) => each.textContent)).toEqual(['A BAND OF INDIANSOrganization', 'DOE, JANEGOOGLE'])
+    expect(page.container.querySelector('.pol-fec-source').textContent).toMatch(/This list adds up/)
+    cleanup()
+    donations.mockResolvedValue(money())
+    page = await open('Dina Titus', caseNamed(fixture.cases[0].name))
+    expect((await screen.findByRole('link', { name: 'View full FEC records' })).getAttribute('href')).toBe('https://www.fec.gov/data/candidate/H8CA05035/')
+    expect(page.container.querySelector('.pol-fec-source').textContent).toMatch(/^Candidate totals include all authorized committees\.View full/)
+    expect(page.container.querySelector('.pol-donors-block')).toBeNull()
+    donations.mockResolvedValue(null)
   })
 })
