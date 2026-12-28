@@ -253,7 +253,7 @@ export default function VotingPatternAnalysis({ member }) {
         </div>
       )}
 
-      {analysis?.belowThreshold && (
+      {analysis?.belowThreshold && !error && (
         <div className="vpa-empty">
           <p>
             The analysis needs at least {MIN_VOTES} recorded votes. {displayName || 'This member'} has {analysis.totalVotes} so far, missed ones included.
@@ -261,7 +261,7 @@ export default function VotingPatternAnalysis({ member }) {
         </div>
       )}
 
-      {analysis && !analysis.belowThreshold && (
+      {analysis && !analysis.belowThreshold && !error && (
         <div className="vpa-content">
           {analysis.covers && (
             <p className="vpa-covers">
@@ -304,7 +304,7 @@ function ScoreBlock({ analysis }) {
     )
   }
   const { usable } = s.signalCoverage
-  const { party, donor } = s.decided
+  const { party, donor, neither } = s.decided
   const byDonors = 'how this member usually votes on the topics of their largest named donors’ industries, worked out from these same votes'
   return (
     <div className="vpa-score-block">
@@ -313,6 +313,7 @@ function ScoreBlock({ analysis }) {
         {party > 0
           ? `What to expect is how most ${others} voted${donor > 0 ? `, and for ${donor} of these votes, on which that is no help, ${byDonors}` : ''}.`
           : `What to expect is ${byDonors}.`}
+        {neither > 0 && ` ${neither} more ${neither === 1 ? 'is' : 'are'} left out, because there is nothing to go by.`}
         {' '}This looks back and is our own estimate. It is no forecast and no grade.
       </p>
     </div>
@@ -451,7 +452,7 @@ function MethodologyModal({ onClose }) {
           </p>
           <ul>
             <li><strong>Party majority direction</strong>: how most of the member's party, or of the one they caucus with, voted on that roll call (weight 60%). An even split says nothing.</li>
-            <li><strong>Donor-industry direction</strong>: when the bill's policy area is a topic of one of the member's five largest donor industries, uses how the member voted more often on that policy area in these same votes (weight 25%). Fewer than three of them, or as many of one as of the other, say nothing. The donors are the 30 with the most under one name, among the 100 largest contributions from people and the 100 largest from other political committees to the main campaign committee.</li>
+            <li><strong>Donor-industry direction</strong>: when the bill's policy area is a topic of one of the member's five largest donor industries, uses how the member voted more often on that policy area in these same votes (weight 25%). Fewer than three of them, or as many of one as of the other, say nothing. The donors are the up to 30 with the most under one name, among the largest contributions to the main campaign committee: up to 100 from people and organizations and up to 100 from other political committees.</li>
             <li><strong>District lean</strong>: compares the vote with the district's 2024 presidential lean relative to the member's party (weight 15%).</li>
           </ul>
           <p>

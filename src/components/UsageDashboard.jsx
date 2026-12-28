@@ -47,8 +47,9 @@ async function countUsage(keyIds, from, until) {
     .in('key_id', keyIds)
     .gte('created_at', from.toISOString())
     .lt('created_at', until.toISOString())
-  if (error) throw error
-  return count || 0
+  // An answer without the count is no zero.
+  if (error || !Number.isInteger(count)) throw error || new Error('The answer has no count')
+  return count
 }
 
 const dayAfter = (day) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
@@ -126,7 +127,9 @@ function UsageDashboard() {
       const keyIds = keys.map((k) => k.id)
       const now = new Date()
       const from = startOf(period, now)
-      const [rows, total] = await Promise.all([readUsage(keyIds, from, now), countUsage(keyIds, from, now)])
+      const [rows, counted] = await Promise.all([readUsage(keyIds, from, now), countUsage(keyIds, from, now)])
+      // One can be stored between the two answers.
+      const total = Math.max(counted, rows.length)
       // With more requests than were read, each day is counted by itself.
       const days = byDay(rows, from, now)
       if (rows.length < total) await Promise.all(days.map(async (each) => { each.count = await countUsage(keyIds, each.day, new Date(Math.min(now, dayAfter(each.day)))) }))

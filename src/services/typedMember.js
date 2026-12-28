@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { nameWords, readingName } from '../../shared/memberNames.js'
+import { nameWords, plainName, readingName, readName } from '../../shared/memberNames.js'
 import { politicianMatches } from '../utils/politicianMatch'
 import { toStateAbbr } from '../utils/states'
 
@@ -9,14 +9,18 @@ import { toStateAbbr } from '../utils/states'
  * nobody in Congress has. `isUnread` when the list of members could not be read. Neither can be compared with anybody.
  */
 export async function typedMember(typed) {
-  const last = nameWords(typed.includes(',') ? typed.split(',')[0] : typed).at(-1)
-  if (!last) return { isSeveral: true }
+  const words = readName(typed).tokens
+  if (!words.length) return { isSeveral: true }
   try {
-    const { data, error } = await supabase.from('politicians').select('id, name, state').ilike('name', `%${last}%`).limit(100)
-    if (error) return { isUnread: true }
-    const found = (data || []).filter((member) => politicianMatches(member, typed))
+    // All of them, about 550: the database would not find Velázquez under "Velazquez".
+    const { data, error } = await supabase.from('politicians').select('id, name, state').limit(1000)
+    if (error || !data?.length) return { isUnread: true }
+    const fitting = data.filter((member) => politicianMatches(member, words.join(' ')))
+    // "John Rose" also begins the name of a John Rosen. Whoever has just these words is meant.
+    const whole = fitting.filter((member) => { const has = nameWords(member.name); return words.every((word) => has.includes(plainName(word))) })
+    const found = whole.length ? whole : fitting
     if (found.length === 1) return { name: readingName(found[0].name), state: toStateAbbr(found[0].state) || '' }
-    return { isSeveral: found.length > 1 || nameWords(typed).length < 2 }
+    return { isSeveral: found.length > 1 || words.length < 2 }
   } catch {
     return { isUnread: true }
   }

@@ -1,24 +1,31 @@
 // Value: protects=whose money the comparison shows; fails_when=a name that several members have is taken for one of them, or for a stranger; why_new=a search
 //   for Mike Johnson showed Andrew Johnson of New York (reviews of December 27, 2026); seam=supabase
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
-const db = vi.hoisted(() => ({ asked: [], rows: [], error: null, fails: false }))
-vi.mock('../../src/lib/supabase', () => ({ supabase: { from: () => { const chain = { select: () => chain, ilike: (_c, pattern) => { db.asked.push(pattern); return chain }, limit: async () => { if (db.fails) throw new Error('down'); return { data: db.error ? null : db.rows, error: db.error } } }; return chain } } }))
+const db = vi.hoisted(() => ({ rows: [], error: null, fails: false }))
+vi.mock('../../src/lib/supabase', () => ({ supabase: { from: () => ({ select: () => ({ limit: async () => { if (db.fails) throw new Error('down'); return { data: db.error ? null : db.rows, error: db.error } } }) }) } }))
 import { typedMember } from '../../src/services/typedMember'
 
-it('is the one member who is called that, or says why it is nobody', async () => {
-  db.rows = [{ id: 'J000299', name: 'Mike Johnson', state: 'Louisiana' }, { id: 'J000288', name: 'Henry C. Johnson', state: 'GA' }, { id: 'J000293', name: 'Johnson, Ron', state: 'WI' }]
-  expect(await typedMember('Mike Johnson')).toEqual({ name: 'Mike Johnson', state: 'LA' })
-  expect(await typedMember('Johnson, Ron')).toEqual({ name: 'Ron Johnson', state: 'WI' })
-  expect(await typedMember('Johnson')).toEqual({ isSeveral: true })
-  // Somebody who is not in Congress, by a full name, can still be looked for.
-  expect(await typedMember('Lyndon Johnson')).toEqual({ isSeveral: false })
-  expect(await typedMember('  %  ')).toEqual({ isSeveral: true })
-  expect(db.asked).toEqual(['%johnson%', '%johnson%', '%johnson%', '%johnson%'])
-  db.rows = [{ id: 'S000033', name: 'Bernard Sanders', state: 'VT' }]
-  expect(await typedMember('Sanders')).toEqual({ name: 'Bernard Sanders', state: 'VT' })
+beforeEach(() => {
+  Object.assign(db, { error: null, fails: false, rows: [['Mike Johnson', 'Louisiana'], ['Henry C. Johnson', 'GA'], ['Johnson, Ron', 'WI'], ['Bernard Sanders', 'VT'], ['Nydia M. Velázquez', 'NY'], ['John Rose', 'TN'], ['John Rosen', 'NV']].map(([name, state]) => ({ id: name, name, state })) })
+})
+
+it.each([
+  ['Mike Johnson', 'Mike Johnson', 'LA'], ['Johnson, Ron', 'Ron Johnson', 'WI'], ['Senator Ron Johnson', 'Ron Johnson', 'WI'], ['Bernie Sanders', 'Bernard Sanders', 'VT'], ['Sanders', 'Bernard Sanders', 'VT'],
+  // The names of the record with their accents, however somebody types them.
+  ['Nydia Velazquez', 'Nydia M. Velázquez', 'NY'], ['velázquez', 'Nydia M. Velázquez', 'NY'],
+  // "Rose" also begins another name, and there is nothing to add to it.
+  ['John Rose', 'John Rose', 'TN'],
+])('%s is one member', async (typed, name, state) => expect(await typedMember(typed)).toEqual({ name, state }))
+
+it('says when it can be several people, and lets a full name of somebody else through', async () => {
+  for (const typed of ['Johnson', 'Rep. Johnson', 'Smith', '  %  ', '']) expect(await typedMember(typed)).toEqual({ isSeveral: true })
+  for (const typed of ['Lyndon Johnson', 'John F. Kennedy']) expect(await typedMember(typed)).toEqual({ isSeveral: false })
+})
+
+it('says when the list could not be read', async () => {
   db.rows = []
-  expect(await typedMember('Smith')).toEqual({ isSeveral: true })
+  expect(await typedMember('Mike Johnson')).toEqual({ isUnread: true })
   db.error = { message: 'down' }
   expect(await typedMember('Mike Johnson')).toEqual({ isUnread: true })
   db.fails = true

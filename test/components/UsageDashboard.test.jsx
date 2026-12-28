@@ -20,7 +20,7 @@ vi.mock('../../src/lib/supabase', () => {
       then: (done) => {
         if (db.broken === 'usage') return done({ data: null, count: null, error: { message: 'down' } })
         const found = db.rows.filter((row) => row.created_at >= from && row.created_at < until)
-        return done(head ? { count: found.length, error: null } : { data: found.slice(first, Math.min(last + 1, first + 1000)), error: null })
+        return done(head ? { count: db.broken === 'count' ? null : found.length, error: null } : { data: found.slice(first, Math.min(last + 1, first + 1000)), error: null })
       },
     }
     return chain
@@ -81,8 +81,9 @@ describe('the API usage page', () => {
     expect(screen.getByRole('heading', { name: 'No API Requests This Month' })).toBeInTheDocument()
     cleanup()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    // A failed read of the account or of the keys is no "0 requests" either, and says nothing about the plan.
-    for (const table of ['usage', 'organizations', 'api_keys']) {
+    // An answer without the count, and a failed read of the account or of the keys is no "0 requests" either, and says nothing about the plan.
+    db.rows = on(20, 1)
+    for (const table of ['count', 'usage', 'organizations', 'api_keys']) {
       db.broken = table
       const page = await open()
       expect(screen.getByRole('alert')).toHaveTextContent('Your usage could not be read just now.')

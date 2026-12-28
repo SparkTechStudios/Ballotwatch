@@ -80,6 +80,12 @@ describe('FEC campaign finance service', () => {
               contribution_receipt_amount: 3_500,
               sub_id: '1',
             }, {
+              // A tribe is no person, and stands on the line of the people.
+              contributor_name: 'A BAND OF INDIANS',
+              entity_type: 'ORG',
+              contribution_receipt_amount: 1_000,
+              sub_id: '3',
+            }, {
               // A line that only explains another one.
               contributor_name: 'ACTBLUE',
               entity_type: 'PAC',
@@ -118,7 +124,9 @@ describe('FEC campaign finance service', () => {
     expect(result.donors.map((donor) => donor.name)).toEqual([
       'CURRENT CYCLE PAC',
       'CURRENT CYCLE DONOR',
+      'A BAND OF INDIANS',
     ])
+    expect(result.receiptsRead).toEqual({ people: 2, organizations: 1, committees: 1 })
 
     expect(axiosMock.get).toHaveBeenCalledWith(
       '/candidate/H8NY15148/totals/',
@@ -231,6 +239,7 @@ describe('FEC campaign finance service', () => {
   it('says where the named donors come from', () => {
     expect(donorSample({ receiptsRead: { people: 100, committees: 87 } })).toBe('They are taken from the 100 largest contributions from people and the 87 largest contributions from other political committees to the main campaign committee. What its own other committees passed on to it is left out.')
     expect(donorSample({ receiptsRead: { people: 1, committees: 0 } })).toBe('They are taken from the one largest contribution from people to the main campaign committee. What its own other committees passed on to it is left out.')
+    expect(donorSample({ receiptsRead: { people: 100, organizations: 2, committees: 12 } })).toMatch(/^They are taken from the 100 largest contributions from people and organizations and the 12 largest contributions from other political committees to/)
     expect(donorSample({})).toBe('')
   })
 
@@ -239,6 +248,32 @@ describe('FEC campaign finance service', () => {
     ['JD Vance', 'VANCE, J D', true], ['J. D. Vance', 'VANCE, J D', true], ['Randy K. Weber', 'WEBER, KEVIN K', false], ['J. Correa', 'CORREA, JOHN', false], ['Chris Van Hollen', 'VAN HOLLEN, CHRIS', true], ['Randy K. Weber Sr.', 'WEBER, RANDALL K. SR.', true],
     ['Marie Gluesenkamp Perez', 'PEREZ, MARIE GLUESENKAMP', true], ['Pelosi', 'PELOSI, NANCY', false], ['N. Pelosi', 'PELOSI, NANCY', false], ['Nancy Pelosi', 'PELOSI, PAUL', false], ['', 'PELOSI, NANCY', false],
   ])('%s and %s: %s', (called, name, same) => expect(isSamePerson(called, name)).toBe(same))
+
+  it.each([
+    ['John F. Kennedy', 'KENNEDY, JOHN PERKINS', false], ['John F. Kennedy', 'KENNEDY, JOHN', false], ['John F. Kennedy', 'KENNEDY, JOHN F', true], ['John F. Kennedy', 'KENNEDY, JOHN FITZGERALD', true],
+    ['John Fitzgerald Kennedy', 'KENNEDY, JOHN F', true], ['David Michael Lee', 'LEE, MICHAEL', false], ['Michael Lee', 'LEE, DAVID MICHAEL', false], ['Lee, Michael', 'LEE, MICHAEL J', true], ['Chris Van Hollen', 'VAN HOLLEN, CHRISTOPHER J', true], ['Chris Van Hollen', 'HOLLEN, CHRIS', false],
+  ])('of anybody else every word has to fit: %s and %s: %s', (called, name, same) => expect(isSamePerson(called, name)).toBe(same))
+
+  // The page shows one person's money, so two people of one name are nobody.
+  it('takes nobody when it can be two people', async () => {
+    const john = (candidate_id, name, office, state, change) => ({ candidate_id, name, office, state, election_years: [2024], incumbent_challenge: 'C', ...change })
+    const found = async (results, name, state) => {
+      localStorage.clear()
+      axiosMock.get.mockImplementation(async (url) => ({ data: { results: url === '/candidates/search/' ? results : [] } }))
+      return (await getDonationsByPoliticianName(name, state))?.candidate.id ?? null
+    }
+    const tennessee = john('H4TN06192', 'KENNEDY, JOHN PERKINS', 'H', 'TN'), florida = john('H4FL00001', 'KENNEDY, JOHN', 'H', 'FL')
+    expect(await found([tennessee], 'John F. Kennedy')).toBeNull()
+    expect(await found([tennessee, florida], 'John Kennedy')).toBeNull()
+    expect(await found([tennessee, { ...florida, state: 'TN', name: 'KENNEDY, JOHN QUINCY' }], 'John Kennedy')).toBeNull()
+    // One person in more than one race, also for president, which is in no state.
+    expect(await found([tennessee, john('P1', 'KENNEDY, JOHN', 'P', 'US')], 'John Kennedy')).toBe('H4TN06192')
+    // The member, who now runs for another office, and somebody of the same first and last name.
+    const barry = john('H1', 'MOORE, BARRY', 'H', 'AL', { incumbent_challenge: 'I' }), senate = john('S1', 'MOORE, BARRY FELIX', 'S', 'AL', { election_years: [2026] })
+    expect(await found([barry, senate, john('H2', 'MOORE, BARRY T', 'H', 'AL', { election_years: [2026] })], 'Barry Moore', 'AL')).toBe('H1')
+    expect(await found([barry, senate], 'Barry Moore', 'AL')).toBe('S1')
+    expect(await found([{ ...barry, name: 'MOORE, BARRY F' }, senate], 'Barry Moore', 'AL')).toBe('S1')
+  })
 
   it.each([['Mike Johnson', 'JOHNSON, JAMES MICHAEL', true], ['Mike Johnson', 'JOHNSON, ANDREW', false], ['Johnson', 'JOHNSON, JAMES MICHAEL', false]])('of a member, %s and %s: %s', (called, name, same) => expect(isSamePerson(called, name, true)).toBe(same))
 

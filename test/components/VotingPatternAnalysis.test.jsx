@@ -115,12 +115,24 @@ describe('the voting analysis', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 
+  it('leaves no older analysis under the message that it could not be read', async () => {
+    const { container } = await open(SANDERS)
+    services.dashboard.mockResolvedValue({ votes: VOTES, complete: true, splitsMissing: 59 })
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run analysis' }))
+    expect(await screen.findByText('How other Democrats voted could not be read just now. Try again in a moment.')).toBeInTheDocument()
+    expect(container.querySelector('.vpa-content')).toBeNull()
+    services.dashboard.mockResolvedValue({ votes: VOTES, complete: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByText('Methodology and data sources')
+  })
+
   // The newest votes can be a day ahead of the counts of the parties.
   it('leaves out the votes on which the parties are not known yet, and says so', async () => {
     services.dashboard.mockResolvedValue({ votes: VOTES.map((each, i) => (i < 2 ? { ...each, roll_call_stats: null } : each)), complete: true, splitsMissing: 2 })
     const { text, flags } = await open(SANDERS)
     expect(text('.vpa-covers')).toMatch(/Only a yes or a no can be compared\.$/)
     expect(text('.vpa-score-label')).toBe('100% of 57 yes or no votes went as expected')
+    expect(text('.vpa-score-caption')).toMatch(/ 2 more are left out, because there is nothing to go by\. This looks back/)
     expect(flags['Against most Democrats']).toEqual(['0%', '0 of 57 yes or no votes. 2 more are left out here: most Democrats did not vote one way, or how they voted is not known yet.'])
     expect(flags['Against how their state leans'][1]).toBe('0 of 57 yes or no votes went against the way their state voted for president in 2024, with the same ones left out.')
   })
@@ -138,6 +150,7 @@ describe('the voting analysis', () => {
     ] })
     const { text, flags } = await open(SANDERS)
     expect(text('.vpa-score-label')).toBe('84% of 50 yes or no votes went as expected')
+    expect(text('.vpa-score-caption')).toMatch(/ 5 more are left out, because there is nothing to go by\. This looks back/)
     expect(text('.vpa-score-caption')).toMatch(/^What to expect is how most Democrats voted, and for 2 of these votes, on which that is no help, how this member usually votes/)
     expect(flags['Against most Democrats'][1]).toMatch(/^8 of 48 yes or no votes\. .* 7 more are left out here:/)
     // 30 of 30 and 7 of 10. The topic with five yes and five no says nothing, and is not added to the other topic of the same industry.

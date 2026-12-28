@@ -165,6 +165,7 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
 
   // Fetch individual vote XMLs in parallel batches to find this member's position
   const memberVotes = []
+  const all = []
   const batchSize = 5
 
   for (let i = 0; i < recentVotes.length && memberVotes.length < limit; i += batchSize) {
@@ -173,7 +174,7 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
       batch.map(async (voteNum) => {
         const voteUrl = `https://www.senate.gov/legislative/LIS/roll_call_votes/vote${congress}${session}/vote_${congress}_${session}_${voteNum}.xml`
         const response = await fetch(voteUrl)
-        if (!response.ok) return null
+        if (!response.ok) throw new Error(`Senate vote failed: ${response.status}`)
         const xml = await response.text()
 
         // Find this member by last name + state
@@ -220,6 +221,7 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
       })
     )
 
+    all.push(...results)
     for (const result of results) {
       if (result.status === 'fulfilled' && result.value && memberVotes.length < limit) {
         memberVotes.push(result.value)
@@ -228,9 +230,20 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
   }
 
   console.log(`[Senate XML] Found ${memberVotes.length} votes for ${lastName}`)
-  return memberVotes
+  return unlessUnread(memberVotes, all)
 }
 
+/** What came back, or an error when nothing did and some of it could not be read: then nobody can say that there is no vote. */
+const unlessUnread = (found, results) => {
+  const failed = results.find(({ status }) => status === 'rejected')
+  if (!found.length && failed) throw failed.reason
+  return found
+}
+
+/**
+ * A member's newest votes from the official record: `votes`, and `source`, the site they come from. When they cannot be read,
+ * `isUnread` and, if there are any, the newest bills that the member introduced in `introduced`. Those are no votes.
+ */
 export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) => {
   try {
     console.log(`[Congress API] Fetching votes for member: ${bioguideId}`)
@@ -254,9 +267,12 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
           if (session !== 1) throw err
           return []
         })
-      return votes.length || session !== 1
-        ? votes
-        : await getSenateVotesFromXML(bioguideId, member, limit, currentCongress - 1, 2)
+      return {
+        source: 'senate.gov',
+        votes: votes.length || session !== 1
+          ? votes
+          : await getSenateVotesFromXML(bioguideId, member, limit, currentCongress - 1, 2),
+      }
     }
 
     // House: use Congress.gov API /house-vote/{congress}
@@ -281,6 +297,7 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
 
     const batchSize = 5
     const memberVotes = []
+    const all = []
 
     for (let i = 0; i < validVotes.length; i += batchSize) {
       const batch = validVotes.slice(i, i + batchSize)
@@ -317,6 +334,7 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
         })
       )
 
+      all.push(...results)
       for (const result of results) {
         if (result.status === 'fulfilled' && result.value) {
           memberVotes.push(result.value)
@@ -325,11 +343,11 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     }
 
     console.log(`[Congress API] Found ${memberVotes.length} votes for this member`)
-    return memberVotes
+    return { source: 'Congress.gov', votes: unlessUnread(memberVotes, all) }
   } catch (error) {
     console.error('[Congress API] Error fetching member votes:', error.message)
 
-    // Fallback: return sponsored legislation as "activity" instead
+    // Instead: what they introduced, under its own name.
     try {
       console.log('[Congress API] Falling back to sponsored legislation')
       const sponsoredResponse = await congressApi.get(`/member/${bioguideId}/sponsored-legislation`, {
@@ -338,21 +356,19 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
 
       const bills = sponsoredResponse.data?.sponsoredLegislation || []
 
-      return bills.map(bill => ({
-        rollNumber: null,
-        date: bill.introducedDate,
-        question: 'Sponsored Bill',
-        description: bill.title,
-        result: bill.latestAction?.text || 'Introduced',
-        billNumber: bill.type && bill.number ? `${bill.type}${bill.number}` : null,
-        billTitle: bill.title || 'Sponsored Bill',
-        position: 'Sponsor',
-        chamber: bill.originChamber?.toLowerCase() || 'unknown',
-        isSponsoredBill: true
-      }))
+      return {
+        votes: [],
+        isUnread: true,
+        introduced: bills.map(bill => ({
+          date: bill.introducedDate,
+          billNumber: bill.type && bill.number ? `${bill.type}${bill.number}` : null,
+          billTitle: bill.title || 'A bill without a title on record',
+          congress: bill.congress
+        }))
+      }
     } catch (fallbackError) {
       console.error('[Congress API] Fallback also failed:', fallbackError.message)
-      return []
+      return { votes: [], isUnread: true, introduced: [] }
     }
   }
 }

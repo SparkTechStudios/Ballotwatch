@@ -556,19 +556,19 @@ function PoliticianDetail() {
                 </div>
               ))}
             </div>
-            {donations.candidate?.id && (
-              <div className="pol-fec-source">
-                <p>
-                  Candidate totals include all authorized committees. This list adds up, by name, the
-                  largest itemized contributions to the principal committee; a contributor’s employer
-                  is self-reported context, not a corporate contribution.
-                </p>
-                <a href={`https://www.fec.gov/data/candidate/${donations.candidate.id}/`} target="_blank" rel="noopener noreferrer" className="pol-fec-link">
-                  View full FEC records
-                </a>
-                <InfoDot id="fec" />
-              </div>
-            )}
+          </div>
+        )}
+        {/* The source, also when nobody is named. */}
+        {donations?.candidate?.id && (
+          <div className="pol-fec-source">
+            <p>
+              Candidate totals include all authorized committees.
+              {donations.donors?.length > 0 && ' This list adds up, by name, the largest itemized contributions to the principal committee; a contributor’s employer is self-reported context, not a corporate contribution.'}
+            </p>
+            <a href={`https://www.fec.gov/data/candidate/${donations.candidate.id}/`} target="_blank" rel="noopener noreferrer" className="pol-fec-link">
+              View full FEC records
+            </a>
+            <InfoDot id="fec" />
           </div>
         )}
       </section>

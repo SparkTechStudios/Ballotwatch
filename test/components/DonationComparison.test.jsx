@@ -104,7 +104,7 @@ describe('DonationComparison', () => {
     const name = await screen.findByText('PELOSI, NANCY')
     expect(name).toBeInTheDocument()
     expect(screen.getByText('MCCONNELL, MITCH')).toBeInTheDocument()
-    expect(screen.getByText(/largest contributions, up to 100 from people and up to 100 from other political committees: 1 donor for the first member, 1 donor for the second/)).toBeInTheDocument()
+    expect(screen.getByText(/largest contributions, up to 100 from people and organizations and up to 100 from other political committees: 1 donor for the first member, 1 donor for the second/)).toBeInTheDocument()
     // Under the name on record, and in the state, of the one member who is called that.
     expect(getDonationsByPoliticianName.mock.calls.slice(-2)).toEqual([['Nancy Pelosi', ''], ['Mitch McConnell', 'KY']])
   })

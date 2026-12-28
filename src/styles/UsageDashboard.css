@@ -25,10 +25,10 @@
 .usage-bar-chart, .usage-endpoint-list { margin: 0; padding: 0; list-style: none; }
 .usage-bar-chart { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: clamp(3px, .5vw, 10px); height: 280px; }
 .usage-bar-item { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; justify-items: center; min-width: 0; }
-.usage-bar-count { grid-row: 1; color: var(--ink); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-bar-count { grid-row: 1; color: var(--ink); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .usage-bar-track { display: flex; grid-row: 2; align-items: flex-end; width: 100%; max-width: 56px; min-height: 0; }
 .usage-bar-fill { width: 100%; height: var(--part); min-height: 3px; border-radius: 8px; background: var(--accent); }
-.usage-bar-label { grid-row: 3; color: var(--ink-3); font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage-bar-label { grid-row: 3; color: var(--ink-3); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (min-width: 1100px) { .usage-bar-month { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 .usage-endpoint-list { display: grid; gap: 18px; }

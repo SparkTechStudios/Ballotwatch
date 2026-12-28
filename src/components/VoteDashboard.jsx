@@ -123,11 +123,9 @@ const rollOf = (vote) => { const roll = String(vote.roll_call_id || '').split('-
 function VoteDashboard({ bioguideId }) {
   const navigate = useNavigate()
   const [dashData, setDashData] = useState(null)
-  const [fallbackVotes, setFallbackVotes] = useState(null)
+  // What the official record says when our own copy has nothing: getMemberVotes.
+  const [official, setOfficial] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [usingFallback, setUsingFallback] = useState(false)
-  // Our own copy of the votes could not be read. That is something else than a member without votes.
-  const [unread, setUnread] = useState(false)
   const [visibleCount, setVisibleCount] = useState(20)
   const [expandedBill, setExpandedBill] = useState(null)
   const [billExplanations, setBillExplanations] = useState({})
@@ -159,7 +157,8 @@ function VoteDashboard({ bioguideId }) {
 
   const loadData = async () => {
     setLoading(true)
-    setUsingFallback(false)
+    setDashData(null)
+    setOfficial(null)
 
     // Try Supabase first
     const supaData = await getMemberDashboardData(bioguideId)
@@ -170,17 +169,12 @@ function VoteDashboard({ bioguideId }) {
       return
     }
 
-    // Fall back to live API
-    setUsingFallback(true)
-    setUnread(Boolean(supaData?.unread))
-    try {
-      const votes = await getMemberVotes(bioguideId, 50)
-      setFallbackVotes(votes || [])
-    } catch (err) {
+    // Fall back to the official record. That our own copy could not be read is something else than a member without votes.
+    const found = await getMemberVotes(bioguideId, 50).catch((err) => {
       console.error('[VoteDashboard] Fallback also failed:', err)
-      setUnread(true)
-      setFallbackVotes([])
-    }
+      return { votes: [], isUnread: true }
+    })
+    setOfficial({ introduced: [], ...found, isUnread: Boolean(found.isUnread || (supaData?.unread && !found.votes.length)) })
     setLoading(false)
   }
 
@@ -232,7 +226,6 @@ function VoteDashboard({ bioguideId }) {
     const pos = position?.toLowerCase()
     if (pos === 'yea' || pos === 'yes' || pos === 'aye') return 'dash-vote-yea'
     if (pos === 'nay' || pos === 'no') return 'dash-vote-nay'
-    if (pos === 'sponsor') return 'dash-vote-sponsor'
     if (pos === 'candidate') return 'dash-vote-other dash-vote-named'
     return 'dash-vote-other'
   }
@@ -397,19 +390,23 @@ function VoteDashboard({ bioguideId }) {
     )
   }
 
-  // Fallback: live API data
-  if (fallbackVotes) {
+  // Fallback: the official record
+  if (official) {
+    const { votes, source, isUnread, introduced } = official
+    // Bills that they introduced are no votes, and say so.
+    const cards = votes.length ? votes : introduced
     return (
       <section className="vote-dashboard">
-        {usingFallback && fallbackVotes.length > 0 && (
+        {cards.length > 0 && (
           <div className="dash-stale-banner">
-            These votes come straight from Congress.gov, and there can be more than are shown here.
+            {votes.length > 0 ? `These votes come straight from ${source}, and there can be more than are shown here.`
+              : 'The votes could not be read just now. These are the newest bills that this member introduced, from Congress.gov. They are not votes.'}
           </div>
         )}
 
         <div className="dash-vote-list">
-          {fallbackVotes.length > 0 ? fallbackVotes.map((vote, index) => {
-            const parsed = parseBillNumber(vote.billNumber, vote.congress)
+          {cards.length > 0 ? cards.map((card, index) => {
+            const parsed = parseBillNumber(card.billNumber, card.congress)
 
             return (
               <div key={index} className="dash-vote-card">
@@ -419,26 +416,28 @@ function VoteDashboard({ bioguideId }) {
                   style={{ cursor: parsed ? 'pointer' : 'default' }}
                 >
                   <div className="dash-card-meta">
-                    {vote.billNumber && (
-                      <span className="dash-bill-number">{vote.billNumber}</span>
+                    {card.billNumber && (
+                      <span className="dash-bill-number">{card.billNumber}</span>
                     )}
-                    <span
-                      className={`dash-vote-badge ${getVoteClass(vote.position)}`}
-                      aria-label={`Voted ${sayPosition(vote.position)}`}
-                    >
-                      {sayPosition(vote.position) || 'N/A'}
-                    </span>
-                    <span className="dash-card-date">{formatDate(vote.date)}</span>
+                    {votes.length > 0 ? (
+                      <span
+                        className={`dash-vote-badge ${getVoteClass(card.position)}`}
+                        aria-label={`Voted ${sayPosition(card.position)}`}
+                      >
+                        {sayPosition(card.position) || 'N/A'}
+                      </span>
+                    ) : <span className="dash-vote-badge dash-vote-sponsor">Introduced</span>}
+                    <span className="dash-card-date">{formatDate(card.date)}</span>
                   </div>
                   <h4 className="dash-bill-title">
-                    {vote.billTitle || vote.description || vote.question || 'Vote'}
+                    {card.billTitle || card.description || card.question || 'Vote'}
                   </h4>
                 </div>
               </div>
             )
           }) : (
             <div className="dash-empty">
-              <p>{unread ? 'The votes could not be read just now. Load the page again in a moment.' : 'No recorded votes to show for this member right now.'}</p>
+              <p>{isUnread ? 'The votes could not be read just now. Load the page again in a moment.' : 'No recorded votes to show for this member right now.'}</p>
             </div>
           )}
         </div>
