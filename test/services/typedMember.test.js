@@ -7,7 +7,7 @@ vi.mock('../../src/lib/supabase', () => ({ supabase: { from: () => ({ select: ()
 import { typedMember } from '../../src/services/typedMember'
 
 beforeEach(() => {
-  Object.assign(db, { error: null, fails: false, rows: [['Mike Johnson', 'Louisiana'], ['Henry C. Johnson', 'GA'], ['Johnson, Ron', 'WI'], ['Bernard Sanders', 'VT'], ['Nydia M. Velázquez', 'NY'], ['John Rose', 'TN'], ['John Rosen', 'NV'], ['Angus S. King Jr.', 'ME']].map(([name, state]) => ({ id: name, name, state })) })
+  Object.assign(db, { error: null, fails: false, rows: [['Mike Johnson', 'Louisiana'], ['Henry C. Johnson', 'GA'], ['Johnson, Ron', 'WI'], ['Bernard Sanders', 'VT'], ['Nydia M. Velázquez', 'NY'], ['John Rose', 'TN'], ['John Rosen', 'NV'], ['Angus S. King Jr.', 'ME'], ['Ryan Zinke', 'MT'], ['Alsobrooks, Angela D.', 'MD'], ['Debbie Wasserman Schultz', 'FL']].map(([name, state]) => ({ id: name, name, state })) })
 })
 
 it.each([
@@ -16,6 +16,7 @@ it.each([
   ['Nydia Velazquez', 'Nydia M. Velázquez', 'NY'], ['velázquez', 'Nydia M. Velázquez', 'NY'],
   // "Rose" also begins another name, and there is nothing to add to it.
   ['John Rose', 'John Rose', 'TN'],
+  ['Ryan Zinke', 'Ryan Zinke', 'MT'], ['Angela Alsobrooks', 'Angela D. Alsobrooks', 'MD'], ['A. Alsobrooks', 'Angela D. Alsobrooks', 'MD'], ['Debbie Schultz', 'Debbie Wasserman Schultz', 'FL'], ['Wasserman Schultz, Debbie', 'Debbie Wasserman Schultz', 'FL'],
   // The record says nothing of a son or a father, and the FEC may.
   ['Bernie Sanders, Sr.', 'Bernard Sanders sr', 'VT'],
   ['Angus King', 'Angus S. King Jr.', 'ME'], ['Angus King, Jr.', 'Angus S. King Jr.', 'ME'],
@@ -23,7 +24,7 @@ it.each([
 
 it('says when it can be several people, and lets a full name of somebody else through', async () => {
   for (const typed of ['Johnson', 'Rep. Johnson', 'Smith', '  %  ', '']) expect(await typedMember(typed)).toEqual({ isSeveral: true })
-  for (const typed of ['Lyndon Johnson', 'John F. Kennedy', 'Angus King Sr.']) expect(await typedMember(typed)).toEqual({ isSeveral: false })
+  for (const typed of ['Lyndon Johnson', 'John F. Kennedy', 'Angus King Sr.', 'Ryan Zink', 'Angela Angel', 'John J. Rose', 'Alsobrooks Angela', 'Ron Mike Johnson']) expect(await typedMember(typed)).toEqual({ isSeveral: false })
 })
 
 it('says when the list could not be read', async () => {

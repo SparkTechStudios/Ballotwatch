@@ -248,7 +248,7 @@ const NEWEST_HOUSE_VOTES = 20
 
 /**
  * A member's newest votes from the official record: `votes`, and `source`, the site they come from. When they cannot be read,
- * `isUnread` and, if there are any, the newest bills that the member introduced in `introduced`. Those are no votes.
+ * `isUnread` and, if there are any, bills and amendments that the member introduced in `introduced`. Those are no votes.
  */
 export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) => {
   try {
@@ -361,12 +361,13 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
       return {
         votes: [],
         isUnread: true,
+        // Not in the order of their dates, and amendments, without a title, are among them.
         introduced: bills.map(bill => ({
           date: bill.introducedDate,
-          billNumber: bill.type && bill.number ? `${bill.type}${bill.number}` : null,
-          billTitle: bill.title || 'A bill without a title on record',
+          billNumber: bill.amendmentNumber ? `${/\/hamdt\//i.test(bill.url) ? 'H' : 'S'}.Amdt. ${bill.amendmentNumber}` : bill.type && bill.number ? `${bill.type}${bill.number}` : null,
+          billTitle: bill.title || (bill.amendmentNumber ? 'An amendment' : 'A bill without a title on record'),
           congress: bill.congress
-        }))
+        })).sort((a, b) => String(b.date).localeCompare(String(a.date)))
       }
     } catch (fallbackError) {
       console.error('[Congress API] Fallback also failed:', fallbackError.message)

@@ -21,6 +21,10 @@ const startOf = (period, now) => (period === 'week'
 const usedThisMonth = ({ monthly_count: count, last_reset_at: since }, now = new Date()) =>
   since && new Date(since) >= new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) ? count || 0 : 0
 
+/** What a key is called. Keys without a name of their own are all "Default", so a name that is there twice goes with the start of its key. */
+const nameOf = (key, keys) => !key.name ? `“${key.key_prefix}...”`
+  : keys.some((other) => other.id !== key.id && other.name === key.name) ? `“${key.name}” (${key.key_prefix}...)` : `“${key.name}”`
+
 /** The requests since `from` and before `until`, newest first. Supabase answers with at most 1,000 at a time, and says nothing about the rest. */
 async function readUsage(keyIds, from, until) {
   const rows = []
@@ -190,7 +194,7 @@ function UsageDashboard() {
                 const used = usedThisMonth(key)
                 return (
                   <div key={key.id}>
-                    <dt>of the {number(org.monthly_limit)} requests a month{keys.length > 1 ? ` for “${key.name || key.key_prefix}”` : ''} used, {number(used)} since the month began (UTC)</dt>
+                    <dt>of the {number(org.monthly_limit)} requests a month{keys.length > 1 ? ` for ${nameOf(key, keys)}` : ''} used, {number(used)} since the month began (UTC)</dt>
                     <dd>{sharePhrase(used, org.monthly_limit)}</dd>
                   </div>
                 )

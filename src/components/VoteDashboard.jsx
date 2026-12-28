@@ -1,6 +1,6 @@
 import { getCurrentCongress } from '../utils/congressUtil'
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
@@ -220,6 +220,9 @@ function VoteDashboard({ bioguideId }) {
     }
   }
 
+  // The whole card can be clicked. With a keyboard or a screen reader it is the title.
+  const toBill = (parsed, title) => (parsed ? <Link to={`/bill/${parsed.congress}/${parsed.type}/${parsed.number}`} onClick={(e) => e.stopPropagation()}>{title}</Link> : title)
+
   const formatDate = (dateString) => recordDate(dateString)
 
   const getVoteClass = (position) => {
@@ -317,7 +320,7 @@ function VoteDashboard({ bioguideId }) {
                       {annotateQuestion(procQuestion, activeGlossaryTerm, setActiveGlossaryTerm, tooltipRef)}
                     </div>
                   ) : (
-                    <h4 className="dash-bill-title">{billTitle}</h4>
+                    <h4 className="dash-bill-title">{toBill(parsed, billTitle)}</h4>
                   )}
 
                   {/* One bill can come up many times: what this vote was on. */}
@@ -400,7 +403,7 @@ function VoteDashboard({ bioguideId }) {
         {cards.length > 0 && (
           <div className="dash-stale-banner">
             {votes.length > 0 ? `These votes come straight from ${source}, newest first. There can be more than are shown here.`
-              : 'The votes could not be read just now. These are the newest bills that this member introduced, from Congress.gov. They are not votes.'}
+              : 'The votes could not be read just now. These are bills and amendments that this member introduced, from Congress.gov. They are not votes.'}
           </div>
         )}
 
@@ -430,7 +433,7 @@ function VoteDashboard({ bioguideId }) {
                     <span className="dash-card-date">{[card.rollNumber && `Roll ${card.rollNumber}`, formatDate(card.date)].filter(Boolean).join(' · ')}</span>
                   </div>
                   <h4 className="dash-bill-title">
-                    {card.billTitle || card.description || card.question || 'Vote'}
+                    {toBill(parsed, card.billTitle || card.description || card.question || 'Vote')}
                   </h4>
                 </div>
               </div>

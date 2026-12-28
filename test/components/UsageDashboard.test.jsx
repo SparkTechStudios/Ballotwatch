@@ -107,6 +107,12 @@ describe('the API usage page', () => {
     expect(page.querySelector('.usage-subtitle')).toHaveTextContent('Free plan, up to 10,000 requests a month for each key')
   })
 
+  // The API calls every key "Default" that somebody made without a name.
+  it('tells two keys of one name apart', async () => {
+    db.keys = [{ ...key('a', 200), name: 'Default', key_prefix: 'bw_free_12' }, { ...key('b', 6000), name: 'Default', key_prefix: 'bw_free_34' }, key('c', 0)]
+    expect(figures(await open()).slice(0, 3).map((each) => /for (.*) used/.exec(each)[1])).toEqual(['“Default” (bw_free_12...)', '“Default” (bw_free_34...)', '“Key c”'])
+  })
+
   it('leaves no moment between two days out', async () => {
     const last = new Date(2026, 11, 19, 23, 59, 59, 999).toISOString().replace('Z', '500Z')
     db.rows = [...on(20, 10_000), ...on(19, 1, { created_at: last })]

@@ -15,7 +15,8 @@
 .usage-lead strong { display: block; margin: 0 0 clamp(14px, 1.6vw, 24px) -.03em; font-size: min(clamp(88px, 13vw, 196px), calc(145vw / var(--chars, 1))); font-weight: 680; line-height: .84; letter-spacing: -0.03em; }
 .usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 36px 32px; margin: 0 0 clamp(80px, 9vw, 128px); }
 .usage-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-.usage-stats dt { margin-top: 8px; font-size: 18px; line-height: 1.35; }
+.usage-stats > div { min-width: 0; }
+.usage-stats dt { margin-top: 8px; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
 .usage-stats dd { margin: 0; color: var(--ink); font-size: clamp(32px, 3.4vw, 48px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
 
 .usage-chart-section { margin-bottom: clamp(80px, 9vw, 128px); }

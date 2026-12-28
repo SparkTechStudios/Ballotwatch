@@ -22,7 +22,8 @@ const cast = (voteCast, voteQuestion = 'On Passage') => ({ houseRollCallVoteMemb
 const roll = (rollCallNumber, startDate = '2026-12-01T23:30:00-05:00', sessionNumber = 2, more = { legislationType: 'HR', legislationNumber: String(rollCallNumber) }) => ({ rollCallNumber, sessionNumber, startDate, ...more })
 const HOUSE = { '/house-vote/119/2/7/members': cast('Aye') }
 const list = { '/house-vote/119': { houseRollCallVotes: [roll(7)], pagination: { count: 1 } } }
-const introduced = { '/sponsored-legislation': { sponsoredLegislation: [{ type: 'HR', number: '9', congress: 119, title: 'A Bill Nobody Voted On', introducedDate: '2026-11-01' }] } }
+// Two in the wrong order, and an amendment as Congress.gov gives it.
+const introduced = { '/sponsored-legislation': { sponsoredLegislation: [{ type: 'HR', number: '9', congress: 119, title: 'A Bill Nobody Voted On', introducedDate: '2026-11-01' }, { amendmentNumber: '7061', congress: 119, introducedDate: '2026-12-10', type: null, url: 'https://api.congress.gov/v3/amendment/119/samdt/7061?format=json' }] } }
 const senate = (vote) => vi.fn(async (url) => (/vote_menu/.test(url)
   ? { ok: true, text: async () => '<vote><vote_number>00012</vote_number><vote_date>01-Dec</vote_date><issue>S. 5</issue><question>On Passage</question><result>Agreed to</result><title>A Senate Bill</title></vote>' }
   : vote))
@@ -62,6 +63,8 @@ it('reads the whole list of the House to know the newest, and links the bill', a
   ])
   const cards = [...document.querySelectorAll('.dash-card-content')]
   expect(cards.map(({ style }) => style.cursor)).toEqual(['pointer', 'default', 'pointer', 'pointer'])
+  // For a keyboard too.
+  expect(cards.map((card) => card.querySelector('h4 a')?.getAttribute('href'))).toEqual(['/bill/119/hr/9', undefined, '/bill/119/hr/7', '/bill/119/hr/240'])
   cleanup()
   // A page of the list that does not come: then nobody knows the newest.
   const half = { ...answers, '/house-vote/119': (params) => (params.offset ? new Error('down') : more['/house-vote/119'](params)) }
@@ -76,8 +79,8 @@ it('never looks for a senator among the votes of the House', async () => {
 
 it('never calls a bill that they introduced a vote', async () => {
   const { said, cards, container } = await open(null, { ...introduced, '/member/': member('House of Representatives') })
-  expect(said).toBe('The votes could not be read just now. These are the newest bills that this member introduced, from Congress.gov. They are not votes.')
-  expect(cards).toEqual([expect.stringMatching(/^HR9Introduced.*A Bill Nobody Voted On$/)])
+  expect(said).toBe('The votes could not be read just now. These are bills and amendments that this member introduced, from Congress.gov. They are not votes.')
+  expect(cards).toEqual(['S.Amdt. 7061IntroducedDec 10, 2026An amendment', 'HR9IntroducedNov 1, 2026A Bill Nobody Voted On'])
   expect(container.querySelector('[aria-label^="Voted"]')).toBeNull()
 })
 
