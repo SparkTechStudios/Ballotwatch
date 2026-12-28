@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.0.1] - 2026-12-28
+
+### Fixed
+
+- `npm run traffic` shows people and probable programs on two lines. A Linux desktop that came from a search engine is probably a program: 18 of the 27 visitors of December 25 to 27. The weeks and the list of where people came from follow the same rule. `--json` has the new fields `probablyPrograms` and `peopleFromWithoutPrograms`, and the older ones keep their meaning. The site collects what it did before.
+
 ## [0.17.0.0] - 2026-12-27
 
 ### Changed
