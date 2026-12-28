@@ -5,14 +5,14 @@ import '@testing-library/jest-dom/vitest'
 //   why_new=the panel is new (founder, December 27, 2026: "it should open a little bit of a panel at the bottom with settings, your
 //     actual profile info, and everything else"); seam=AuthContext, localStorage
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 
 const auth = vi.hoisted(() => ({ user: null }))
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => ({ user: auth.user, loading: false, signOut: vi.fn() }) }))
 
 import PlatformNav from '../../src/components/PlatformNav'
-import { clearUserAddress, getRepresentatives, saveRepresentatives, saveUserAddress } from '../../src/services/userService'
+import { saveRepresentatives, saveUserAddress } from '../../src/services/userService'
 import { initialsOf } from '../../src/utils/initialsOf'
 import { seatedCongress } from '../../shared/censusVintage.js'
 
@@ -31,12 +31,14 @@ const openPanel = (user) => {
 }
 const rows = (panel) => [...panel.querySelectorAll('.account-part:first-of-type .account-row')].map((row) => [row.textContent, row.getAttribute('href')])
 
-afterEach(() => { cleanup(); localStorage.clear() })
+const keep = (owner, congress = seatedCongress()) => saveRepresentatives({ people: PEOPLE, congress, state: 'WA', district: '7' }, HOME, owner)
+
+afterEach(() => { cleanup(); localStorage.clear(); vi.useRealTimers() })
 
 describe('the panel under the profile picture', () => {
   it('says who the reader is, where they vote and who represents them', () => {
     saveUserAddress(HOME, 'anna')
-    saveRepresentatives(PEOPLE, seatedCongress(), 'anna')
+    keep('anna')
     const panel = openPanel(ANNA)
     expect(panel.querySelector('.account-who')).toHaveTextContent('AEAnna Exampleanna@example.com')
     expect(rows(panel)).toEqual([
@@ -51,25 +53,33 @@ describe('the panel under the profile picture', () => {
 
   it('asks for an address while there is none, and names nobody of another account', () => {
     saveUserAddress(HOME, 'ben')
-    saveRepresentatives(PEOPLE, seatedCongress(), 'ben')
+    keep('ben')
     const panel = openPanel({ id: 'anna', email: 'anna@example.com' })
     expect(panel.querySelector('.account-who')).toHaveTextContent(/^Aanna@example\.com$/)
     expect(rows(panel)).toEqual([['Add your address', '/my-representative']])
   })
 
-  it('names nobody any more after another address, after "Clear", or in another Congress', () => {
+  it('names nobody any more in another Congress, or after another tab has saved another address', () => {
     saveUserAddress(HOME, 'anna')
-    saveRepresentatives(PEOPLE, 119, 'anna')
-    expect(getRepresentatives(119, 'anna').map(({ name }) => name)).toEqual(['Jayapal, Pramila', 'King, Angus S., Jr.'])
-    expect(getRepresentatives(120, 'anna')).toEqual([])
-    saveUserAddress({ ...HOME, zip: '98102' }, 'anna')
-    expect(getRepresentatives(119, 'anna')).toEqual([])
-    saveRepresentatives(PEOPLE, 119, 'anna')
-    clearUserAddress('anna')
-    expect(getRepresentatives(119, 'anna')).toEqual([])
-    // A lookup that ends after "Clear" stores nobody either.
-    saveRepresentatives(PEOPLE, 119, 'anna')
-    expect(getRepresentatives(119, 'anna')).toEqual([])
+    keep('anna', seatedCongress() - 1)
+    const panel = openPanel(ANNA)
+    expect(rows(panel)).toEqual([['Change address Seattle, WA', '/my-representative#address']])
+    keep('anna')
+    act(() => { window.dispatchEvent(new StorageEvent('storage')) })
+    expect(rows(panel)).toHaveLength(3)
+    saveUserAddress({ ...HOME, city: 'Tacoma' }, 'anna')
+    act(() => { window.dispatchEvent(new StorageEvent('storage')) })
+    expect(rows(panel)).toEqual([['Change address Tacoma, WA', '/my-representative#address']])
+  })
+
+  it('names nobody any more when a new Congress begins while it is open', () => {
+    vi.useFakeTimers({ now: new Date('2027-01-03T16:59:00Z'), toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    saveUserAddress(HOME, 'anna')
+    keep('anna', 119)
+    const panel = openPanel(ANNA)
+    expect(rows(panel)).toHaveLength(3)
+    act(() => { vi.advanceTimersByTime(2 * 60 * 1000) })
+    expect(rows(panel)).toEqual([['Change address Seattle, WA', '/my-representative#address']])
   })
 })
 

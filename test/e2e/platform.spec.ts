@@ -85,13 +85,15 @@ async function expectMenu(page: Page, at: string) {
     return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
   }), { message: at }).toBe(true)
   expect(await inSight(page, '.platform-menu a'), at).toEqual(LABELS)
+  expect(await doesNotFit(page, true), `${at}, the open menu`).toEqual([])
   await expect(page.getByRole('button', { name: 'Your account' }), at).toBeVisible()
   if (width < 1100) await page.keyboard.press('Escape')
 }
 
 // What is cut off, on a second line or outside the window in the menu, the rail, the tabs and the corner, and what of the page
-// lies under the profile picture, the menu button or the rail at the top, or under a phone's tabs at the end.
-const doesNotFit = (page: Page) => page.evaluate(() => {
+// lies under the profile picture, the menu button or the rail at the top, or under a phone's tabs at the end. With the menu open:
+// what of the menu can be read under the picture or the close button, however far it is scrolled.
+const doesNotFit = (page: Page, menu = false) => page.evaluate((menu) => {
   const wrong: string[] = []
   const seen = (el: Element) => { const box = el.getBoundingClientRect(); return el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && box.width > 1 && box.height > 1 }
   const lines = (el: Node) => { const range = document.createRange(); range.selectNodeContents(el); return [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1) }
@@ -106,6 +108,24 @@ const doesNotFit = (page: Page) => page.evaluate(() => {
       const rows = words.currentNode.textContent!.trim() ? lines(words.currentNode) : []
       if (rows.some((row) => row.top > rows[0].top + rows[0].height / 2)) wrong.push(`${name} is on two lines`)
     }
+  }
+  if (menu) {
+    const side = document.querySelector('.platform-side')
+    const scroller = [side, document.querySelector('.platform-menu')].find((el) => el && el.scrollHeight > el.clientHeight + 1)
+    const over = [...document.querySelectorAll('.platform-corner button')].filter(seen).map((el) => el.getBoundingClientRect())
+    for (let top = 0; side && top <= (scroller ? scroller.scrollHeight - scroller.clientHeight + 7 : 0); top += 8) {
+      scroller?.scrollTo({ top, behavior: 'instant' })
+      for (const el of side.querySelectorAll('a, h2, .platform-studio')) for (const row of lines(el)) for (const box of over) {
+        const [left, right, up, down] = [Math.max(row.left, box.left), Math.min(row.right, box.right), Math.max(row.top, box.top), Math.min(row.bottom, box.bottom)]
+        if (right - left < 2 || down - up < 2) continue
+        // The strip that keeps the corner free belongs to `side` and lies over the words.
+        const here = document.elementsFromPoint((left + right) / 2, (up + down) / 2)
+        const words = here.findIndex((found) => el.contains(found))
+        if (words >= 0 && words < here.indexOf(side)) wrong.push(`${el.textContent!.trim()} lies under a button of the corner`)
+      }
+    }
+    scroller?.scrollTo({ top: 0, behavior: 'instant' })
+    return [...new Set(wrong)]
   }
   const under = (selector: string, when: string) => {
     const walk = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT)
@@ -123,11 +143,16 @@ const doesNotFit = (page: Page) => page.evaluate(() => {
   under('.platform-tabs', 'at the end')
   window.scrollTo({ top: 0, behavior: 'instant' })
   return [...new Set(wrong)]
-})
+}, menu)
 
 const SIZES = [['a short phone', 390, 600], ['a small phone', 320, 568], ['a tablet', 820, 1180], ['a small laptop', 1100, 640], ['a wide window', 1440, 900]] as const
 // The sizes between them, for what has to fit.
-const MORE_SIZES = [['a phone on its side', 844, 390], ['a small tablet', 768, 1024], ['a tablet on its side', 1024, 768]] as const
+const MORE_SIZES = [
+  ['a phone on its side', 844, 390], ['a small phone on its side', 667, 375], ['the smallest phone on its side', 600, 320],
+  // From 830px the menu of a phone on its side has all its columns beside the corner.
+  ['the first width of the long menu', 830, 390],
+  ['a small tablet', 768, 1024], ['a tablet on its side', 1024, 768],
+] as const
 
 // Each one goes to many pages, and the machine may be busy.
 test.describe.configure({ timeout: 120_000 })
@@ -266,7 +291,9 @@ for (const [name, width, height] of SIZES) {
           await expect.poll(() => page.evaluate((path) => {
             const el = document.activeElement!
             if (!el.closest('main')) return 'not on the page'
-            const box = el.getBoundingClientRect()
+            const whole = el.getBoundingClientRect()
+            // Of a long text field the browser shows the line with the cursor, which is the first one here.
+            const box = { top: whole.top, bottom: el.matches('textarea') ? Math.min(whole.bottom, whole.top + 60) : whole.bottom, left: whole.left, right: whole.right }
             const over = [...document.querySelectorAll('.platform-tabs')].map((bar) => bar.getBoundingClientRect()).filter((bar) => bar.height > 0)
             return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1 && box.left < bar.right - 1 && box.right > bar.left + 1) ? `${path}: ${el.outerHTML.slice(0, 60)} from ${box.top} to ${box.bottom}, the bars ${JSON.stringify(over)}, scrolled ${window.scrollY}` : 'in sight'
           }, path)).not.toMatch(/</)
@@ -338,6 +365,8 @@ test.describe('the sizes between', () => {
         })
         wrong.push(...(await doesNotFit(page)).filter((what) => !what.endsWith('on two lines')).map((what) => `${who}, ${width}: ${what}`))
         if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) wrong.push(`${who}, ${width}: the page is wider than the window`)
+        if (width < 1100) await page.getByRole('button', { name: 'Open menu' }).click()
+        wrong.push(...(await doesNotFit(page, true)).filter((what) => !what.endsWith('on two lines')).map((what) => `${who}, ${width}, the open menu: ${what}`))
       }
     }
     await look('a visitor')

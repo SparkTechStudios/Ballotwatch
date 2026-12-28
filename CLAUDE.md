@@ -113,10 +113,16 @@ Key routing rules:
   footer needs its entry in the menu or in that list.
 - The landing page is for people who are not signed in: whoever is and opens `/` is
   on My reps (`src/components/Home.jsx`), with the rest of the address, because a
-  campaign can be in it.
+  campaign can be in it. Opening the site is not a lookup: My reps then takes the
+  seat that the last one found, sends the address nowhere and counts nothing. What
+  a reader can do on the landing page needs a place on the platform too: the lookup
+  by ZIP code, the invitation to the study and the letter to a senator have theirs
+  from My reps.
 - Everything fits: each entry of the row, the menu, the rail and the tabs is whole
-  and on one line from 320 to 1440 pixels, and nothing of a page lies under the
-  profile picture, the rail or the tabs (`doesNotFit` in `test/e2e/platform.spec.ts`).
+  and on one line from 320 to 1440 pixels, also on a phone on its side, nothing of a
+  page lies under the profile picture, the rail or the tabs, and nothing of the open
+  menu under the picture or the close button, however far it is scrolled
+  (`doesNotFit` in `test/e2e/platform.spec.ts`).
 - Every page has a way in. `test/components/Platform.reach.test.jsx` compares the
   routes in `src/App.jsx` with the menu, the row, the footer and the account. A new page needs
   an entry in the menu, or a link from another page that the test names. A page
@@ -134,9 +140,11 @@ Key routing rules:
 - Whoever signs in on the landing page goes on to the platform, never back to the
   landing page (`src/utils/safeNextPath.js`). From any other page a reader comes back
   to that page.
-- The server's copy of a page is never hidden. `data-session` and `data-app`
-  (`index.html`) only decide how it looks until the app is there, and both go after
-  four seconds (`test/components/firstPaint.test.js`).
+- The server's copy of a page is never hidden, but for one: somebody with a stored
+  session does not see the landing page, because they go on from it, and after four
+  seconds it is there for them too. `data-session` and `data-app` (`index.html`) only
+  decide how a page looks until the app is there, and both go after four seconds
+  (`test/components/firstPaint.test.js`).
 - After a change to a page, look at it as a signed-in reader too, at 390 and 1440
   pixels, and get there through the menu. A redesign starts with the list of what
   can be reached today.

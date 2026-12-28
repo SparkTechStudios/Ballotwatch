@@ -5,8 +5,11 @@ import { storedUser } from './storedSession'
 /** The sign-in pages, matched the way <Routes> does it: any case, a trailing slash, encoded letters. */
 export const isSigningIn = (pathname) => Boolean(matchRoutes([{ path: '/auth/*' }], pathname))
 
-/** Where signing out leads (useSignOut.js): the landing page, while the session is still ending. */
-export const LEAVING = { leaving: true }
+// Signing out leads to the landing page while the session is still ending (useSignOut.js). The mark on that page names the
+// session, so that somebody who has signed in again since and comes back to it goes on to the platform.
+const sessionOf = (user) => user.last_sign_in_at || user.id
+export const leavingState = (user) => (user ? { leaving: sessionOf(user) } : null)
+export const isLeaving = ({ pathname, state }, user) => pathname === '/' && Boolean(user && state?.leaving === sessionOf(user))
 
 /**
  * True where the reader is on the platform: signed in, on any page but the
@@ -20,6 +23,6 @@ export const LEAVING = { leaving: true }
 export function usePlatform() {
   const { user, loading } = useAuth()
   const { pathname, state } = useLocation()
-  if (isSigningIn(pathname) || (pathname === '/' && state?.leaving)) return false
+  if (isSigningIn(pathname) || isLeaving({ pathname, state }, user)) return false
   return user ? true : Boolean(loading && storedUser())
 }

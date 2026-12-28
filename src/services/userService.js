@@ -42,10 +42,13 @@ export const giveOldDataAnOwner = () => {
   } catch { /* storage blocked or full: it waits where it is, and nothing reads it there */ }
 }
 
+const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other)
+
 // Save user address. The newest one wins, so nothing older may still be waiting.
 export const saveUserAddress = (address, owner) => {
   dropHeldAddress()
   const data = getUserData(owner)
+  if (!isSame(data.address, address)) delete data.representatives
   data.address = address
   saveUserData(data, owner)
   return address
@@ -86,24 +89,28 @@ export const clearUserAddress = (owner) => {
   dropHeldAddress()
   const data = getUserData(owner)
   delete data.address
+  delete data.representatives
   saveUserData(data, owner)
 }
 
 /**
- * Who a lookup found for the saved address, to name them in the account
- * (AccountSheet.jsx) without another lookup. They belong to that address and to
- * one Congress, so with another one nobody is named.
+ * Who a lookup found for the saved address, and the seat it lies in, to name
+ * them in the account (AccountSheet.jsx) and to show them again without asking
+ * the Census (MyPolitician.jsx). They belong to that address and to one
+ * Congress. `address` is the one that was looked up: when another tab has saved
+ * a different one meanwhile, or somebody has pressed "Clear", nobody is kept.
  */
-export const saveRepresentatives = (people, congress, owner) => {
+export const saveRepresentatives = ({ people, congress, state, district }, address, owner) => {
   const data = getUserData(owner)
-  if (!data.address) return
-  data.representatives = { people: people.map(({ bioguideId, name, chamber, state, district }) => ({ bioguideId, name, chamber, state, district })), congress, address: data.address }
+  if (!data.address || !isSame(data.address, address)) return
+  data.representatives = { people: people.map(({ bioguideId, name, chamber, state, district }) => ({ bioguideId, name, chamber, state, district })), congress, state, district }
   saveUserData(data, owner)
 }
 
+/** What the last lookup of the saved address found in this Congress, or null. */
 export const getRepresentatives = (congress, owner) => {
-  const { address, representatives: found } = getUserData(owner)
-  return found?.congress === congress && JSON.stringify(found.address) === JSON.stringify(address) ? found.people : []
+  const { address, representatives } = getUserData(owner)
+  return address && representatives?.congress === congress ? representatives : null
 }
 
 // Add politician to favorites

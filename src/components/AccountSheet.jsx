@@ -6,10 +6,10 @@ import { getRepresentatives, getUserAddress } from '../services/userService'
 import { initialsOf, nameOf } from '../utils/initialsOf'
 import { toStateName } from '../utils/states'
 import { quietAround } from '../utils/useNavSheet'
+import { useSeatedCongress } from '../utils/useSeatedCongress'
 import { readingName } from '../../shared/memberNames.js'
 import { memberPath } from '../../shared/memberSlug.js'
 import { recordSeatTitle, seatPlace } from '../../shared/memberRecord.js'
-import { seatedCongress } from '../../shared/censusVintage.js'
 
 const STORAGE_KEY = 'bw-theme'
 
@@ -27,11 +27,12 @@ function currentTheme() {
  */
 function AccountSheet({ user, under, onClose, onSignOut }) {
   const [theme, setTheme] = useState(currentTheme)
+  const [, readAgain] = useState(0)
   const sheetRef = useRef(null)
   const scrim = useRef(null)
   const name = nameOf(user)
   const address = getUserAddress(user.id)
-  const people = getRepresentatives(seatedCongress(), user.id)
+  const people = getRepresentatives(useSeatedCongress(), user.id)?.people || []
 
   useEffect(() => {
     const previous = document.activeElement
@@ -47,6 +48,13 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
       previous?.focus?.()
     }
   }, [onClose])
+
+  // Another tab can change the address while this is open.
+  useEffect(() => {
+    const changed = () => readAgain((times) => times + 1)
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [])
 
   const choose = (next) => {
     document.documentElement.setAttribute('data-theme', next)
@@ -93,7 +101,7 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
 
         <section className="account-part">
           <h3>Settings</h3>
-          <div className="account-row">
+          <div className="account-row account-appearance">
             <span className="sheet-label" id="appearance-label">Appearance</span>
             <div className="sheet-segment" role="group" aria-labelledby="appearance-label">
               {['light', 'dark'].map((value) => (

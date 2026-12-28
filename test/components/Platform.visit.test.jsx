@@ -56,7 +56,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   auth.user = { id: 'u1', email: 'reader@example.com' }
 })
-afterEach(() => { cleanup(); undress(); auth.user = null; localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { vi.useRealTimers(); cleanup(); undress(); auth.user = null; localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const EVERY_PAGE = Object.fromEntries(PLATFORM_LINKS.map(({ to }) => [to, `${to}: ${TITLES[to]}`]))
 
@@ -106,9 +106,12 @@ describe('a signed-in reader clicks through the platform', () => {
 // The founder, December 27, 2026: "It's supposed to be a separate portal for the user to actually sign in. I shouldn't see the nav anymore".
 describe('the website is for people who are not signed in', () => {
   const website = () => document.querySelector('.bw-masthead, footer.footer, .landing')
-  it.each([['/', '/my-representative'], ['/?utm_source=newsletter&utm_campaign=jan#top', '/my-representative?utm_source=newsletter&utm_campaign=jan#top'], ['/nowhere', '/my-representative']])('%s leads to the platform', async (from, to) => {
+  it.each([['/', '/my-representative'], ['/?utm_source=newsletter&utm_campaign=jan#top', '/my-representative?utm_source=newsletter&utm_campaign=jan#top'], ['/nowhere', '/my-representative'], ['/?joinPilot=2026-12-21', '/find-my-representative?joinPilot=2026-12-21']])('%s leads to the platform', async (from, to) => {
+    // An invitation to the lookup study, in the week it is for.
+    if (from.includes('joinPilot')) vi.useFakeTimers({ now: new Date('2026-12-23T12:00:00Z'), toFake: ['Date'] })
     open(from)
     await waitFor(() => expect(title()).toBe('Find Your Representatives'))
+    if (from.includes('joinPilot')) expect(screen.getByRole('button', { name: 'Join the lookup study' })).toBeInTheDocument()
     expect(where() + document.querySelector('[data-testid="rest"]').textContent).toBe(to)
     expect(website()).toBeNull()
   })
@@ -131,6 +134,10 @@ describe('the website is for people who are not signed in', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign out' })) })
     expect([where(), document.querySelector('.landing') !== null, document.querySelector('.platform-nav')]).toEqual(['/', true, null])
     expect(document.body.textContent).not.toMatch(/reader@example\.com/)
+    // Signed in again, and back to that page: on to the platform.
+    auth.user = { ...auth.user, last_sign_in_at: '2026-12-27T13:00:00Z' }
+    await act(async () => { fireEvent.click(document.querySelector('.bw-masthead .brand')) })
+    await waitFor(() => expect(where()).toBe('/my-representative'))
   })
 })
 

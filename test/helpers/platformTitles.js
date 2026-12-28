@@ -33,6 +33,7 @@ export const TABS = { '/my-representative': 'My reps', '/all': 'Members', '/bill
 
 // Pages that only another page links to: where one starts, and then what is pressed, where it leads and what stands there.
 export const BEHIND = [
+  ['/my-representative', [[/^Look up a ZIP code or another address$/, '/find-my-representative', 'Find Your Representatives']]],
   ['/developers', [[/^Get your API key$/, '/developers/keys', 'API Keys'], [/^View usage$/, '/developers/usage', 'API Usage']]],
   ['/developers', [[/^Read the docs$/, '/developers/docs', 'API Reference']]],
   ['/chamber', [[/^House$/, `/chamber/${getCurrentCongress()}/house`, 'The House Chamber']]],

@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import LetterStarter from './LetterStarter'
 import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
 import { useAuth } from '../context/AuthContext'
+import { GUEST_LOOKUP_PATH } from '../config/access'
+import { FEATURED_VOTE } from '../data/featuredVote'
 import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
@@ -18,7 +21,8 @@ import {
   getUserAddress,
   clearUserAddress,
   getFavorites,
-  saveRepresentatives
+  saveRepresentatives,
+  getRepresentatives
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
 import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
@@ -27,7 +31,7 @@ import Term from './Term'
 
 export default function MyPolitician() {
   const owner = useAuth().user?.id
-  const { hash } = useLocation()
+  const { hash, key, state } = useLocation()
   const savedAddress = getUserAddress(owner)
 
   const [formData, setFormData] = useState({
@@ -50,6 +54,12 @@ export default function MyPolitician() {
   const lookup = useRef(0)
   const congress = useSeatedCongress()
   const lookedUpIn = useRef(congress)
+  const change = useRef(null)
+
+  // "Change address" in the account panel opens the form, also a second time.
+  useEffect(() => {
+    if (hash === '#address' && change.current) change.current.open = true
+  }, [hash, key])
 
   useEffect(() => {
     setFavorites(getFavorites(owner))
@@ -74,8 +84,12 @@ export default function MyPolitician() {
 
   useEffect(() => {
     if (savedAddress?.street && savedAddress?.state) {
-      findRepresentatives(savedAddress)
+      // Whoever only opened the site (Home.jsx) has not asked for a lookup: the
+      // seat that the last one found is enough, and the address stays here.
+      findRepresentatives(savedAddress, state?.arrived ? getRepresentatives(congress, owner) : null)
     }
+    // Loading the page again is a visit to it.
+    if (state?.arrived) window.history.replaceState({ ...window.history.state, usr: null }, '')
     return () => { lookup.current += 1 }
   }, [])
 
@@ -87,7 +101,9 @@ export default function MyPolitician() {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
-  const findRepresentatives = async (addressData) => {
+  // `known`: the seat of this address from an earlier lookup. With it nobody
+  // is asked where the address lies, and it is not counted as a lookup.
+  const findRepresentatives = async (addressData, known) => {
     const data = addressData || formData
     const by = addressData ? 'saved' : 'address'
     if (!data.street || !data.state) {
@@ -112,7 +128,7 @@ export default function MyPolitician() {
       if (!addressData) saveUserAddress(data, owner)
       const stateAbbr = data.state
 
-      const districtInfo = await getCongressionalDistrict(
+      const districtInfo = known || await getCongressionalDistrict(
         data.street, data.city, stateAbbr, data.zip
       )
       if (ended()) return
@@ -179,16 +195,17 @@ export default function MyPolitician() {
       if (ended()) return
       if (!found && failed) {
         setError('We could not load your representatives. Please try again.')
-        countLookupError(by)
+        if (!known) countLookupError(by)
         return
       }
       if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
+      if (known) return
       countLookup(by, found)
-      if (!failed) saveRepresentatives(people, congress, owner)
+      if (!failed) saveRepresentatives({ people, congress, state: resolvedState, district: resolvedDistrict }, data, owner)
 
     } catch (err) {
       if (ended()) return
-      countLookupError(by)
+      if (!known) countLookupError(by)
       console.error('[MyPolitician] Error:', err)
       setError('We could not load your representatives. Please try again.')
       setLoadingHouse(false)
@@ -236,6 +253,9 @@ export default function MyPolitician() {
     />
   )
 
+  // The visitors' lookup, which takes a ZIP code alone and saves nothing unasked.
+  const anotherPlace = <Link className="another-place" to={GUEST_LOOKUP_PATH}>Look up a ZIP code or another address</Link>
+
   return (
     <div className="my-politician">
       <SEO
@@ -250,10 +270,13 @@ export default function MyPolitician() {
             <p>Representing {about.street}{about.city ? `, ${about.city}` : ''}, {about.state} {about.zip}</p>
             {note && <p>{note}</p>}
           </div>
-          <details className="address-change" id="address" open={Boolean(error) || hash === '#address'}>
-            <summary>Change address</summary>
-            {form}
-          </details>
+          <div className="address-line">
+            <details className="address-change" id="address" ref={change} open={Boolean(error) || hash === '#address'}>
+              <summary>Change address</summary>
+              {form}
+            </details>
+            {anotherPlace}
+          </div>
         </>
       ) : (
         <>
@@ -262,6 +285,7 @@ export default function MyPolitician() {
             <p>Enter your address to find the people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state, or one delegate in the District of Columbia and the territories.</p>
           </div>
           {form}
+          {anotherPlace}
         </>
       )}
 
@@ -326,6 +350,14 @@ export default function MyPolitician() {
       )}
 
       <YourMessages />
+
+      {!isLoading && (
+        <section className="reps-write" aria-labelledby="reps-write-h">
+          <h2 id="reps-write-h">Write To A Senator</h2>
+          <p>About one vote of {FEATURED_VOTE.date}: {FEATURED_VOTE.title}. BallotWatch starts the message. You make it yours.</p>
+          <LetterStarter first={senators.map((senator) => senator.bioguideId)} />
+        </section>
+      )}
     </div>
   )
 }

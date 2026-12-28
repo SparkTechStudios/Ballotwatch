@@ -29,10 +29,11 @@ const START_NOTE = 'You send it yourself, on the senator’s official page.'
 const [chamber, congress, session, roll] = FEATURED_VOTE.id.split('-')
 const REF = voteRef({ congress, chamber, session, roll })
 
-export default function LetterStarter() {
+// `first`: whom to begin with, when one of them is on the list (a signed-in reader's own senators).
+export default function LetterStarter({ first = [] }) {
   const started = useTermStarted()
   const senators = useMemo(() => senatorsToWrite(started ? Infinity : undefined).sort((a, b) => toStateName(a.state).localeCompare(toStateName(b.state)) || a.last.localeCompare(b.last)), [started])
-  const usual = () => senators.find((s) => s.id === 'C001088') || senators[0]
+  const usual = () => senators.find((s) => first.includes(s.id)) || senators.find((s) => s.id === 'C001088') || senators[0]
   const [who, setWho] = useState(usual)
   const [view, setView] = useState('agree')
   const [text, setText] = useState(() => letter(parts(who, 'agree')))
