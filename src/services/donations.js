@@ -138,9 +138,9 @@ const lastRace = ({ election_years: years }, cycle) => Math.max(0, ...(years || 
 const isRecent = (candidate, cycle) => lastRace(candidate, cycle) >= cycle - (candidate.office === 'S' ? 6 : 2)
 
 /**
- * The race of a member of Congress among everybody whom the FEC has found in their state, or none. First comes the one who sits
- * there, with a race for the Senate beside it, then whoever has run since the last election under that name. A name can be that of somebody else: "KELLY, MIKE" of
- * Pennsylvania ran in 2016, and the member is "KELLY, GEORGE J JR".
+ * The races of a member of Congress among everybody whom the FEC has found in their state, or none. First comes the one who sits
+ * there, with a race for the Senate beside it, then whoever has run since the last election under that name. A name can be that
+ * of somebody else: "KELLY, MIKE" of Pennsylvania ran in 2016, and the member is "KELLY, GEORGE J JR".
  */
 const racesOfMember = (name, found, cycle) => {
   const words = nameWords(normalizeNameForSearch(name)), here = found.filter(({ office }) => office !== 'P')
