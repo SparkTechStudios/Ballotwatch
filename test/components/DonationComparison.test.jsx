@@ -65,5 +65,6 @@ describe('DonationComparison', () => {
     const name = await screen.findByText('PELOSI, NANCY')
     expect(name).toBeInTheDocument()
     expect(screen.getByText('MCCONNELL, MITCH')).toBeInTheDocument()
+    expect(screen.getByText(/only the largest donors on record by name: 1 for the first member, 1 for the second/)).toBeInTheDocument()
   })
 })

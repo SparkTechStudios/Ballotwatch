@@ -22,6 +22,8 @@ function Raised({ data }) {
   )
 }
 
+const counted = (data) => data?.donors?.length || 'none'
+
 function DonationComparison() {
   const navigate = useNavigate()
   const [nameA, setNameA] = useState('')
@@ -152,8 +154,7 @@ function DonationComparison() {
             <div className="comparison-about">
               <h2>The Largest Named Donors, By Industry</h2>
               <p>
-                Not the whole total: {[[dataA, nameA], [dataB, nameB]].filter(([data]) => data?.donors?.length)
-                  .map(([data, name]) => `the ${data.donors.length} largest donors on record by name for ${data.candidate?.name || name}`).join(', and ')}, sorted by the employer they reported.
+                Not the whole total, only the largest donors on record by name: {counted(dataA)} for the first member, {counted(dataB)} for the second. They are sorted by the employer they reported. Who is retired, self-employed or named no employer has no row here.
               </p>
             </div>
           )}
