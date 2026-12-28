@@ -403,6 +403,17 @@ describe('FEC campaign finance service', () => {
     expect(await shown([other, seat], { 'H0IA01174 2024': 9, 'H1IA00001 2028': 9 }, 2027)).toEqual(['H0IA01174', 2024])
   })
 
+  it('names the district of the election that the money is from, also from what the browser has kept', async () => {
+    const [seat] = inBoth(), johnson = { ...seat, candidate_id: 'H4TX32089', district: '33', election_years: [2024, 2026], election_districts: ['32', '33'] }
+    const read = async (race, raised, clear = true) => { if (clear) localStorage.clear(); answerWithTotals([race], raised); const { candidate, cycle } = await getDonationsByPoliticianName('Ashley Hinson', 'IA'); return [candidate.district, cycle] }
+    expect(await read(johnson, { 'H4TX32089 2024': 5 })).toEqual(['32', 2024])
+    expect(await read(johnson, {}, false)).toEqual(['32', 2024])
+    expect(await read(johnson, { 'H4TX32089 2024': 5, 'H4TX32089 2026': 6 })).toEqual(['33', 2026])
+    // Without that list the FEC's one district is the newest one, and nobody knows the one before.
+    const { election_districts: _, ...without } = johnson
+    expect([await read(without, { 'H4TX32089 2024': 5 }), await read(without, { 'H4TX32089 2026': 6 })]).toEqual([[undefined, 2024], ['33', 2026]])
+  })
+
   it('knows from their page at Congress.gov when somebody has left', () => {
     const terms = [{ congress: 118, startYear: 2023 }, { congress: 117, startYear: 2021, endYear: 2023 }]
     expect([{ currentMember: true, terms }, { terms }, undefined].map(yearLeft)).toEqual([undefined, undefined, undefined])

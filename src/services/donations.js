@@ -450,6 +450,11 @@ function setCachedDonations(key, data) {
   } catch { /* localStorage full or unavailable */ }
 }
 
+// The district of that election. The FEC names the newest one, and Julie Johnson ran in the 32nd in 2024 and in the 33rd in 2026.
+const districtIn = ({ district, election_years: years = [], election_districts: districts = [] }, cycle) => (
+  districts[years.indexOf(cycle)] ?? (cycle >= Math.max(...years, 0) ? district : undefined)
+)
+
 // Get donations summary for a politician by their name. With a state it is a member of Congress, or somebody
 // who has `left` it in that year.
 export const getDonationsByPoliticianName = async (politicianName, state = '', { left = undefined } = {}) => {
@@ -516,7 +521,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '', {
         party: candidate.party_full,
         office: candidate.office_full,
         state: candidate.state,
-        district: candidate.district,
+        district: districtIn(candidate, selectedCycle),
         electionYears: candidate.election_years
       },
       ...donorData,
