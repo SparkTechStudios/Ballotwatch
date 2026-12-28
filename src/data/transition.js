@@ -8,7 +8,7 @@ import { memberPath } from '../../shared/memberSlug.js'
 
 export const directory = '/incoming-congress'
 // The day somebody last compared these lists with the official ones (the first House and the first Senate source below).
-const CHECKED = 'We last checked these lists against the official House and Senate lists on December 27, 2026.'
+const CHECKED = 'We last checked these lists against the official House and Senate lists on December 28, 2026.'
 // The page changes by itself when the new Congress begins, for the server and the browser alike.
 export const transitionMeta = (started = termStarted()) => (started ? {
   title: 'New Members of the 120th Congress and Who Left',

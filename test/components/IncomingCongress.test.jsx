@@ -25,7 +25,7 @@ describe('the page on the new Congress', () => {
     at('/incoming-congress')
     expect(screen.getByRole('link', { name: 'Gabe Firment' })).toHaveAttribute('href', '/incoming-congress/gabe-firment')
     expect(screen.getByRole('link', { name: 'Blake Miguez' })).toBeInTheDocument()
-    expect(screen.getByText(/official House and Senate lists on December 27, 2026\./)).toBeInTheDocument()
+    expect(screen.getByText(/official House and Senate lists on December 28, 2026\./)).toBeInTheDocument()
   })
 
   it.each([

@@ -313,7 +313,7 @@ export async function getMember({ bioguide_id }) {
     service: serviceSentence(m.service) || null,
     photo_url: m.photo_url,
     terms: m.terms.map(({ span, ...term }) => term),
-    stats: m.stats && { ...m.stats, party_loyalty_pct: partyAgreement(m.stats) },
+    stats: m.stats && { ...m.stats, party_loyalty_pct: partyAgreement(m.stats, m) },
     recorded_votes: m.voteCount,
     latest_votes: m.votes.slice(0, 10).map((v) => {
       const rc = context.get(v.roll_call_id)

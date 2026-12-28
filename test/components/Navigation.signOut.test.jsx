@@ -26,7 +26,7 @@ describe('Navigation sign out', () => {
       </MemoryRouter>,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
-    fireEvent.click(container.querySelector('button.platform-account'))
+    fireEvent.click(container.querySelector('button.platform-avatar'))
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/'))
     expect(state.signOut).toHaveBeenCalledTimes(1)
@@ -41,7 +41,7 @@ describe('Navigation sign out', () => {
         <Routes><Route path="*" element={<Where />} /></Routes>
       </MemoryRouter>,
     )
-    fireEvent.click(container.querySelector('button.platform-account'))
+    fireEvent.click(container.querySelector('button.platform-avatar'))
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/'))
     expect(state.signOut).toHaveBeenCalledTimes(1)

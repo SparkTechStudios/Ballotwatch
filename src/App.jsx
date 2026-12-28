@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Navigation from './components/Navigation'
 import IncomingCongress, { IncomingProfile } from './components/IncomingCongress'
+import Home from './components/Home'
 import Landing from './components/Landing'
 import Auth from './components/Auth'
 import AuthCallback from './components/AuthCallback'
@@ -80,7 +81,8 @@ function App() {
         <AccessGate>
         <Routes>
           {/* Public routes */}
-          <Route path="/" element={<Landing />} />
+          {/* The landing page is for people who are not signed in: whoever is and opens the site's address is on the platform. */}
+          <Route path="/" element={platform ? <Home /> : <Landing />} />
           <Route path={GUEST_LOOKUP_PATH} element={<GuestRepresentativeLookup />} />
           <Route path="/auth" element={<Auth />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
@@ -168,7 +170,8 @@ function App() {
       {/* The band asks a visitor to look up their members; the platform has them in its menu.
           Somebody in the lookup study keeps it: their first lookup may start here. */}
       {(!platform || hasLookupPilot()) && <ClosingCta />}
-      <Footer />
+      {/* The website's, for a visitor. A signed-in reader has all of it in the menu and under the profile picture. */}
+      {!platform && <Footer />}
       <Measurement />
     </div>
   )

@@ -97,7 +97,7 @@ describe('the served page at noon on January 3, 2027', () => {
   it('says who is joining one second before, and no copy of that outlives noon', async () => {
     const { body, cache } = await served(TERM_START - 1000)
     expect(body).toContain('<h1>Who’s Joining Congress?</h1>')
-    expect(body).toContain('The 120th Congress begins January 3, 2027. We last checked these lists against the official House and Senate lists on December 27, 2026.')
+    expect(body).toContain('The 120th Congress begins January 3, 2027. We last checked these lists against the official House and Senate lists on December 28, 2026.')
     expect(body).toContain('<h2>Leaving the House</h2>')
     expect(body).toContain('<li>Sherrod Brown · Ohio · Democrat · Already serving</li>')
     expect(cache).toBe('public, s-maxage=1, stale-while-revalidate=0')

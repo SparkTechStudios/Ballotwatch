@@ -100,13 +100,33 @@ Key routing rules:
 - There are two navigations, and they never share a list. A visitor has the
   website's row (`NAV_LINKS` in `src/components/Navigation.jsx`; the server draws
   the same row in `chrome`, `api/_lib/renderPage.js`). A signed-in reader has the
-  platform's menu on every page but the landing and sign-in
+  platform's menu on every page but sign-in
   (`src/config/platform.js`, `src/components/PlatformNav.jsx`). On October 6, 2026
   the two were one: the founder asked for a quieter landing page, and every
   signed-in reader lost the way to members, bills, the map and the rest until
   December 27.
+- The platform is a portal of its own (founder, December 27, 2026: "I shouldn't see
+  the nav anymore ... That shouldn't happen on any platform either"). No bar across
+  the top and no website footer. The profile picture at the top right opens the
+  account (`src/components/AccountSheet.jsx`): every account option goes there, and
+  below them stands what only the footer has (`PLATFORM_ABOUT`). A new link in the
+  footer needs its entry in the menu or in that list.
+- The landing page is for people who are not signed in: whoever is and opens `/` is
+  on My reps (`src/components/Home.jsx`), with the rest of the address, because a
+  campaign can be in it. Opening the site is not a lookup, also with Back or a
+  reload: My reps then takes the seat that the last one found, sends the address
+  nowhere and counts nothing. Only when none is kept for this address and this
+  Congress does it look the address up, and count that. What
+  a reader can do on the landing page needs a place on the platform too: the lookup
+  by ZIP code, the invitation to the study and the letter to a senator have theirs
+  from My reps.
+- Everything fits: each entry of the row, the menu, the rail and the tabs is whole
+  and on one line from 320 to 1440 pixels, also on a phone on its side, nothing of a
+  page lies under the profile picture, the rail or the tabs, and nothing of the open
+  menu under the picture or the close button, however far it is scrolled
+  (`doesNotFit` in `test/e2e/platform.spec.ts`).
 - Every page has a way in. `test/components/Platform.reach.test.jsx` compares the
-  routes in `src/App.jsx` with the menu, the row and the footer. A new page needs
+  routes in `src/App.jsx` with the menu, the row, the footer and the account. A new page needs
   an entry in the menu, or a link from another page that the test names. A page
   that needs an account has to be in the menu itself.
 - `test/components/Platform.visit.test.jsx` clicks through the real app by what is
@@ -115,16 +135,18 @@ Key routing rules:
   `test/helpers/platformTitles.js`.
 - An entry leaves the menu, the row or the footer only in the founder's own words.
   Never change the test's lists to make a change pass.
-- Nothing of an account shows on the landing page or while signing in: ask
+- Nothing of an account shows to a visitor or while signing in: ask
   `usePlatform()`, nothing else. What the browser saves for a reader belongs to the
   account (`owner` in `src/services/userService.js`). When an account ends, every open
   page starts anew (`src/utils/useReaderTurn.js`), so a page needs no rule of its own.
 - Whoever signs in on the landing page goes on to the platform, never back to the
   landing page (`src/utils/safeNextPath.js`). From any other page a reader comes back
   to that page.
-- The server's copy of a page is never hidden. `data-session` and `data-app`
-  (`index.html`) only decide how it looks until the app is there, and both go after
-  four seconds (`test/components/firstPaint.test.js`).
+- The server's copy of a page is never hidden, but for one: somebody with a stored
+  session does not see the landing page, because they go on from it, and after four
+  seconds it is there for them too. `data-session` and `data-app` (`index.html`) only
+  decide how a page looks until the app is there, and both go after four seconds
+  (`test/components/firstPaint.test.js`).
 - After a change to a page, look at it as a signed-in reader too, at 390 and 1440
   pixels, and get there through the menu. A redesign starts with the list of what
   can be reached today.

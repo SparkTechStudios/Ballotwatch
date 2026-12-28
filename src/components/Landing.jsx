@@ -83,7 +83,7 @@ function Landing() {
           <h2 id="home-write-h">Tell Them What You Think</h2>
           <p>BallotWatch starts the message. You make it yours.</p>
         </div>
-        <LetterStarter />
+        <LetterStarter keep />
       </section>
 
       <section className="home-incoming" aria-labelledby="home-incoming-h">

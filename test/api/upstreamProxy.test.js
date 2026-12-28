@@ -237,11 +237,13 @@ describe('proxyUpstream query parameters', () => {
     const fetchImpl = okFetch()
     await proxyUpstream({
       service: 'fec', method: 'GET', env, fetchImpl,
-      url: '/api/proxy/fec/schedules/schedule_a/?committee_id=C1&per_page=100&sort=-contribution_receipt_amount&two_year_transaction_period=2026&is_individual=true&contributor_type=committee&q=x&cycle=2026&page=9',
+      url: '/api/proxy/fec/schedules/schedule_a/?committee_id=C1&per_page=100&sort=-contribution_receipt_amount&two_year_transaction_period=2026&is_individual=true&contributor_type=committee&line_number=F3-11C&state=VT&q=x&cycle=2026&page=9',
     })
     const t = target(fetchImpl)
     expect(t.searchParams.get('is_individual')).toBe('true')
     expect(t.searchParams.get('contributor_type')).toBe('committee')
+    expect(t.searchParams.get('line_number')).toBe('F3-11C')
+    expect(t.searchParams.get('state')).toBe('VT')
     expect(t.searchParams.get('two_year_transaction_period')).toBe('2026')
     expect(t.searchParams.get('sort')).toBe('-contribution_receipt_amount')
     expect(t.searchParams.has('page')).toBe(false)
