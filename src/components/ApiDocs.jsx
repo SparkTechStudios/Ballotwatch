@@ -82,7 +82,7 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/members/:bioguideId/stats',
-    description: 'Get pre-computed voting statistics for a member.',
+    description: 'Get voting totals for a member, one row for each Congress. party_loyalty_pct is the share of yes and no votes that went with most of their party, or of the one they caucus with, as a whole number: 100 only when every vote did, 0 only when none did. Independents are counted with the party they caucus with, and the party is the one the member belongs to today, for the whole Congress. An evenly split party has no majority. It is null before the first yes or no vote, and for an independent without a caucus.',
     params: [],
     example: '/api/v1/members/P000197/stats',
     response: `{
@@ -157,8 +157,8 @@ const ENDPOINTS = [
     path: '/api/v1/stats',
     description: 'Aggregate statistics for vote and bill patterns.',
     params: [
-      { name: 'type', type: 'string', description: '"party_loyalty" (party-majority match), "attendance", or "bills_by_area"' },
-      { name: 'chamber', type: 'string', description: '"house" or "senate" (for party-majority match)' },
+      { name: 'type', type: 'string', description: '"party_loyalty" (share of yes and no votes with most of their party, or of the one they caucus with, independents counted with that party; an independent without a caucus and a member with ten or fewer recorded votes or without a yes or no vote are left out), "attendance", or "bills_by_area"' },
+      { name: 'chamber', type: 'string', description: '"house" or "senate" (for party_loyalty)' },
       { name: 'limit', type: 'integer', description: 'Number of results (default: 20)' },
     ],
     example: '/api/v1/stats?type=party_loyalty&chamber=senate&limit=10',
