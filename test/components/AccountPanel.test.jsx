@@ -59,13 +59,13 @@ describe('the panel under the profile picture', () => {
     expect(rows(panel)).toEqual([['Add your address', '/my-representative']])
   })
 
-  it('names nobody any more in another Congress, or after another tab has saved another address', () => {
+  it('names them as soon as a lookup has finished, and nobody any more after another tab has saved another address', () => {
     saveUserAddress(HOME, 'anna')
     keep('anna', seatedCongress() - 1)
     const panel = openPanel(ANNA)
     expect(rows(panel)).toEqual([['Change address Seattle, WA', '/my-representative#address']])
-    keep('anna')
-    act(() => { window.dispatchEvent(new StorageEvent('storage')) })
+    // A lookup in the same tab finishes.
+    act(() => { keep('anna') })
     expect(rows(panel)).toHaveLength(3)
     saveUserAddress({ ...HOME, city: 'Tacoma' }, 'anna')
     act(() => { window.dispatchEvent(new StorageEvent('storage')) })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand'
 import { PLATFORM_ABOUT } from '../config/platform'
-import { getRepresentatives, getUserAddress } from '../services/userService'
+import { getRepresentatives, getUserAddress, USER_DATA_SAVED } from '../services/userService'
 import { initialsOf, nameOf } from '../utils/initialsOf'
 import { toStateName } from '../utils/states'
 import { quietAround } from '../utils/useNavSheet'
@@ -49,11 +49,11 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
     }
   }, [onClose])
 
-  // Another tab can change the address while this is open.
+  // A lookup can finish while this is open, and another tab can change the address.
   useEffect(() => {
     const changed = () => readAgain((times) => times + 1)
-    window.addEventListener('storage', changed)
-    return () => window.removeEventListener('storage', changed)
+    for (const event of ['storage', USER_DATA_SAVED]) window.addEventListener(event, changed)
+    return () => { for (const event of ['storage', USER_DATA_SAVED]) window.removeEventListener(event, changed) }
   }, [])
 
   const choose = (next) => {

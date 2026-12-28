@@ -113,8 +113,10 @@ Key routing rules:
   footer needs its entry in the menu or in that list.
 - The landing page is for people who are not signed in: whoever is and opens `/` is
   on My reps (`src/components/Home.jsx`), with the rest of the address, because a
-  campaign can be in it. Opening the site is not a lookup: My reps then takes the
-  seat that the last one found, sends the address nowhere and counts nothing. What
+  campaign can be in it. Opening the site is not a lookup, also with Back or a
+  reload: My reps then takes the seat that the last one found, sends the address
+  nowhere and counts nothing. Only when none is kept for this address and this
+  Congress does it look the address up, and count that. What
   a reader can do on the landing page needs a place on the platform too: the lookup
   by ZIP code, the invitation to the study and the letter to a senator have theirs
   from My reps.

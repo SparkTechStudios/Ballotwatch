@@ -46,7 +46,7 @@ const OFF = [!SHOW_BILL_ALERTS && '/alerts', !SHOW_BRIEFINGS && '/briefings', !S
 const ON_ANOTHER_PAGE = {
   '/developers/keys': ['DeveloperPortal', "'/developers/keys'"],
   '/developers/usage': ['ApiKeyManager', "'/developers/usage'"],
-  [GUEST_LOOKUP_PATH]: ['MyPolitician', 'to={GUEST_LOOKUP_PATH}'], // the lookup by ZIP code, for any place
+  [GUEST_LOOKUP_PATH]: ['MyPolitician', 'to={lookupHref(search)}'], // the lookup by ZIP code, for any place
   '/chamber/house': ['ChamberPage', '/house`'], // the Senate and House switch
   '/chamber/methodology': ['ChamberPage', 'to="/chamber/methodology"'],
 }

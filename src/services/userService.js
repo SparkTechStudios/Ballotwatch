@@ -20,9 +20,14 @@ export const getUserData = (owner) => {
   }
 }
 
+// The browser tells only the other tabs that something was stored ("storage").
+// This is for what is open in the same one.
+export const USER_DATA_SAVED = 'bw-user-data-saved'
+
 // Save user data
 const saveUserData = (data, owner) => {
   try { localStorage.setItem(keyOf(owner), JSON.stringify(data)) } catch { /* storage unavailable */ }
+  window.dispatchEvent(new Event(USER_DATA_SAVED))
 }
 
 // Until this moment the browser kept one `userData` for everybody who used it,
@@ -42,7 +47,7 @@ export const giveOldDataAnOwner = () => {
   } catch { /* storage blocked or full: it waits where it is, and nothing reads it there */ }
 }
 
-const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other)
+export const isSame = (one, other) => JSON.stringify(one) === JSON.stringify(other)
 
 // Save user address. The newest one wins, so nothing older may still be waiting.
 export const saveUserAddress = (address, owner) => {
