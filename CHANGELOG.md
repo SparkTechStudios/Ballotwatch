@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Whoever is elected in a special election in an odd year, the next ones are in 2027, has their campaign on their page. The election commission files that money under the even year after it, and the page asked for the odd one. Nobody who sits in Congress today is affected.
+- Whoever is elected in a special election in an odd year, as there will be in 2027, has that campaign on their page. The election commission files its money under the even year after it, and the page asked for the odd one: it showed an older campaign, or none. Nothing changes for anybody who sits in Congress today.
 
 ## [0.17.1.4] - 2026-12-28
 

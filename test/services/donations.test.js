@@ -412,6 +412,9 @@ describe('FEC campaign finance service', () => {
     // Without that list the FEC's one district is the newest one, and nobody knows the one before.
     const { election_districts: _, ...without } = johnson
     expect([await read(without, { 'H4TX32089 2024': 5 }), await read(without, { 'H4TX32089 2026': 6 })]).toEqual([[undefined, 2024], ['33', 2026]])
+    // Elected in an odd year. When the next election is in the same cycle, the district is the newer one.
+    expect(await read({ ...johnson, election_years: [2023, 2026] }, { 'H4TX32089 2024': 5 })).toEqual(['32', 2024])
+    expect(await read({ ...johnson, election_years: [2025, 2026] }, { 'H4TX32089 2026': 6 })).toEqual(['33', 2026])
   })
 
   it('knows from their page at Congress.gov when somebody has left', () => {

@@ -138,8 +138,9 @@ export const hasNamesake = async (typed, state) => {
 // Whoever sits in Congress was elected no longer ago than their term: two years for the House, six for the Senate. The FEC calls
 // somebody who sat there long ago an incumbent too.
 const racesUntil = ({ election_years: years }, cycle) => (years || []).filter((year) => Number.isInteger(year) && year <= cycle).sort((a, b) => b - a)
-// The cycles of these elections. A special election can be in an odd year, and the FEC files its money under the year after it.
-const cyclesUntil = (candidate, cycle) => [...new Set(racesUntil(candidate, cycle).map((year) => year + year % 2))]
+// A special election can be in an odd year, and the FEC files its money under the year after it.
+const cycleOf = (year) => year + year % 2
+const cyclesUntil = (candidate, cycle) => [...new Set(racesUntil(candidate, cycle).map(cycleOf))]
 const isRecent = (candidate, cycle) => racesUntil(candidate, cycle)[0] >= cycle - (candidate.office === 'S' ? 6 : 2)
 
 /**
@@ -454,7 +455,7 @@ function setCachedDonations(key, data) {
 
 // The district of that election. The FEC names the newest one, and Julie Johnson ran in the 32nd in 2024 and in the 33rd in 2026.
 const districtIn = ({ district, election_years: years = [], election_districts: districts = [] }, cycle) => (
-  districts[years.indexOf(cycle)] ?? (cycle >= Math.max(...years, 0) ? district : undefined)
+  districts[years.map(cycleOf).lastIndexOf(cycle)] ?? (cycle >= Math.max(...years, 0) ? district : undefined)
 )
 
 // Get donations summary for a politician by their name. With a state it is a member of Congress, or somebody
