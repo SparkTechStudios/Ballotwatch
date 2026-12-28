@@ -18,14 +18,14 @@ final class FECServiceTests: XCTestCase {
     }
 
     private func finance(_ name: String, _ state: String, _ candidates: [[String: Any]], people: [[String: Any]] = [], committees: [[String: Any]] = [],
-                         raised: [String: Double]? = nil, failing: String = "nothing", day: String = "2026-12-28", leftOn: String? = nil) async throws -> (FECService.CampaignFinance, [String?]) {
+                         raised: [String: Double]? = nil, failing: String = "nothing", day: String = "2026-12-28", leftOn: String? = nil) async throws -> (FECService.CampaignFinance, [String]) {
         let asked = Asked()
         let found = try await Stub.serving({ request in
             guard let url = request.url, url.path.contains("/fec/"), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
             let query = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
             var results: [[String: Any]] = []
             if url.absoluteString.contains(failing) { return .init(body: "{}", status: 504) }
-            if url.path.hasSuffix("candidates/search") { results = candidates; asked.note(query["state"]) }
+            if url.path.hasSuffix("candidates/search") { results = candidates; asked.note("\(query["q"] ?? "") \(query["state"] ?? "")") }
             else if url.path.hasSuffix("totals") {
                 // By race and cycle. Without a report there is no line.
                 let id = url.pathComponents.dropLast().last ?? "", total = raised.map { $0["\(id) \(query["cycle"] ?? "")"] } ?? 5
@@ -37,12 +37,12 @@ final class FECServiceTests: XCTestCase {
             else { results = [["contributor_name": "A LINE THAT IS NO GIFT", "contribution_receipt_amount": 99_999]] }
             return .init(body: String(decoding: try! JSONSerialization.data(withJSONObject: ["results": results]), as: UTF8.self))
         }, { try await FECService.campaignFinance(name: name, state: state, chamber: .house, leftOn: leftOn, date: DateParsing.date(from: day)!) })
-        return (found, asked.states)
+        return (found, asked.all)
     }
     private final class Asked: @unchecked Sendable {
-        private let lock = NSLock(); private var all: [String?] = []
-        func note(_ state: String?) { lock.withLock { all.append(state) } }
-        var states: [String?] { lock.withLock { all } }
+        private let lock = NSLock(); private var noted: [String] = []
+        func note(_ question: String) { lock.withLock { noted.append(question) } }
+        var all: [String] { lock.withLock { noted } }
     }
     private func candidate(_ id: String, _ name: String, _ state: String, _ challenge: String, _ years: [Int] = [2026]) -> [String: Any] {
         ["candidate_id": id, "name": name, "state": state, "office": String(id.prefix(1)), "incumbent_challenge": challenge, "election_years": years]
@@ -51,13 +51,13 @@ final class FECServiceTests: XCTestCase {
     /// Transfers, refunds and lines that only explain another one stood among the donors, and one receipt could count twice.
     func testTheDonorsAreOnlyWhoGave() async throws {
         let one: [String: Any] = ["contributor_name": "DOE, JANE", "contribution_receipt_amount": 3_500, "entity_type": "IND", "sub_id": "1"]
-        let (finance, states) = try await finance("Nancy Pelosi", "CA", [candidate("H1", "PELOSI, NANCY", "CA", "I")],
+        let (finance, asked) = try await finance("Nancy Pelosi", "CA", [candidate("H1", "PELOSI, NANCY", "CA", "I")],
             people: [one, one, ["contributor_name": "ACTBLUE", "contribution_receipt_amount": 9_000, "memo_code": "X", "sub_id": "2"],
                      ["contributor_name": "REFUNDED", "contribution_receipt_amount": -50, "sub_id": "3"]],
             committees: [["contributor_name": "A PAC", "contribution_receipt_amount": 5_000, "entity_type": "PAC", "sub_id": "4"]])
         XCTAssertEqual(finance.largestReceipts.map(\.name), ["A PAC", "DOE, JANE"])
         XCTAssertEqual(finance.largestReceipts.map(\.amount), [5_000, 3_500])
-        XCTAssertEqual(Set(states), ["CA"])
+        XCTAssertEqual(Set(asked), ["Pelosi CA"])
     }
 
     /// The FEC finds everybody with that last name.
@@ -88,6 +88,18 @@ final class FECServiceTests: XCTestCase {
             ("Ashley Hinson", "IA", "S6IA00314", [("H0IA01174", "ARENHOLZ, ASHLEY HINSON", "I", [2024, 2026]), ("S6IA00314", "ARENHOLZ, ASHLEY HINSON", "O", [2026])]),
             ("Angie Craig", "MN", "S6MN00499", [("H6MN02131", "CRAIG, ANGELA DAWN", "I", [2024, 2026]), ("S6MN00499", "CRAIG, ANGIE", "O", [2026])]),
             ("Julie Johnson", "TX", "H4TX32089", [("H4TX32089", "JOHNSON, JULIE", "O", [2024, 2026]), ("H2TX00015", "JOHNSON, EDDIE BERNICE", "I", [2020, 2022])]),
+            ("Raja Krishnamoorthi", "IL", "S6IL00482", [("H6IL08147", "KRISHNAMOORTHI, S. RAJA", "I", [2024, 2026]), ("S6IL00482", "KRISHNAMOORTHI, S", "O", [2026])]),
+            // They have left, and nobody has said so. Somebody else of that last name sits there.
+            ("Matt Gaetz", "FL", "H6FL01119", [("H6FL01119", "GAETZ, MATT", "I", [2020, 2022, 2024])]),
+            ("Sam Synthetic", "TX", "H1TX00001", [("H1TX00001", "SYNTHETIC, SAM", "I", [2018, 2020]), ("H1TX00002", "SYNTHETIC, BEN", "I", [2024, 2026])]),
+            // Nor does somebody of nearly the same name who sat there until four or eight years ago.
+            ("Sam Synthetic", "TX", "H1TX00002", [("H1TX00001", "SYNTHETIC, SAM A", "I", [2020, 2022]), ("H1TX00002", "SYNTHETIC, SAM B", "O", [2026])]),
+            ("Sam Synthetic", "TX", "S1TX00002", [("S1TX00001", "SYNTHETIC, SAM A", "I", [2012, 2018]), ("S1TX00002", "SYNTHETIC, SAM B", "O", [2026])]),
+            // Once a senator, and in the House since the last election.
+            ("Sam Synthetic", "TX", "H1TX00001", [("S1TX00002", "SYNTHETIC, SAM", "I", [2022]), ("H1TX00001", "SYNTHETIC, SAM", "I", [2024, 2026])]),
+            // An initial can be anybody's, and so can a title.
+            ("Sam Synthetic", "TX", "H1TX00001", [("H1TX00001", "SYNTHETIC, SAM JOE", "I", [2024, 2026]), ("S1TX00002", "SYNTHETIC, S", "O", [2026])]),
+            ("Sam Synthetic", "TX", "H1TX00001", [("H1TX00001", "SYNTHETIC, SAM JOE HON.", "I", [2024, 2026]), ("S1TX00002", "SYNTHETIC, S HON.", "O", [2026])]),
             ("Sam Synthetic", "TX", "S1TX00002", [("H1TX00001", "SYNTHETIC, SAM J.", "I", [2024, 2026]), ("S1TX00002", "SYNTHETIC, SAM HON.", "O", [2026])]),
             ("Sam Synthetic", "TX", "H1TX00001", [("H1TX00001", "SYNTHETIC, GEORGE J", "I", [2024, 2026]), ("H1TX00002", "JONES, SAM SYNTHETIC", "C", [2026])]),
             ("Chris Synthetic Jr.", "TX", "H1TX00001", [("H1TX00001", "SYNTHETIC, CHRIS", "I", [2024, 2026]), ("S1TX00002", "SYNTHETIC, CHRIS SR", "C", [2026])]),
@@ -99,11 +111,30 @@ final class FECServiceTests: XCTestCase {
                 XCTAssertEqual(found.raceElsewhere, id.hasPrefix("S") ? .senate : nil)
             }
         }
-        // Two members of one last name, and none under the name that people use.
-        do {
-            _ = try await finance("Sam Synthetic", "TX", [candidate("H1", "SYNTHETIC, ADAM", "TX", "I"), candidate("H2", "SYNTHETIC, BEN", "TX", "I")])
-            XCTFail("somebody else's money")
-        } catch FECService.ServiceError.candidateNotFound {}
+        // Two members of one last name and none under the name that people use, two whom only a middle name tells apart, and two who have left.
+        for (one, other, years) in [("SYNTHETIC, ADAM", "SYNTHETIC, BEN", [2026]), ("SYNTHETIC, SAM A", "SYNTHETIC, SAM B", [2026]), ("SYNTHETIC, SAM A", "SYNTHETIC, SAM B", [2010])] {
+            do {
+                _ = try await finance("Sam Synthetic", "TX", [candidate("H1", one, "TX", "I", years), candidate("H2", other, "TX", "I", years)])
+                XCTFail("somebody else's money")
+            } catch FECService.ServiceError.candidateNotFound {}
+        }
+    }
+
+    /// His father sat in the Senate until 2024, under the same name. Nothing of his stands on this page, whatever the answers are.
+    func testNeverASeatFromBeforeBesideTheOneOfNow() async throws {
+        for challenge in ["I", "C"] {
+            let filed = [candidate("S1", "MENENDEZ, ROBERT", "NJ", challenge, [2018, 2024]), candidate("H1", "MENENDEZ, ROBERT J.", "NJ", "I", [2022, 2024, 2026])]
+            let (son, _) = try await finance("Robert Menendez", "NJ", filed, raised: ["H1 2026": 7, "S1 2024": 9])
+            XCTAssertEqual([son.candidateID, String(Int(son.totalRaised))], ["H1", "7"])
+            do {
+                _ = try await finance("Robert Menendez", "NJ", filed, raised: ["S1 2024": 9], failing: "candidate/H1/totals")
+                XCTFail("his father's money")
+            } catch FECService.ServiceError.requestFailed {}
+            do {
+                _ = try await finance("Robert Menendez", "NJ", filed, raised: ["S1 2024": 9])
+                XCTFail("his father's money")
+            } catch FECService.ServiceError.totalsNotFound {}
+        }
     }
 
     /// Who did not run again was elected two years before the last day, and somebody with that last name can sit there now.

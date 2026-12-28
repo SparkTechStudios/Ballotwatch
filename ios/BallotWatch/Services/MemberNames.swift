@@ -85,6 +85,13 @@ enum MemberNames {
         }
     }
 
+    /// Whether two names on file have one given name or initial just as it is written: "KRISHNAMOORTHI, S" and "KRISHNAMOORTHI, S. RAJA"
+    /// have. "JOHNSON, M" and "JOHNSON, MIKE" have none, because an initial can be anybody's.
+    static func shareAGivenName(_ one: String, _ other: String) -> Bool {
+        let given = [one, other].map { Set(words($0.components(separatedBy: ",").dropFirst().joined(separator: " "))).subtracting(suffixes).subtracting(titles) }
+        return !given[0].isDisjoint(with: given[1])
+    }
+
     /// Whether each of these words is in the name, or another form of the first name ("chuck" for Charles).
     static func fits(_ name: String, _ typed: [String]) -> Bool {
         let parts = words(name), plain = parts.joined(separator: " ")

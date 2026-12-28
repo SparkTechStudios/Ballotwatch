@@ -164,28 +164,21 @@ enum FECService {
         }
     }
 
-    /// The member's races, one or two of them. The FEC finds everybody with these words in their name.
+    /// The member's races, one or two of them. The last name alone finds everybody whom the whole name does, and those who are on file
+    /// with an initial or another first name. No state has a hundred candidates of one last name.
     private static func searchCandidates(name: String, state: String, cycle: Int) async throws -> [Candidate] {
-        let normalized = normalize(name)
-        // No state has a hundred candidates of one last name, so that finds every member.
-        let last = normalized.split(separator: " ").last.map(String.init) ?? normalized
-        var found: [String: Candidate] = [:]
-        for variant in [normalized, last] where !variant.isEmpty {
-            let response: APIResponse<Candidate> = try await request(
-                path: "candidates/search",
-                query: ["q": variant, "state": state, "per_page": "100"]
-            )
-            for candidate in response.results where candidate.state.caseInsensitiveCompare(state) == .orderedSame { found[candidate.candidateID] = candidate }
-            let races = races(of: name, among: Array(found.values), cycle: cycle)
-            // Whoever sits there is the answer. Anybody else only when nobody does under either name.
-            if races.contains(where: { $0.sits && $0.isRecent(in: cycle) }) || variant == last { return races }
-        }
-        return []
+        guard let last = normalize(name).split(separator: " ").last.map(String.init) else { return [] }
+        let response: APIResponse<Candidate> = try await request(
+            path: "candidates/search",
+            query: ["q": last, "state": state, "per_page": "100"]
+        )
+        return races(of: name, among: response.results.filter { $0.state.caseInsensitiveCompare(state) == .orderedSame }, cycle: cycle)
     }
 
     /// The twin of `racesOfMember` in src/services/donations.js, where the reasons are. First comes the one who sits there, with a race
-    /// for the Senate beside it, then whoever has run since the last election under that name, and then the one member with that last
-    /// name. "KELLY, MIKE" of Pennsylvania ran in 2016, and the member is "KELLY, GEORGE J JR".
+    /// for the Senate beside it, then whoever has run since the last election under that name, then whoever held a seat under it and has
+    /// left without anybody telling us, and then the one member with that last name. "KELLY, MIKE" of Pennsylvania ran in 2016, and the
+    /// member is "KELLY, GEORGE J JR".
     private static func races(of name: String, among found: [Candidate], cycle: Int) -> [Candidate] {
         func areOne(_ races: [Candidate]) -> [Candidate] {
             races.allSatisfy { one in races.allSatisfy { MemberNames.canBeOne(one.name, $0.name) } } ? races : []
@@ -193,19 +186,25 @@ enum FECService {
         func isTheirs(_ race: Candidate) -> Bool {
             MemberNames.isSame(name, asFiled: race.name) || (race.sits && MemberNames.hasEveryWord(name, asFiled: race.name))
         }
-        let recent = found.filter { $0.office != "P" && !MemberNames.haveOtherSuffix(name, $0.name) && $0.isRecent(in: cycle) }
-        let theirs = recent.filter(isTheirs), seats = theirs.filter(\.sits)
+        func isSince(_ one: Candidate, _ other: Candidate) -> Bool { one.lastRace(until: cycle) >= other.lastRace(until: cycle) }
+        let here = found.filter { $0.office != "P" && !MemberNames.haveOtherSuffix(name, $0.name) }
+        let recent = here.filter { $0.isRecent(in: cycle) }, theirs = recent.filter(isTheirs), seats = theirs.filter(\.sits)
         if !seats.isEmpty {
+            // A member of the House who has also run for the Senate, now or since then.
             let next = recent.filter { race in
-                race.office == "S" && !race.sits && seats.allSatisfy { $0.office == "H" && MemberNames.canBeOne($0.name, race.name) }
+                race.office == "S" && !race.sits && seats.allSatisfy {
+                    $0.office == "H" && MemberNames.canBeOne($0.name, race.name) && MemberNames.shareAGivenName($0.name, race.name) && isSince(race, $0)
+                }
             }
             if next.count == 1 { return next + seats }
-            let senate = seats.filter { seat in
-                seat.office == "S" && seats.allSatisfy { MemberNames.canBeOne($0.name, seat.name) && seat.lastRace(until: cycle) >= $0.lastRace(until: cycle) }
-            }
-            return senate.isEmpty ? areOne(seats) : senate
+            guard !areOne(seats).isEmpty else { return [] }
+            // Somebody sits in one seat, the one that they were elected to last. Robert Menendez of the House is not his father.
+            let now = seats.filter { seat in seats.allSatisfy { isSince(seat, $0) } }, senate = now.filter { $0.office == "S" }
+            return senate.isEmpty ? now : senate
         }
         if !theirs.isEmpty { return areOne(theirs) }
+        let former = here.filter { $0.sits && MemberNames.isSame(name, asFiled: $0.name) }
+        if !former.isEmpty { return areOne(former) }
         let last = MemberNames.last(name) ?? ""
         let sitting = recent.filter { $0.sits && MemberNames.words($0.name.components(separatedBy: ",")[0]).contains(last) }
         return Set(sitting.map(\.name)).count == 1 ? sitting : []
