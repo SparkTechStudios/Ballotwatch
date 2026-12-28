@@ -108,8 +108,9 @@ export const clearUserAddress = (owner) => {
  * `address` is the one that was looked up: when another tab has saved a
  * different one meanwhile, or somebody has pressed "Clear", nothing is kept.
  * `asked` is when that lookup began. Two tabs can look the same address up, and
- * the answer to the newer question stays, whichever comes last. A lookup that
- * could not tell the district (null) takes the older answer away.
+ * the answer to the newer question stays, whichever comes last. That goes for
+ * "nobody could tell the district" (null) too: it takes the older answer away,
+ * and keeps an even older one from coming back.
  *
  * Returns the seat to go by: this one, or a newer one that is kept already.
  */
@@ -118,16 +119,21 @@ export const saveSeat = ({ congress, state, district, asked }, address, owner) =
   const data = getUserData(owner)
   if (!data.address || !isSame(data.address, address)) return seat
   if (data.seat?.congress === congress && data.seat.asked > asked) return data.seat
-  if (district === null) delete data.seat
-  else data.seat = seat
+  data.seat = seat
   saveUserData(data, owner)
   return seat
 }
 
-/** The seat of the saved address in this Congress, or null. */
-export const getSeat = (congress, owner) => {
+/** What the last lookup of the saved address in this Congress said, also when that is no district. Null without one. */
+export const getLastLookup = (congress, owner) => {
   const { address, seat } = getUserData(owner)
   return address && seat?.congress === congress ? seat : null
+}
+
+/** The seat of the saved address in this Congress, or null. */
+export const getSeat = (congress, owner) => {
+  const seat = getLastLookup(congress, owner)
+  return seat && seat.district !== null ? seat : null
 }
 
 // Add politician to favorites

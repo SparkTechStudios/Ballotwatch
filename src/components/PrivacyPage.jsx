@@ -64,7 +64,7 @@ export function PrivacyText({ H = 'h2' }) {
             When you enter a street address, your browser sends it to the U.S. Census Bureau’s public geocoder to find
             your district. Neither request goes through {BRAND.name}’s servers, and we never log or store them.
             Your browser saves the address when you choose to save it from lookup or look it up in the
-            signed-in app. My reps looks up the saved address again when you open it from the menu. Opening
+            signed-in app. My reps looks up the saved address again when you come to it from another page. Opening
             {' '}{BRAND.name} while you are signed in leads to that page too. Then it goes by the district the last
             lookup found, and sends the address only when it has none from this Congress. You can remove the
             address with “Clear” there, or by clearing this site’s data in your browser.

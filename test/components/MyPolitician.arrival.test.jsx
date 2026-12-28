@@ -26,8 +26,8 @@ const NOW = getSeatedCongress()
 const known = () => saveSeat({ congress: NOW, state: 'WA', district: '7', asked: Date.now() - 1000 }, HOME, 'anna')
 let go
 function Elsewhere() { go = useNavigate(); return <Link to="/my-representative#address">the panel’s link</Link> }
-const show = (state, search = '') => render(
-  <HelmetProvider><MemoryRouter initialEntries={[{ pathname: '/my-representative', search, state }]}>
+const show = (state, search = '', hash = '') => render(
+  <HelmetProvider><MemoryRouter initialEntries={[{ pathname: '/my-representative', search, hash, state }]}>
     <Routes><Route path="/my-representative" element={<MyPolitician />} /><Route path="*" element={<h1>Bills</h1>} /></Routes>
     <Elsewhere />
   </MemoryRouter></HelmetProvider>)
@@ -236,6 +236,36 @@ describe('another tab, and the same address', () => {
     expect(screen.queryByText(/couldn't determine/)).not.toBeInTheDocument()
   })
 
+  // The older question is answered last, after the newer one has found nothing.
+  it('has asked later and found no district: an older answer does not come back', async () => {
+    const answer = waiting()
+    await inAnotherTab(() => found(null, Date.now() + 1000))
+    await answer('7')
+    expect(await screen.findByText(/couldn't determine your House district/)).toBeInTheDocument()
+    expect(mocks.house).not.toHaveBeenCalled()
+    expect(getSeat(NOW, 'anna')).toBeNull()
+    // The next visit asks again.
+    cleanup()
+    mocks.geocode.mockResolvedValue({ state: 'WA', district: '7' })
+    vi.setSystemTime(Date.now() + 5000)
+    show({ arrived: true })
+    await theirRep()
+    vi.useRealTimers()
+    expect(getSeat(NOW, 'anna').district).toBe('7')
+  })
+
+  it('finds no district any more: this page shows nobody for the House either', async () => {
+    known()
+    show({ arrived: true })
+    await theirRep()
+    await inAnotherTab(() => found(null, Date.now()))
+    expect(await screen.findByText(/couldn't determine your House district/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Pramila Jayapal' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 3, name: 'Maria Cantwell' })).toBeInTheDocument()
+    expect(mocks.geocode).not.toHaveBeenCalled()
+    expect(lookups()).toEqual([])
+  })
+
   it('has asked before: the answer of this one is kept', async () => {
     const answer = waiting()
     await inAnotherTab(() => found('8', Date.now() - 1000))
@@ -317,14 +347,14 @@ describe('a new Congress', () => {
 describe('"Change address" in the account panel', () => {
   it('is no lookup: with a seat it shows its people and the open form', async () => {
     known()
-    show({ editing: true })
+    show(undefined, '', '#address')
     await theirRep()
     expect(mocks.geocode).not.toHaveBeenCalled()
     expect(lookups()).toEqual([])
   })
 
   it('without a seat it is the form with the address in it, until somebody sends it', async () => {
-    show({ editing: true })
+    show(undefined, '', '#address')
     expect(document.querySelector('#street')).toHaveValue('1 Main St')
     expect(mocks.geocode).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Find my reps' }))

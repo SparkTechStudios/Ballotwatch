@@ -22,6 +22,7 @@ import {
   clearUserAddress,
   getFavorites,
   saveSeat,
+  getLastLookup,
   getSeat,
   isSame
 } from '../services/userService'
@@ -44,6 +45,8 @@ async function districtOf({ street, city, state, zip }) {
 export default function MyPolitician() {
   const owner = useAuth().user?.id
   const { hash, key, search, state } = useLocation()
+  // "Change address" (AccountSheet.jsx). It is in the address itself, so it counts in a new tab too.
+  const isEditing = hash === '#address'
   const savedAddress = getUserAddress(owner)
 
   const [formData, setFormData] = useState({
@@ -71,10 +74,10 @@ export default function MyPolitician() {
   const lookedUpIn = useRef(congress)
   const change = useRef(null)
 
-  // "Change address" in the account panel opens the form, also a second time.
+  // It opens the form, also a second time.
   useEffect(() => {
-    if (hash === '#address' && change.current) change.current.open = true
-  }, [hash, key])
+    if (isEditing && change.current) change.current.open = true
+  }, [isEditing, key])
 
   useEffect(() => {
     setFavorites(getFavorites(owner))
@@ -103,9 +106,9 @@ export default function MyPolitician() {
       // Whoever only opened the site (Home.jsx) has not asked for a lookup, also
       // when they come back to that page or load it again: the seat that the
       // last one found is enough, and the address stays here. Whoever wants to
-      // change the address (AccountSheet.jsx) has not asked for one either.
-      const known = state?.arrived || state?.editing ? getSeat(congress, owner) : null
-      if (known || !state?.editing) findRepresentatives(savedAddress, known)
+      // change the address has not asked for one either.
+      const known = state?.arrived || isEditing ? getSeat(congress, owner) : null
+      if (known || !isEditing) findRepresentatives(savedAddress, known)
     }
     return () => { lookup.current += 1 }
   }, [])
@@ -116,8 +119,9 @@ export default function MyPolitician() {
     const follow = () => {
       const saved = getUserAddress(owner)
       if (!isSame(saved, about.current)) beginAgain(saved)
-      const kept = getSeat(lookedUpIn.current, owner)
-      const isNew = kept && (kept.state !== seat.current?.state || kept.district !== seat.current.district)
+      const kept = getLastLookup(lookedUpIn.current, owner)
+      // That it found no district matters only to a page that shows somebody.
+      const isNew = kept && (seat.current ? kept.state !== seat.current.state || kept.district !== seat.current.district : kept.district !== null)
       // While this page asks the Census itself, saveSeat says which answer is newer.
       if (isNew && !asking.current) findRepresentatives(saved, kept)
     }
@@ -298,7 +302,7 @@ export default function MyPolitician() {
             {note && <p>{note}</p>}
           </div>
           <div className="address-line">
-            <details className="address-change" id="address" ref={change} open={Boolean(error) || hash === '#address'}>
+            <details className="address-change" id="address" ref={change} open={Boolean(error) || isEditing}>
               <summary>Change address</summary>
               {form}
             </details>
