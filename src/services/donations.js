@@ -185,7 +185,7 @@ export const yearLeft = (member) => {
 
 // The races on file at the FEC for a name — tries multiple name formats for reliable matching. With a state it is a member of
 // Congress (`isMember`), or somebody who has left it long ago.
-const searchCandidateByName = async (name, state = '', { cycle = getCurrentFecCycle(), isMember = Boolean(state) } = {}) => {
+export const searchCandidateByName = async (name, state = '', { cycle = getCurrentFecCycle(), isMember = Boolean(state) } = {}) => {
   try {
     const searchName = normalizeNameForSearch(name)
     const lastName = getLastName(name)
