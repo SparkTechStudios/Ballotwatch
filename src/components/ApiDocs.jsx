@@ -82,7 +82,7 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/members/:bioguideId/stats',
-    description: 'Get pre-computed voting statistics for a member.',
+    description: 'Get voting totals for a member, one row for each Congress. party_loyalty_pct is the share of yes and no votes that went with most of their party, or of the one they caucus with. It is null before the first yes or no vote, and for an independent without a caucus.',
     params: [],
     example: '/api/v1/members/P000197/stats',
     response: `{

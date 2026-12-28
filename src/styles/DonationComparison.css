@@ -45,3 +45,7 @@
   .comparison-row { gap: 10px 20px; padding: 16px 0; }
 }
 @media (max-width: 760px) { .main-content:has(.donation-comparison) { padding-left: 20px; padding-right: 20px; } }
+
+@media (max-width: 360px) {
+  .comparison-header-row h3 { font-size: 20px; letter-spacing: -0.03em; }
+}

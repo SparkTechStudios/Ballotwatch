@@ -38,7 +38,7 @@ afterEach(cleanup)
 describe('the voting analysis', () => {
   it('says what each number counts, over which votes, and what it goes by', async () => {
     const { container, flags, text } = await open(SANDERS)
-    expect(text('.vpa-covers')).toBe('The newest 60 recorded votes, since Dec 20, 2026. Only a yes or a no can be compared.')
+    expect(text('.vpa-covers')).toBe('The newest 60 recorded votes, on Dec 20, 2026. Only a yes or a no can be compared.')
     expect(text('.vpa-score-label')).toBe('98% of 59 yes or no votes went as expected')
     // No donors are known here, so nothing is said about them.
     expect(text('.vpa-score-caption')).toBe('What to expect is our own estimate, from how most Democrats voted and how their state voted for president in 2024. A higher number means easier to predict, not better.')
@@ -53,9 +53,9 @@ describe('the voting analysis', () => {
   it('names the vote, how they and most of the party voted, and the count', async () => {
     const { container } = await open(SANDERS)
     const [withMost, against] = [...container.querySelectorAll('.vpa-notable-col')].map((column) => [column.querySelector('h4').textContent, ...[...column.querySelectorAll('li')].map((item) => [...item.children].map((part) => part.textContent))])
-    expect(withMost.slice(0, 3)).toEqual(['With Most Democrats', ['On the Nomination', 'Peter A. Feldman, of the District of Columbia', 'Voted yes, like most Democrats.', '50 yes, 50 no · Dec 20, 2026'],
-      ['Protect College Sports Act', 'On the Cloture Motion', 'Voted yes, like most Democrats.', '50 yes, 50 no · Dec 20, 2026']])
-    expect(against).toEqual(['Against Most Democrats', ['Protect College Sports Act', 'On the Cloture Motion', 'Voted no. Most Democrats voted yes.', '50 yes, 50 no · Dec 20, 2026']])
+    expect(withMost.slice(0, 3)).toEqual(['With Most Democrats', ['On the Nomination', 'Peter A. Feldman, of the District of Columbia', 'Voted yes, like most Democrats.', '50 yes, 50 no · Roll 2 · Dec 20, 2026'],
+      ['Protect College Sports Act', 'On the Cloture Motion', 'Voted yes, like most Democrats.', '50 yes, 50 no · Roll 4 · Dec 20, 2026']])
+    expect(against).toEqual(['Against Most Democrats', ['Protect College Sports Act', 'On the Cloture Motion', 'Voted no. Most Democrats voted yes.', '50 yes, 50 no · Roll 1 · Dec 20, 2026']])
   })
 
   it('gives a vote without a bill its question and what it was about', async () => {
@@ -67,10 +67,55 @@ describe('the voting analysis', () => {
   })
 
   it('compares an independent without a caucus with nobody', async () => {
-    const { container, flags, text } = await open({ bioguideId: 'K000401', party: 'Independent', state: 'CA', terms: [{ district: 3 }], directOrderName: 'Kevin Kiley' })
+    const { container, flags, text } = await open({ bioguideId: 'K000401', party: 'Independent', state: 'CA', district: 3, chamber: 'house', directOrderName: 'Kevin Kiley' })
     const nobody = 'An independent, and no party caucus is on record, so there is no party to compare with.'
     expect(text('.vpa-score-block')).toBe('There is too little to compare these votes with.')
     expect(flags).toMatchObject({ 'Against most of their party': ['No data', nobody], 'Against how their district leans': ['No data', nobody] })
     expect(container.querySelector('.vpa-notable')).toBeNull()
+  })
+
+  it('promises them no comparison with a party either', () => {
+    render(<VotingPatternAnalysis member={{ bioguideId: 'K000401', party: 'Independent', state: 'CA', district: 3, chamber: 'house' }} />)
+    expect(document.querySelector('.vpa-teaser').textContent).toMatch(/no party caucus/)
+    expect(document.querySelector('.vpa-teaser').textContent).not.toMatch(/closest votes|same way as most/)
+  })
+
+  // Pelosi's first term, in 1987, was in another district.
+  it('goes by the seat that a member holds now', async () => {
+    const terms = [{ district: 5 }, { district: 11 }]
+    const { flags } = await open({ bioguideId: 'P000197', party: 'Democratic', state: 'CA', district: 11, chamber: 'house', terms, directOrderName: 'Nancy Pelosi' })
+    expect(flags['Against how their district leans'][1]).toBe('1 of 59 yes or no votes went against the way their district voted for president in 2024.')
+    cleanup()
+    // Without one, the state is not their district.
+    const unknown = await open({ bioguideId: 'P000198', party: 'Democratic', state: 'CA', district: null, chamber: 'house', terms, directOrderName: 'Nancy Pelosi' })
+    expect(unknown.flags['Against how their district leans']).toEqual(['No data', 'We do not have the 2024 vote for president of this district.'])
+  })
+
+  it('says why there is nothing about the donors’ industries', async () => {
+    const said = async () => { localStorage.clear(); const { flags } = await open(SANDERS); cleanup(); return flags['Same way on donors’ industries'][1] }
+    services.donations.mockResolvedValue({ donors: [{ name: 'A', employer: 'GOOGLE', totalAmount: 1, entityType: 'IND' }] })
+    expect(await said()).toBe('None of these votes was a yes or a no about the industries that gave the most.')
+    services.donations.mockResolvedValue(null)
+    expect(await said()).toBe('We could not read who gave to this member’s campaign.')
+  })
+
+  it('says nothing about the party when it could not be read how it voted', async () => {
+    services.dashboard.mockResolvedValue({ votes: VOTES, complete: true, splitsRead: false })
+    render(<VotingPatternAnalysis member={SANDERS} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze voting patterns' }))
+    expect(await screen.findByText('How other Democrats voted could not be read just now. Try again in a moment.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('is made anew after a day, because votes come in every night', async () => {
+    await open(SANDERS)
+    cleanup()
+    render(<VotingPatternAnalysis member={SANDERS} />)
+    expect(screen.getByText('Methodology and data sources')).toBeInTheDocument()
+    cleanup()
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 25 * 60 * 60 * 1000 })
+    render(<VotingPatternAnalysis member={SANDERS} />)
+    vi.useRealTimers()
+    expect(screen.getByRole('button', { name: 'Analyze voting patterns' })).toBeInTheDocument()
   })
 })

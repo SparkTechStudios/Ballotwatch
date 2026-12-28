@@ -3,7 +3,7 @@
 .usage-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 0 0 40px; }
 .usage-header h1 { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; }
 .usage-subtitle { margin: 10px 0 0; font-size: 18px; letter-spacing: -0.01em; }
-.usage-actions { display: flex; align-items: center; gap: 24px; }
+.usage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
 .usage-actions .usage-period-select {
   width: auto; height: 56px; padding: 0 48px 0 24px; -webkit-appearance: none; appearance: none; border-radius: 999px;
   background: var(--surface-dim) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='gray' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E") right 20px center / 12px 8px no-repeat;
@@ -39,14 +39,25 @@
   .usage-header { flex-direction: column; align-items: flex-start; gap: 20px; }
   .usage-endpoint-row { display: grid; gap: 2px; }
 }
-/* A month has no room for its columns beside each other: a row for each day. */
+/* A row for each day: where a month has no room for its columns beside each other, and for numbers that are longer than a column is wide. */
+.usage-bar-chart.is-rows { grid-auto-flow: row; gap: 6px; height: auto; }
+.is-rows .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) minmax(44px, auto); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
+.is-rows :is(.usage-bar-label, .usage-bar-track, .usage-bar-count) { grid-row: 1; }
+.is-rows .usage-bar-track { max-width: none; height: 14px; border-radius: 7px; background: var(--surface-dim); }
+.is-rows .usage-bar-fill { width: var(--part); min-width: 3px; height: 100%; border-radius: 7px; }
+.is-rows .usage-bar-label { font-size: 16px; }
+.is-rows .usage-bar-count { font-size: 16px; text-align: right; }
 @media (max-width: 1099.98px) {
   .usage-bar-chart { grid-auto-flow: row; gap: 6px; height: auto; }
   .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) minmax(44px, auto); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
   .usage-bar-label, .usage-bar-track, .usage-bar-count { grid-row: 1; }
   .usage-bar-track { max-width: none; height: 14px; border-radius: 7px; background: var(--surface-dim); }
-  .usage-bar-fill { width: var(--part); height: 100%; border-radius: 7px; }
-  .usage-bar-fill[style*="--part: 0%"] { display: none; }
+  .usage-bar-fill { width: var(--part); min-width: 3px; height: 100%; border-radius: 7px; }
   .usage-bar-label { font-size: 16px; }
   .usage-bar-count { font-size: 16px; text-align: right; }
+}
+
+/* the narrowest phones, also with larger letters */
+@media (max-width: 360px) {
+  .usage-lead strong { font-size: 64px; }
 }

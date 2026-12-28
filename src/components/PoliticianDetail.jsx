@@ -24,6 +24,7 @@ import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
 import { ordinalCongress, partyLetter, recordSeatTitle, seatLine, seatOf, seatPlace } from '../../shared/memberRecord.js'
 import { memberService, serviceSentence, termSpan } from '../../shared/memberService.js'
 import { recordDate } from '../utils/recordDate.js'
+import { sharePhrase } from '../../shared/percent.js'
 import '../styles/PoliticianDetail.css'
 import { useSeatedCongress } from '../utils/useSeatedCongress'
 import Term, { InfoDot } from './Term'
@@ -88,7 +89,7 @@ function PoliticianDetail() {
       setCareerTerms(termRows)
       setError(null)
       setLoading(false)
-      fetchDonations(memberData)
+      fetchDonations(memberData, id)
     } catch (err) {
       console.error('[PoliticianDetail] Error loading member:', err)
       if (wanted.current !== id || isShown() || asked.current !== question) return
@@ -103,25 +104,31 @@ function PoliticianDetail() {
     return []
   }
 
-  const fetchDonations = async (memberData) => {
+  const fetchDonations = async (memberData, id) => {
+    const isGone = () => shown.current.id !== id
     try {
       setDonationsLoading(true)
+      // Nothing of the member before stays beside this one.
+      setDonations(null)
+      setIndustryData([])
+      setCorrelationData([])
       const displayName = memberData.directOrderName || memberData.invertedOrderName || `${memberData.firstName} ${memberData.lastName}`
       const rawState = memberData.state || getTermsArray(memberData.terms)[0]?.state
       const state = toStateAbbr(rawState)
       const donationsData = await getDonationsByPoliticianName(displayName, state)
+      if (isGone()) return
       setDonations(donationsData)
 
       if (donationsData?.donors?.length > 0) {
         const breakdown = getIndustryBreakdown(donationsData.donors)
         setIndustryData(breakdown)
         try {
-          const dashData = await getMemberDashboardData(bioguideId)
+          const dashData = await getMemberDashboardData(id)
           if (dashData?.votes && dashData.votes.length > 0) {
             const votes = dashData.votes
             const bills = votes.map(v => v.bills).filter(Boolean)
             const corr = await getMoneyVotesCorrelation(breakdown, votes, bills)
-            setCorrelationData(corr)
+            if (!isGone()) setCorrelationData(corr)
           }
         } catch (err) {
           console.warn('[PoliticianDetail] Correlation data unavailable:', err.message)
@@ -130,7 +137,7 @@ function PoliticianDetail() {
     } catch (err) {
       console.error('[PoliticianDetail] Error fetching donations:', err)
     } finally {
-      setDonationsLoading(false)
+      if (!isGone()) setDonationsLoading(false)
     }
   }
 
@@ -207,6 +214,7 @@ function PoliticianDetail() {
     district: Number(currentTerm?.congress) === service.seated ? currentTerm.district : null,
   }, service)
   const seat = { chamber, state: stateAbbr, district, service }
+  const namedTotal = industryData.reduce((sum, sector) => sum + sector.totalAmount, 0)
   // The chamber and its Congress come from the same place.
   const seatCongress = service.status === 'unknown' ? currentTerm?.congress ?? service.seat?.congress : service.seat.congress
   const termCount = memberTermsArray.length
@@ -405,7 +413,7 @@ function PoliticianDetail() {
 
       {/* VOTING PATTERN ANALYSIS: near the top, before the long vote history. */}
       <section className="pol-editorial pol-analysis-top">
-        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, party }} />
+        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} />
       </section>
 
       {/* TENURE TIMELINE */}
@@ -484,7 +492,7 @@ function PoliticianDetail() {
               <div className="pol-industry-list">
                 <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>
                 <p className="pol-rail-note">
-                  The {donations.donors.length} largest donors on record by name, {formatCompact(industryData.reduce((sum, sector) => sum + sector.totalAmount, 0))}: a part of the total, sorted by the employer they reported.
+                  The {donations.donors.length} largest donors by name{donations.receiptsRead ? ` among the ${donations.receiptsRead} biggest single contributions` : ''} on record, {formatCompact(namedTotal)} together. That is a part of the total. They are sorted by the employer they reported, and a committee by its name. Each share is of that {formatCompact(namedTotal)}.
                 </p>
                 {industryData.map((sector, i) => {
                   const max = industryData[0]?.totalAmount || 1
@@ -493,7 +501,7 @@ function PoliticianDetail() {
                     <div key={i} className="pol-ind-row">
                       <div className="pol-ind-label">{sector.industry === 'Other' ? 'No industry found' : sector.industry}</div>
                       <div className="pol-ind-bar"><div className="pol-ind-fill" style={{ width: `${widthPct}%` }}></div></div>
-                      <div className="pol-ind-amount">{formatCompact(sector.totalAmount)}</div>
+                      <div className="pol-ind-amount">{formatCompact(sector.totalAmount)}, {sharePhrase(sector.totalAmount, namedTotal)}</div>
                     </div>
                   )
                 })}

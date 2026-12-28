@@ -101,6 +101,31 @@ describe('VotingRecordSummary and the party figure', () => {
     expect(note).toBe('Bernard Sanders is an independent who caucuses with the Democrats. This describes the record. It is not a grade.')
   })
 
+  it('says that something could not be read, and never that there is nothing', async () => {
+    services.getMemberDashboardData.mockResolvedValue({ unread: true, votes: [], stats: null })
+    await open()
+    expect(document.body.textContent).toContain('The votes could not be read just now.')
+    expect(document.body.textContent).not.toContain('No recorded votes yet')
+    cleanup()
+    // One yes, and nobody knows how the others voted.
+    answer({ stats: null, votes: [{ position: 'Yea', roll_call_id: 'house-119-2-1' }], complete: true })
+    const { lead, note, rows } = await open()
+    expect([lead, note]).toEqual(['1 of 1 recorded vote cast', 'How other Republicans voted could not be read just now, so there is nothing to compare with.'])
+    expect(rows.Yes).toBe('1, 100%')
+    cleanup()
+    answer({ stats: null, votes: [], complete: true })
+    await open()
+    expect(document.body.textContent).toContain('No recorded votes yet.')
+  })
+
+  it('explains the party figure, and rounds no exception away', async () => {
+    answer({ stats: { ...stats, yea_count: 998, nay_count: 1, not_voting_count: 0, party_loyalty_pct: 99 } })
+    const { rows } = await open()
+    expect(screen.getByRole('button', { name: 'What does “Votes with party” mean?' })).toBeInTheDocument()
+    expect(rows).toEqual({ Yes: '998, over 99%', No: '1, under 1%', Present: '1, under 1%', Missed: '0, 0%' })
+    expect(document.body.textContent).toContain('Voting present counts as a vote cast.')
+  })
+
   it('has one figure from the totals, whatever the newest votes would give', async () => {
     const against = { position: 'Nay', voted_at: '2026-12-10', roll_call_id: 'house-119-2-500', roll_call_stats: { dem_yea: 5, dem_nay: 200, rep_yea: 210, rep_nay: 3, ind_yea: 0, ind_nay: 0 } }
     answer({ stats: { ...stats, party_loyalty_pct: 84 }, votes: [against], complete: false })

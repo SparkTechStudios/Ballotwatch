@@ -1,10 +1,11 @@
 import axios from 'axios'
 import { FEC_PROXY_BASE, installProxyPaths } from './apiProxy'
+import { nameWords, sameGivenName } from '../../shared/memberNames.js'
 
 // OpenFEC is public data, but programmatic requests require an API key. The
 // same-origin proxy adds it server-side; the browser never holds it.
 const FEC_BASE_URL = FEC_PROXY_BASE
-const FEC_CACHE_VERSION = 'v2'
+const FEC_CACHE_VERSION = 'v3'
 
 console.log('[Donations API] Initializing...')
 
@@ -91,6 +92,18 @@ const getLastName = (name) => {
   return parts[parts.length - 1]
 }
 
+/**
+ * Whether the FEC's "JOHNSON, JAMES MICHAEL" is the person somebody calls "Mike Johnson". "JOHNSON, ANDREW" is not. A last
+ * name alone fits everybody who has it.
+ */
+export const isSamePerson = (called, fecName) => {
+  const words = nameWords(normalizeNameForSearch(called))
+  const [last, ...rest] = String(fecName || '').split(',')
+  if (!words.length || !nameWords(last).includes(words.at(-1))) return false
+  const given = nameWords(rest.join(' '))
+  return words.length === 1 || words.slice(0, -1).some((word) => given.some((name) => sameGivenName(word, name)) || (word.length === 2 && given.join('').startsWith(word)))
+}
+
 // Get candidate ID from FEC by name — tries multiple name formats for reliable matching
 export const searchCandidateByName = async (name, state = '') => {
   try {
@@ -110,34 +123,31 @@ export const searchCandidateByName = async (name, state = '') => {
       lastName                                   // "Smith" (broadest)
     ].filter(Boolean)
 
-    let candidates = []
+    let ofThatState = []
 
     for (const variant of searchVariants) {
       console.log(`[Donations API] Trying search variant: "${variant}"`)
       const response = await fecApi.get('/candidates/search/', {
         params: {
           q: variant,
-          per_page: 20
+          // A last name alone can be that of hundreds of people.
+          per_page: 100,
+          ...(state && { state }),
         }
       })
 
       const variantCandidates = response.data.results || []
       console.log(`[Donations API] Variant "${variant}" found ${variantCandidates.length} candidates`)
 
-      if (variantCandidates.length === 0) continue
-      if (!state) return variantCandidates
-
-      const stateFiltered = variantCandidates.filter(c => c.state === state)
-      if (stateFiltered.length > 0) {
-        console.log(`[Donations API] Filtered to ${stateFiltered.length} candidates in ${state}`)
-        return stateFiltered
-      }
-
-      // Keep looking instead of ever attributing another state's candidate.
-      candidates = variantCandidates
+      // Never somebody of another state, and never somebody who only has the same last name.
+      const here = state ? variantCandidates.filter(c => c.state === state) : variantCandidates
+      const same = here.filter(c => isSamePerson(name, c.name))
+      if (same.length > 0) return same
+      if (state && ofThatState.length === 0) ofThatState = here
     }
 
-    return state ? [] : candidates
+    // The FEC can know a member by a name that nobody uses. In their own state the search itself is the better guess.
+    return ofThatState
   } catch (error) {
     console.error('[Donations API] Error searching candidates:', error.response?.data || error.message)
     return []
@@ -280,6 +290,8 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
 
     return {
       donors,
+      // `donors` are the largest of these.
+      receiptsRead: contributions.length,
       corporateDonors,
       corporateCount: corporateDonors.length,
       totalRaised: totals?.receipts ?? null,
@@ -407,6 +419,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
 /**
  * Get money-votes correlation for a politician.
  * Matches industry sectors of donors against policy_area of bills they voted on.
+ * Only a yes or a no counts: a missed vote says nothing about a bill.
  * Returns: [{industry, donationAmount, billsVotedOn, yeaPercent, policyAreas}]
  */
 export const getMoneyVotesCorrelation = async (industryBreakdown, votes, bills) => {
@@ -432,6 +445,7 @@ export const getMoneyVotesCorrelation = async (industryBreakdown, votes, bills) 
 
     // Find votes on those bills
     const matchingVotes = votes.filter(v => {
+      if (!/^(yea|yes|nay|no)$/i.test(v.position || '')) return false
       const billId = v.bill_id || v.bills?.id
       return billId && matchingBillIds.includes(billId)
     })

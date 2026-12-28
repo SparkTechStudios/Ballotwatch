@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import SEO from './SEO'
 import { getDonationsByPoliticianName } from '../services/donations'
+import { stateOfTypedMember } from '../services/typedMember'
 import { getIndustryBreakdown, formatCurrency } from '../data/industryMap'
 import '../styles/DonationComparison.css'
 import Term from './Term'
@@ -22,7 +23,10 @@ function Raised({ data }) {
   )
 }
 
-const counted = (data) => data?.donors?.length || 'none'
+const amountOf = (data, amount) => isUnread(data) ? 'No data' : amount > 0 ? formatCurrency(amount) : 'None'
+const isUnread = (data) => !data || Boolean(data.dataUnavailable)
+const counted = (data) => isUnread(data) ? 'no data' : data.donors?.length ? `${data.donors.length} donor${data.donors.length === 1 ? '' : 's'}` : 'no named donors'
+const donationsOf = async (typed) => getDonationsByPoliticianName(typed, await stateOfTypedMember(typed))
 
 function DonationComparison() {
   const navigate = useNavigate()
@@ -43,8 +47,8 @@ function DonationComparison() {
 
     try {
       const [resultA, resultB] = await Promise.all([
-        getDonationsByPoliticianName(nameA.trim()),
-        getDonationsByPoliticianName(nameB.trim()),
+        donationsOf(nameA.trim()),
+        donationsOf(nameB.trim()),
       ])
 
       setDataA(resultA)
@@ -154,7 +158,7 @@ function DonationComparison() {
             <div className="comparison-about">
               <h2>The Largest Named Donors, By Industry</h2>
               <p>
-                Not the whole total, only the largest donors on record by name: {counted(dataA)} for the first member, {counted(dataB)} for the second. They are sorted by the employer they reported. Who is retired, self-employed or named no employer has no row here.
+                Not the whole total, only the largest named donors among each campaign’s biggest single contributions: {counted(dataA)} for the first member, {counted(dataB)} for the second. They are sorted by the employer they reported, a committee by its name. Who is retired, self-employed or named no employer has no row here.
               </p>
             </div>
           )}
@@ -173,7 +177,7 @@ function DonationComparison() {
                       style={{ width: `${(amtA / maxAmount) * 100}%` }}
                     />
                   </div>
-                  <span className="comparison-amount">{amtA > 0 ? formatCurrency(amtA) : 'None'}</span>
+                  <span className="comparison-amount"><span className="visually-hidden">{dataA?.candidate?.name || nameA}: </span>{amountOf(dataA, amtA)}</span>
                 </div>
                 <div className="comparison-col">
                   <div className="comparison-bar-track">
@@ -182,7 +186,7 @@ function DonationComparison() {
                       style={{ width: `${(amtB / maxAmount) * 100}%` }}
                     />
                   </div>
-                  <span className="comparison-amount">{amtB > 0 ? formatCurrency(amtB) : 'None'}</span>
+                  <span className="comparison-amount"><span className="visually-hidden">{dataB?.candidate?.name || nameB}: </span>{amountOf(dataB, amtB)}</span>
                 </div>
               </div>
             )

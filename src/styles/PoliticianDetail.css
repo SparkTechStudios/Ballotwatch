@@ -132,7 +132,7 @@
 .pol-rail-h3:has(+ .pol-rail-note) { margin-bottom: 12px; }
 .pol-rail-note { max-width: 44em; margin: 0 0 24px; font-size: 18px; line-height: 1.5; }
 
-.pol-ind-row { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr) 108px; gap: 24px; align-items: center; padding: 9px 0; }
+.pol-ind-row { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr) 168px; gap: 24px; align-items: center; padding: 9px 0; }
 .pol-ind-label { color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -0.015em; }
 .pol-ind-bar, .pol-correlation-bar { height: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
 .pol-ind-fill, .pol-correlation-fill { height: 100%; border-radius: 7px; background: var(--accent); }
@@ -204,9 +204,14 @@
   .pol-actions .btn-outline { padding-left: 22px; padding-right: 22px; }
   .pol-meta-grid > div { grid-template-columns: 116px minmax(0, 1fr); gap: 0 16px; }
   .pol-tenure-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
-  .pol-money-splits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+  .pol-money-splits { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr)); gap: 28px 20px; }
   .pol-ind-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 12px 0; }
   .pol-ind-bar { grid-column: 1 / -1; order: 3; }
   .pol-correlation-grid { grid-template-columns: minmax(0, 1fr); }
   .pol-faq-item { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* the narrowest phones, also with larger letters */
+@media (max-width: 360px) {
+  .pol-money-big-number { font-size: 46px; }
 }

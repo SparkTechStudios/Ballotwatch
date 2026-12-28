@@ -2,7 +2,7 @@
  * Independents who caucus with a party. Their votes are compared with that
  * party's, in the nightly totals and on the site.
  *
- * MUST MATCH `INDEPENDENT_CAUCUS` in etl/computeStats.ts.
+ * MUST MATCH `INDEPENDENT_CAUCUS` in etl/recomputeRollCallStats.ts.
  *
  * Keys are Congress.gov bioguide IDs. Values are 'D' or 'R'.
  */

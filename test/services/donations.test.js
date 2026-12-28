@@ -24,6 +24,8 @@ import {
   getCandidateDonors,
   getCurrentFecCycle,
   getDonationsByPoliticianName,
+  getMoneyVotesCorrelation,
+  isSamePerson,
 } from '../../src/services/donations.js'
 
 describe('FEC campaign finance service', () => {
@@ -153,5 +155,38 @@ describe('FEC campaign finance service', () => {
     answer([entries[0]])
     localStorage.clear()
     expect((await getDonationsByPoliticianName('Bernard Sanders')).candidate.id).toBe('P40019242')
+  })
+
+  // The FEC knows nobody as "Mike Johnson", so it is asked for every Johnson.
+  it('never takes somebody who only has the same last name', async () => {
+    const andrew = { candidate_id: 'H6NY28061', name: 'JOHNSON, ANDREW', office: 'H', state: 'NY', election_years: [2026] }
+    const speaker = { candidate_id: 'H6LA04138', name: 'JOHNSON, JAMES MICHAEL', office: 'H', state: 'LA', election_years: [2016, 2026] }
+    const asked = []
+    const answer = (found) => axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url !== '/candidates/search/') return { data: { results: [] } }
+      asked.push(params)
+      return { data: { results: params.q === 'Johnson' ? found : [] } }
+    })
+    answer([andrew])
+    expect(await getDonationsByPoliticianName('Mike Johnson')).toBeNull()
+    answer([andrew, speaker])
+    expect((await getDonationsByPoliticianName('Mike Johnson')).candidate.id).toBe('H6LA04138')
+    expect((await getDonationsByPoliticianName('Mike Johnson', 'LA')).candidate.id).toBe('H6LA04138')
+    expect(await getDonationsByPoliticianName('Mike Johnson', 'OH')).toBeNull()
+    expect(asked.at(-1)).toEqual({ q: 'Johnson', per_page: 100, state: 'OH' })
+  })
+
+  it.each([
+    ['Mike Johnson', 'JOHNSON, JAMES MICHAEL', true], ['Mike Johnson', 'JOHNSON, ANDREW', false], ['Chuck Schumer', 'SCHUMER, CHARLES E.', true],
+    ['JD Vance', 'VANCE, J D', true], ['Chris Van Hollen', 'VAN HOLLEN, CHRIS', true], ['Randy K. Weber Sr.', 'WEBER, RANDALL K. SR.', true],
+    ['Marie Gluesenkamp Perez', 'PEREZ, MARIE GLUESENKAMP', true], ['Pelosi', 'PELOSI, NANCY', true], ['Nancy Pelosi', 'PELOSI, PAUL', false], ['', 'PELOSI, NANCY', false],
+  ])('%s and %s: %s', (called, name, same) => expect(isSamePerson(called, name)).toBe(same))
+
+  it('counts only a yes or a no about an industry', async () => {
+    const bills = [{ id: 'b', policy_area: 'Science, Technology, Communications' }]
+    const votes = (...positions) => positions.map((position) => ({ bill_id: 'b', position }))
+    const google = [{ industry: 'Technology', totalAmount: 1, donorCount: 1 }]
+    expect(await getMoneyVotesCorrelation(google, votes('Not Voting', 'Not Voting', 'Present'), bills)).toEqual([])
+    expect(await getMoneyVotesCorrelation(google, votes('Yea', 'No', 'Not Voting'), bills)).toMatchObject([{ billsVotedOn: 2, yeaCount: 1, nayCount: 1 }])
   })
 })

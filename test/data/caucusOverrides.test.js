@@ -19,11 +19,11 @@ describe('CAUCUS_OVERRIDES', () => {
   })
 })
 
-// The nightly totals (etl/computeStats.ts) count an independent with this party, and the site names the party beside the figure.
+// The nightly totals go by this list itself. The repair script has its own copy.
 describe('whom a figure compares with', () => {
-  it('is the same list as in the nightly totals', () => {
-    const list = readFileSync('etl/computeStats.ts', 'utf8').match(/INDEPENDENT_CAUCUS[^{]*\{([^}]*)\}/)[1]
-    const counted = Object.fromEntries([...list.matchAll(/'(\w\d{6})': '(\w)/g)].map(([, id, letter]) => [id, letter]))
+  it('is the same list as in the script that repairs the counts of a roll call', () => {
+    const list = readFileSync('etl/recomputeRollCallStats.ts', 'utf8').match(/const INDEPENDENT_CAUCUS[^{]*\{([^}]*)\}/)[1]
+    const counted = Object.fromEntries([...list.matchAll(/(\w\d{6}): '(\w)/g)].map(([, id, letter]) => [id, letter.toUpperCase()]))
     expect(counted).toEqual(CAUCUS_OVERRIDES)
   })
 

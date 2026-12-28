@@ -22,8 +22,9 @@ import { CAUCUS_OVERRIDES } from '../data/caucusOverrides.js'
 import { getDistrictLean } from '../data/districtLean2024.js'
 import { getStateLean } from '../data/stateLean2024.js'
 import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
+import { wholePercent } from '../../shared/percent.js'
 
-export const VPA_SCHEMA_VERSION = '1.3'
+export const VPA_SCHEMA_VERSION = '1.4'
 
 // Classifier weights
 const W_PARTY = 0.60
@@ -53,14 +54,15 @@ export function effectivePartyCode(bioguideId, partyCode) {
  * Return party majority direction on a roll call for a given party.
  * @param {object|null} stats - roll_call_stats row with dem_yea/dem_nay/etc.
  * @param {'D'|'R'|'I'} effParty
- * @returns {0|1|null} 1 = party majority Yea, 0 = majority Nay, null = unknown,
- *   and for an independent without a caucus, whose majority would be themselves
+ * @returns {0|1|null} 1 = party majority Yea, 0 = majority Nay, null = unknown
+ *   or evenly split, and for an independent without a caucus, whose majority
+ *   would be themselves
  */
 export function partyMajorityDirection(stats, effParty) {
   if (!stats || !effParty || effParty === 'I') return null
   const yea = effParty === 'D' ? stats.dem_yea : stats.rep_yea
   const nay = effParty === 'D' ? stats.dem_nay : stats.rep_nay
-  if ((yea ?? 0) + (nay ?? 0) === 0) return null
+  if ((yea ?? 0) === (nay ?? 0)) return null
   return yea > nay ? 1 : 0
 }
 
@@ -82,6 +84,13 @@ function donorSignal(bill, topDonorIndustries, correlations) {
     return corr.yeaPercent >= 50 ? 1 : 0
   }
   return null
+}
+
+// How the place that elects this member voted for president. Null for a House seat whose district is not known: the state
+// is not their district.
+const leanOf = ({ state, district, chamber }) => {
+  if (district) return getDistrictLean(state, district)
+  return /^house/i.test(chamber || '') ? null : getStateLean(state)
 }
 
 /**
@@ -134,6 +143,7 @@ function positionToNumeric(position) {
  * @param {string} args.partyCode
  * @param {string|null} args.state
  * @param {string|null} args.district
+ * @param {string|null} args.chamber
  * @param {Array} args.votes - joined vote+bill+roll_call_stats rows
  * @param {Array} args.topDonorIndustries - from getIndustryBreakdown()
  * @param {Array} args.correlations - from getMoneyVotesCorrelation()
@@ -144,6 +154,7 @@ export function computePatternMatchScore({
   partyCode,
   state,
   district,
+  chamber,
   votes,
   topDonorIndustries,
   correlations,
@@ -152,7 +163,7 @@ export function computePatternMatchScore({
     return { score: null, totalVotes: votes?.length ?? 0, matched: 0, signalCoverage: {} }
   }
   const effParty = effectivePartyCode(bioguideId, partyCode)
-  const lean = district ? getDistrictLean(state, district) : getStateLean(state)
+  const lean = leanOf({ state, district, chamber })
 
   let matched = 0
   let usable = 0
@@ -191,7 +202,7 @@ export function computePatternMatchScore({
     usable++
   }
 
-  const score = usable === 0 ? null : Math.round((matched / usable) * 100)
+  const score = wholePercent(matched, usable)
   return {
     score,
     totalVotes: votes.length,
@@ -241,7 +252,7 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
     .slice(0, 3)
 
   return {
-    crossoverRate: substantive === 0 ? 0 : Math.round((crossovers / substantive) * 100),
+    crossoverRate: wholePercent(crossovers, substantive) ?? 0,
     crossoverCount: crossovers,
     substantiveCount: substantive,
     topPolicyAreas,
@@ -253,9 +264,9 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
  * predicted by their district's 2024 presidential lean.
  * Returns count and rate; UI renders "not available" if lean is missing.
  */
-export function computeDistrictMismatch({ bioguideId, partyCode, state, district, votes }) {
+export function computeDistrictMismatch({ bioguideId, partyCode, state, district, chamber, votes }) {
   const effParty = effectivePartyCode(bioguideId, partyCode)
-  const lean = district ? getDistrictLean(state, district) : getStateLean(state)
+  const lean = leanOf({ state, district, chamber })
   if (!lean || !votes?.length) {
     return { mismatchRate: null, mismatchCount: 0, substantiveCount: 0, available: false }
   }
@@ -275,7 +286,7 @@ export function computeDistrictMismatch({ bioguideId, partyCode, state, district
   }
 
   return {
-    mismatchRate: substantive === 0 ? 0 : Math.round((mismatches / substantive) * 100),
+    mismatchRate: wholePercent(mismatches, substantive) ?? 0,
     mismatchCount: mismatches,
     substantiveCount: substantive,
     available: true,
@@ -291,7 +302,14 @@ export function computeMoneyAligned({ topDonorIndustries, correlations }) {
     return { alignmentRate: null, alignedCount: 0, industryVotes: 0, available: false }
   }
   const top5 = topDonorIndustries.slice(0, TOP_DONOR_INDUSTRIES).map(i => i.industry)
-  const relevant = correlations.filter(c => top5.includes(c.industry))
+  // Two industries can go by the same topic (Technology, Telecom & Media). Its votes count once.
+  const topics = new Set()
+  const relevant = correlations.filter(c => {
+    const areas = c.policyAreas ?? [c.industry]
+    if (!top5.includes(c.industry) || areas.every(area => topics.has(area))) return false
+    areas.forEach(area => topics.add(area))
+    return true
+  })
   const industryVotes = relevant.reduce((sum, c) => sum + c.billsVotedOn, 0)
   if (industryVotes < MIN_INDUSTRY_VOTES) {
     return { alignmentRate: null, alignedCount: 0, industryVotes, available: false }
@@ -301,7 +319,7 @@ export function computeMoneyAligned({ topDonorIndustries, correlations }) {
     0,
   )
   return {
-    alignmentRate: Math.round((alignedCount / industryVotes) * 100),
+    alignmentRate: wholePercent(alignedCount, industryVotes),
     alignedCount,
     industryVotes,
     available: true,

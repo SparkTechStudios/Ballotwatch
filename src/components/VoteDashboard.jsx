@@ -117,6 +117,9 @@ function getProceduralTitle(vote) {
   return 'Vote'
 }
 
+// Two votes on one day about the same bill can have the same question. The number tells them apart.
+const rollOf = (vote) => { const roll = String(vote.roll_call_id || '').split('-').at(-1); return /^\d+$/.test(roll) ? `Roll ${roll}` : '' }
+
 function VoteDashboard({ bioguideId }) {
   const navigate = useNavigate()
   const [dashData, setDashData] = useState(null)
@@ -159,7 +162,7 @@ function VoteDashboard({ bioguideId }) {
     // Try Supabase first
     const supaData = await getMemberDashboardData(bioguideId)
 
-    if (supaData) {
+    if (supaData && !supaData.unread) {
       setDashData(supaData)
       setLoading(false)
       return
@@ -304,7 +307,7 @@ function VoteDashboard({ bioguideId }) {
                     >
                       {sayVote(vote)}
                     </span>
-                    <span className="dash-card-date">{formatDate(vote.voted_at)}</span>
+                    <span className="dash-card-date">{[rollOf(vote), formatDate(vote.voted_at)].filter(Boolean).join(' · ')}</span>
                   </div>
 
                   {/* Title: procedural cards render question text with

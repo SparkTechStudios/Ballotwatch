@@ -38,7 +38,7 @@
 .vpa-notable-narration, .vpa-notable-empty { display: block; margin: 6px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.5; }
 
 .vpa-footer { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 48px; }
-.vpa-footer .btn-text { min-height: 44px; }
+.vpa-footer .btn-text { min-height: 44px; white-space: normal; text-align: left; }
 
 /* Methodology sheet */
 .vpa-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: var(--scrim); animation: vpa-fade-in .15s ease-out both; }

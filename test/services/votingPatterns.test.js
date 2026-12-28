@@ -37,6 +37,9 @@ describe('effectivePartyCode', () => {
 })
 
 describe('partyMajorityDirection', () => {
+  it('is unknown when a party is evenly split', () => {
+    expect(partyMajorityDirection({ dem_yea: 21, dem_nay: 21, rep_yea: 50, rep_nay: 1 }, 'D')).toBeNull()
+  })
   const stats = { dem_yea: 150, dem_nay: 20, rep_yea: 10, rep_nay: 200, ind_yea: 2, ind_nay: 1 }
 
   it('returns 1 (Yea) for D when dem_yea > dem_nay', () => {
@@ -221,5 +224,14 @@ describe('computeDistrictMismatch', () => {
       votes: [makeVote()],
     })
     expect(result.available).toBe(false)
+  })
+})
+
+describe('two industries with the same topic', () => {
+  it('count its votes once', () => {
+    const same = { policyAreas: ['Science, Technology, Communications'], billsVotedOn: 5, yeaCount: 4, nayCount: 1, yeaPercent: 80 }
+    const top = ['Technology', 'Telecom & Media'].map((industry) => ({ industry }))
+    const correlations = top.map(({ industry }) => ({ industry, ...same }))
+    expect(computeMoneyAligned({ topDonorIndustries: top, correlations })).toMatchObject({ available: false, industryVotes: 5 })
   })
 })

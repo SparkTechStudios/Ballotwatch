@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import DonationComparison from '../../src/components/DonationComparison'
 
+vi.mock('../../src/services/typedMember', () => ({ stateOfTypedMember: async (typed) => ({ 'Mitch McConnell': 'KY' })[typed] ?? '' }))
 vi.mock('../../src/services/donations', () => ({
   getDonationsByPoliticianName: vi.fn(),
   formatCurrency: (amount) => `$${Math.round(amount).toLocaleString()}`,
@@ -11,6 +12,8 @@ vi.mock('../../src/services/donations', () => ({
 }))
 
 import { getDonationsByPoliticianName } from '../../src/services/donations'
+
+afterEach(cleanup)
 
 function renderComparison() {
   return render(
@@ -21,6 +24,23 @@ function renderComparison() {
     </HelmetProvider>
   )
 }
+
+// Value: protects=an unanswered question is no zero; fails_when=a side that could not be read has "None" in every row, or an amount is without its
+//   member for a screen reader; why_new=both were so until December 27, 2026; seam=the mocked service
+it('says "No data" for a side that could not be read, and whose each amount is', async () => {
+  getDonationsByPoliticianName
+    .mockResolvedValueOnce({ candidate: { name: 'PELOSI, NANCY' }, totalRaised: 1, donors: [{ name: 'DONOR A', employer: 'GOOGLE', totalAmount: 5000, entityType: 'IND' }, { name: 'FORD, JOHN', employer: '', totalAmount: 2000, entityType: 'IND' }] })
+    .mockResolvedValueOnce(null)
+  const { container } = renderComparison()
+  fireEvent.change(screen.getByPlaceholderText('e.g., Nancy Pelosi'), { target: { value: 'Nancy Pelosi' } })
+  fireEvent.change(screen.getByPlaceholderText('e.g., Mitch McConnell'), { target: { value: 'Somebody Else' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+  await screen.findByText('PELOSI, NANCY')
+  // Whoever named no employer has no row, whatever their own name sounds like.
+  expect([...container.querySelectorAll('.comparison-row')].map((row) => [...row.querySelectorAll('.comparison-col-label, .comparison-amount')].map((each) => each.textContent)))
+    .toEqual([['Technology', 'PELOSI, NANCY: $5K', 'Somebody Else: No data']])
+  expect(screen.getByText(/2 donors for the first member, no data for the second/)).toBeInTheDocument()
+})
 
 describe('DonationComparison', () => {
   it('renders input fields and compare button', () => {
@@ -65,6 +85,8 @@ describe('DonationComparison', () => {
     const name = await screen.findByText('PELOSI, NANCY')
     expect(name).toBeInTheDocument()
     expect(screen.getByText('MCCONNELL, MITCH')).toBeInTheDocument()
-    expect(screen.getByText(/only the largest donors on record by name: 1 for the first member, 1 for the second/)).toBeInTheDocument()
+    expect(screen.getByText(/biggest single contributions: 1 donor for the first member, 1 donor for the second/)).toBeInTheDocument()
+    // In the state of the one member who is called that.
+    expect(getDonationsByPoliticianName.mock.calls.slice(-2)).toEqual([['Nancy Pelosi', ''], ['Mitch McConnell', 'KY']])
   })
 })

@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
+import { sharePhrase } from '../../shared/percent.js'
 import '../styles/UsageDashboard.css'
 
 const PAGE = 1000
 const MOST = 10_000
 const number = (n) => n.toLocaleString('en-US')
-const share = (n, all) => (n > 0 && n / all < 0.005 ? 'under 1%' : `${Math.round((n / all) * 100)}%`)
 const requests = (n) => `request${n === 1 ? '' : 's'}`
 const PERIODS = { week: 'in the last 7 days', month: 'this month' }
 
@@ -17,7 +17,11 @@ const startOf = (period, now) => (period === 'week'
   ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)
   : new Date(now.getFullYear(), now.getMonth(), 1))
 
-/** The requests since `from`, newest first. Supabase answers with at most 1,000 at a time, and says nothing about the rest. */
+// The limit is for each key, and its month begins at midnight UTC (api/_lib/auth.js).
+const usedThisMonth = ({ monthly_count: count, last_reset_at: since }, now = new Date()) =>
+  since && new Date(since) >= new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)) ? count || 0 : 0
+
+/** The requests since `from` and before `until`, newest first. Supabase answers with at most 1,000 at a time, and says nothing about the rest. */
 async function readUsage(keyIds, from, until) {
   const rows = []
   while (rows.length < MOST) {
@@ -26,7 +30,7 @@ async function readUsage(keyIds, from, until) {
       .select('endpoint, created_at, status_code, response_ms')
       .in('key_id', keyIds)
       .gte('created_at', from.toISOString())
-      .lte('created_at', until.toISOString())
+      .lt('created_at', until.toISOString())
       .order('id', { ascending: false })
       .range(rows.length, rows.length + PAGE - 1)
     if (error) throw error
@@ -42,7 +46,7 @@ async function countUsage(keyIds, from, until) {
     .select('id', { count: 'exact', head: true })
     .in('key_id', keyIds)
     .gte('created_at', from.toISOString())
-    .lte('created_at', until.toISOString())
+    .lt('created_at', until.toISOString())
   if (error) throw error
   return count || 0
 }
@@ -71,8 +75,8 @@ function UsageDashboard() {
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
   const [org, setOrg] = useState(null)
-  // What was read last: the newest requests of one period, how many there were in it, and how many this month.
-  const [usage, setUsage] = useState({ rows: [], total: 0, month: 0, days: [] })
+  // What was read last: the newest requests of one period, how many there were in it, and the keys.
+  const [usage, setUsage] = useState({ rows: [], total: 0, days: [], keys: [] })
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [period, setPeriod] = useState('month') // 'week' or 'month'
@@ -94,36 +98,37 @@ function UsageDashboard() {
     setLoading(true)
     setFailed(false)
     try {
-      const { data: existingOrg } = await supabase
+      const { data: existingOrg, error: orgError } = await supabase
         .from('organizations')
         .select('*')
         .eq('owner_id', user.id)
-        .single()
+        .maybeSingle()
+      if (orgError) throw orgError
       if (!isCurrent()) return
       setOrg(existingOrg || null)
-      if (!existingOrg) return
+      if (!existingOrg) {
+        setUsage({ rows: [], total: 0, days: [], keys: [] })
+        return
+      }
 
-      const { data: keys } = await supabase
+      const { data: keys, error: keysError } = await supabase
         .from('api_keys')
-        .select('id, name, key_prefix, monthly_count, active')
+        .select('id, name, key_prefix, monthly_count, last_reset_at, active')
         .eq('org_id', existingOrg.id)
+      if (keysError) throw keysError
       if (!keys?.length) {
-        if (isCurrent()) setUsage({ rows: [], total: 0, month: 0, days: [] })
+        if (isCurrent()) setUsage({ rows: [], total: 0, days: [], keys: [] })
         return
       }
 
       const keyIds = keys.map((k) => k.id)
       const now = new Date()
       const from = startOf(period, now)
-      const [rows, total, month] = await Promise.all([
-        readUsage(keyIds, from, now),
-        countUsage(keyIds, from, now),
-        countUsage(keyIds, startOf('month', now), now),
-      ])
+      const [rows, total] = await Promise.all([readUsage(keyIds, from, now), countUsage(keyIds, from, now)])
       // With more requests than were read, each day is counted by itself.
       const days = byDay(rows, from, now)
-      if (rows.length < total) await Promise.all(days.map(async (each) => { each.count = await countUsage(keyIds, each.day, new Date(Math.min(now, dayAfter(each.day) - 1))) }))
-      if (isCurrent()) setUsage({ rows, total, month, days })
+      if (rows.length < total) await Promise.all(days.map(async (each) => { each.count = await countUsage(keyIds, each.day, new Date(Math.min(now, dayAfter(each.day)))) }))
+      if (isCurrent()) setUsage({ rows, total, days, keys })
     } catch (err) {
       console.error('[UsageDashboard] Usage could not be read:', err.message)
       if (isCurrent()) setFailed(true)
@@ -134,7 +139,7 @@ function UsageDashboard() {
 
   if (!user) return null
 
-  const { rows, total, month, days } = usage
+  const { rows, total, days, keys } = usage
   // Beyond 10,000 the rest of the page is about the newest ones, and says so.
   const isPart = rows.length < total
   const over = isPart ? `of the newest ${number(rows.length)} ${requests(rows.length)}` : PERIODS[period]
@@ -142,6 +147,9 @@ function UsageDashboard() {
   const average = rows.length > 0 ? Math.round(rows.reduce((sum, r) => sum + (r.response_ms || 0), 0) / rows.length) : null
   const most = Math.max(1, ...days.map((d) => d.count))
   const endpoints = byEndpoint(rows)
+  const limited = org?.monthly_limit > 0 ? keys.filter((key) => key.active !== false) : []
+  // The numbers of a month stand over its columns only while they are short.
+  const asRows = period === 'month' && most >= 100
 
   return (
     <div className="usage-page">
@@ -149,7 +157,7 @@ function UsageDashboard() {
         <div>
           <h1>API Usage</h1>
           <p className="usage-subtitle">
-            {org?.plan ? `${org.plan.charAt(0).toUpperCase()}${org.plan.slice(1)} plan` : 'No plan'}{org?.monthly_limit > 0 && `, up to ${number(org.monthly_limit)} requests a month`}
+            {org?.plan ? `${org.plan.charAt(0).toUpperCase()}${org.plan.slice(1)} plan` : loading || failed ? '\u00a0' : 'No plan'}{org?.monthly_limit > 0 && `, up to ${number(org.monthly_limit)} requests a month for each key`}
           </p>
         </div>
         <div className="usage-actions">
@@ -171,22 +179,29 @@ function UsageDashboard() {
         <>
           <p className="usage-lead"><strong>{number(total)}</strong> {requests(total)} {PERIODS[period]}</p>
 
-          {rows.length > 0 && (
+          {(rows.length > 0 || limited.length > 0) && (
             <dl className="usage-stats">
-              {org?.monthly_limit > 0 && (
+              {limited.map((key) => {
+                const used = usedThisMonth(key)
+                return (
+                  <div key={key.id}>
+                    <dt>of the {number(org.monthly_limit)} requests a month{keys.length > 1 ? ` for “${key.name || key.key_prefix}”` : ''} used, {number(used)} since the month began (UTC)</dt>
+                    <dd>{sharePhrase(used, org.monthly_limit)}</dd>
+                  </div>
+                )
+              })}
+              {rows.length > 0 && (
                 <div>
-                  <dt>of this month’s {number(org.monthly_limit)} requests used, {number(month)} so far</dt>
-                  <dd>{Math.round((month / org.monthly_limit) * 100)}%</dd>
+                  <dt>{errors === 1 ? 'request' : 'requests'} answered with an error, {isPart ? over : `${sharePhrase(errors, rows.length)} of them`}</dt>
+                  <dd>{number(errors)}</dd>
                 </div>
               )}
-              <div>
-                <dt>{errors === 1 ? 'request' : 'requests'} answered with an error, {isPart ? over : `${share(errors, rows.length)} of them`}</dt>
-                <dd>{number(errors)}</dd>
-              </div>
-              <div>
-                <dt>for an answer on average{isPart ? `, ${over}` : ''}</dt>
-                <dd>{number(average)} ms</dd>
-              </div>
+              {rows.length > 0 && (
+                <div>
+                  <dt>for an answer on average{isPart ? `, ${over}` : ''}</dt>
+                  <dd>{number(average)} ms</dd>
+                </div>
+              )}
             </dl>
           )}
 
@@ -194,14 +209,14 @@ function UsageDashboard() {
             <div className="usage-chart-section">
               <h2>Requests Per Day In {period === 'week' ? 'The Last 7 Days' : days[0].day.toLocaleDateString('en-US', { month: 'long' })}</h2>
               {/* A column for each day, on a phone a row. The month is in the title, so a column only has its number. */}
-              <ol className="usage-bar-chart">
+              <ol className={`usage-bar-chart${asRows ? ' is-rows' : ''}`}>
                 {days.map(({ day, count }) => (
                   <li key={day.getTime()} className="usage-bar-item">
                     <span className="usage-bar-label">
-                      <span className={period === 'week' ? undefined : 'usage-bar-month'}>{day.toLocaleDateString('en-US', period === 'week' ? { weekday: 'short' } : { month: 'short' })} </span>
+                      <span className={period === 'week' || asRows ? undefined : 'usage-bar-month'}>{day.toLocaleDateString('en-US', period === 'week' ? { weekday: 'short' } : { month: 'short' })} </span>
                       {day.getDate()}
                     </span>
-                    <span className="usage-bar-track" aria-hidden="true"><span className="usage-bar-fill" style={{ '--part': `${(count / most) * 100}%` }} /></span>
+                    <span className="usage-bar-track" aria-hidden="true">{count > 0 && <span className="usage-bar-fill" style={{ '--part': `${(count / most) * 100}%` }} />}</span>
                     <span className="usage-bar-count">{number(count)}</span>
                   </li>
                 ))}
@@ -216,7 +231,7 @@ function UsageDashboard() {
                 {endpoints.map((ep) => (
                   <li key={ep.endpoint} className="usage-endpoint-row">
                     <code>{ep.endpoint}</code>
-                    <span className="usage-endpoint-count">{number(ep.count)} {requests(ep.count)}, {share(ep.count, rows.length)}</span>
+                    <span className="usage-endpoint-count">{number(ep.count)} {requests(ep.count)}, {sharePhrase(ep.count, rows.length)}</span>
                   </li>
                 ))}
               </ul>

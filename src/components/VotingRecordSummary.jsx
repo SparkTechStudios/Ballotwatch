@@ -3,12 +3,13 @@ import { getMemberDashboardData } from '../services/supabaseVotes'
 import { computePartyCrossover } from '../services/votingPatterns'
 import { getVotingIdeology } from '../services/voteviewIdeology'
 import '../styles/VotingRecordSummary.css'
-import Term from './Term'
+import Term, { InfoDot } from './Term'
 import { partyAgreement } from '../../shared/latestMemberStats.js'
 import { CAUCUS_OVERRIDES, votesComparedWith } from '../../shared/caucus.js'
 import { congressFirstDay, longDate } from '../../shared/memberService.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { normalizePosition, ordinalCongress } from '../../shared/memberRecord.js'
+import { sharePhrase } from '../../shared/percent.js'
 
 const CORRECTION_URL = 'https://github.com/Shoberman2/politalapp/issues/new?template=data_correction.yml'
 
@@ -22,7 +23,6 @@ function partyName(party) {
 
 const number = (n) => Number(n).toLocaleString('en-US')
 const votesWord = (n, what) => `${number(n)} ${what}${n === 1 ? '' : 's'}`
-const share = (n, total) => (n > 0 && n / total < 0.005 ? 'under 1%' : `${Math.round((n / total) * 100)}%`)
 
 /** What a Congress covers: "since January 3, 2025", or both days once it is over. */
 function congressPeriod(congress, now = new Date()) {
@@ -59,7 +59,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
       if (!active) return
       setState({
         loading: false,
-        data: dashboardResult.status === 'fulfilled' ? dashboardResult.value : null,
+        data: dashboardResult.status === 'fulfilled' ? dashboardResult.value : { unread: true },
         ideology: ideologyResult.status === 'fulfilled' ? ideologyResult.value : null,
       })
     })
@@ -114,7 +114,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
             <div className="pol-record-first">
               {withParty !== null ? (
                 <>
-                  <p className="pol-record-lead"><strong>{withParty}%</strong> of {votesWord(compared, 'yes or no vote')} went with most {others}</p>
+                  <p className="pol-record-lead"><strong>{withParty}%</strong> of {votesWord(compared, 'yes or no vote')} went with most {others}<InfoDot id="voteWithParty" /></p>
                   <p className="pol-record-note">
                     {withParty < 100 && `The other ${100 - withParty}% went against them, or the ${others} were evenly split. `}
                     {caucus && `${caucus} `}
@@ -126,7 +126,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
                   <p className="pol-record-lead"><strong>{number(cast)}</strong> of {votesWord(count.total, 'recorded vote')} cast</p>
                   <p className="pol-record-note">
                     {others
-                      ? `There is no yes or no vote yet to compare with other ${others}.`
+                      ? count.yes + count.no > 0 ? `How other ${others} voted could not be read just now, so there is nothing to compare with.` : `There is no yes or no vote yet to compare with other ${others}.`
                       : `${displayName} is not compared with a party: an independent, and no party caucus is on record.`}
                   </p>
                 </>
@@ -141,13 +141,14 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
                     <span className="pol-record-row-label">{label}</span>
                     <span className="pol-ind-bar" aria-hidden="true">{n > 0 && <span className="pol-ind-fill" style={{ width: `${Math.max((n / count.total) * 100, 1)}%` }} />}</span>
                     <span className="pol-record-row-n">{number(n)}</span>
-                    <span className="pol-record-row-share">{share(n, count.total)}</span>
+                    <span className="pol-record-row-share">{sharePhrase(n, count.total)}</span>
                   </li>
                 ))}
               </ul>
+              {(count.present > 0 || count.byName > 0) && <p className="pol-record-note">Voting present{count.byName > 0 ? ', or by name for a Speaker,' : ''} counts as a vote cast.</p>}
             </div>
           </>
-        ) : <p className="pol-record-note">No recorded votes yet.</p>}
+        ) : <p className="pol-record-note">{state.data?.unread ? 'The votes could not be read just now. Load the page again in a moment.' : 'No recorded votes yet.'}</p>}
 
         <div className="pol-ideology-summary">
           <h3 className="pol-rail-h3">From Liberal To Conservative</h3>
