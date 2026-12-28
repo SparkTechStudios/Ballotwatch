@@ -21,7 +21,7 @@ const SAY = {
 
 /**
  * How far a bill got, as lines of { step, text }, from its `official_steps`
- * (api/_lib/officialSteps.js): [] when the House has not decided, null when
+ * (api/_lib/officialSteps.js): [] when they show no decision, null when
  * they could not be read. A counted vote on passage says the decision itself,
  * unless its result is missing.
  */

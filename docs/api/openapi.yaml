@@ -898,8 +898,8 @@ components:
                 description: >
                   What Congress.gov proves about the bill since the week began,
                   also without a recorded vote: how the House decided, then the
-                  President's part. Empty while the House has not decided, null
-                  when Congress.gov did not answer. Left out like recorded_vote,
+                  President's part. Empty when they show no decision, null when
+                  they could not all be read. Left out like recorded_vote,
                   and for weeks that began more than 28 days ago.
                 items:
                   type: object

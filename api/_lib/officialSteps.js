@@ -45,9 +45,11 @@ export function provenSteps(actions, week) {
 async function read(billId, week) {
   const url = `/api/proxy/congress/bill/${billId.replaceAll('-', '/')}/actions?limit=250`
   const { status, body } = await proxyUpstream({ service: 'congress', method: 'GET', url, env: process.env })
-  const actions = status === 200 && JSON.parse(body).actions
+  const { actions, pagination } = status === 200 ? JSON.parse(body) : {}
   // Every bill has at least the step that it was introduced.
   if (!actions?.length) throw new Error(`no steps of ${billId} (${status})`)
+  // The newest come first. A decision may stand among those left out, unless the list goes back past that Monday.
+  if (pagination?.count > actions.length && actions.at(-1).actionDate >= week) throw new Error(`not all steps of ${billId}`)
   return provenSteps(actions, week)
 }
 
@@ -67,8 +69,8 @@ function keptSteps(key, billId, week) {
 export const stepsKey = (billId, week) => `${billId}|${week}`
 
 /**
- * stepsKey -> the bill's steps, [] when the House has not decided yet, or null
- * when Congress.gov did not answer within `waitMs`. A late answer is kept for
+ * stepsKey -> the bill's steps, [] when they show no decision, or null when
+ * Congress.gov did not give them all within `waitMs`. A late answer is kept for
  * the next reader. Never throws.
  */
 export async function officialSteps(weeks, waitMs) {

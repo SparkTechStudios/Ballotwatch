@@ -205,6 +205,16 @@ describe('what happened to a bill without a counted vote', () => {
     expect(stepsOf(await load('2026-12-21', ['119-s-71'], 5))).toEqual([null])
   })
 
+  it('says it could not check when Congress.gov has more steps since that Monday than it sent', async () => {
+    const senate = Array(250).fill({ actionDate: '2026-12-22', text: 'Considered by Senate.' })
+    congress.mockImplementation(async () => Response.json({ actions: senate, pagination: { count: 251 } }))
+    expect(stepsOf(await load('2026-12-21', ['119-s-71']))).toEqual([null])
+    // Steps left out from before that Monday change nothing.
+    _resetOfficialSteps()
+    congress.mockImplementation(async () => Response.json({ actions: ACTIONS['119-s-71'].concat(WAITING), pagination: { count: 251 } }))
+    expect(stepsOf(await load('2026-12-21', ['119-s-71']))[0]).toHaveLength(2)
+  })
+
   // Real steps of H.R. 1, H.R. 131, H.J. Res. 228 and H. Res. 1699.
   it.each([
     ['2025-06-30', [['2025-07-04', 'Became Public Law No: 119-21.'], ['2025-07-03', 'Presented to President.'], ['2025-07-03', 'On motion that the House agree to the Senate amendment Agreed to by recorded vote: 218 - 214 (Roll no. 190).']], ['Passed, July 3', 'Became law, July 4']],
