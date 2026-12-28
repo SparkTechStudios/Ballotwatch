@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
-const services = vi.hoisted(() => ({ dashboard: vi.fn(), donations: vi.fn(), correlation: vi.fn() }))
+const services = vi.hoisted(() => ({ dashboard: vi.fn(), donations: vi.fn() }))
 vi.mock('../../src/services/supabaseVotes', () => ({ getMemberDashboardData: services.dashboard }))
-vi.mock('../../src/services/donations', () => ({ getDonationsByPoliticianName: services.donations, getMoneyVotesCorrelation: services.correlation }))
+vi.mock('../../src/services/donations', async (original) => ({ ...await original(), getDonationsByPoliticianName: services.donations }))
 
 import VotingPatternAnalysis from '../../src/components/VotingPatternAnalysis'
 import { recordDate } from '../../src/utils/recordDate.js'
@@ -32,14 +32,13 @@ beforeEach(() => {
   localStorage.clear()
   services.dashboard.mockResolvedValue({ votes: VOTES, complete: false })
   services.donations.mockResolvedValue({ donors: [] })
-  services.correlation.mockResolvedValue([])
 })
 afterEach(cleanup)
 
 describe('the voting analysis', () => {
   it('says what each number counts, over which votes, and what it goes by', async () => {
     const { container, flags, text } = await open(SANDERS)
-    expect(text('.vpa-covers')).toBe(`The newest 60 recorded votes as of ${recordDate(new Date())}, all of Dec 20, 2026. Only a yes or a no can be compared, and only when most Democrats voted one way.`)
+    expect(text('.vpa-covers')).toBe(`The newest 60 recorded votes as of ${recordDate(new Date())}, all of Dec 20, 2026. Only a yes or a no can be compared.`)
     expect(text('.vpa-score-label')).toBe('98% of 59 yes or no votes went as expected')
     // No donors are known here, so nothing is said about them.
     expect(text('.vpa-score-caption')).toBe('What to expect is how most Democrats voted. This looks back and is our own estimate. It is no forecast and no grade.')
@@ -95,12 +94,20 @@ describe('the voting analysis', () => {
   it('says why there is nothing about the donors’ industries', async () => {
     const said = async () => { localStorage.clear(); const { flags } = await open(SANDERS); cleanup(); return flags['Same way on donors’ industries'][1] }
     services.donations.mockResolvedValue({ cycle: 2026, donors: [{ name: 'A', employer: 'GOOGLE', totalAmount: 1, entityType: 'IND' }] })
-    expect(await said()).toBe('None of these votes was a yes or a no about the industries of their largest named donors in the 2026 election cycle.')
+    expect(await said()).toBe('None of these votes was a yes or a no about topics of the industries of their largest named donors in the 2026 election cycle.')
     services.donations.mockResolvedValue(null)
     expect(await said()).toBe('We could not read who gave to this member’s campaign.')
+    // Whoever is retired or works for somebody we do not know is no industry, however much they gave.
+    services.donations.mockResolvedValue({ cycle: 2026, donors: [{ name: 'A', employer: 'ACME', totalAmount: 9, entityType: 'IND' }] })
+    expect(await said()).toBe('We know the industry of none of their donors.')
   })
 
   it('says nothing about the party when it could not be read how it voted', async () => {
+    services.dashboard.mockResolvedValue({ votes: VOTES.slice(0, 40), complete: true, splitsMissing: 39 })
+    const few = render(<VotingPatternAnalysis member={SANDERS} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze voting patterns' }))
+    expect(await screen.findByText(/^The analysis needs at least 50 recorded votes\. Bernard Sanders has 40 so far/)).toBeInTheDocument()
+    few.unmount()
     services.dashboard.mockResolvedValue({ votes: VOTES, complete: true, splitsMissing: 59 })
     render(<VotingPatternAnalysis member={SANDERS} />)
     fireEvent.click(screen.getByRole('button', { name: 'Analyze voting patterns' }))
@@ -111,9 +118,34 @@ describe('the voting analysis', () => {
   // The newest votes can be a day ahead of the counts of the parties.
   it('leaves out the votes on which the parties are not known yet, and says so', async () => {
     services.dashboard.mockResolvedValue({ votes: VOTES.map((each, i) => (i < 2 ? { ...each, roll_call_stats: null } : each)), complete: true, splitsMissing: 2 })
-    const { text } = await open(SANDERS)
-    expect(text('.vpa-covers')).toMatch(/How the parties voted is not known yet for 2 of them, so those are left out\.$/)
-    expect(text('.vpa-score-label')).toMatch(/ of 5[78] yes or no votes went as expected$/)
+    const { text, flags } = await open(SANDERS)
+    expect(text('.vpa-covers')).toMatch(/Only a yes or a no can be compared\.$/)
+    expect(text('.vpa-score-label')).toBe('100% of 57 yes or no votes went as expected')
+    expect(flags['Against most Democrats']).toEqual(['0%', '0 of 57 yes or no votes. 2 more are left out here: most Democrats did not vote one way, or how they voted is not known yet.'])
+    expect(flags['Against how their state leans'][1]).toBe('0 of 57 yes or no votes went against the way their state voted for president in 2024, with the same ones left out.')
+  })
+
+  // On an even split the donors' industries say what to expect, so each number has votes of its own.
+  it('says for each number which votes are in it', async () => {
+    const about = (policy_area, position, split) => ({ position, bill_id: `119-${policy_area}`, bill: { id: `119-${policy_area}`, title: 'A bill', policy_area }, ...(split !== undefined && { roll_call_stats: split }) })
+    const even = { dem_yea: 20, dem_nay: 20, rep_yea: 0, rep_nay: 50 }
+    services.donations.mockResolvedValue({ cycle: 2026, donors: ['HOSPITAL', 'BANK OF AMERICA'].map((employer, i) => ({ name: `D${i}`, employer, totalAmount: 1000, entityType: 'IND' })) })
+    services.dashboard.mockResolvedValue({ complete: true, splitsMissing: 1, votes: [
+      ...Array.from({ length: 30 }, (_, i) => vote(i, 'Yea', about('Health', 'Yea', i === 0 ? even : i === 1 ? null : undefined))),
+      ...Array.from({ length: 10 }, (_, i) => vote(100 + i, 'Yea', about('Finance and Financial Sector', i < 7 ? 'Yea' : 'Nay'))),
+      ...Array.from({ length: 10 }, (_, i) => vote(200 + i, 'Yea', about('Economics and Public Finance', i % 2 ? 'Yea' : 'Nay'))),
+      ...Array.from({ length: 5 }, (_, i) => vote(300 + i, 'Yea', { bill: null, roll_call_stats: even })),
+    ] })
+    const { text, flags } = await open(SANDERS)
+    expect(text('.vpa-score-label')).toBe('84% of 50 yes or no votes went as expected')
+    expect(text('.vpa-score-caption')).toMatch(/^What to expect is how most Democrats voted, and for 2 of these votes, on which that is no help, how this member usually votes/)
+    expect(flags['Against most Democrats'][1]).toMatch(/^8 of 48 yes or no votes\. .* 7 more are left out here:/)
+    // 30 of 30 and 7 of 10. The topic with five yes and five no says nothing, and is not added to the other topic of the same industry.
+    expect(flags['Same way on donors’ industries']).toEqual(['93%', '37 of 40 votes about topics of the industries of their largest named donors in the 2026 election cycle went the way this member usually votes on that topic. 10 more are left out: too few on their topic, or as many yes as no.'])
+    cleanup()
+    localStorage.clear()
+    services.dashboard.mockResolvedValue({ complete: true, votes: Array.from({ length: 50 }, (_, i) => vote(i, 'Yea', about('Health', i % 2 ? 'Yea' : 'Nay'))) })
+    expect((await open(SANDERS)).flags['Same way on donors’ industries']).toEqual(['No data', '50 yes or no votes were about topics of the industries of their largest named donors in the 2026 election cycle: too few, or on a topic as many yes as no, so there is nothing to say.'])
   })
 
   it('is made anew when the member has changed party or seat', async () => {

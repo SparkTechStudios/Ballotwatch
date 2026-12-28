@@ -34,16 +34,17 @@ function congressPeriod(congress, now = new Date()) {
 function countsFromTotals(stats) {
   const [total, yes, no, present] = [stats.total_votes, stats.yea_count, stats.nay_count, stats.present_count].map((n) => Number(n) || 0)
   const missed = stats.not_voting_count == null ? Math.max(0, total - yes - no - present) : Number(stats.not_voting_count) || 0
-  return { total, yes, no, present, missed, byName: Math.max(0, total - yes - no - present - missed) }
+  return { total, yes, no, present, missed, byName: Math.max(0, total - yes - no - present - missed), unknown: 0 }
 }
 
-// A vote whose position is null is a vote for Speaker whose name is not on
-// record yet: neither cast nor missed, so it is in no count.
+// A vote whose position is null is neither cast nor missed: a vote for Speaker
+// whose name is not on record yet, or any House vote that may be one while the
+// questions cannot be read. It is counted by itself.
 function countsFromVotes(votes) {
   const said = votes.map((vote) => normalizePosition(vote.position)).filter(Boolean)
   const of = (position) => said.filter((each) => each === position).length
   const [yes, no, present, missed] = ['Yea', 'Nay', 'Present', 'Not Voting'].map(of)
-  return { total: said.length, yes, no, present, missed, byName: said.length - yes - no - present - missed }
+  return { total: votes.length, yes, no, present, missed, byName: said.length - yes - no - present - missed, unknown: votes.length - said.length }
 }
 
 export default function VotingRecordSummary({ bioguideId, party, displayName }) {
@@ -98,11 +99,12 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
   const over = !shownCongress ? '' : !stats && state.data?.complete === false && votes.length === read.length
     ? `The newest ${votes.length} votes in the ${ordinalCongress(shownCongress)} Congress`
     : `${ordinalCongress(shownCongress)} Congress, ${congressPeriod(shownCongress)}`
-  const cast = count.total - count.missed
+  const cast = count.total - count.missed - count.unknown
   const rows = [
     ['Yes', count.yes], ['No', count.no], ['Present', count.present],
     ...(count.byName ? [['For Speaker, by name', count.byName]] : []),
     [<Term key="missed" id="notVoting">Missed</Term>, count.missed],
+    ...(count.unknown ? [['Not known just now', count.unknown]] : []),
   ]
   const caucus = CAUCUS_OVERRIDES[bioguideId] && `${displayName} is an independent who caucuses with the ${others} and counts with them here.`
 
@@ -126,7 +128,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
                 </>
               ) : (
                 <>
-                  <p className="pol-record-lead"><strong>{number(cast)}</strong> of {votesWord(count.total, 'recorded vote')} cast</p>
+                  <p className="pol-record-lead"><strong>{number(cast)}</strong> of {votesWord(count.total, 'recorded vote')} cast{count.unknown > 0 && `, and ${number(count.unknown)} not known just now`}</p>
                   <p className="pol-record-note">
                     {others
                       ? count.yes + count.no > 0 ? `How other ${others} voted is not known for all of these votes just now, so there is nothing to compare with.` : `There is no yes or no vote yet to compare with other ${others}.`
@@ -137,7 +139,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
             </div>
 
             <div>
-              <h3 className="pol-rail-h3">{withParty !== null ? <>Voted In {number(cast)} Of {number(count.total)} <Term id="rollCall">Roll Calls</Term></> : <>How Those <Term id="rollCall">Roll Calls</Term> Went</>}</h3>
+              <h3 className="pol-rail-h3">{withParty !== null && !count.unknown ? <>Voted In {number(cast)} Of {number(count.total)} <Term id="rollCall">Roll Calls</Term></> : <>How Those <Term id="rollCall">Roll Calls</Term> Went</>}</h3>
               <ul className="pol-record-rows">
                 {rows.map(([label, n], i) => (
                   <li key={i}>

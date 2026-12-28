@@ -192,11 +192,14 @@ describe('VotingRecordSummary and a vote by name', () => {
     expect(await show({ stats: { ...stats, congress: 119, nay_count: 1 }, votes: [against] })).toEqual(['119th Congress, January 3, 2025 to January 3, 2027', '0% of 1 yes or no vote went with most Republicans', estimate])
   })
 
-  it('counts it the same from the votes alone, and leaves out a vote whose name is not on record', async () => {
+  it('counts it the same from the votes alone, and says of how many it is not known', async () => {
     const votes = [{ position: 'Candidate', candidate: 'Emmer' }, { position: 'Yea' }, { position: 'Nay' }, { position: 'Not Voting' }, { position: null }]
       .map((v, i) => ({ ...v, roll_call_id: `house-119-1-${i + 2}`, voted_at: '2025-01-03' }))
     answer({ stats: null, votes })
-    // Three of four: the fifth is neither cast nor missed.
-    expect((await open()).rows).toEqual({ Yes: '1, 25%', No: '1, 25%', Present: '0, 0%', 'For Speaker, by name': '1, 25%', Missed: '1, 25%' })
+    // The fifth is neither cast nor missed. Without it the page would say that this member voted in three of four.
+    const { rows } = await open()
+    expect(rows).toEqual({ Yes: '1, 20%', No: '1, 20%', Present: '0, 0%', 'For Speaker, by name': '1, 20%', Missed: '1, 20%', 'Not known just now': '1, 20%' })
+    expect(document.body.textContent).toMatch(/3 of 5 recorded votes cast, and 1 not known just now/)
+    expect(document.body.textContent).not.toMatch(/Voted In/)
   })
 })

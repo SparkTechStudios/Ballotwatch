@@ -126,6 +126,8 @@ function VoteDashboard({ bioguideId }) {
   const [fallbackVotes, setFallbackVotes] = useState(null)
   const [loading, setLoading] = useState(true)
   const [usingFallback, setUsingFallback] = useState(false)
+  // Our own copy of the votes could not be read. That is something else than a member without votes.
+  const [unread, setUnread] = useState(false)
   const [visibleCount, setVisibleCount] = useState(20)
   const [expandedBill, setExpandedBill] = useState(null)
   const [billExplanations, setBillExplanations] = useState({})
@@ -170,11 +172,13 @@ function VoteDashboard({ bioguideId }) {
 
     // Fall back to live API
     setUsingFallback(true)
+    setUnread(Boolean(supaData?.unread))
     try {
       const votes = await getMemberVotes(bioguideId, 50)
       setFallbackVotes(votes || [])
     } catch (err) {
       console.error('[VoteDashboard] Fallback also failed:', err)
+      setUnread(true)
       setFallbackVotes([])
     }
     setLoading(false)
@@ -397,9 +401,9 @@ function VoteDashboard({ bioguideId }) {
   if (fallbackVotes) {
     return (
       <section className="vote-dashboard">
-        {usingFallback && (
+        {usingFallback && fallbackVotes.length > 0 && (
           <div className="dash-stale-banner">
-            Loading from Congress.gov (may be slow). Pre-computed data not yet available.
+            These votes come straight from Congress.gov, and there can be more than are shown here.
           </div>
         )}
 
@@ -434,7 +438,7 @@ function VoteDashboard({ bioguideId }) {
             )
           }) : (
             <div className="dash-empty">
-              <p>No recorded votes to show for this member right now.</p>
+              <p>{unread ? 'The votes could not be read just now. Load the page again in a moment.' : 'No recorded votes to show for this member right now.'}</p>
             </div>
           )}
         </div>

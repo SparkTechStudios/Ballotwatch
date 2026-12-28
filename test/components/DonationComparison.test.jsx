@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import DonationComparison from '../../src/components/DonationComparison'
 
-vi.mock('../../src/services/typedMember', () => ({ stateOfTypedMember: async (typed) => ({ 'Mitch McConnell': 'KY' })[typed] ?? '' }))
+vi.mock('../../src/services/typedMember', () => ({ typedMember: async (typed) => ({ McConnell: { name: 'Mitch McConnell', state: 'KY' }, Johnson: { isSeveral: true }, 'Mike Johnson': { isUnread: true } })[typed] ?? { isSeveral: false } }))
 vi.mock('../../src/services/donations', () => ({
   getDonationsByPoliticianName: vi.fn(),
   formatCurrency: (amount) => `$${Math.round(amount).toLocaleString()}`,
@@ -29,7 +29,7 @@ function renderComparison() {
 //   member for a screen reader; why_new=both were so until December 27, 2026; seam=the mocked service
 it('says "No data" for a side that could not be read, and whose each amount is', async () => {
   getDonationsByPoliticianName
-    .mockResolvedValueOnce({ candidate: { name: 'PELOSI, NANCY' }, totalRaised: 1, donors: [{ name: 'DONOR A', employer: 'GOOGLE', totalAmount: 5000, entityType: 'IND' }, { name: 'FORD, JOHN', employer: '', totalAmount: 2000, entityType: 'IND' }] })
+    .mockResolvedValueOnce({ candidate: { name: 'PELOSI, NANCY', office: 'House', state: 'CA', district: '11' }, totalRaised: null, cycle: 2026, donors: [{ name: 'DONOR A', employer: 'GOOGLE', totalAmount: 5000, entityType: 'IND' }, { name: 'FORD, JOHN', employer: '', totalAmount: 2000, entityType: 'IND' }] })
     .mockResolvedValueOnce(null)
   const { container } = renderComparison()
   fireEvent.change(screen.getByPlaceholderText('e.g., Nancy Pelosi'), { target: { value: 'Nancy Pelosi' } })
@@ -38,8 +38,27 @@ it('says "No data" for a side that could not be read, and whose each amount is',
   await screen.findByText('PELOSI, NANCY')
   // Whoever named no employer has no row, whatever their own name sounds like.
   expect([...container.querySelectorAll('.comparison-row')].map((row) => [...row.querySelectorAll('.comparison-col-label, .comparison-amount')].map((each) => each.textContent)))
-    .toEqual([['Technology', 'PELOSI, NANCY: $5K', 'Somebody Else: No data']])
-  expect(screen.getByText(/2 donors for the first member, no data for the second/)).toBeInTheDocument()
+    .toEqual([['Technology', 'PELOSI, NANCY: $5K, 71%', 'Somebody Else: No data']])
+  expect(screen.getByText(/2 donors for the first member, no data for the second\. Each share is of what those donors gave together\./)).toBeInTheDocument()
+  // Two people can have one name, and a missing total still has its election.
+  expect([...container.querySelectorAll('.comparison-header-row .comparison-col')[0].children].map((each) => each.textContent)).toEqual(['PELOSI, NANCY', 'House, California, District 11', 'Total not available', 'for the 2026 election cycle'])
+})
+
+// Value: protects=nobody else's money under a member's name; fails_when=a last name alone, or a list that could not be read, still shows somebody;
+//   why_new="Johnson" showed Andrew Johnson of New York; seam=the mocked services
+it('asks for a fuller name instead of showing somebody', async () => {
+  getDonationsByPoliticianName.mockReset()
+  renderComparison()
+  const compare = (first, second) => {
+    fireEvent.change(screen.getByPlaceholderText('e.g., Nancy Pelosi'), { target: { value: first } })
+    fireEvent.change(screen.getByPlaceholderText('e.g., Mitch McConnell'), { target: { value: second } })
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+  }
+  compare('Johnson', 'McConnell')
+  expect(await screen.findByText('“Johnson” can be more than one person. Type a first and a last name.')).toBeInTheDocument()
+  compare('McConnell', 'Mike Johnson')
+  expect(await screen.findByText('We could not read the list of members just now. Try again in a moment.')).toBeInTheDocument()
+  expect(getDonationsByPoliticianName).not.toHaveBeenCalled()
 })
 
 describe('DonationComparison', () => {
@@ -78,15 +97,15 @@ describe('DonationComparison', () => {
     const inputsA = screen.getAllByPlaceholderText('e.g., Nancy Pelosi')
     const inputsB = screen.getAllByPlaceholderText('e.g., Mitch McConnell')
     fireEvent.change(inputsA[0], { target: { value: 'Nancy Pelosi' } })
-    fireEvent.change(inputsB[0], { target: { value: 'Mitch McConnell' } })
+    fireEvent.change(inputsB[0], { target: { value: 'McConnell' } })
     const buttons = screen.getAllByText('Compare')
     fireEvent.click(buttons[0])
 
     const name = await screen.findByText('PELOSI, NANCY')
     expect(name).toBeInTheDocument()
     expect(screen.getByText('MCCONNELL, MITCH')).toBeInTheDocument()
-    expect(screen.getByText(/largest contributions, up to 100 from people and up to 100 from committees: 1 donor for the first member, 1 donor for the second/)).toBeInTheDocument()
-    // In the state of the one member who is called that.
+    expect(screen.getByText(/largest contributions, up to 100 from people and up to 100 from other political committees: 1 donor for the first member, 1 donor for the second/)).toBeInTheDocument()
+    // Under the name on record, and in the state, of the one member who is called that.
     expect(getDonationsByPoliticianName.mock.calls.slice(-2)).toEqual([['Nancy Pelosi', ''], ['Mitch McConnell', 'KY']])
   })
 })

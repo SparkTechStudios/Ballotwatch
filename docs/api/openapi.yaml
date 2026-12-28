@@ -252,7 +252,7 @@ paths:
       parameters:
         - name: type
           in: query
-          description: party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. An independent without a caucus is not in it.
+          description: party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes.
           schema:
             type: string
             enum: [party_loyalty, attendance, bills_by_area]

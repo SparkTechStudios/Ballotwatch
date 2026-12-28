@@ -10,9 +10,9 @@
   font-weight: 500; letter-spacing: -0.01em; cursor: pointer;
 }
 
-/* One number first, then the rest smaller. No boxes. */
+/* One number first, then the rest smaller. No boxes. The number is as large as its digits leave room for. */
 .usage-lead { margin: 0 0 clamp(48px, 5.5vw, 80px); color: var(--ink); font-size: clamp(25px, 2.6vw, 38px); font-weight: 600; line-height: 1.12; letter-spacing: -0.038em; }
-.usage-lead strong { display: block; margin: 0 0 clamp(14px, 1.6vw, 24px) -.03em; font-size: clamp(88px, 13vw, 196px); font-weight: 680; line-height: .84; letter-spacing: -0.03em; }
+.usage-lead strong { display: block; margin: 0 0 clamp(14px, 1.6vw, 24px) -.03em; font-size: min(clamp(88px, 13vw, 196px), calc(145vw / var(--chars, 1))); font-weight: 680; line-height: .84; letter-spacing: -0.03em; }
 .usage-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 36px 32px; margin: 0 0 clamp(80px, 9vw, 128px); }
 .usage-stats > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .usage-stats dt { margin-top: 8px; font-size: 18px; line-height: 1.35; }
@@ -20,6 +20,8 @@
 
 .usage-chart-section { margin-bottom: clamp(80px, 9vw, 128px); }
 .usage-chart-section h2, .usage-empty h2 { margin: 0 0 clamp(28px, 3.2vw, 44px); color: var(--ink); font-size: clamp(32px, 4.2vw, 56px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; }
+.usage-chart-section h2:has(+ .usage-note) { margin-bottom: 14px; }
+.usage-note { max-width: 38em; margin: 0 0 32px; font-size: 18px; line-height: 1.5; }
 .usage-bar-chart, .usage-endpoint-list { margin: 0; padding: 0; list-style: none; }
 .usage-bar-chart { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: clamp(3px, .5vw, 10px); height: 280px; }
 .usage-bar-item { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; justify-items: center; min-width: 0; }
@@ -39,9 +41,10 @@
   .usage-header { flex-direction: column; align-items: flex-start; gap: 20px; }
   .usage-endpoint-row { display: grid; gap: 2px; }
 }
-/* A row for each day: where a month has no room for its columns beside each other, and for numbers that are longer than a column is wide. */
+/* A row for each day: where a month has no room for its columns beside each other, and for numbers that are longer than a column
+   is wide. Every track is as long as the others: the longest number says how wide the numbers are. */
 .usage-bar-chart.is-rows { grid-auto-flow: row; gap: 6px; height: auto; }
-.is-rows .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) minmax(44px, auto); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
+.is-rows .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) max(44px, calc(var(--digits, 1) * 1ch)); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
 .is-rows :is(.usage-bar-label, .usage-bar-track, .usage-bar-count) { grid-row: 1; }
 .is-rows .usage-bar-track { max-width: none; height: 14px; border-radius: 7px; background: var(--surface-dim); }
 .is-rows .usage-bar-fill { width: var(--part); min-width: 3px; height: 100%; border-radius: 7px; }
@@ -49,7 +52,7 @@
 .is-rows .usage-bar-count { font-size: 16px; text-align: right; }
 @media (max-width: 1099.98px) {
   .usage-bar-chart { grid-auto-flow: row; gap: 6px; height: auto; }
-  .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) minmax(44px, auto); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
+  .usage-bar-item { grid-template-columns: 62px minmax(0, 1fr) max(44px, calc(var(--digits, 1) * 1ch)); grid-template-rows: auto; gap: 14px; align-items: center; justify-items: stretch; }
   .usage-bar-label, .usage-bar-track, .usage-bar-count { grid-row: 1; }
   .usage-bar-track { max-width: none; height: 14px; border-radius: 7px; background: var(--surface-dim); }
   .usage-bar-fill { width: var(--part); min-width: 3px; height: 100%; border-radius: 7px; }
@@ -59,5 +62,5 @@
 
 /* the narrowest phones, also with larger letters */
 @media (max-width: 360px) {
-  .usage-lead strong { font-size: 64px; }
+  .usage-lead strong { font-size: min(64px, calc(145vw / var(--chars, 1))); }
 }

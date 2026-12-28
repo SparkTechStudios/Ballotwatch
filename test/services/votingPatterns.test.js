@@ -163,7 +163,7 @@ describe('computeMoneyAligned', () => {
   it('returns unavailable when below minimum threshold', () => {
     const result = computeMoneyAligned({
       topDonorIndustries: [{ industry: 'Healthcare', totalAmount: 100 }],
-      correlations: [{ industry: 'Healthcare', billsVotedOn: 3, yeaCount: 2, nayCount: 1, yeaPercent: 67 }],
+      correlations: [{ industry: 'Healthcare', topics: { Health: { yes: 2, no: 1 } } }],
     })
     expect(result.available).toBe(false)
   })
@@ -172,7 +172,7 @@ describe('computeMoneyAligned', () => {
   it('expects nothing from a topic with as many yes as no', () => {
     const topDonorIndustries = [{ industry: 'Healthcare', totalAmount: 100 }]
     const votes = Array.from({ length: 60 }, (_, i) => ({ ...makeVote({ position: i % 2 ? 'Yea' : 'Nay' }), roll_call_stats: null, bill: { policy_area: 'Health' } }))
-    const score = (yeaCount, nayCount) => computePatternMatchScore({ bioguideId: 'K000401', partyCode: 'Independent', state: 'CA', district: 3, chamber: 'house', votes, topDonorIndustries, correlations: [{ industry: 'Healthcare', billsVotedOn: 60, yeaCount, nayCount, yeaPercent: 50 }] })
+    const score = (yeaCount, nayCount) => computePatternMatchScore({ bioguideId: 'K000401', partyCode: 'Independent', state: 'CA', district: 3, chamber: 'house', votes, topDonorIndustries, correlations: [{ industry: 'Healthcare', topics: { Health: { yes: yeaCount, no: nayCount } } }] })
     expect(score(30, 30).score).toBeNull()
     expect(score(31, 29)).toMatchObject({ score: 50, decided: { party: 0, donor: 60 } })
   })
@@ -181,7 +181,7 @@ describe('computeMoneyAligned', () => {
     const result = computeMoneyAligned({
       topDonorIndustries: [{ industry: 'Healthcare', totalAmount: 100 }],
       correlations: [
-        { industry: 'Healthcare', billsVotedOn: 20, yeaCount: 15, nayCount: 5, yeaPercent: 75 },
+        { industry: 'Healthcare', topics: { Health: { yes: 15, no: 5 } } },
       ],
     })
     expect(result.available).toBe(true)
@@ -238,9 +238,18 @@ describe('computeDistrictMismatch', () => {
 
 describe('two industries with the same topic', () => {
   it('count its votes once', () => {
-    const same = { policyAreas: ['Science, Technology, Communications'], billsVotedOn: 5, yeaCount: 4, nayCount: 1, yeaPercent: 80 }
-    const top = ['Technology', 'Telecom & Media'].map((industry) => ({ industry }))
-    const correlations = top.map(({ industry }) => ({ industry, ...same }))
-    expect(computeMoneyAligned({ topDonorIndustries: top, correlations })).toMatchObject({ available: false, industryVotes: 5 })
+    const top = ['Other', 'Retired', 'Technology', 'Telecom & Media'].map((industry) => ({ industry }))
+    const correlations = top.slice(2).map(({ industry }) => ({ industry, topics: { 'Science, Technology, Communications': { yes: 12, no: 1 } } }))
+    expect(computeMoneyAligned({ topDonorIndustries: top, correlations })).toMatchObject({ alignedCount: 12, industryVotes: 13, aboutThem: 13 })
+  })
+
+  // Pelosi votes yes on banks and no on budgets. Together they made a yes for both until December 28, 2026.
+  it('goes by each topic of an industry on its own', () => {
+    const topDonorIndustries = [{ industry: 'Finance' }]
+    const correlations = [{ industry: 'Finance', topics: { 'Finance and Financial Sector': { yes: 13, no: 4 }, 'Economics and Public Finance': { yes: 18, no: 21 }, Health: { yes: 7, no: 7 }, Energy: { yes: 2, no: 0 } } }]
+    // As many yes as no say nothing, and neither do two votes.
+    expect(computeMoneyAligned({ topDonorIndustries, correlations })).toMatchObject({ alignedCount: 34, industryVotes: 56, aboutThem: 72 })
+    const votes = Array.from({ length: 50 }, () => ({ ...makeVote({ position: 'Nay' }), roll_call_stats: null, bill: { policy_area: 'Economics and Public Finance' } }))
+    expect(computePatternMatchScore({ bioguideId: 'K000401', partyCode: 'Independent', votes, topDonorIndustries, correlations })).toMatchObject({ score: 100, matched: 50 })
   })
 })

@@ -2,31 +2,44 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import SEO from './SEO'
 import { getDonationsByPoliticianName } from '../services/donations'
-import { stateOfTypedMember } from '../services/typedMember'
+import { typedMember } from '../services/typedMember'
 import { getIndustryBreakdown, formatCurrency } from '../data/industryMap'
 import '../styles/DonationComparison.css'
 import Term from './Term'
 import { recordDate } from '../utils/recordDate.js'
+import { sharePhrase } from '../../shared/percent.js'
+import { toStateName } from '../utils/states'
 
-// The two can be of different elections, so each total says which one it is for.
+const racesFor = ({ office, state, district }) => {
+  const place = office === 'President' ? '' : [toStateName(state) || state, office === 'House' && Number(district) > 0 && `District ${Number(district)}`].filter(Boolean).join(', ')
+  return [office, place].filter(Boolean).join(', ')
+}
+
+// Which race, because two people can have one name. The two totals can be of different elections, so each says which one it is for.
 function Raised({ data }) {
   const through = recordDate(data.coverageEndDate)
+  const isKnown = data.totalRaised != null
   return (
     <>
-      <span className="comparison-total">{data.totalRaised == null ? 'Total not available' : formatCurrency(data.totalRaised)}</span>
-      {data.totalRaised != null && (
+      {data.candidate?.office && <span className="comparison-when">{racesFor(data.candidate)}</span>}
+      <span className="comparison-total">{isKnown ? formatCurrency(data.totalRaised) : 'Total not available'}</span>
+      {data.cycle && (
         <span className="comparison-when">
-          raised in the {data.cycle} election cycle{through ? `, through ${through}` : ''}
+          {isKnown ? 'raised in' : 'for'} the {data.cycle} election cycle{isKnown && through ? `, through ${through}` : ''}
         </span>
       )}
     </>
   )
 }
 
-const amountOf = (data, amount) => isUnread(data) ? 'No data' : amount > 0 ? formatCurrency(amount) : 'None'
+const gaveTogether = (data) => (data?.donors || []).reduce((sum, donor) => sum + donor.totalAmount, 0)
+const amountOf = (data, amount) => isUnread(data) ? 'No data' : amount > 0 ? `${formatCurrency(amount)}, ${sharePhrase(amount, gaveTogether(data))}` : 'None'
 const isUnread = (data) => !data || Boolean(data.dataUnavailable)
 const counted = (data) => isUnread(data) ? 'no data' : data.donors?.length ? `${data.donors.length} donor${data.donors.length === 1 ? '' : 's'}` : 'no named donors'
-const donationsOf = async (typed) => getDonationsByPoliticianName(typed, await stateOfTypedMember(typed))
+
+// Why nobody can be looked up under a typed name, or nothing.
+const problemWith = (typed, member) => member.isSeveral ? `“${typed}” can be more than one person. Type a first and a last name.`
+  : member.isUnread ? 'We could not read the list of members just now. Try again in a moment.' : ''
 
 function DonationComparison() {
   const navigate = useNavigate()
@@ -46,10 +59,18 @@ function DonationComparison() {
     setError(null)
 
     try {
-      const [resultA, resultB] = await Promise.all([
-        donationsOf(nameA.trim()),
-        donationsOf(nameB.trim()),
-      ])
+      const typed = [nameA.trim(), nameB.trim()]
+      const members = await Promise.all(typed.map(typedMember))
+      const problems = [...new Set(members.map((member, i) => problemWith(typed[i], member)).filter(Boolean))]
+      if (problems.length) {
+        setDataA(null)
+        setDataB(null)
+        setIndustryA([])
+        setIndustryB([])
+        setError(problems.join(' '))
+        return
+      }
+      const [resultA, resultB] = await Promise.all(members.map(({ name, state = '' }, i) => getDonationsByPoliticianName(name || typed[i], state)))
 
       setDataA(resultA)
       setDataB(resultB)
@@ -158,7 +179,7 @@ function DonationComparison() {
             <div className="comparison-about">
               <h2>The Largest Named Donors, By Industry</h2>
               <p>
-                Not the whole total, only the donors with the most under one name in each campaign’s largest contributions, up to 100 from people and up to 100 from committees: {counted(dataA)} for the first member, {counted(dataB)} for the second. They are sorted by the employer they reported, a committee by its name. Who is retired, self-employed or named no employer has no row here.
+                Not the whole total, only the donors with the most under one name in each campaign’s largest contributions, up to 100 from people and up to 100 from other political committees: {counted(dataA)} for the first member, {counted(dataB)} for the second. Each share is of what those donors gave together. They are sorted by the employer they reported, a committee by its name. Who is retired, self-employed or named no employer has no row here.
               </p>
             </div>
           )}

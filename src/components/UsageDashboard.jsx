@@ -65,6 +65,8 @@ function byDay(rows, from, until) {
   return days
 }
 
+const DAYS_NOTE = 'Days begin at midnight where you are. A key’s monthly limit goes by UTC.'
+
 function byEndpoint(rows) {
   const counts = {}
   for (const row of rows) counts[row.endpoint] = (counts[row.endpoint] || 0) + 1
@@ -177,7 +179,7 @@ function UsageDashboard() {
         <p className="usage-loading" role="alert">Your usage could not be read just now. Reload the page in a moment.</p>
       ) : (
         <>
-          <p className="usage-lead"><strong>{number(total)}</strong> {requests(total)} {PERIODS[period]}</p>
+          <p className="usage-lead" style={{ '--chars': number(total).length }}><strong>{number(total)}</strong> {requests(total)} {PERIODS[period]}</p>
 
           {(rows.length > 0 || limited.length > 0) && (
             <dl className="usage-stats">
@@ -205,12 +207,14 @@ function UsageDashboard() {
             </dl>
           )}
 
+          {rows.length === 0 && limited.length > 0 && <p className="usage-note">{DAYS_NOTE}</p>}
+
           {rows.length > 0 && (
             <div className="usage-chart-section">
               <h2>Requests Per Day In {period === 'week' ? 'The Last 7 Days' : days[0].day.toLocaleDateString('en-US', { month: 'long' })}</h2>
               {/* A column for each day, on a phone a row. The month is in the title, so a column only has its number. */}
-              <p className="usage-note">Days begin at midnight where you are. A key’s monthly limit goes by UTC.</p>
-              <ol className={`usage-bar-chart${asRows ? ' is-rows' : ''}`}>
+              <p className="usage-note">{DAYS_NOTE}</p>
+              <ol className={`usage-bar-chart${asRows ? ' is-rows' : ''}`} style={{ '--digits': number(most).length }}>
                 {days.map(({ day, count }) => (
                   <li key={day.getTime()} className="usage-bar-item">
                     <span className="usage-bar-label">

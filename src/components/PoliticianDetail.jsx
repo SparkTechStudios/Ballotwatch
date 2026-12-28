@@ -547,7 +547,7 @@ function PoliticianDetail() {
                     <span className="pol-donor-name">{donor.name}</span>
                     {donor.entityType && donor.entityType !== 'IND' && (
                       <span className={`pol-donor-entity entity-${donor.entityType.toLowerCase()}`}>
-                        {donor.entityType === 'COM' ? 'PAC' : 'Organization'}
+                        {{ COM: 'PAC', PAC: 'PAC', CCM: 'Campaign committee', PTY: 'Party committee' }[donor.entityType] || 'Organization'}
                       </span>
                     )}
                     {donor.employer && <span className="pol-donor-employer">{donor.employer}</span>}
@@ -560,7 +560,7 @@ function PoliticianDetail() {
               <div className="pol-fec-source">
                 <p>
                   Candidate totals include all authorized committees. This list adds up, by name, the
-                  largest itemized receipts of the principal committee; a contributor’s employer
+                  largest itemized contributions to the principal committee; a contributor’s employer
                   is self-reported context, not a corporate contribution.
                 </p>
                 <a href={`https://www.fec.gov/data/candidate/${donations.candidate.id}/`} target="_blank" rel="noopener noreferrer" className="pol-fec-link">

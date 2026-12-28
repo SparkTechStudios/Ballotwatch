@@ -27,7 +27,7 @@
 .comparison-row { padding: 12px 0; }
 .comparison-col-label { color: var(--ink); font-size: 18px; font-weight: 550; letter-spacing: -0.018em; }
 .comparison-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.comparison-row .comparison-col { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 16px; align-items: center; }
+.comparison-row .comparison-col { display: grid; grid-template-columns: minmax(0, 1fr) 172px; gap: 16px; align-items: center; }
 .comparison-bar-track { height: 14px; overflow: hidden; border-radius: 7px; background: var(--surface-dim); }
 .comparison-bar-fill { height: 100%; border-radius: 7px; transition: width .6s var(--ease); }
 /* Two series, two neutral marks: the accent and ink. */
@@ -39,6 +39,7 @@
   .comparison-inputs { grid-template-columns: minmax(0, 1fr); }
   .comparison-vs { padding: 0; }
   .comparison-header-row, .comparison-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .comparison-header-row { align-items: start; }
   .comparison-header-row .comparison-col-label { display: none; }
   .comparison-row .comparison-col-label { grid-column: 1 / -1; }
   .comparison-row .comparison-col { display: flex; align-items: stretch; }

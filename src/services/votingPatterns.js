@@ -24,7 +24,7 @@ import { getStateLean } from '../data/stateLean2024.js'
 import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
 import { wholePercent } from '../../shared/percent.js'
 
-export const VPA_SCHEMA_VERSION = '1.5'
+export const VPA_SCHEMA_VERSION = '1.6'
 
 // Classifier weights
 const W_PARTY = 0.60
@@ -33,6 +33,7 @@ const W_DISTRICT = 0.15
 
 const MIN_VOTES_FOR_ANALYSIS = 50
 const MIN_INDUSTRY_VOTES = 10
+const MIN_TOPIC_VOTES = 3
 const NOTABLE_TYPICAL_COUNT = 6
 const NOTABLE_ATYPICAL_COUNT = 6
 const TOP_DONOR_INDUSTRIES = 5
@@ -66,26 +67,23 @@ export function partyMajorityDirection(stats, effParty) {
   return yea > nay ? 1 : 0
 }
 
+/** The largest donor industries that go by a topic of bills. "Retired" and "Other" are none. */
+export const donorIndustries = (breakdown) => (breakdown || []).filter(({ industry }) => INDUSTRY_TO_POLICY[industry]).slice(0, TOP_DONOR_INDUSTRIES)
+
 /**
- * Donor-industry signal for a single vote.
- * Returns 1 if bill's policy area maps to a top-donor industry and the rep
- * historically votes Yea on that industry's bills, 0 if historically Nay,
- * null if no industry match, insufficient correlation data, or as many of one
- * as of the other.
+ * The member's yes and no votes on each topic (policy area) of those industries. Two industries can go by the same topic
+ * (Technology, Telecom & Media): it is here once.
  */
-function donorSignal(bill, topDonorIndustries, correlations) {
-  if (!bill?.policy_area) return null
-  if (!topDonorIndustries?.length) return null
-  const top = topDonorIndustries.slice(0, TOP_DONOR_INDUSTRIES).map(i => i.industry)
-  for (const industry of top) {
-    const policies = INDUSTRY_TO_POLICY[industry]
-    if (!policies?.includes(bill.policy_area)) continue
-    const corr = correlations?.find(c => c.industry === industry)
-    if (!corr || corr.billsVotedOn < 3) return null
-    return corr.yeaCount === corr.nayCount ? null : corr.yeaCount > corr.nayCount ? 1 : 0
+function donorTopics(topDonorIndustries, correlations) {
+  const topics = new Map()
+  for (const { industry } of donorIndustries(topDonorIndustries)) {
+    for (const [area, votes] of Object.entries(correlations?.find(c => c.industry === industry)?.topics ?? {})) topics.set(area, votes)
   }
-  return null
+  return topics
 }
+
+/** How a member votes more often on a topic: 1 yes, 0 no. Null for fewer than three votes, or as many of one as of the other. */
+const usualWay = (topic) => (!topic || topic.yes + topic.no < MIN_TOPIC_VOTES || topic.yes === topic.no ? null : topic.yes > topic.no ? 1 : 0)
 
 // How the place that elects this member voted for president. Null for a House seat whose district is not known: the state
 // is not their district.
@@ -167,6 +165,7 @@ export function computePatternMatchScore({
   }
   const effParty = effectivePartyCode(bioguideId, partyCode)
   const lean = leanOf({ state, district, chamber })
+  const topics = donorTopics(topDonorIndustries, correlations)
 
   let matched = 0
   let usable = 0
@@ -182,7 +181,7 @@ export function computePatternMatchScore({
     const bill = v.bill ?? null
 
     const pDir = partyMajorityDirection(stats, effParty)
-    const dSig = donorSignal(bill, topDonorIndustries, correlations)
+    const dSig = usualWay(topics.get(bill?.policy_area))
     const ddSig = pDir !== null ? districtSignal(lean, effParty, pDir) : null
 
     const hasParty = pDir !== null
@@ -217,16 +216,18 @@ export function computePatternMatchScore({
 
 /**
  * Party crossover: percent of substantive votes where the rep voted against
- * their effective party's majority.
+ * their effective party's majority. `leftOut` is how many yes and no votes have
+ * no such majority, because it was even or is not known.
  */
 export function computePartyCrossover({ bioguideId, partyCode, votes }) {
   const effParty = effectivePartyCode(bioguideId, partyCode)
   if (!votes?.length) {
-    return { crossoverRate: 0, crossoverCount: 0, substantiveCount: 0, topPolicyAreas: [] }
+    return { crossoverRate: 0, crossoverCount: 0, substantiveCount: 0, leftOut: 0, topPolicyAreas: [] }
   }
 
   let crossovers = 0
   let substantive = 0
+  let leftOut = 0
   const policyCrosses = {}
   const policyTotals = {}
 
@@ -234,7 +235,10 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
     const actual = positionToNumeric(v.position)
     if (actual === null) continue
     const pDir = partyMajorityDirection(v.roll_call_stats, effParty)
-    if (pDir === null) continue
+    if (pDir === null) {
+      leftOut++
+      continue
+    }
     substantive++
     const policy = v.bill?.policy_area
     if (policy) policyTotals[policy] = (policyTotals[policy] || 0) + 1
@@ -259,6 +263,7 @@ export function computePartyCrossover({ bioguideId, partyCode, votes }) {
     crossoverRate: wholePercent(crossovers, substantive) ?? 0,
     crossoverCount: crossovers,
     substantiveCount: substantive,
+    leftOut,
     topPolicyAreas,
   }
 }
@@ -298,34 +303,23 @@ export function computeDistrictMismatch({ bioguideId, partyCode, state, district
 }
 
 /**
- * Money-aligned votes: reuses existing per-industry correlations.
- * Returns single aggregated percentage across all top-5 donor industries.
+ * Money-aligned votes: on the topics of the donors' industries, how many votes went the way the member votes more often on
+ * that topic. A topic without such a way (`usualWay`) is in neither number. `aboutThem` is every yes and no on these topics.
  */
 export function computeMoneyAligned({ topDonorIndustries, correlations }) {
-  if (!correlations?.length || !topDonorIndustries?.length) {
-    return { alignmentRate: null, alignedCount: 0, industryVotes: 0, available: false }
-  }
-  const top5 = topDonorIndustries.slice(0, TOP_DONOR_INDUSTRIES).map(i => i.industry)
-  // Two industries can go by the same topic (Technology, Telecom & Media). Its votes count once.
-  const topics = new Set()
-  const relevant = correlations.filter(c => {
-    const areas = c.policyAreas ?? [c.industry]
-    if (!top5.includes(c.industry) || areas.every(area => topics.has(area))) return false
-    areas.forEach(area => topics.add(area))
-    return true
-  })
-  const industryVotes = relevant.reduce((sum, c) => sum + c.billsVotedOn, 0)
+  const all = [...donorTopics(topDonorIndustries, correlations).values()]
+  const counted = all.filter(topic => usualWay(topic) !== null)
+  const sum = (topics) => topics.reduce((total, { yes, no }) => total + yes + no, 0)
+  const [aboutThem, industryVotes] = [sum(all), sum(counted)]
   if (industryVotes < MIN_INDUSTRY_VOTES) {
-    return { alignmentRate: null, alignedCount: 0, industryVotes, available: false }
+    return { alignmentRate: null, alignedCount: 0, industryVotes, aboutThem, available: false }
   }
-  const alignedCount = relevant.reduce(
-    (sum, c) => sum + Math.max(c.yeaCount, c.nayCount),
-    0,
-  )
+  const alignedCount = counted.reduce((total, { yes, no }) => total + Math.max(yes, no), 0)
   return {
     alignmentRate: wholePercent(alignedCount, industryVotes),
     alignedCount,
     industryVotes,
+    aboutThem,
     available: true,
   }
 }

@@ -64,7 +64,7 @@ export const PROXY_SERVICES = {
     // an unset key degrades to heavy rate limiting rather than a hard failure.
     fallbackKey: 'DEMO_KEY',
     // Exactly the query parameters donations.js sends.
-    params: ['q', 'state', 'cycle', 'per_page', 'committee_id', 'sort', 'two_year_transaction_period', 'is_individual', 'contributor_type'],
+    params: ['q', 'state', 'cycle', 'per_page', 'committee_id', 'sort', 'two_year_transaction_period', 'is_individual', 'contributor_type', 'line_number'],
     forced: {},
     clamp: { per_page: [1, 100] },
     allow: [

@@ -157,7 +157,7 @@ const ENDPOINTS = [
     path: '/api/v1/stats',
     description: 'Aggregate statistics for vote and bill patterns.',
     params: [
-      { name: 'type', type: 'string', description: '"party_loyalty" (share of yes and no votes with most of their party, or of the one they caucus with; an independent without a caucus is left out), "attendance", or "bills_by_area"' },
+      { name: 'type', type: 'string', description: '"party_loyalty" (share of yes and no votes with most of their party, or of the one they caucus with; an independent without a caucus and a member with ten or fewer recorded votes are left out), "attendance", or "bills_by_area"' },
       { name: 'chamber', type: 'string', description: '"house" or "senate" (for party_loyalty)' },
       { name: 'limit', type: 'integer', description: 'Number of results (default: 20)' },
     ],

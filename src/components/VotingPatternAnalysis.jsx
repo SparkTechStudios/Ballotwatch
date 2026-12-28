@@ -17,7 +17,7 @@ import { useState, useEffect, useRef } from 'react'
 import { getCurrentCongress } from '../utils/congressUtil'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { getDonationsByPoliticianName, getMoneyVotesCorrelation } from '../services/donations'
-import { getIndustryBreakdown, INDUSTRY_TO_POLICY } from '../data/industryMap'
+import { getIndustryBreakdown } from '../data/industryMap'
 import {
   VPA_SCHEMA_VERSION,
   effectivePartyCode,
@@ -26,6 +26,7 @@ import {
   computePartyCrossover,
   computeDistrictMismatch,
   computeMoneyAligned,
+  donorIndustries,
   rankNotableVotes,
 } from '../services/votingPatterns'
 import { narrateVotes } from '../services/votingPatternNarration'
@@ -124,17 +125,17 @@ export default function VotingPatternAnalysis({ member }) {
         setError('Voting history not available yet. Try again later.')
         return
       }
-      // On a few of the newest votes it can be missing for a day. Without most of them there is nothing to say.
-      const canCompare = dash.votes.filter((v) => /^(yea|yes|nay|no)$/i.test(v.position || '')).length
-      if (others && dash.splitsMissing > canCompare / 10) {
-        setError(`How other ${others} voted could not be read just now. Try again in a moment.`)
-        return
-      }
       if (dash.votes.length < MIN_VOTES) {
         setAnalysis({
           belowThreshold: true,
           totalVotes: dash.votes.length,
         })
+        return
+      }
+      // On a few of the newest votes it can be missing for a day. Without most of them there is nothing to say.
+      const canCompare = dash.votes.filter((v) => /^(yea|yes|nay|no)$/i.test(v.position || '')).length
+      if (others && dash.splitsMissing > canCompare / 10) {
+        setError(`How other ${others} voted could not be read just now. Try again in a moment.`)
         return
       }
 
@@ -164,7 +165,7 @@ export default function VotingPatternAnalysis({ member }) {
         cycle,
         ...computeMoneyAligned({ topDonorIndustries, correlations }),
         donorsRead,
-        industriesKnown: topDonorIndustries.slice(0, 5).some(({ industry }) => INDUSTRY_TO_POLICY[industry]),
+        industriesKnown: donorIndustries(topDonorIndustries).length > 0,
       }
       const { typical, atypical } = rankNotableVotes(common)
 
@@ -187,7 +188,7 @@ export default function VotingPatternAnalysis({ member }) {
         atypical: annotatedAtypical.map((a, i) => ({ ...a, narration: atypicalN[i] })),
         degraded: degA || degB,
         generatedAt: Date.now(),
-        covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, until: dash.votes[0]?.voted_at || null, newestOnly: dash.complete === false, unknown: others ? dash.splitsMissing || 0 : 0 },
+        covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, until: dash.votes[0]?.voted_at || null, newestOnly: dash.complete === false },
       }
       setAnalysis(result)
       cacheSet(bioguideId, result)
@@ -264,8 +265,7 @@ export default function VotingPatternAnalysis({ member }) {
         <div className="vpa-content">
           {analysis.covers && (
             <p className="vpa-covers">
-              {analysis.covers.newestOnly ? `The newest ${analysis.covers.votes}` : `All ${analysis.covers.votes}`} recorded votes as of {recordDate(analysis.generatedAt)}{period(analysis.covers)}. Only a yes or a no can be compared{analysis.others ? `, and only when most ${analysis.others} voted one way` : ''}.
-              {analysis.covers.unknown > 0 && ` How the parties voted is not known yet for ${analysis.covers.unknown} of them, so those are left out.`}
+              {analysis.covers.newestOnly ? `The newest ${analysis.covers.votes}` : `All ${analysis.covers.votes}`} recorded votes as of {recordDate(analysis.generatedAt)}{period(analysis.covers)}. Only a yes or a no can be compared.
             </p>
           )}
           <ScoreBlock analysis={analysis} />
@@ -339,28 +339,29 @@ function Flags({ analysis }) {
   const { crossover, mismatch, money, others, place } = analysis
   const nobody = 'An independent, and no party caucus is on record, so there is no party to compare with.'
 
-  const gaveMost = `the industries of their largest named donors${money?.cycle ? ` in the ${money.cycle} election cycle` : ''}`
+  const gaveMost = `topics of the industries of their largest named donors${money?.cycle ? ` in the ${money.cycle} election cycle` : ''}`
   const moneyDesc = !money?.donorsRead
     ? 'We could not read who gave to this member’s campaign.'
     : money.available
-    ? `${money.alignedCount} of ${money.industryVotes} votes about ${gaveMost} went the way this member votes on them more often.`
-    : money?.industryVotes > 0
-      ? `Only ${money.industryVotes} yes or no votes were about ${gaveMost}. That is too few to say anything.`
+    ? `${money.alignedCount} of ${money.industryVotes} votes about ${gaveMost} went the way this member usually votes on that topic.${money.aboutThem > money.industryVotes ? ` ${money.aboutThem - money.industryVotes} more are left out: too few on their topic, or as many yes as no.` : ''}`
+    : money?.aboutThem > 0
+      ? `${money.aboutThem} yes or no ${money.aboutThem === 1 ? 'vote was' : 'votes were'} about ${gaveMost}: too few, or on a topic as many yes as no, so there is nothing to say.`
       : money.industriesKnown
         ? `None of these votes was a yes or a no about ${gaveMost}.`
         : 'We know the industry of none of their donors.'
 
+  const without = crossover?.leftOut > 0 ? ` ${crossover.leftOut} more ${crossover.leftOut === 1 ? 'is' : 'are'} left out here: most ${others} did not vote one way, or how they voted is not known yet.` : ''
   const crossoverDesc = !others ? nobody : crossover?.substantiveCount
     ? `${crossover.crossoverCount} of ${crossover.substantiveCount} yes or no votes.${
         crossover.topPolicyAreas.length > 0
           ? ` Most often about ${listed(crossover.topPolicyAreas.map(p => `${p.area} (${p.crossCount} of ${p.total})`))}.`
           : ''
-      }`
+      }${without}`
     : 'There are too few votes to compare.'
 
   const compared = mismatch?.available && mismatch.substantiveCount > 0
   const mismatchDesc = compared
-    ? `${mismatch.mismatchCount} of ${mismatch.substantiveCount} yes or no votes went against the way their ${place} voted for president in 2024.`
+    ? `${mismatch.mismatchCount} of ${mismatch.substantiveCount} yes or no votes went against the way their ${place} voted for president in 2024${crossover?.leftOut > 0 ? ', with the same ones left out' : ''}.`
     : !others ? nobody
       : mismatch?.available ? 'There are too few votes to compare.'
         : `We do not have the 2024 vote for president of this ${place}.`
@@ -381,7 +382,7 @@ function Flags({ analysis }) {
       />
       <FlagBar
         label="Same way on donors’ industries"
-        def="On the topics of the industries that gave the most to this member's campaign: how often they voted the way they usually vote on that industry. It does not show that money changed a vote."
+        def="On the topics of the industries that gave the most to this member's campaign: how often they voted the way they usually vote on that topic, which is the way of most of these same votes. It does not show that money changed a vote."
         share={money?.available ? [money.alignedCount, money.industryVotes] : null}
         description={moneyDesc}
       />
@@ -390,9 +391,9 @@ function Flags({ analysis }) {
 }
 
 function NotableVotes({ analysis }) {
-  const { typical, atypical, others, covers } = analysis
+  const { typical, atypical, others, crossover } = analysis
   if (!others) return null
-  const none = covers?.unknown > 0 ? 'None of the votes that can be compared' : 'No yes or no vote'
+  const none = crossover?.leftOut > 0 ? 'None of the votes that can be compared' : 'No yes or no vote'
   return (
     <div className="vpa-notable">
       <h3 className="vpa-notable-heading">The Closest Votes</h3>
@@ -450,13 +451,14 @@ function MethodologyModal({ onClose }) {
           </p>
           <ul>
             <li><strong>Party majority direction</strong>: how most of the member's party, or of the one they caucus with, voted on that roll call (weight 60%). An even split says nothing.</li>
-            <li><strong>Donor-industry direction</strong>: when the bill's policy area matches the member's top 5 donor industries, uses how the member voted more often on that topic in these same votes (weight 25%). As many of one as of the other says nothing. The donors are the 30 with the most under one name, among the 100 largest contributions from people and the 100 largest from committees to the main campaign committee.</li>
+            <li><strong>Donor-industry direction</strong>: when the bill's policy area is a topic of one of the member's five largest donor industries, uses how the member voted more often on that policy area in these same votes (weight 25%). Fewer than three of them, or as many of one as of the other, say nothing. The donors are the 30 with the most under one name, among the 100 largest contributions from people and the 100 largest from other political committees to the main campaign committee.</li>
             <li><strong>District lean</strong>: compares the vote with the district's 2024 presidential lean relative to the member's party (weight 15%).</li>
           </ul>
           <p>
-            When one of them is missing, the others count for more. The party outweighs
-            the other two together, so they decide only where the party was evenly split
-            or is not compared, and the district, which goes by the party, never decides alone.
+            When one of them is missing, the others count for more. A total of 0.5 or more
+            means yes is expected. The party outweighs
+            the other two together, so they decide only where the party was evenly split,
+            its votes are not known yet or it is not compared, and the district, which goes by the party, never decides alone.
             The donors' topics are worked out from the votes they are then compared with,
             so this describes what happened and forecasts nothing.
           </p>

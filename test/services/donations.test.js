@@ -25,7 +25,7 @@ import {
   getCurrentFecCycle,
   getDonationsByPoliticianName,
   getMoneyVotesCorrelation,
-  donorSample, isSamePerson,
+  contributionsAmong, donorSample, isSamePerson,
 } from '../../src/services/donations.js'
 
 describe('FEC campaign finance service', () => {
@@ -78,12 +78,21 @@ describe('FEC campaign finance service', () => {
               contributor_employer: 'ACME HEALTH',
               entity_type: 'IND',
               contribution_receipt_amount: 3_500,
+              sub_id: '1',
+            }, {
+              // A line that only explains another one.
+              contributor_name: 'ACTBLUE',
+              entity_type: 'PAC',
+              contribution_receipt_amount: 499_144.73,
+              memo_code: 'X',
+              memoed_subtotal: true,
+              sub_id: '2',
             }],
           },
         }
       }
 
-      if (url === '/schedules/schedule_a/' && config.params?.contributor_type === 'committee') {
+      if (url === '/schedules/schedule_a/' && config.params?.line_number === 'F3-11C') {
         return {
           data: {
             results: [{
@@ -121,10 +130,29 @@ describe('FEC campaign finance service', () => {
         params: expect.objectContaining({
           committee_id: 'C00639591',
           is_individual: true,
+          line_number: 'F3-11AI',
           two_year_transaction_period: 2026,
         }),
       }),
     )
+  })
+
+  // On the other lines are transfers between a campaign's own committees, refunds and interest. Pelosi's largest "donor" was one.
+  it('asks only for contributions, also for a race for president', async () => {
+    const asked = []
+    axiosMock.get.mockImplementation(async (url, { params } = {}) => {
+      if (url === '/schedules/schedule_a/') asked.push([params.line_number, params.is_individual, params.contributor_type])
+      return { data: { results: url.endsWith('/committees/') ? [{ committee_id: 'C1', designation: 'P', cycles: [2026] }] : [] } }
+    })
+    await getCandidateDonors('S4VT00033', 2026)
+    await getCandidateDonors('P40019242', 2026)
+    expect(asked).toEqual([['F3-11AI', true, undefined], ['F3-11C', undefined, undefined], ['F3P-17A', true, undefined], ['F3P-17C', undefined, undefined]])
+  })
+
+  it('counts a receipt once, and none that only explains another or took money back', () => {
+    const receipt = (sub_id, contribution_receipt_amount, change) => ({ sub_id, contribution_receipt_amount, ...change })
+    const [one, two, other, another] = [receipt('1', 5), receipt('2', 5), receipt(undefined, 5), receipt(undefined, 5)]
+    expect(contributionsAmong([one, two, { ...one }, receipt('3', 5, { memo_code: 'X' }), receipt('4', 5, { memoed_subtotal: true }), receipt('5', -5), receipt('6', null), other, another])).toEqual([one, two, other, another])
   })
 
   it('does not turn a transient FEC failure into a zero-dollar total', async () => {
@@ -169,8 +197,10 @@ describe('FEC campaign finance service', () => {
     })
     answer([andrew])
     expect(await getDonationsByPoliticianName('Mike Johnson')).toBeNull()
+    // He goes by his middle name. Only for a member whose state is known is that enough.
     answer([andrew, speaker])
-    expect((await getDonationsByPoliticianName('Mike Johnson')).candidate.id).toBe('H6LA04138')
+    expect(await getDonationsByPoliticianName('Mike Johnson')).toBeNull()
+    expect(await getDonationsByPoliticianName('Johnson')).toBeNull()
     expect((await getDonationsByPoliticianName('Mike Johnson', 'LA')).candidate.id).toBe('H6LA04138')
     expect(await getDonationsByPoliticianName('Mike Johnson', 'OH')).toBeNull()
     expect(asked.at(-1)).toEqual({ q: 'Johnson', per_page: 100, state: 'OH' })
@@ -192,19 +222,31 @@ describe('FEC campaign finance service', () => {
     // Two people of the same name: the one who sits there.
     const [senator, challenger] = [['S4AK00214', 'SULLIVAN, DAN', 'I'], ['S6AK00001', 'SULLIVAN, DANIEL J', 'C']].map(([candidate_id, name, incumbent_challenge]) => ({ candidate_id, name, incumbent_challenge, office: 'S', state: 'AK', election_years: [2026] }))
     expect(await found([challenger, senator], 'Dan Sullivan', 'AK')).toBe('S4AK00214')
+    // Also when only the other one is running this time.
+    const lee = { candidate_id: 'S0UT00165', name: 'LEE, MIKE', office: 'S', state: 'UT', election_years: [2022], incumbent_challenge: 'I' }
+    const david = { candidate_id: 'H6UT00001', name: 'LEE, DAVID MICHAEL', office: 'H', state: 'UT', election_years: [2026], incumbent_challenge: 'C' }
+    expect(await found([david, lee], 'Mike Lee', 'UT')).toBe('S0UT00165')
   })
 
   it('says where the named donors come from', () => {
-    expect(donorSample({ receiptsRead: { people: 100, committees: 87 } })).toBe('They are taken from the 100 largest contributions from people and the 87 largest contributions from committees to the main campaign committee.')
-    expect(donorSample({ receiptsRead: { people: 4, committees: 0 } })).toBe('They are taken from the 4 largest contributions from people to the main campaign committee.')
+    expect(donorSample({ receiptsRead: { people: 100, committees: 87 } })).toBe('They are taken from the 100 largest contributions from people and the 87 largest contributions from other political committees to the main campaign committee. What its own other committees passed on to it is left out.')
+    expect(donorSample({ receiptsRead: { people: 1, committees: 0 } })).toBe('They are taken from the one largest contribution from people to the main campaign committee. What its own other committees passed on to it is left out.')
     expect(donorSample({})).toBe('')
   })
 
   it.each([
-    ['Mike Johnson', 'JOHNSON, JAMES MICHAEL', true], ['Mike Johnson', 'JOHNSON, ANDREW', false], ['Chuck Schumer', 'SCHUMER, CHARLES E.', true],
+    ['Mike Johnson', 'JOHNSON, JAMES MICHAEL', false], ['Mike Lee', 'LEE, DAVID MICHAEL', false], ['Mike Johnson', 'JOHNSON, ANDREW', false], ['Chuck Schumer', 'SCHUMER, CHARLES E.', true],
     ['JD Vance', 'VANCE, J D', true], ['J. D. Vance', 'VANCE, J D', true], ['Randy K. Weber', 'WEBER, KEVIN K', false], ['J. Correa', 'CORREA, JOHN', false], ['Chris Van Hollen', 'VAN HOLLEN, CHRIS', true], ['Randy K. Weber Sr.', 'WEBER, RANDALL K. SR.', true],
-    ['Marie Gluesenkamp Perez', 'PEREZ, MARIE GLUESENKAMP', true], ['Pelosi', 'PELOSI, NANCY', true], ['Nancy Pelosi', 'PELOSI, PAUL', false], ['', 'PELOSI, NANCY', false],
+    ['Marie Gluesenkamp Perez', 'PEREZ, MARIE GLUESENKAMP', true], ['Pelosi', 'PELOSI, NANCY', false], ['N. Pelosi', 'PELOSI, NANCY', false], ['Nancy Pelosi', 'PELOSI, PAUL', false], ['', 'PELOSI, NANCY', false],
   ])('%s and %s: %s', (called, name, same) => expect(isSamePerson(called, name)).toBe(same))
+
+  it.each([['Mike Johnson', 'JOHNSON, JAMES MICHAEL', true], ['Mike Johnson', 'JOHNSON, ANDREW', false], ['Johnson', 'JOHNSON, JAMES MICHAEL', false]])('of a member, %s and %s: %s', (called, name, same) => expect(isSamePerson(called, name, true)).toBe(same))
+
+  it('counts each topic of an industry on its own', async () => {
+    const bills = ['Finance and Financial Sector', 'Economics and Public Finance', 'Health'].map((policy_area, i) => ({ id: `b${i}`, policy_area }))
+    const votes = [['b0', 'Yea'], ['b0', 'Yes'], ['b1', 'Nay'], ['b1', 'No'], ['b1', 'Present'], ['b2', 'Yea']].map(([bill_id, position]) => ({ bill_id, position }))
+    expect(await getMoneyVotesCorrelation([{ industry: 'Finance', totalAmount: 1, donorCount: 1 }], votes, bills)).toMatchObject([{ billsVotedOn: 4, yeaCount: 2, nayCount: 2, topics: { 'Finance and Financial Sector': { yes: 2, no: 0 }, 'Economics and Public Finance': { yes: 0, no: 2 } } }])
+  })
 
   it('counts only a yes or a no about an industry', async () => {
     const bills = [{ id: 'b', policy_area: 'Science, Technology, Communications' }]

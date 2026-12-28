@@ -311,7 +311,7 @@ Parameters:
 
 Get aggregate statistics
 Parameters:
-  - type (query, string): party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. An independent without a caucus is not in it. [one of party_loyalty, attendance, bills_by_area]
+  - type (query, string): party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes. [one of party_loyalty, attendance, bills_by_area]
   - chamber (query, string) [one of house, senate]
   - limit (query, integer) [range 1..100; default 20]
 
