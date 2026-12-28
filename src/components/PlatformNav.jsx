@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import AccountSheet from './AccountSheet'
 import { useAuth } from '../context/AuthContext'
@@ -54,16 +54,34 @@ export default function PlatformNav() {
   const location = useLocation()
   const signOut = useSignOut()
   const [open, setOpen] = useState(false)
-  // Open: how far down the window the corner with the picture ends, because the panel hangs under it. (The picture itself grows under the mouse.)
-  const [accountUnder, setAccountUnder] = useState(null)
+  const [isAccountOpen, setAccountOpen] = useState(false)
+  // The panel hangs under the picture: `under` is how far down the window that ends. On a page that is scrolled the picture is held in the window.
+  const [place, setPlace] = useState(null)
   const button = useRef(null)
-  const closeAccount = useCallback(() => setAccountUnder(null), [])
+  const corner = useRef(null)
+  const closeAccount = useCallback(() => setAccountOpen(false), [])
 
   // Any move closes them, also to another spot on the same page.
   useEffect(() => {
     setOpen(false)
-    setAccountUnder(null)
+    setAccountOpen(false)
   }, [location])
+
+  // Measured once the menu has closed, which moves the page, and again when the window changes. (The corner, because the picture grows under the mouse.)
+  useLayoutEffect(() => {
+    if (!isAccountOpen) return undefined
+    const measure = () => {
+      const { offsetTop, offsetHeight } = corner.current
+      const [whole, bottom] = [offsetTop + offsetHeight, corner.current.getBoundingClientRect().bottom]
+      setPlace((was) => (was?.isHeld || bottom < whole ? { under: whole, isHeld: true } : { under: bottom, isHeld: false }))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => {
+      window.removeEventListener('resize', measure)
+      setPlace(null)
+    }
+  }, [isAccountOpen])
 
   useNavSheet(open, setOpen, { button, root: '.platform-nav', first: '.platform-menu a', wide: '(min-width: 1100px)' })
 
@@ -76,7 +94,7 @@ export default function PlatformNav() {
         </nav>
       </div>
 
-      <div className="platform-corner">
+      <div className={`platform-corner ${place?.isHeld ? 'is-held' : ''}`} ref={corner}>
         <button
           ref={button}
           type="button"
@@ -91,7 +109,7 @@ export default function PlatformNav() {
         </button>
         {/* A stored session may be over. Its place is kept, and the picture comes with the reader. */}
         {user ? (
-          <button type="button" className="platform-avatar" aria-label="Your account" aria-haspopup="dialog" aria-expanded={accountUnder !== null} onClick={(e) => { setOpen(false); setAccountUnder(e.currentTarget.parentElement.getBoundingClientRect().bottom) }}>
+          <button type="button" className="platform-avatar" aria-label="Your account" aria-haspopup="dialog" aria-expanded={isAccountOpen} onClick={() => { setOpen(false); setAccountOpen(true) }}>
             <span aria-hidden="true">{initialsOf(user)}</span>
           </button>
         ) : <span className="platform-avatar is-waiting" aria-hidden="true" />}
@@ -116,7 +134,7 @@ export default function PlatformNav() {
         <p className="platform-studio"><img className="studio-mark" src="/sparktech-studios.svg" width="26" height="26" alt="" /> SparkTech Studios</p>
       </div>
 
-      {accountUnder !== null && user && <AccountSheet user={user} under={accountUnder} onClose={closeAccount} onSignOut={signOut} />}
+      {isAccountOpen && place && user && <AccountSheet user={user} under={place.under} onClose={closeAccount} onSignOut={signOut} />}
     </div>
   )
 }

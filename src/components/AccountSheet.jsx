@@ -63,7 +63,8 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
       document.removeEventListener('keydown', onKey)
       document.body.classList.remove('nav-sheet-open')
       wake()
-      previous?.focus?.()
+      // The page stays where it is, also when the picture has scrolled away with it.
+      previous?.focus?.({ preventScroll: true })
     }
   }, [onClose])
 

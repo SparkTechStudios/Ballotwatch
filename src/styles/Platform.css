@@ -48,8 +48,10 @@
 button.platform-avatar { cursor: pointer; transition: transform .15s var(--ease); }
 button.platform-avatar:hover { transform: scale(1.05); }
 .platform-avatar.is-waiting { background: var(--surface-dim); }
-/* Over the sky the accent is the ground, so the picture is white there. */
-.app.is-platform:has(> .main-content .sky:not(.hero)) .platform-corner .platform-avatar:not(.is-waiting) { background: #fff; color: #00479F; }
+/* Over the sky the accent is the ground, so the picture is white there. (Not over the open menu, and not when it is held over a page that is scrolled.) */
+.app.is-platform:has(> .main-content .sky:not(.hero)) .platform-nav:not(:has(.platform-side.is-open)) .platform-corner:not(.is-held) .platform-avatar:not(.is-waiting) { background: #fff; color: #00479F; }
+.platform-corner.is-held { position: fixed; }
+.platform-corner.is-held .platform-avatar { box-shadow: 0 0 0 2px var(--bg); }
 .platform-burger { display: none; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .platform-burger svg { width: 24px; height: 24px; }
 
@@ -169,6 +171,9 @@ button.platform-avatar:hover { transform: scale(1.05); }
   .platform-nav .platform-rail .brand { display: none; }
   .platform-side.is-open .platform-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .platform-nav:has(.is-open) .platform-tabs { display: none; }
+  /* Over the sky the menu button is white, as the picture beside it. */
+  .app.is-platform:has(> .main-content .sky:not(.hero)) .platform-nav:not(:has(.platform-side.is-open)) .platform-burger { color: #fff; }
+  .app.is-platform:has(> .main-content .sky:not(.hero)) .platform-nav:not(:has(.platform-side.is-open)) .platform-burger:hover { background: rgba(255, 255, 255, .16); }
   .platform-tabs {
     position: fixed;
     z-index: 98;

@@ -352,6 +352,55 @@ test('the open menu keeps its close button, however the window changes', async (
   }
 })
 
+// The strip about the shutdown leaves while the menu is open, and the picture moves with the page.
+test('the account hangs under the picture, also when it is opened from the menu', async ({ page, baseURL }) => {
+  await answerEverything(page, baseURL)
+  await signIn(page)
+  const picture = page.getByRole('button', { name: 'Your account' }), panel = page.getByRole('dialog')
+  const gap = async () => { const [above, below] = [(await picture.boundingBox())!, (await panel.boundingBox())!]; return [above.y >= 0, Math.round(below.y - above.y - above.height)] }
+  for (const [width, height] of [[820, 900], [1024, 768]]) for (const down of [0, 40, 480]) {
+    const what = `${width} by ${height}, ${down} down`
+    await page.setViewportSize({ width, height })
+    await page.goto('/privacy')
+    await expect(page.locator('.shutdown-banner')).toBeVisible()
+    await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), down)
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    await picture.click()
+    await page.mouse.move(width / 2, height - 5)
+    await expect.poll(gap, { message: what }).toEqual([true, 10])
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect.poll(gap, { message: `${what}, then a wide window` }).toEqual([true, 10])
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await expect(picture, what).toBeFocused()
+  }
+  await page.setViewportSize({ width: 820, height: 900 })
+  await page.evaluate(() => window.scrollTo({ top: 480, behavior: 'instant' }))
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await picture.click()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(480)
+})
+
+test('the menu button can be seen on a cover, and on the open menu', async ({ page, baseURL }) => {
+  await answerEverything(page, baseURL)
+  await signIn(page)
+  await page.setViewportSize({ width: 390, height: 720 })
+  const look = () => page.evaluate(() => {
+    const color = (what: string, key: 'color' | 'backgroundColor') => getComputedStyle(document.querySelector(what)!)[key]
+    return [color('.platform-burger', 'color'), color('.platform-corner .platform-avatar', 'backgroundColor')]
+  })
+  const [ink, accent, white] = ['rgb(16, 22, 31)', 'rgb(1, 85, 174)', 'rgb(255, 255, 255)']
+  await page.goto('/blog/how-a-bill-becomes-law-2026')
+  await expect(page.locator('main h1').first()).toBeVisible()
+  expect(await look()).toEqual([white, white])
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await expect.poll(look).toEqual([ink, accent])
+  await page.goto('/privacy')
+  await expect(page.locator('main h1').first()).toBeVisible()
+  expect(await look()).toEqual([ink, accent])
+})
+
 test.describe('the sizes between', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })
   for (const [name, width, height] of MORE_SIZES) {
