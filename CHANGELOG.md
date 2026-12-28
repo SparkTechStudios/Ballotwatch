@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.5] - 2026-12-28
+
+### Fixed
+
+- Whoever is elected in a special election in an odd year, the next ones are in 2027, has their campaign on their page. The election commission files that money under the even year after it, and the page asked for the odd one. Nobody who sits in Congress today is affected.
+
 ## [0.17.1.4] - 2026-12-28
 
 ### Fixed
