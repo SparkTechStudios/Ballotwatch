@@ -113,6 +113,7 @@ const doesNotFit = (page: Page, menu = false) => page.evaluate((menu) => {
     const side = document.querySelector('.platform-side')
     const scroller = [side, document.querySelector('.platform-menu')].find((el) => el && el.scrollHeight > el.clientHeight + 1)
     const over = [...document.querySelectorAll('.platform-corner button')].filter(seen).map((el) => el.getBoundingClientRect())
+    if (over.some((box) => box.top < 0 || box.bottom > window.innerHeight)) wrong.push('the corner is above or below the window')
     for (let top = 0; side && top <= (scroller ? scroller.scrollHeight - scroller.clientHeight + 7 : 0); top += 8) {
       scroller?.scrollTo({ top, behavior: 'instant' })
       for (const el of side.querySelectorAll('a, h2, .platform-studio')) for (const row of lines(el)) for (const box of over) {
@@ -329,6 +330,27 @@ for (const [name, width, height] of SIZES) {
     })
   })
 }
+
+// A tablet or a phone is turned while the menu is open, somewhere down the page.
+test('the open menu keeps its close button, however the window changes', async ({ page, baseURL }) => {
+  await answerEverything(page, baseURL)
+  await signIn(page)
+  for (const [from, to, down] of [[[820, 900], [900, 412], 480], [[820, 900], [730, 900], 480], [[412, 900], [900, 412], 30], [[390, 600], [390, 600], 24], [[900, 412], [820, 900], 30]]) {
+    const what = `${from} to ${to}, ${down} down`
+    await page.setViewportSize({ width: from[0], height: from[1] })
+    await page.goto('/privacy')
+    await expect(page.locator('main h1').first()).toBeVisible()
+    await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), down)
+    // What is left of the button in the window, as a finger would.
+    const box = (await page.getByRole('button', { name: 'Open menu' }).boundingBox())!
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4)
+    await expect(page.locator('.platform-side.is-open'), what).toBeVisible()
+    await page.setViewportSize({ width: to[0], height: to[1] })
+    expect(await doesNotFit(page, true), what).toEqual([])
+    await press(page, page.getByRole('button', { name: 'Close menu' }))
+    await expect(page.locator('.platform-side.is-open'), what).toHaveCount(0)
+  }
+})
 
 test.describe('the sizes between', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } })

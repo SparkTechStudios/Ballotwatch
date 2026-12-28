@@ -73,16 +73,14 @@ export default function MyPolitician() {
   const congress = useSeatedCongress()
   const lookedUpIn = useRef(congress)
   const change = useRef(null)
+  const [isOpening, setIsOpening] = useState(isEditing) // until the form is sent
 
   // It opens the form, also a second time.
   useEffect(() => {
-    if (isEditing && change.current) change.current.open = true
+    if (!isEditing) return
+    setIsOpening(true)
+    if (change.current) change.current.open = true
   }, [isEditing, key])
-
-  // A message stands in the form, and submitting it closed the form.
-  useEffect(() => {
-    if (error && change.current) change.current.open = true
-  }, [error])
 
   useEffect(() => {
     setFavorites(getFavorites(owner))
@@ -240,7 +238,10 @@ export default function MyPolitician() {
   const handleSubmit = (e) => {
     e.preventDefault()
     // "Change address" closes over a lookup, not over what is missing in it.
-    if (formData.street && formData.state) e.currentTarget.closest('details')?.removeAttribute('open')
+    if (formData.street && formData.state) {
+      setIsOpening(false)
+      e.currentTarget.closest('details')?.removeAttribute('open')
+    }
     findRepresentatives()
   }
 
@@ -307,7 +308,7 @@ export default function MyPolitician() {
             {note && <p>{note}</p>}
           </div>
           <div className="address-line">
-            <details className="address-change" id="address" ref={change} open={Boolean(error) || isEditing}>
+            <details className="address-change" id="address" ref={change} open={Boolean(error) || isOpening}>
               <summary>Change address</summary>
               {form}
             </details>

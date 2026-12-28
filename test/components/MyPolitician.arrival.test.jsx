@@ -349,6 +349,7 @@ describe('"Change address" in the account panel', () => {
     known()
     show(undefined, '', '#address')
     await theirRep()
+    expect(document.querySelector('#address').open).toBe(true)
     expect(mocks.geocode).not.toHaveBeenCalled()
     expect(lookups()).toEqual([])
   })
@@ -361,6 +362,8 @@ describe('"Change address" in the account panel', () => {
     await theirRep()
     expect(mocks.geocode).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(lookups()).toEqual(['lookup_first']))
+    // It is done, as it is with a seat.
+    expect(document.querySelector('#address').open).toBe(false)
   })
 
   // Submitting closes the form over the lookup. What is wrong stands in the form.

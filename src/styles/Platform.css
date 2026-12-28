@@ -110,6 +110,8 @@ button.platform-avatar:hover { transform: scale(1.05); }
   /* At once: a second Tab stops a smooth scroll halfway, with the control behind the tabs. */
   :root:has(.app.is-platform :focus-visible) { scroll-behavior: auto; }
   .platform-corner { top: 12px; }
+  /* The sheet covers the window wherever the page is scrolled to, also when a tablet is turned meanwhile. So does what closes it. */
+  .platform-nav:has(.platform-side.is-open) .platform-corner { position: fixed; }
   .platform-burger { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 999px; }
   .platform-burger:hover { background: var(--fill-soft); }
   .platform-burger span { display: none; }
