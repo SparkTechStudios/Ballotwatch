@@ -48,9 +48,11 @@ describe('getFloorSchedule', () => {
     const body = structuredClone(API_BODY)
     const [bill, other] = body.data.weeks[0].items
     bill.recorded_vote = null
+    bill.official_steps = null
     other.recorded_vote = { roll_call_id: 'house-119-2-290' }
     expect(normalizeSchedule(body).weeks[0].items.map((i) => i.vote)).toEqual([null, { roll_call_id: 'house-119-2-290' }])
     expect(normalizeSchedule(API_BODY).weeks[0].items[0].vote).toBeUndefined()
+    expect(normalizeSchedule(body).weeks[0].items.map((i) => i.steps)).toEqual([null, undefined])
   })
 
   it('gives non-bill items no bill or tell-your-rep link', () => {

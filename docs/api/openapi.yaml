@@ -93,7 +93,7 @@ paths:
   /api/v1/members/{bioguideId}/stats:
     get:
       summary: Get voting statistics for one member
-      description: One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
+      description: "One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. The party is the one the member belongs to today, for the whole Congress. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus."
       parameters:
         - $ref: "#/components/parameters/bioguideId"
       responses:
@@ -252,6 +252,7 @@ paths:
       parameters:
         - name: type
           in: query
+          description: party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. Independents are counted with the party they caucus with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes or without a yes or no vote.
           schema:
             type: string
             enum: [party_loyalty, attendance, bills_by_area]
@@ -334,8 +335,9 @@ paths:
         "Bills This Week" XML on docs.house.gov. The schedule names a week, not
         a day, and a listing is not a guarantee of a vote. Items later removed
         from the schedule are omitted. Each bill carries the House's recorded
-        vote on it since that week began. The Senate does not publish a weekly
-        floor schedule in this format, so only the House is covered.
+        vote on it and its official steps since that week began. The Senate does
+        not publish a weekly floor schedule in this format, so only the House is
+        covered.
       parameters:
         - name: week
           in: query
@@ -891,6 +893,26 @@ components:
                   source_url:
                     type: string
                     example: https://clerk.house.gov/Votes/2026382
+              official_steps:
+                type: [array, "null"]
+                description: >
+                  What Congress.gov proves about the bill since the week began,
+                  also without a recorded vote: how the House decided, then the
+                  President's part. Empty when they show no decision, null when
+                  they could not all be read. Left out like recorded_vote,
+                  and for weeks that began more than 28 days ago.
+                items:
+                  type: object
+                  properties:
+                    step:
+                      type: string
+                      enum: [passed, failed, with_president, vetoed, law]
+                    how:
+                      type: [string, "null"]
+                      enum: [by voice vote, without objection, null]
+                    date:
+                      type: string
+                      format: date
     RollCall:
       type: object
       properties:

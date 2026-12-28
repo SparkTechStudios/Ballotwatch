@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import VoteDashboard from '../../src/components/VoteDashboard.jsx';
 
@@ -165,16 +165,24 @@ describe('VoteDashboard and a vote by name', () => {
     const { container } = renderDashboard();
     expect(await screen.findByLabelText('Voted for Johnson (LA)')).toHaveTextContent('Johnson (LA)');
     expect(screen.getByLabelText('Vote not recorded')).toHaveTextContent('Not recorded');
-    expect(screen.getByText('100% attendance')).toBeInTheDocument();
-    expect([...container.querySelectorAll('.dash-count')].map((n) => n.textContent)).toEqual(['466 Yes', '113 No', '1 Present', '1 By name', '0 Missed']);
+    // The totals stand once on the page, in The Record, Up Front (VotingRecordSummary.jsx).
+    expect(container.textContent).not.toMatch(/466|581|attendance|match/);
+    expect(screen.getByText('All 2 recorded votes, newest first')).toBeInTheDocument();
   });
 
-  it('has no figure for agreeing with a party before the first yes or no', async () => {
-    getMemberDashboardData.mockResolvedValue({
-      votes: [{ ...vote, position: 'Candidate', candidate: 'Johnson (LA)' }],
-      stats: { total_votes: 5, yea_count: 0, nay_count: 0, present_count: 0, not_voting_count: 0, party_loyalty_pct: 0 }, lastRun: new Date(), isStale: false,
-    });
+  it('says when only the newest votes are here', async () => {
+    getMemberDashboardData.mockResolvedValue({ votes: [2, 3].map((roll) => ({ ...vote, roll_call_id: `house-119-1-${roll}`, position: 'Yea' })), complete: false, stats: null, lastRun: new Date(), isStale: false });
+    renderDashboard();
+    expect(await screen.findByText('The newest 2 recorded votes, newest first')).toBeInTheDocument();
+  });
+
+  // Two votes on one bill looked the same: only the date and the position were different.
+  it('tells two votes on one bill apart', async () => {
+    const bill = { id: '119-s-4668', title: 'Protect College Sports Act', source_url: 'x' };
+    const on = (roll, question) => ({ ...vote, bill_id: bill.id, bill, position: 'Yea', roll_call_id: `senate-119-2-${roll}`, roll_call: { id: `senate-119-2-${roll}`, bill_id: bill.id, question, description: null } });
+    getMemberDashboardData.mockResolvedValue({ votes: [on(305, 'On Passage of the Bill'), on(304, 'On the Cloture Motion')], stats: null, lastRun: new Date(), isStale: false });
     const { container } = renderDashboard();
-    await waitFor(() => expect(container.querySelector('.dash-stat-primary')).toHaveTextContent('Not listedParty-majority match'));
+    await screen.findAllByText('Protect College Sports Act');
+    expect([...container.querySelectorAll('.dash-card-question')].map((each) => each.textContent)).toEqual(['On Passage of the Bill', 'On the Cloture Motion']);
   });
 });

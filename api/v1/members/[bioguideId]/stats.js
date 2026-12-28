@@ -59,7 +59,7 @@ async function route(req) {
   return jsonResponse({
     data: {
       member,
-      stats: (res.data || []).map(s => ({ ...withoutUnnamed(s, absences), party_loyalty_pct: partyAgreement(s) })),
+      stats: (res.data || []).map(s => ({ ...withoutUnnamed(s, absences), party_loyalty_pct: partyAgreement(s, member) })),
       source_url: sourceUrl,
     },
     meta: { api_version: 'v1', source_url: sourceUrl, data_updated_at: await getDataUpdatedAt() },

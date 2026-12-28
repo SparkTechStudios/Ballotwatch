@@ -270,7 +270,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is null until the member has a yes or no vote in that Congress.
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. The party is the one the member belongs to today, for the whole Congress. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 
@@ -311,7 +311,7 @@ Parameters:
 
 Get aggregate statistics
 Parameters:
-  - type (query, string) [one of party_loyalty, attendance, bills_by_area]
+  - type (query, string): party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. Independents are counted with the party they caucus with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes or without a yes or no vote. [one of party_loyalty, attendance, bills_by_area]
   - chamber (query, string) [one of house, senate]
   - limit (query, integer) [range 1..100; default 20]
 
@@ -325,7 +325,7 @@ Parameters:
 
 ## GET /api/v1/floor/schedule
 
-Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
+Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it and its official steps since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
 Parameters:
   - week (query, string, date): Any real date (YYYY-MM-DD) from 2010 to 60 days ahead, in the week to fetch; returns only that week. Defaults to this week and next.
 
