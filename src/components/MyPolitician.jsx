@@ -1,9 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import LetterStarter from './LetterStarter'
 import PoliticianCard from './PoliticianCard'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
 import SEO from './SEO'
 import { YourMessages } from './YouWrote'
 import { useAuth } from '../context/AuthContext'
+import { lookupHref } from '../config/cta'
+import { FEATURED_VOTE } from '../data/featuredVote'
 import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
 import {
   getHouseRepForDistrict,
@@ -16,15 +20,33 @@ import {
   saveUserAddress,
   getUserAddress,
   clearUserAddress,
-  getFavorites
+  getFavorites,
+  saveSeat,
+  getLastLookup,
+  getSeat,
+  isSame
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
 import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import '../styles/MyPolitician.css'
 import Term from './Term'
 
+// The state and district that an address lies in; the district is null when nobody can tell.
+async function districtOf({ street, city, state, zip }) {
+  const found = await getCongressionalDistrict(street, city, state, zip)
+  if (found?.district) return { state: found.state, district: found.district }
+  // Montana has two districts since 2023; see shared/atLargeStates.js.
+  // The Census misses many streets in the territories: there the ZIP code
+  // settles it, when it says the same as the address.
+  return { state, district: isAtLargeState(state) || territoryForZip(zip) === state ? '0' : null }
+}
+
 export default function MyPolitician() {
   const owner = useAuth().user?.id
+  const { hash, key, search, state } = useLocation()
+  // "Change address" (AccountSheet.jsx). It is in the address itself, so it counts in a new tab too.
+  const isEditing = hash === '#address'
   const savedAddress = getUserAddress(owner)
 
   const [formData, setFormData] = useState({
@@ -45,8 +67,20 @@ export default function MyPolitician() {
   // The newest lookup. Clearing the address or leaving the page ends the one
   // that is running: it shows nothing and is not counted.
   const lookup = useRef(0)
+  const about = useRef(savedAddress) // the saved address that this page is about
+  const seat = useRef(null) // the seat whose people it shows
+  const asking = useRef(false) // whether the Census is looking for it
   const congress = useSeatedCongress()
   const lookedUpIn = useRef(congress)
+  const change = useRef(null)
+  const [isOpening, setIsOpening] = useState(isEditing) // until the form is sent
+
+  // It opens the form, also a second time.
+  useEffect(() => {
+    if (!isEditing) return
+    setIsOpening(true)
+    if (change.current) change.current.open = true
+  }, [isEditing, key])
 
   useEffect(() => {
     setFavorites(getFavorites(owner))
@@ -59,22 +93,44 @@ export default function MyPolitician() {
     return () => { ended = true }
   }, [favorites, congress])
 
-  // The people it found are not in office any more once a new Congress begins.
+  // The people it found are not in office any more once a new Congress begins,
+  // and the district can have other lines. That ends a lookup too.
+  const isLoading = loadingHouse || loadingSenators
   useEffect(() => {
     if (lookedUpIn.current === congress) return
     lookedUpIn.current = congress
-    if (!houseRep && !senators.length) return
-    setHouseRep(null)
-    setSenators([])
+    if (!isLoading && !place) return
+    forget()
     setError(LOOK_AGAIN)
-  }, [congress, houseRep, senators])
+  }, [congress, isLoading, place])
 
   useEffect(() => {
     if (savedAddress?.street && savedAddress?.state) {
-      findRepresentatives(savedAddress)
+      // Whoever only opened the site (Home.jsx) has not asked for a lookup, also
+      // when they come back to that page or load it again: the seat that the
+      // last one found is enough, and the address stays here. Whoever wants to
+      // change the address has not asked for one either.
+      const known = state?.arrived || isEditing ? getSeat(congress, owner) : null
+      if (known || !isEditing) findRepresentatives(savedAddress, known)
     }
     return () => { lookup.current += 1 }
   }, [])
+
+  // Another tab can clear the address, save a different one, or look the same
+  // one up again. This page goes along at once.
+  useEffect(() => {
+    const follow = () => {
+      const saved = getUserAddress(owner)
+      if (!isSame(saved, about.current)) beginAgain(saved)
+      const kept = getLastLookup(lookedUpIn.current, owner)
+      // That it found no district matters only to a page that shows somebody.
+      const isNew = kept && (seat.current ? kept.state !== seat.current.state || kept.district !== seat.current.district : kept.district !== null)
+      // While this page asks the Census itself, saveSeat says which answer is newer.
+      if (isNew && !asking.current) findRepresentatives(saved, kept)
+    }
+    window.addEventListener('storage', follow)
+    return () => window.removeEventListener('storage', follow)
+  }, [owner])
 
   const refreshFavorites = () => {
     setFavorites(getFavorites(owner))
@@ -84,7 +140,9 @@ export default function MyPolitician() {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
   }
 
-  const findRepresentatives = async (addressData) => {
+  // `known`: the seat of this address from an earlier lookup. With it nobody
+  // is asked where the address lies, and it is not counted as a lookup.
+  const findRepresentatives = async (addressData, known) => {
     const data = addressData || formData
     const by = addressData ? 'saved' : 'address'
     if (!data.street || !data.state) {
@@ -92,46 +150,33 @@ export default function MyPolitician() {
       return
     }
 
-    const mine = lookup.current += 1
-    const ended = () => lookup.current !== mine
+    forget()
+    about.current = data
+    asking.current = !known
+    const mine = lookup.current
+    const asked = Date.now()
+    // Also when a new Congress began and this page has not heard of it yet.
+    const ended = () => lookup.current !== mine || getSeatedCongress() !== lookedUpIn.current
 
     setLoadingHouse(true)
     setLoadingSenators(true)
     setError(null)
     setHasSearched(true)
-    setPlace(null)
-    setHouseRep(null)
-    setSenators([])
 
     try {
       // Opening the page only reads the saved address: writing it back could
       // undo a newer one that another tab is saving.
       if (!addressData) saveUserAddress(data, owner)
-      const stateAbbr = data.state
-
-      const districtInfo = await getCongressionalDistrict(
-        data.street, data.city, stateAbbr, data.zip
-      )
+      const own = known || await districtOf(data)
       if (ended()) return
-
-      let resolvedState = stateAbbr
-      let resolvedDistrict = null
-
-      if (districtInfo?.district) {
-        resolvedState = districtInfo.state
-        resolvedDistrict = districtInfo.district
-      } else {
-        // Montana has two districts since 2023; see shared/atLargeStates.js.
-        // The Census misses many streets in the territories: there the ZIP code
-        // settles it, when it says the same as the address.
-        if (isAtLargeState(stateAbbr) || territoryForZip(data.zip) === stateAbbr) {
-          resolvedDistrict = '0'
-        } else {
-          // Can't determine district: just load senators
-          resolvedDistrict = null
-          setLoadingHouse(false)
-          setError(`We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number.`)
-        }
+      asking.current = false
+      // Another tab can have asked later and know better.
+      const { state: resolvedState, district: resolvedDistrict } = seat.current =
+        known || saveSeat({ ...own, congress: lookedUpIn.current, asked }, data, owner)
+      if (resolvedDistrict === null) {
+        // Can't determine district: just load senators
+        setLoadingHouse(false)
+        setError(`We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number.`)
       }
 
       setPlace({ ...data, state: resolvedState })
@@ -173,15 +218,16 @@ export default function MyPolitician() {
       if (ended()) return
       if (!found && failed) {
         setError('We could not load your representatives. Please try again.')
-        countLookupError(by)
+        if (!known) countLookupError(by)
         return
       }
       if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
-      countLookup(by, found)
+      if (!known) countLookup(by, found)
 
     } catch (err) {
       if (ended()) return
-      countLookupError(by)
+      asking.current = false
+      if (!known) countLookupError(by)
       console.error('[MyPolitician] Error:', err)
       setError('We could not load your representatives. Please try again.')
       setLoadingHouse(false)
@@ -192,31 +238,46 @@ export default function MyPolitician() {
   const handleSubmit = (e) => {
     e.preventDefault()
     // "Change address" closes over a lookup, not over what is missing in it.
-    if (formData.street && formData.state) e.currentTarget.closest('details')?.removeAttribute('open')
+    if (formData.street && formData.state) {
+      setIsOpening(false)
+      e.currentTarget.closest('details')?.removeAttribute('open')
+    }
     findRepresentatives()
   }
 
-  const handleReset = () => {
+  // Nobody is shown, and a lookup that is running shows nobody any more.
+  const forget = () => {
     lookup.current += 1
+    seat.current = null
+    asking.current = false
     setLoadingHouse(false)
     setLoadingSenators(false)
-    clearUserAddress(owner)
-    setFormData({ street: '', city: '', state: '', zip: '' })
     setPlace(null)
     setHouseRep(null)
     setSenators([])
-    setHasSearched(false)
+  }
+
+  // Nobody has been looked up for this address on this page, or there is none.
+  const beginAgain = (address) => {
+    forget()
+    about.current = address
+    setFormData({ street: address?.street || '', city: address?.city || '', state: address?.state || '', zip: address?.zip || '' })
+    setHasSearched(Boolean(address?.state))
     setError(null)
   }
 
-  const isLoading = loadingHouse || loadingSenators
+  const handleReset = () => {
+    clearUserAddress(owner)
+    beginAgain(null)
+  }
+
   const note = hasSearched && !isLoading ? memberListNote() : ''
   const hasResults = place && (houseRep || senators.length > 0 || note)
   // The District of Columbia and the territories send a delegate and no senators.
   const hasSenators = !isDelegateJurisdiction(place?.state)
   // The people come first. The form is the page only until it has somebody to
   // show, or when there is something to put right in it.
-  const about = place || formData
+  const where = place || formData
   const showPeople = isLoading || Boolean(hasResults)
   const form = (
     <RepresentativeAddressForm
@@ -229,6 +290,9 @@ export default function MyPolitician() {
     />
   )
 
+  // The visitors' lookup, which takes a ZIP code alone and saves nothing unasked.
+  const anotherPlace = <Link className="another-place" to={lookupHref(search)}>Look up a ZIP code or another address</Link>
+
   return (
     <div className="my-politician">
       <SEO
@@ -240,13 +304,16 @@ export default function MyPolitician() {
         <>
           <div className="page-header">
             <h1>Your Representatives</h1>
-            <p>Representing {about.street}{about.city ? `, ${about.city}` : ''}, {about.state} {about.zip}</p>
+            <p>Representing {where.street}{where.city ? `, ${where.city}` : ''}, {where.state} {where.zip}</p>
             {note && <p>{note}</p>}
           </div>
-          <details className="address-change" open={Boolean(error)}>
-            <summary>Change address</summary>
-            {form}
-          </details>
+          <div className="address-line">
+            <details className="address-change" id="address" ref={change} open={Boolean(error) || isOpening}>
+              <summary>Change address</summary>
+              {form}
+            </details>
+            {anotherPlace}
+          </div>
         </>
       ) : (
         <>
@@ -255,6 +322,7 @@ export default function MyPolitician() {
             <p>Enter your address to find the people who represent you in <span style={{ whiteSpace: 'nowrap' }}><Term id="congress">Congress</Term>:</span> one House representative for your area and two senators for your state, or one delegate in the District of Columbia and the territories.</p>
           </div>
           {form}
+          {anotherPlace}
         </>
       )}
 
@@ -319,6 +387,13 @@ export default function MyPolitician() {
       )}
 
       <YourMessages />
+
+      {/* There during a lookup too: somebody may be writing. */}
+      <section className="reps-write" aria-labelledby="reps-write-h">
+        <h2 id="reps-write-h">Write To A Senator</h2>
+        <p>About the {FEATURED_VOTE.chamber} vote of {FEATURED_VOTE.date}: <Link to={FEATURED_VOTE.path}>{FEATURED_VOTE.title}</Link>. BallotWatch starts the message. You make it yours.</p>
+        <LetterStarter first={isLoading ? undefined : senators.map((senator) => senator.bioguideId)} />
+      </section>
     </div>
   )
 }

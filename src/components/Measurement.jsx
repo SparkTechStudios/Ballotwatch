@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext'
 import { isGatedPath } from '../config/access'
 import { countRealVisit, trimAddress } from '../utils/measure'
 import { pageKind } from '../utils/pageKind'
+import { storedUser } from '../utils/storedSession'
+import { isLeaving } from '../utils/usePlatform'
 
 // Some pages send a reader on: to sign in when signed out, or to where they were
 // headed when signed in. Those count only for a reader who stays. The two
@@ -12,10 +14,13 @@ import { pageKind } from '../utils/pageKind'
 // UsageDashboard.jsx), and AuthCallback.jsx says so when it had to stop.
 export const ACCOUNT_PAGES = ['/developers/keys', '/developers/usage']
 
-function staysHere({ pathname, state }, user, loading) {
+function staysHere(location, user, loading) {
+  const { pathname, state } = location
   // Matched the way <Routes> does: any case, a trailing slash, encoded letters.
   const at = (...paths) => Boolean(matchRoutes(paths.map((path) => ({ path })), pathname))
   if (at('/auth/callback')) return Boolean(state?.stopped)
+  // The landing page sends a signed-in reader on to the platform (Home.jsx), but not one who is just signing out.
+  if (at('/')) return isLeaving(location, user) || (!user && !(loading && storedUser()))
   if (at('/auth')) return !loading && !user
   if (isGatedPath(pathname) || at(...ACCOUNT_PAGES)) return Boolean(user)
   return true
