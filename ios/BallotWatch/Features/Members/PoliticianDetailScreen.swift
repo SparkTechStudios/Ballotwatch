@@ -160,7 +160,8 @@ struct PoliticianDetailScreen: View {
                 Text("We could not check how the parties split on every vote.").plainType(.body).foregroundStyle(theme.ink2)
                 Button("Try again") { Task { await model.loadVotes() } }.buttonStyle(SecondaryButtonStyle())
             } else if model.visible.isEmpty {
-                Text(model.againstOnly ? "No recorded votes against their party." : "No recorded votes for this Congress.")
+                Text(!model.againstOnly ? "No recorded votes for this Congress." : model.hasParty ? "No recorded votes against their party."
+                    : "An independent, and no party caucus is on record, so there is no party to compare with.")
                     .plainType(.body).foregroundStyle(theme.ink2)
             }
             if !model.visible.isEmpty { recentDays }
@@ -384,8 +385,10 @@ final class PoliticianDetailModel: ObservableObject {
         guard !known.isEmpty else { return nil }
         return percent(known.filter { $0 != .notVoting }.count, of: known.count)
     }
+    /// An independent without a caucus has no party to be compared with, only themselves.
+    var hasParty: Bool { effectiveParty != .independent }
     var loyalty: Int? {
-        guard effectiveParty != .independent else { return nil }
+        guard hasParty else { return nil }
         // The totals are of one Congress and the votes below can go back into the
         // one before, so the votes only answer while there are no totals.
         if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }
@@ -452,7 +455,7 @@ final class PoliticianDetailModel: ObservableObject {
     }
     /// Their votes beside those of their party, which comes with the seat.
     private func compare() {
-        splitsUnread = votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
+        splitsUnread = hasParty && votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
         guard votes.count >= 50 else { notable = nil; return }
         let rolls = Dictionary(votes.compactMap { item in item.vote.rollCallID.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
         let ranked = VotingPatterns.rankNotableVotes(bioguideID: politician.id, party: member.party, votes: votes.map(\.vote),

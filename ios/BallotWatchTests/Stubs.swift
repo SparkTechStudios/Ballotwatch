@@ -11,9 +11,14 @@ final class Stub: URLProtocol {
 
     /// Asked more than once for one request, so it only gives, and counts nothing.
     nonisolated(unsafe) static var answer: ((URLRequest) -> Answer?)?
+    /// How often each address was really loaded, the time that is under way included.
+    static func loads(of request: URLRequest) -> Int { lock.withLock { loads[request.url?.absoluteString ?? ""] ?? 0 } }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var loads: [String: Int] = [:]
 
     static func serving<T>(_ answer: @escaping (URLRequest) -> Answer?, _ work: () async throws -> T) async rethrows -> T {
         self.answer = answer
+        lock.withLock { loads = [:] }
         URLProtocol.registerClass(Stub.self)
         defer {
             URLProtocol.unregisterClass(Stub.self)
@@ -31,6 +36,7 @@ final class Stub: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { answer?(request) != nil }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        Self.lock.withLock { Self.loads[request.url?.absoluteString ?? "", default: 0] += 1 }
         guard let answer = Self.answer?(request), let url = request.url,
               let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

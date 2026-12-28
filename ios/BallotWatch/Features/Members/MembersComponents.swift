@@ -57,7 +57,7 @@ struct MemberFinanceDetails: View {
                     }
                 }
             }
-            Text("Added up by name from the largest contributions to the main campaign committee, up to 100 from people and 100 from other political committees. What the campaign’s own other committees passed on is left out. Employers are reported by the people who gave.")
+            Text("Added up by name and employer from the largest contributions to the main campaign committee, up to 100 from people and organizations and 100 from other political committees. What the campaign’s own other committees passed on is left out. Employers are reported by the people who gave.")
                 .plainType(.secondary).foregroundStyle(theme.ink3)
         }
         Link("View FEC records", destination: FECService.candidateURL(candidateID: finance.candidateID, cycle: finance.cycle))

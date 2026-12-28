@@ -728,6 +728,9 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(fromVotes.effectiveParty, .independent)
         XCTAssertNil(fromVotes.loyalty)
         XCTAssertEqual([fromVotes.notable?.typical.count ?? 0, fromVotes.notable?.atypical.count ?? 0], [0, 0])
+        // Nothing is missing, so there is nothing to try again.
+        fromVotes.againstOnly = true
+        XCTAssertEqual([fromVotes.hasParty, fromVotes.splitsUnread, fromVotes.visible.isEmpty], [false, false, true])
         from.stats = { _ in MemberStats(politicianID: "HERN", congress: 119, totalVotes: 50, yeaCount: 50, nayCount: 0, presentCount: 0, notVotingCount: 0, partyLoyaltyPct: 100) }
         let fromTotals = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
         await fromTotals.load()

@@ -352,9 +352,12 @@ enum FECService {
         func lastRace(until cycle: Int) -> Int { (electionYears ?? []).filter { $0 <= cycle }.max() ?? 0 }
         /// Whoever sits in Congress was elected no longer ago than their term. The FEC calls somebody who left long ago an incumbent too.
         func isRecent(in cycle: Int) -> Bool { lastRace(until: cycle) >= cycle - (office == "S" ? 6 : 2) }
-        /// The cycles that it has been in, the newest first.
+        /// The cycles that it has been in, the newest first. Whoever sits there raises money between two elections too. A race that somebody
+        /// only runs in begins with the cycle of its election: before that the FEC has the money of their seat in the House under it as
+        /// well (Alexandria Ocasio-Cortez is on file for the Senate in 2028). A special election in 2027 is in the cycle of 2028.
         func newestCycles(until cycle: Int) -> [Int] {
-            let known = Set((cycles ?? []) + (electionYears ?? [])).filter { $0 <= cycle }.sorted(by: >)
+            let elections = (electionYears ?? []).map { $0 + $0 % 2 }
+            let known = Set(elections + (sits ? cycles ?? [] : [])).filter { $0 <= cycle }.sorted(by: >)
             return known.isEmpty ? [cycle] : known
         }
 

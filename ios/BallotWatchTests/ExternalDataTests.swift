@@ -18,13 +18,13 @@ final class FECServiceTests: XCTestCase {
     }
 
     private func finance(_ name: String, _ state: String, _ candidates: [[String: Any]], people: [[String: Any]] = [], committees: [[String: Any]] = [],
-                         raised: [String: Double]? = nil, failing: String = "nothing", day: String = "2026-12-28", leftOn: String? = nil) async throws -> (FECService.CampaignFinance, [String]) {
+                         raised: [String: Double]? = nil, failing: String = "nothing", times: Int = .max, day: String = "2026-12-28", leftOn: String? = nil) async throws -> (FECService.CampaignFinance, [String]) {
         let asked = Asked()
         let found = try await Stub.serving({ request in
             guard let url = request.url, url.path.contains("/fec/"), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
             let query = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
             var results: [[String: Any]] = []
-            if url.absoluteString.contains(failing) { return .init(body: "{}", status: 504) }
+            if url.absoluteString.contains(failing), Stub.loads(of: request) <= times { return .init(body: "{}", status: 504) }
             if url.path.hasSuffix("candidates/search") { results = candidates; asked.note("\(query["q"] ?? "") \(query["state"] ?? "")") }
             else if url.path.hasSuffix("totals") {
                 // By race and cycle. Without a report there is no line.
@@ -44,8 +44,8 @@ final class FECServiceTests: XCTestCase {
         func note(_ question: String) { lock.withLock { noted.append(question) } }
         var all: [String] { lock.withLock { noted } }
     }
-    private func candidate(_ id: String, _ name: String, _ state: String, _ challenge: String, _ years: [Int] = [2026]) -> [String: Any] {
-        ["candidate_id": id, "name": name, "state": state, "office": String(id.prefix(1)), "incumbent_challenge": challenge, "election_years": years]
+    private func candidate(_ id: String, _ name: String, _ state: String, _ challenge: String, _ years: [Int] = [2026], cycles: [Int] = []) -> [String: Any] {
+        ["candidate_id": id, "name": name, "state": state, "office": String(id.prefix(1)), "incumbent_challenge": challenge, "election_years": years, "cycles": cycles]
     }
 
     /// Transfers, refunds and lines that only explain another one stood among the donors, and one receipt could count twice.
@@ -53,6 +53,7 @@ final class FECServiceTests: XCTestCase {
         let one: [String: Any] = ["contributor_name": "DOE, JANE", "contribution_receipt_amount": 3_500, "entity_type": "IND", "sub_id": "1"]
         let (finance, asked) = try await finance("Nancy Pelosi", "CA", [candidate("H1", "PELOSI, NANCY", "CA", "I")],
             people: [one, one, ["contributor_name": "ACTBLUE", "contribution_receipt_amount": 9_000, "memo_code": "X", "sub_id": "2"],
+                     ["contributor_name": "A SUBTOTAL", "contribution_receipt_amount": 8_000, "memoed_subtotal": true, "sub_id": "5"],
                      ["contributor_name": "REFUNDED", "contribution_receipt_amount": -50, "sub_id": "3"]],
             committees: [["contributor_name": "A PAC", "contribution_receipt_amount": 5_000, "entity_type": "PAC", "sub_id": "4"]])
         XCTAssertEqual(finance.largestReceipts.map(\.name), ["A PAC", "DOE, JANE"])
@@ -144,6 +145,10 @@ final class FECServiceTests: XCTestCase {
         XCTAssertEqual([left.candidateID, String(left.cycle)], ["H1", "2024"])
         let (new, _) = try await finance("Joe Synthetic", "TX", filed, day: "2027-02-04")
         XCTAssertEqual(new.candidateID, "H2")
+        // Under a name that nobody uses only their own last day finds them. Today it would be whoever sits there now.
+        let other = [candidate("H1", "SYNTHETIC, GEORGE J", "TX", "I", [2022, 2024]), candidate("H2", "SYNTHETIC, JOE", "TX", "I", [2026])]
+        let (called, _) = try await finance("Mike Synthetic", "TX", other, day: "2027-02-04", leftOn: "2025-01-03")
+        XCTAssertEqual([called.candidateID, String(called.cycle)], ["H1", "2024"])
     }
 
     /// Two races in one cycle, a cycle without a report, and an answer that does not come.
@@ -164,6 +169,19 @@ final class FECServiceTests: XCTestCase {
         XCTAssertEqual(january, ["H1", "2026", "5"])
         let later = try await shown([next, run], ["H1 2026": 5, "S1 2028": 1], day: "2027-05-04")
         XCTAssertEqual(later, ["S1", "2028", "1"])
+        // Alexandria Ocasio-Cortez and Kelly Morrison: on file for the Senate in 2028 and in a special election in 2027. Until that cycle has
+        // a report, the FEC has the money of the House campaign under both.
+        for year in [2028, 2027] {
+            let run = candidate("S1", "SYNTHETIC, SAM", "TX", "", [year], cycles: [2026]), seat = candidate("H1", "SYNTHETIC, SAM", "TX", "I", [2024, 2026], cycles: [2024, 2026])
+            for (day, raised, expected) in [("2026-12-28", ["H1 2026": 5, "S1 2026": 5], ["H1", "2026", "5"]), ("2027-01-04", ["H1 2026": 5, "S1 2026": 5], ["H1", "2026", "5"]),
+                                            ("2027-05-04", ["H1 2026": 5, "S1 2026": 5, "S1 2028": 1], ["S1", "2028", "1"])] as [(String, [String: Double], [String])] {
+                let found = try await shown([seat, run], raised, day: day)
+                XCTAssertEqual(found, expected, "\(year), \(day)")
+            }
+        }
+        // A senator raises money between two elections too.
+        let senator = try await shown([candidate("S1", "SYNTHETIC, SAM", "TX", "I", [2016, 2022, 2028], cycles: [2022, 2024, 2026])], ["S1 2026": 4, "S1 2022": 9])
+        XCTAssertEqual(senator, ["S1", "2026", "4"])
         let known = try await shown([house, senate], ["H1 2026": 2, "S1 2026": 9], failing: "candidate/S1/totals")
         XCTAssertEqual(known, ["H1", "2026", "2"])
         do {
@@ -180,6 +198,9 @@ final class FECServiceTests: XCTestCase {
         let (with, _) = try await finance("Nancy Pelosi", "CA", member, people: [jane])
         XCTAssertEqual(with.largestReceipts.map(\.name), ["DOE, JANE"])
         XCTAssertFalse(with.receiptsUnread)
+        // The FEC has often finished by the second time, so one failure is none.
+        let (second, _) = try await finance("Nancy Pelosi", "CA", member, people: [jane], failing: "schedule_a", times: 1)
+        XCTAssertEqual(second.largestReceipts.map(\.name), ["DOE, JANE"])
     }
 
     func testCoverageDateDoesNotShiftToPriorDay() {
