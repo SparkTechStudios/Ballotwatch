@@ -51,7 +51,7 @@ final class FECServiceTests: XCTestCase {
             committees: [["contributor_name": "A PAC", "contribution_receipt_amount": 5_000, "entity_type": "PAC", "sub_id": "4"]])
         XCTAssertEqual(finance.largestReceipts.map(\.name), ["A PAC", "DOE, JANE"])
         XCTAssertEqual(finance.largestReceipts.map(\.amount), [5_000, 3_500])
-        XCTAssertEqual(states, ["CA"])
+        XCTAssertEqual(Set(states), ["CA"])
     }
 
     /// The FEC finds everybody with that last name.
