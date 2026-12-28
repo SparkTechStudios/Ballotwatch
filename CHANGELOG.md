@@ -8,16 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - **Every number about a member says what it counts and over what time.** "The Record, Up Front" opens with one big number, "95% of 914 yes or no votes went with most Democrats", with the Congress and its first day, and one row for each way to vote with a bar, the count and the share. Until now four names stood for the same two figures.
-- "Voting Pattern Analysis" says which votes it covers, from which day to which, and what it goes by, only with what was really used. "The Closest Votes" gives each vote its question, how the member and most of the party voted, the count and the roll call's number. It is made anew after a day.
-- The donors' industries say that they are the largest named donors and a part of the total, each with its share. The comparison of two members gives each total its election cycle, and says "No data" where the campaign finance record did not answer.
+- "Voting Pattern Analysis" says which votes it covers, from which day to which, and what it goes by, only with what was really used. "The Closest Votes" gives each vote its question, how the member and most of the party voted, the count and the roll call's number. What the browser keeps of it counts for a day, and only for the same party and seat.
+- The donors' industries say where the named donors come from and that they are a part of the total, each with its share. The comparison of two members gives each total its election cycle, and says "No data" where the campaign finance record did not answer.
 - API usage has exact counts, every day by name, and the limit for each key.
 
 ### Fixed
 
-- **Bernie Sanders voted with most Democrats 95% of the time and Angus King 88%. The site said 84% and 99%:** the nightly count compared the two independents with each other instead of with the Democrats they caucus with. Nineteen other members change by one point, because an evenly split party has no majority now, and 100% is only for all votes and 0% only for none. The stored figures change with the first import after this release.
+- **Bernie Sanders voted with most Democrats 95% of the time and Angus King 88%. The site said 84% and 99%:** the nightly count compared the two independents with each other instead of with the Democrats they caucus with. A few others change by one point, because an evenly split party has no majority now, and 100% is only for all votes and 0% only for none. The pages and the API say that independents count with the party they caucus with. The stored figures change with the first import after this release.
 - An independent without a caucus, Kevin Kiley, was compared with himself: "100% with own party". Now there is no party figure, on the page, in the API (`party_loyalty_pct` is null), in the MCP server, in the Markdown and in the ranking.
-- The analysis counted a missed vote as a no when it looked at the donors' industries, counted a vote twice when two industries go by the same topic, and compared a member with the district of an earlier term.
-- The comparison of two members took an empty race for president for Bernie Sanders, and Andrew Johnson of New York for "Mike Johnson". Someone who only has the same last name is never taken.
+- The analysis counted a missed vote as a no when it looked at the donors' industries, counted a vote twice when two industries go by the same topic, took as many yes as no for a yes, called itself a measure of how easy somebody is to predict, and compared a member with the district of an earlier term.
+- The comparison of two members took an empty race for president for Bernie Sanders, and Andrew Johnson of New York for "Mike Johnson". A candidate has to have the same first name now, or be the one member who sits for that state under that last name. Otherwise there is no data.
 - A list of votes that could not be read said "No recorded votes yet". It says that it could not be read. Votes of one day are in their order.
 - The API usage page counted at most 1,000 requests, divided the requests of all keys, or of a week, by the monthly limit of one key, and said "0 requests" when the plan or the keys could not be read.
 - With larger letters the buttons under the analysis, under the votes and on API usage ran out of a small phone's window.

@@ -10,6 +10,7 @@ export function wholePercent(part, whole) {
 
 /** The same in words, for a page: "under 1%", "over 99%". */
 export function sharePhrase(part, whole) {
+  if (!(whole > 0)) return '0%'
   const share = part / whole
   if (part > 0 && share < 0.005) return 'under 1%'
   if (part < whole && share >= 0.995) return 'over 99%'

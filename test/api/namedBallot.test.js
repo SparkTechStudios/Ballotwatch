@@ -211,8 +211,8 @@ describe('one member', () => {
 
     const sanders = await everywhere({ ...MEMBER, id: 'S000033', name: 'Bernard Sanders', party: 'Independent' })
     expect([sanders.mcp, sanders.api]).toEqual([98, 98])
-    expect(sanders.html).toContain('With most Democrats 98% of yes and no votes')
-    expect(sanders.markdown).toContain('98% of yes and no votes with most Democrats')
+    expect(sanders.html).toContain('With most Democrats 98% of yes and no votes (independents who caucus with them included)')
+    expect(sanders.markdown).toContain('98% of yes and no votes with most Democrats (independents who caucus with them included)')
   })
 
   it('leaves them out of the ranking, which is as long as it was asked for', async () => {

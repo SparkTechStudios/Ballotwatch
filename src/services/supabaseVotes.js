@@ -7,13 +7,13 @@ const dayOf = (vote) => String(vote.voted_at || '').slice(0, 10)
 const rollOf = (vote) => Number(String(vote.roll_call_id || '').split('-').at(-1)) || 0
 
 /**
- * The newest votes, the newest first, also within a day. When there are more
- * than were read, the day of the oldest one is there in part only, in no
- * certain order. Without it these are all votes since the day after.
+ * The newest votes, the newest first, also within a day. `next` is the first
+ * one that is left out, if there is one. When that is of the same day as the
+ * oldest vote, that day is there in part only, in no certain order. Without it
+ * these are all votes since the day after.
  */
-function newestFirst(votes, isAll) {
-  const oldest = votes.at(-1) && dayOf(votes.at(-1))
-  const whole = isAll ? votes : votes.filter((vote) => dayOf(vote) !== oldest)
+function newestFirst(votes, next) {
+  const whole = next ? votes.filter((vote) => dayOf(vote) !== dayOf(next)) : votes
   return [...(whole.length ? whole : votes)].sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || rollOf(b) - rollOf(a))
 }
 
@@ -21,8 +21,9 @@ function newestFirst(votes, isAll) {
  * Fetch voting dashboard data for a member from Supabase.
  * Returns votes with joined bill data, roll_call_stats (if populated), and
  * member stats. Null when Supabase has no votes of this member. `unread` says
- * that the votes could not be read, which is something else, and `splitsRead`
- * whether it is known how the parties voted.
+ * that the votes could not be read, which is something else, and
+ * `splitsMissing` on how many of the yes and no votes it is not known how the
+ * parties voted.
  *
  * roll_call_stats is fetched in a second query keyed by roll_call_id. If the
  * table doesn't exist (migration 002 not yet run) or an entry is missing
@@ -46,7 +47,7 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
       `)
       .eq('politician_id', politicianId)
       .order('voted_at', { ascending: false })
-      .limit(limit)
+      .limit(limit + 1)
 
     if (votesError) {
       console.warn('[SupabaseVotes] Votes query failed:', votesError.message)
@@ -75,8 +76,8 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
     if (!readVotes || readVotes.length === 0) {
       return null // Signal to fall back to live API
     }
-    const complete = readVotes.length < limit
-    const votes = newestFirst(readVotes, complete)
+    const complete = readVotes.length <= limit
+    const votes = newestFirst(readVotes.slice(0, limit), readVotes[limit])
 
     // Fetch roll_call_stats and roll_calls for the vote set in parallel.
     // Both tables key off roll_call_id; this is two batched IN queries.
@@ -89,7 +90,6 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
     const rollCallStatsMap = new Map()
     const rollCallsMap = new Map()
     let questionsRead = false
-    let splitsRead = false
     if (rollCallIds.length > 0) {
       const [statsSettled, callsSettled] = await Promise.allSettled([
         supabase
@@ -109,7 +109,6 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
             console.warn('[SupabaseVotes] roll_call_stats query failed:', statsRes.error.message)
           }
         } else if (Array.isArray(statsRes.data)) {
-          splitsRead = true
           for (const r of statsRes.data) rollCallStatsMap.set(r.roll_call_id, r)
         }
       } else {
@@ -140,7 +139,7 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
     return {
       // Whether these are all of the member's votes, or only the newest ones.
       complete,
-      splitsRead,
+      splitsMissing: votes.filter((v) => /^(yea|yes|nay|no)$/i.test(v.position || '') && !rollCallStatsMap.has(v.roll_call_id)).length,
       votes: shown.map(v => ({
         politician_id: v.politician_id,
         bill_id: v.bill_id,

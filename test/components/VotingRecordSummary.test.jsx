@@ -58,7 +58,7 @@ describe('VotingRecordSummary', () => {
     const { lead, note, rows } = await open({ bioguideId: 'O000172', party: 'Democratic', displayName: 'Alexandria Ocasio-Cortez' })
 
     expect(lead).toBe('92% of 90 yes or no votes went with most Democrats')
-    expect(note).toBe('The other 8% went against them, or the Democrats were evenly split. This describes the record. It is not a grade.')
+    expect(note).toBe('The rest went against them, or the Democrats were evenly split. Independents who caucus with the Democrats count with them here. This describes the record. It is not a grade.')
     expect(rows).toEqual({ Yes: '60, 60%', No: '30, 30%', Present: '0, 0%', Missed: '10, 10%' })
     expect(screen.getByRole('heading', { name: /^Voted In 90 Of 100/ })).toBeInTheDocument()
     expect(screen.getByText('Liberal-aligned voting record')).toBeInTheDocument()
@@ -98,7 +98,7 @@ describe('VotingRecordSummary and the party figure', () => {
     answer({ stats })
     const { lead, note } = await open({ bioguideId: 'S000033', party: 'Independent', displayName: 'Bernard Sanders' })
     expect(lead).toBe('100% of 900 yes or no votes went with most Democrats')
-    expect(note).toBe('Bernard Sanders is an independent who caucuses with the Democrats. This describes the record. It is not a grade.')
+    expect(note).toBe('Bernard Sanders is an independent who caucuses with the Democrats and counts with them here. This describes the record. It is not a grade.')
   })
 
   it('says that something could not be read, and never that there is nothing', async () => {
@@ -110,7 +110,7 @@ describe('VotingRecordSummary and the party figure', () => {
     // One yes, and nobody knows how the others voted.
     answer({ stats: null, votes: [{ position: 'Yea', roll_call_id: 'house-119-2-1' }], complete: true })
     const { lead, note, rows } = await open()
-    expect([lead, note]).toEqual(['1 of 1 recorded vote cast', 'How other Republicans voted could not be read just now, so there is nothing to compare with.'])
+    expect([lead, note]).toEqual(['1 of 1 recorded vote cast', 'How other Republicans voted is not known for all of these votes just now, so there is nothing to compare with.'])
     expect(rows.Yes).toBe('1, 100%')
     cleanup()
     answer({ stats: null, votes: [], complete: true })
@@ -141,6 +141,14 @@ describe('VotingRecordSummary and the party figure', () => {
     const { lead, over } = await open()
     expect(over).toBe('The newest 2 votes in the 119th Congress')
     expect(lead).toBe('100% of 2 yes or no votes went with most Republicans')
+    cleanup()
+    // An even split is a vote that did not go with most of them, as in the totals of the night.
+    answer({ stats: null, votes: [votes[0], { ...votes[1], roll_call_stats: { ...votes[1].roll_call_stats, rep_yea: 100, rep_nay: 100 } }], complete: false })
+    expect((await open()).lead).toBe('50% of 2 yes or no votes went with most Republicans')
+    cleanup()
+    // Of one it is not known how the party voted.
+    answer({ stats: null, votes: [votes[0], { ...votes[1], roll_call_stats: null }], complete: false })
+    expect(await open()).toMatchObject({ lead: '2 of 2 recorded votes cast', note: expect.stringMatching(/is not known for all of these votes just now/) })
   })
 })
 

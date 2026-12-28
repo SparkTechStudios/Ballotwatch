@@ -20,3 +20,10 @@ export function votesComparedWith(bioguideId, party) {
   const letter = CAUCUS_OVERRIDES[bioguideId] || String(party || '').trim().charAt(0).toUpperCase()
   return { D: 'Democrats', R: 'Republicans' }[letter] || null
 }
+
+/** Whether independents are counted with that party ("Democrats", "D"). */
+const hasIndependents = (party) => Object.values(CAUCUS_OVERRIDES).includes(String(party || '').trim().charAt(0).toUpperCase())
+
+/** Who is in "most Democrats" besides the Democrats, as a sentence and as an addition. '' where nobody is. */
+export const caucusNote = (party) => (hasIndependents(party) ? `Independents who caucus with the ${votesComparedWith('', party)} count with them here.` : '')
+export const caucusIncluded = (bioguideId, party) => (hasIndependents(votesComparedWith(bioguideId, party)) ? ' (independents who caucus with them included)' : '')

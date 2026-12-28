@@ -184,14 +184,16 @@ describe('getMemberDashboardData and what it could read', () => {
   const vote = (day, roll) => ({ politician_id: 'A000001', bill_id: null, roll_call_id: `house-119-2-${roll}`, voted_at: `2026-12-${day}`, position: 'Yea', bills: null });
   const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-  it('leaves out the oldest day when there are more votes than it reads, and puts each day in order', async () => {
-    tableResponses['votes'] = { data: [vote(12, 99), vote(12, 100), vote(11, 98), vote(10, 95), vote(10, 97)], error: null };
-    const rolls = async (limit) => { const { votes, complete } = await getMemberDashboardData('A000001', limit); return [complete, ...votes.map((v) => Number(v.roll_call_id.split('-').at(-1)))]; };
-    expect(await rolls(5)).toEqual([false, 100, 99, 98]);
-    expect(await rolls(6)).toEqual([true, 100, 99, 98, 97, 95]);
+  it('leaves out the oldest day when it reads only a part of it, and puts each day in order', async () => {
+    // The mock gives what is there; the page asks for one more than it shows.
+    const all = [vote(12, 99), vote(12, 100), vote(11, 98), vote(10, 95), vote(10, 97)];
+    const rolls = async (limit) => { tableResponses['votes'] = { data: all.slice(0, limit + 1), error: null }; const { votes, complete } = await getMemberDashboardData('A000001', limit); return [complete, ...votes.map((v) => Number(v.roll_call_id.split('-').at(-1)))]; };
+    expect(await rolls(4)).toEqual([false, 100, 99, 98]);
+    // The next vote is of the day before, so this one is whole.
+    expect(await rolls(3)).toEqual([false, 100, 99, 98]);
+    expect(await rolls(5)).toEqual([true, 100, 99, 98, 97, 95]);
     // One long day is still shown.
-    tableResponses['votes'] = { data: [vote(12, 1), vote(12, 2)], error: null };
-    expect(await rolls(2)).toEqual([false, 2, 1]);
+    expect(await rolls(1)).toEqual([false, 99]);
   });
 
   it('says that the votes could not be read, and keeps the totals', async () => {
@@ -201,12 +203,13 @@ describe('getMemberDashboardData and what it could read', () => {
     expect(await getMemberDashboardData('A000001')).toMatchObject({ unread: true, votes: [], stats: { total_votes: 3 } });
   });
 
-  it('says whether it is known how the parties voted', async () => {
+  it('says for how many yes and no votes it is not known how the parties voted', async () => {
     quiet();
-    tableResponses['votes'] = { data: [vote(12, 1)], error: null };
-    tableResponses['roll_call_stats'] = { data: [], error: null };
-    expect((await getMemberDashboardData('A000001')).splitsRead).toBe(true);
-    tableResponses['roll_call_stats'] = { data: null, error: { message: 'down' } };
-    expect((await getMemberDashboardData('A000001')).splitsRead).toBe(false);
+    const missing = async (data, error = null) => { tableResponses['roll_call_stats'] = { data, error }; return (await getMemberDashboardData('A000001')).splitsMissing; };
+    tableResponses['votes'] = { data: [vote(12, 1), vote(12, 2), { ...vote(12, 3), position: 'Not Voting' }], error: null };
+    expect(await missing([1, 2].map((n) => ({ roll_call_id: `house-119-2-${n}` })))).toBe(0);
+    expect(await missing([{ roll_call_id: 'house-119-2-1' }])).toBe(1);
+    expect(await missing([])).toBe(2);
+    expect(await missing(null, { message: 'down' })).toBe(2);
   });
 });

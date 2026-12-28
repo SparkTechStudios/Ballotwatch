@@ -168,6 +168,15 @@ describe('computeMoneyAligned', () => {
     expect(result.available).toBe(false)
   })
 
+  // Until December 28, 2026 as many yes as no counted as a yes.
+  it('expects nothing from a topic with as many yes as no', () => {
+    const topDonorIndustries = [{ industry: 'Healthcare', totalAmount: 100 }]
+    const votes = Array.from({ length: 60 }, (_, i) => ({ ...makeVote({ position: i % 2 ? 'Yea' : 'Nay' }), roll_call_stats: null, bill: { policy_area: 'Health' } }))
+    const score = (yeaCount, nayCount) => computePatternMatchScore({ bioguideId: 'K000401', partyCode: 'Independent', state: 'CA', district: 3, chamber: 'house', votes, topDonorIndustries, correlations: [{ industry: 'Healthcare', billsVotedOn: 60, yeaCount, nayCount, yeaPercent: 50 }] })
+    expect(score(30, 30).score).toBeNull()
+    expect(score(31, 29)).toMatchObject({ score: 50, decided: { party: 0, donor: 60 } })
+  })
+
   it('computes alignment rate when sufficient data', () => {
     const result = computeMoneyAligned({
       topDonorIndustries: [{ industry: 'Healthcare', totalAmount: 100 }],

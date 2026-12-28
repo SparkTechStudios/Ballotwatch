@@ -5,7 +5,7 @@ import { nameWords, sameGivenName } from '../../shared/memberNames.js'
 // OpenFEC is public data, but programmatic requests require an API key. The
 // same-origin proxy adds it server-side; the browser never holds it.
 const FEC_BASE_URL = FEC_PROXY_BASE
-const FEC_CACHE_VERSION = 'v3'
+const FEC_CACHE_VERSION = 'v4'
 
 console.log('[Donations API] Initializing...')
 
@@ -100,8 +100,10 @@ export const isSamePerson = (called, fecName) => {
   const words = nameWords(normalizeNameForSearch(called))
   const [last, ...rest] = String(fecName || '').split(',')
   if (!words.length || !nameWords(last).includes(words.at(-1))) return false
-  const given = nameWords(rest.join(' '))
-  return words.length === 1 || words.slice(0, -1).some((word) => given.some((name) => sameGivenName(word, name)) || (word.length === 2 && given.join('').startsWith(word)))
+  const given = nameWords(rest.join(' ')), before = words.slice(0, -1), names = before.filter((word) => word.length > 1)
+  // One initial says nothing: "K" is Kevin and Karen.
+  if (!names.length) return !before.length || (before.length > 1 && given.join('').startsWith(before.join('')))
+  return names.some((word) => given.some((name) => sameGivenName(word, name)) || (word.length === 2 && given.join('').startsWith(word)))
 }
 
 // Get candidate ID from FEC by name — tries multiple name formats for reliable matching
@@ -123,7 +125,8 @@ export const searchCandidateByName = async (name, state = '') => {
       lastName                                   // "Smith" (broadest)
     ].filter(Boolean)
 
-    let ofThatState = []
+    // Who sits in Congress for that state and has that last name.
+    const sitting = new Map()
 
     for (const variant of searchVariants) {
       console.log(`[Donations API] Trying search variant: "${variant}"`)
@@ -143,11 +146,12 @@ export const searchCandidateByName = async (name, state = '') => {
       const here = state ? variantCandidates.filter(c => c.state === state) : variantCandidates
       const same = here.filter(c => isSamePerson(name, c.name))
       if (same.length > 0) return same
-      if (state && ofThatState.length === 0) ofThatState = here
+      if (state) for (const c of here) if (c.incumbent_challenge === 'I' && nameWords(c.name.split(',')[0]).includes(nameWords(lastName).at(-1))) sitting.set(c.name, c)
     }
 
-    // The FEC can know a member by a name that nobody uses. In their own state the search itself is the better guess.
-    return ofThatState
+    // The FEC can know a member by a name that nobody uses ("KELLY, GEORGE J" is Mike Kelly). A state comes only with a name of
+    // our own record, so it is the one member whom that state has under this last name. With two of them, or none, it is nobody.
+    return sitting.size === 1 ? [...sitting.values()] : []
   } catch (error) {
     console.error('[Donations API] Error searching candidates:', error.response?.data || error.message)
     return []
@@ -290,8 +294,8 @@ export const getCandidateDonors = async (candidateId, cycle = getCurrentFecCycle
 
     return {
       donors,
-      // `donors` are the largest of these.
-      receiptsRead: contributions.length,
+      // `donors` are the largest of these, by name.
+      receiptsRead: { people: individualResponse.data.results?.length || 0, committees: committeeDonorResponse.data.results?.length || 0 },
       corporateDonors,
       corporateCount: corporateDonors.length,
       totalRaised: totals?.receipts ?? null,
@@ -376,6 +380,7 @@ export const getDonationsByPoliticianName = async (politicianName, state = '') =
         return (entry.office === 'P' ? -20_000 : 0)
           + (entry.state === state ? 10_000 : 0)
           + (years.includes(activeCycle) ? 5_000 : 0)
+          + (state && entry.incumbent_challenge === 'I' ? 2_500 : 0)
           + latest
       }
       return score(b) - score(a)
@@ -469,6 +474,12 @@ export const getMoneyVotesCorrelation = async (industryBreakdown, votes, bills) 
   }
 
   return correlations.sort((a, b) => b.donationAmount - a.donationAmount)
+}
+
+/** Where the named donors come from, in a sentence. '' when that is not on record. */
+export const donorSample = ({ receiptsRead }) => {
+  const parts = [[receiptsRead?.people, 'from people'], [receiptsRead?.committees, 'from committees']].filter(([n]) => n > 0).map(([n, whom]) => `the ${n} largest contributions ${whom}`)
+  return parts.length ? `They are taken from ${parts.join(' and ')} to the main campaign committee.` : ''
 }
 
 // Format currency for display

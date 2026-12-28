@@ -5,11 +5,11 @@ import { getVotingIdeology } from '../services/voteviewIdeology'
 import '../styles/VotingRecordSummary.css'
 import Term, { InfoDot } from './Term'
 import { partyAgreement } from '../../shared/latestMemberStats.js'
-import { CAUCUS_OVERRIDES, votesComparedWith } from '../../shared/caucus.js'
+import { CAUCUS_OVERRIDES, caucusNote, votesComparedWith } from '../../shared/caucus.js'
 import { congressFirstDay, longDate } from '../../shared/memberService.js'
 import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { normalizePosition, ordinalCongress } from '../../shared/memberRecord.js'
-import { sharePhrase } from '../../shared/percent.js'
+import { sharePhrase, wholePercent } from '../../shared/percent.js'
 
 const CORRECTION_URL = 'https://github.com/Shoberman2/politalapp/issues/new?template=data_correction.yml'
 
@@ -89,9 +89,12 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
   // are only the newest ones, so a figure from them never stands beside a total.
   const others = votesComparedWith(bioguideId, party)
   const crossover = stats ? null : computePartyCrossover({ bioguideId, partyCode: party, votes })
+  // An even split counts as in the totals: a vote that did not go with most of the party. A vote on which it is not known how
+  // the party voted would make every share wrong.
+  const compared = count.yes + count.no
+  const isKnown = !stats && others && compared > 0 && votes.every((vote) => vote.roll_call_stats || !/^(yea|yes|nay|no)$/i.test(vote.position || ''))
   const withParty = stats ? partyAgreement(stats, { id: bioguideId, party })
-    : others && crossover.substantiveCount ? 100 - crossover.crossoverRate : null
-  const compared = stats ? count.yes + count.no : crossover.substantiveCount
+    : isKnown ? wholePercent(crossover.substantiveCount - crossover.crossoverCount, compared) : null
   const over = !shownCongress ? '' : !stats && state.data?.complete === false && votes.length === read.length
     ? `The newest ${votes.length} votes in the ${ordinalCongress(shownCongress)} Congress`
     : `${ordinalCongress(shownCongress)} Congress, ${congressPeriod(shownCongress)}`
@@ -101,7 +104,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
     ...(count.byName ? [['For Speaker, by name', count.byName]] : []),
     [<Term key="missed" id="notVoting">Missed</Term>, count.missed],
   ]
-  const caucus = CAUCUS_OVERRIDES[bioguideId] && `${displayName} is an independent who caucuses with the ${others}.`
+  const caucus = CAUCUS_OVERRIDES[bioguideId] && `${displayName} is an independent who caucuses with the ${others} and counts with them here.`
 
   return (
     <section className="pol-record-summary" aria-labelledby="record-summary-title">
@@ -116,8 +119,8 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
                 <>
                   <p className="pol-record-lead"><strong>{withParty}%</strong> of {votesWord(compared, 'yes or no vote')} went with most {others}<InfoDot id="voteWithParty" /></p>
                   <p className="pol-record-note">
-                    {withParty < 100 && `The other ${100 - withParty}% went against them, or the ${others} were evenly split. `}
-                    {caucus && `${caucus} `}
+                    {withParty < 100 && `The rest went against them, or the ${others} were evenly split. `}
+                    {caucus ? `${caucus} ` : caucusNote(party) && `${caucusNote(party)} `}
                     This describes the record. It is not a grade.
                   </p>
                 </>
@@ -126,7 +129,7 @@ export default function VotingRecordSummary({ bioguideId, party, displayName }) 
                   <p className="pol-record-lead"><strong>{number(cast)}</strong> of {votesWord(count.total, 'recorded vote')} cast</p>
                   <p className="pol-record-note">
                     {others
-                      ? count.yes + count.no > 0 ? `How other ${others} voted could not be read just now, so there is nothing to compare with.` : `There is no yes or no vote yet to compare with other ${others}.`
+                      ? count.yes + count.no > 0 ? `How other ${others} voted is not known for all of these votes just now, so there is nothing to compare with.` : `There is no yes or no vote yet to compare with other ${others}.`
                       : `${displayName} is not compared with a party: an independent, and no party caucus is on record.`}
                   </p>
                 </>

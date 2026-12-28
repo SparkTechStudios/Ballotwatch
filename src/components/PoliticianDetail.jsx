@@ -6,7 +6,7 @@ import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberIm
 import { parsePhotoAttribution } from '../utils/photoAttribution'
 import { toStateAbbr, toStateName } from '../utils/states'
 import { BILL_CONGRESS_MIN } from '../utils/congressUtil'
-import { getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation } from '../services/donations'
+import { donorSample, getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation } from '../services/donations'
 import { getIndustryBreakdown, formatCurrency as formatCompact } from '../data/industryMap'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { InfoTip } from './Tooltip'
@@ -488,15 +488,15 @@ function PoliticianDetail() {
                 )}
               </div>
             </div>
-            {industryData.length > 0 && (
+            {namedTotal > 0 && (
               <div className="pol-industry-list">
                 <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>
                 <p className="pol-rail-note">
-                  The {donations.donors.length} largest donors by name{donations.receiptsRead ? ` among the ${donations.receiptsRead} biggest single contributions` : ''} on record, {formatCompact(namedTotal)} together. That is a part of the total. They are sorted by the employer they reported, and a committee by its name. Each share is of that {formatCompact(namedTotal)}.
+                  The {donations.donors.length} donors with the most under one name, {formatCompact(namedTotal)} together: a part of the total. {donorSample(donations)} They are sorted by the employer they reported, and a committee by its name. Each share is of that {formatCompact(namedTotal)}.
                 </p>
                 {industryData.map((sector, i) => {
                   const max = industryData[0]?.totalAmount || 1
-                  const widthPct = Math.max((sector.totalAmount / max) * 100, 2)
+                  const widthPct = sector.totalAmount > 0 ? Math.max((sector.totalAmount / max) * 100, 2) : 0
                   return (
                     <div key={i} className="pol-ind-row">
                       <div className="pol-ind-label">{sector.industry === 'Other' ? 'No industry found' : sector.industry}</div>
@@ -538,7 +538,8 @@ function PoliticianDetail() {
         {/* TOP DONORS */}
         {donations?.donors && donations.donors.length > 0 && (
           <div className="pol-donors-block">
-            <h3 className="pol-correlation-h3"><Term def="Donations big enough that the campaign had to report who gave them to the FEC (generally over $200)." label="Largest itemized receipts">Largest Named Donations</Term></h3>
+            <h3 className="pol-correlation-h3"><Term def="Donations big enough that the campaign had to report who gave them to the FEC (generally over $200)." label="Largest itemized receipts">The Largest By Name</Term></h3>
+            <p className="pol-rail-note">Each amount is everything under that name in those contributions.</p>
             <div className="pol-donors-list">
               {donations.donors.slice(0, 10).map((donor, i) => (
                 <div key={i} className="pol-donor-row">
@@ -558,8 +559,8 @@ function PoliticianDetail() {
             {donations.candidate?.id && (
               <div className="pol-fec-source">
                 <p>
-                  Candidate totals include all authorized committees. This list shows the largest
-                  itemized receipts returned for the principal committee; a contributor’s employer
+                  Candidate totals include all authorized committees. This list adds up, by name, the
+                  largest itemized receipts of the principal committee; a contributor’s employer
                   is self-reported context, not a corporate contribution.
                 </p>
                 <a href={`https://www.fec.gov/data/candidate/${donations.candidate.id}/`} target="_blank" rel="noopener noreferrer" className="pol-fec-link">

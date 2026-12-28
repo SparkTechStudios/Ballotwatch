@@ -8,6 +8,7 @@ vi.mock('../../src/services/supabaseVotes', () => ({ getMemberDashboardData: ser
 vi.mock('../../src/services/donations', () => ({ getDonationsByPoliticianName: services.donations, getMoneyVotesCorrelation: services.correlation }))
 
 import VotingPatternAnalysis from '../../src/components/VotingPatternAnalysis'
+import { recordDate } from '../../src/utils/recordDate.js'
 
 const bill = { id: '119-s-4668', title: 'Protect College Sports Act', policy_area: 'Sports and Recreation' }
 const vote = (n, position, change = {}) => ({
@@ -38,10 +39,10 @@ afterEach(cleanup)
 describe('the voting analysis', () => {
   it('says what each number counts, over which votes, and what it goes by', async () => {
     const { container, flags, text } = await open(SANDERS)
-    expect(text('.vpa-covers')).toBe('The newest 60 recorded votes, on Dec 20, 2026. Only a yes or a no can be compared.')
+    expect(text('.vpa-covers')).toBe(`The newest 60 recorded votes as of ${recordDate(new Date())}, all of Dec 20, 2026. Only a yes or a no can be compared, and only when most Democrats voted one way.`)
     expect(text('.vpa-score-label')).toBe('98% of 59 yes or no votes went as expected')
     // No donors are known here, so nothing is said about them.
-    expect(text('.vpa-score-caption')).toBe('What to expect is our own estimate, from how most Democrats voted and how their state voted for president in 2024. A higher number means easier to predict, not better.')
+    expect(text('.vpa-score-caption')).toBe('What to expect is how most Democrats voted. This looks back and is our own estimate. It is no forecast and no grade.')
     expect(flags).toEqual({
       'Against most Democrats': ['2%', '1 of 59 yes or no votes. Most often about Sports and Recreation (1 of 58).'],
       'Against how their state leans': ['2%', '1 of 59 yes or no votes went against the way their state voted for president in 2024.'],
@@ -93,18 +94,33 @@ describe('the voting analysis', () => {
 
   it('says why there is nothing about the donors’ industries', async () => {
     const said = async () => { localStorage.clear(); const { flags } = await open(SANDERS); cleanup(); return flags['Same way on donors’ industries'][1] }
-    services.donations.mockResolvedValue({ donors: [{ name: 'A', employer: 'GOOGLE', totalAmount: 1, entityType: 'IND' }] })
-    expect(await said()).toBe('None of these votes was a yes or a no about the industries that gave the most.')
+    services.donations.mockResolvedValue({ cycle: 2026, donors: [{ name: 'A', employer: 'GOOGLE', totalAmount: 1, entityType: 'IND' }] })
+    expect(await said()).toBe('None of these votes was a yes or a no about the industries of their largest named donors in the 2026 election cycle.')
     services.donations.mockResolvedValue(null)
     expect(await said()).toBe('We could not read who gave to this member’s campaign.')
   })
 
   it('says nothing about the party when it could not be read how it voted', async () => {
-    services.dashboard.mockResolvedValue({ votes: VOTES, complete: true, splitsRead: false })
+    services.dashboard.mockResolvedValue({ votes: VOTES, complete: true, splitsMissing: 59 })
     render(<VotingPatternAnalysis member={SANDERS} />)
     fireEvent.click(screen.getByRole('button', { name: 'Analyze voting patterns' }))
     expect(await screen.findByText('How other Democrats voted could not be read just now. Try again in a moment.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  // The newest votes can be a day ahead of the counts of the parties.
+  it('leaves out the votes on which the parties are not known yet, and says so', async () => {
+    services.dashboard.mockResolvedValue({ votes: VOTES.map((each, i) => (i < 2 ? { ...each, roll_call_stats: null } : each)), complete: true, splitsMissing: 2 })
+    const { text } = await open(SANDERS)
+    expect(text('.vpa-covers')).toMatch(/How the parties voted is not known yet for 2 of them, so those are left out\.$/)
+    expect(text('.vpa-score-label')).toMatch(/ of 5[78] yes or no votes went as expected$/)
+  })
+
+  it('is made anew when the member has changed party or seat', async () => {
+    await open(SANDERS)
+    cleanup()
+    render(<VotingPatternAnalysis member={{ ...SANDERS, chamber: 'house', district: 1 }} />)
+    expect(screen.getByRole('button', { name: 'Analyze voting patterns' })).toBeInTheDocument()
   })
 
   it('is made anew after a day, because votes come in every night', async () => {

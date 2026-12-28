@@ -30,6 +30,7 @@ import {
 } from '../services/votingPatterns'
 import { narrateVotes } from '../services/votingPatternNarration'
 import { recordDate } from '../utils/recordDate.js'
+import { sharePhrase } from '../../shared/percent.js'
 import '../styles/VotingPatternAnalysis.css'
 import Term, { InfoDot } from './Term'
 
@@ -37,16 +38,16 @@ const MIN_VOTES = 50
 const CACHE_PREFIX = 'vpa_'
 const CACHE_INDEX_KEY = 'vpa_index'
 const CACHE_MAX_ENTRIES = 25
-// New votes come in every night.
+// New votes come in every night, and a member can change party or seat.
 const CACHE_FOR = 24 * 60 * 60 * 1000
 
 /** localStorage cache helpers (with schema versioning + eviction) */
-function cacheGet(bioguideId) {
+function cacheGet(bioguideId, seat) {
   try {
     const raw = localStorage.getItem(`${CACHE_PREFIX}${bioguideId}_${getCurrentCongress()}`)
     if (!raw) return null
     const parsed = JSON.parse(raw)
-    if (parsed?.schemaVersion !== VPA_SCHEMA_VERSION || !(Date.now() - parsed.cachedAt < CACHE_FOR)) return null
+    if (parsed?.schemaVersion !== VPA_SCHEMA_VERSION || parsed.seat !== seat || !(Date.now() - parsed.cachedAt < CACHE_FOR)) return null
     return parsed
   } catch {
     return null
@@ -96,6 +97,7 @@ export default function VotingPatternAnalysis({ member }) {
   // The seat they hold now, as the page says it. An earlier term can have been in another district.
   const { district, chamber } = member ?? {}
   const others = votesComparedWith(bioguideId, partyCode)
+  const seat = [others, state, chamber, district].join(' ')
   const displayName = member?.directOrderName || member?.invertedOrderName || `${member?.firstName ?? ''} ${member?.lastName ?? ''}`.trim()
 
   const [analysis, setAnalysis] = useState(null)
@@ -107,9 +109,8 @@ export default function VotingPatternAnalysis({ member }) {
   // Auto-render from cache on mount, but don't auto-trigger analysis.
   useEffect(() => {
     if (!bioguideId) return
-    const cached = cacheGet(bioguideId)
-    if (cached) setAnalysis(cached)
-  }, [bioguideId])
+    setAnalysis(cacheGet(bioguideId, seat))
+  }, [bioguideId, seat])
 
   const runAnalysis = async () => {
     if (inFlight.current || !bioguideId) return
@@ -123,7 +124,9 @@ export default function VotingPatternAnalysis({ member }) {
         setError('Voting history not available yet. Try again later.')
         return
       }
-      if (others && dash.splitsRead === false) {
+      // On a few of the newest votes it can be missing for a day. Without most of them there is nothing to say.
+      const canCompare = dash.votes.filter((v) => /^(yea|yes|nay|no)$/i.test(v.position || '')).length
+      if (others && dash.splitsMissing > canCompare / 10) {
         setError(`How other ${others} voted could not be read just now. Try again in a moment.`)
         return
       }
@@ -139,9 +142,11 @@ export default function VotingPatternAnalysis({ member }) {
       let topDonorIndustries = []
       let correlations = []
       let donorsRead = false
+      let cycle = null
       try {
         const donationsData = await getDonationsByPoliticianName(displayName, state)
         donorsRead = Boolean(donationsData && !donationsData.dataUnavailable)
+        cycle = donationsData?.cycle || null
         if (donationsData?.donors?.length) {
           topDonorIndustries = getIndustryBreakdown(donationsData.donors)
           const bills = dash.votes.map(v => v.bill).filter(Boolean)
@@ -156,6 +161,7 @@ export default function VotingPatternAnalysis({ member }) {
       const crossover = computePartyCrossover(common)
       const mismatch = computeDistrictMismatch({ ...common, state, district, chamber })
       const money = {
+        cycle,
         ...computeMoneyAligned({ topDonorIndustries, correlations }),
         donorsRead,
         industriesKnown: topDonorIndustries.slice(0, 5).some(({ industry }) => INDUSTRY_TO_POLICY[industry]),
@@ -170,6 +176,7 @@ export default function VotingPatternAnalysis({ member }) {
 
       const result = {
         belowThreshold: false,
+        seat,
         others,
         place: district || /^house/i.test(chamber || '') ? 'district' : 'state',
         score,
@@ -180,7 +187,7 @@ export default function VotingPatternAnalysis({ member }) {
         atypical: annotatedAtypical.map((a, i) => ({ ...a, narration: atypicalN[i] })),
         degraded: degA || degB,
         generatedAt: Date.now(),
-        covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, until: dash.votes[0]?.voted_at || null, newestOnly: dash.complete === false },
+        covers: { votes: dash.votes.length, since: dash.votes.at(-1)?.voted_at || null, until: dash.votes[0]?.voted_at || null, newestOnly: dash.complete === false, unknown: others ? dash.splitsMissing || 0 : 0 },
       }
       setAnalysis(result)
       cacheSet(bioguideId, result)
@@ -208,7 +215,7 @@ export default function VotingPatternAnalysis({ member }) {
           <p className="vpa-teaser">
             {others ? (
               <>
-                See how often this member voted the same way as most {others}, how their votes compare with how
+                See how often this member voted the same way as most <Term id="party">{others}</Term>, how their votes compare with how
                 their <Term id="district">district</Term> or state voted for president, and how they vote on the
                 industries that gave to their campaign. The closest votes are listed too.
               </>
@@ -257,7 +264,8 @@ export default function VotingPatternAnalysis({ member }) {
         <div className="vpa-content">
           {analysis.covers && (
             <p className="vpa-covers">
-              {analysis.covers.newestOnly ? `The newest ${analysis.covers.votes}` : `All ${analysis.covers.votes}`} recorded votes{period(analysis.covers)}. Only a yes or a no can be compared.
+              {analysis.covers.newestOnly ? `The newest ${analysis.covers.votes}` : `All ${analysis.covers.votes}`} recorded votes as of {recordDate(analysis.generatedAt)}{period(analysis.covers)}. Only a yes or a no can be compared{analysis.others ? `, and only when most ${analysis.others} voted one way` : ''}.
+              {analysis.covers.unknown > 0 && ` How the parties voted is not known yet for ${analysis.covers.unknown} of them, so those are left out.`}
             </p>
           )}
           <ScoreBlock analysis={analysis} />
@@ -281,7 +289,7 @@ export default function VotingPatternAnalysis({ member }) {
 
 const period = ({ since, until }) => {
   const [from, to] = [since, until].map((day) => day && recordDate(day))
-  return !from || !to ? '' : from === to ? `, on ${to}` : `, from ${from} to ${to}`
+  return !from || !to ? '' : from === to ? `, all of ${to}` : `, from ${from} to ${to}`
 }
 
 const listed = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
@@ -295,32 +303,32 @@ function ScoreBlock({ analysis }) {
       </div>
     )
   }
-  const { usable, party, district, donor } = s.signalCoverage
-  const basis = [
-    party > 0 && `how most ${others} voted`,
-    district > 0 && `how their ${place} voted for president in 2024`,
-    donor > 0 && `how they usually vote on their largest donors’ industries (for ${donor} of these votes)`,
-  ].filter(Boolean)
+  const { usable } = s.signalCoverage
+  const { party, donor } = s.decided
+  const byDonors = 'how this member usually votes on the topics of their largest named donors’ industries, worked out from these same votes'
   return (
     <div className="vpa-score-block">
-      <p className="vpa-score-label"><strong className="vpa-score-number">{s.score}%</strong> of {usable} yes or no votes went as expected</p>
+      <p className="vpa-score-label"><strong className="vpa-score-number">{sharePhrase(s.matched, usable)}</strong> of {usable} yes or no votes went as expected</p>
       <p className="vpa-score-caption">
-        What to expect is our own estimate, from {listed(basis)}. A higher number means easier to predict, not better.
+        {party > 0
+          ? `What to expect is how most ${others} voted${donor > 0 ? `, and for ${donor} of these votes, on which that is no help, ${byDonors}` : ''}.`
+          : `What to expect is ${byDonors}.`}
+        {' '}This looks back and is our own estimate. It is no forecast and no grade.
       </p>
     </div>
   )
 }
 
-function FlagBar({ label, def, rate, description }) {
-  const pct = typeof rate === 'number' ? Math.max(0, Math.min(100, rate)) : null
+// `share`: how many, of how many. Null when there is nothing to compare.
+function FlagBar({ label, def, share, description }) {
   return (
     <div className="vpa-flag">
       <div className="vpa-flag-row">
         <span className="vpa-flag-label">{label}{def && <InfoDot def={def} label={label} />}</span>
         <span className="vpa-flag-track" aria-hidden="true">
-          {pct !== null && <span className="vpa-flag-fill" style={{ width: `${pct}%` }} />}
+          {share && <span className="vpa-flag-fill" style={{ width: `${(share[0] / share[1]) * 100}%` }} />}
         </span>
-        <span className="vpa-flag-pct">{pct !== null ? `${pct}%` : 'No data'}</span>
+        <span className="vpa-flag-pct">{share ? sharePhrase(...share) : 'No data'}</span>
       </div>
       <p className="vpa-flag-desc">{description}</p>
     </div>
@@ -331,14 +339,15 @@ function Flags({ analysis }) {
   const { crossover, mismatch, money, others, place } = analysis
   const nobody = 'An independent, and no party caucus is on record, so there is no party to compare with.'
 
+  const gaveMost = `the industries of their largest named donors${money?.cycle ? ` in the ${money.cycle} election cycle` : ''}`
   const moneyDesc = !money?.donorsRead
     ? 'We could not read who gave to this member’s campaign.'
     : money.available
-    ? `${money.alignedCount} of ${money.industryVotes} votes about the industries that gave the most went the way this member usually votes on them.`
+    ? `${money.alignedCount} of ${money.industryVotes} votes about ${gaveMost} went the way this member votes on them more often.`
     : money?.industryVotes > 0
-      ? `Only ${money.industryVotes} recorded votes were about the industries that gave the most. That is too few to say anything.`
+      ? `Only ${money.industryVotes} yes or no votes were about ${gaveMost}. That is too few to say anything.`
       : money.industriesKnown
-        ? 'None of these votes was a yes or a no about the industries that gave the most.'
+        ? `None of these votes was a yes or a no about ${gaveMost}.`
         : 'We know the industry of none of their donors.'
 
   const crossoverDesc = !others ? nobody : crossover?.substantiveCount
@@ -361,19 +370,19 @@ function Flags({ analysis }) {
       <FlagBar
         label={`Against most ${others || 'of their party'}`}
         def="How often this member voted the opposite way from most of their own party, or of the one they caucus with."
-        rate={others && crossover?.substantiveCount ? crossover.crossoverRate : null}
+        share={others && crossover?.substantiveCount ? [crossover.crossoverCount, crossover.substantiveCount] : null}
         description={crossoverDesc}
       />
       <FlagBar
         label={`Against how their ${place} leans`}
         def={`A ${place} that voted for this member's party for president counts as expecting a vote with that party, and any other ${place} as expecting a vote against it.`}
-        rate={compared ? mismatch.mismatchRate : null}
+        share={compared ? [mismatch.mismatchCount, mismatch.substantiveCount] : null}
         description={mismatchDesc}
       />
       <FlagBar
         label="Same way on donors’ industries"
         def="On the topics of the industries that gave the most to this member's campaign: how often they voted the way they usually vote on that industry. It does not show that money changed a vote."
-        rate={money?.available ? money.alignmentRate : null}
+        share={money?.available ? [money.alignedCount, money.industryVotes] : null}
         description={moneyDesc}
       />
     </div>
@@ -381,15 +390,16 @@ function Flags({ analysis }) {
 }
 
 function NotableVotes({ analysis }) {
-  const { typical, atypical, others } = analysis
+  const { typical, atypical, others, covers } = analysis
   if (!others) return null
+  const none = covers?.unknown > 0 ? 'None of the votes that can be compared' : 'No yes or no vote'
   return (
     <div className="vpa-notable">
       <h3 className="vpa-notable-heading">The Closest Votes</h3>
       <p className="vpa-notable-subtitle">The closest count first, then the newest vote.</p>
       <div className="vpa-notable-grid">
-        <NotableColumn title={`With Most ${others}`} items={typical ?? []} empty={`No yes or no vote went with most ${others}.`} />
-        <NotableColumn title={`Against Most ${others}`} items={atypical ?? []} empty={`No yes or no vote went against most ${others}.`} />
+        <NotableColumn title={`With Most ${others}`} items={typical ?? []} empty={`${none} went with most ${others}.`} />
+        <NotableColumn title={`Against Most ${others}`} items={atypical ?? []} empty={`${none} went against most ${others}.`} />
       </div>
     </div>
   )
@@ -440,12 +450,15 @@ function MethodologyModal({ onClose }) {
           </p>
           <ul>
             <li><strong>Party majority direction</strong>: how most of the member's party, or of the one they caucus with, voted on that roll call (weight 60%). An even split says nothing.</li>
-            <li><strong>Donor-industry direction</strong>: when the bill's policy area matches the member's top 5 donor industries, uses the member's historical voting pattern on that industry (weight 25%).</li>
+            <li><strong>Donor-industry direction</strong>: when the bill's policy area matches the member's top 5 donor industries, uses how the member voted more often on that topic in these same votes (weight 25%). As many of one as of the other says nothing. The donors are the 30 with the most under one name, among the 100 largest contributions from people and the 100 largest from committees to the main campaign committee.</li>
             <li><strong>District lean</strong>: compares the vote with the district's 2024 presidential lean relative to the member's party (weight 15%).</li>
           </ul>
           <p>
-            When one of them is missing, the others count for more. A yes is expected
-            when the weighted sum is at least 0.5.
+            When one of them is missing, the others count for more. The party outweighs
+            the other two together, so they decide only where the party was evenly split
+            or is not compared, and the district, which goes by the party, never decides alone.
+            The donors' topics are worked out from the votes they are then compared with,
+            so this describes what happened and forecasts nothing.
           </p>
           <p>
             <strong>The closest votes</strong> are in order of how many votes lay between yes

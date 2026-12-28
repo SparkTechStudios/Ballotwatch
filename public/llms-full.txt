@@ -270,7 +270,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with, as a whole number: 100 only when every vote did, 0 only when none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus.
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 

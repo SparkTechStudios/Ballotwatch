@@ -209,6 +209,7 @@ function UsageDashboard() {
             <div className="usage-chart-section">
               <h2>Requests Per Day In {period === 'week' ? 'The Last 7 Days' : days[0].day.toLocaleDateString('en-US', { month: 'long' })}</h2>
               {/* A column for each day, on a phone a row. The month is in the title, so a column only has its number. */}
+              <p className="usage-note">Days begin at midnight where you are. A key’s monthly limit goes by UTC.</p>
               <ol className={`usage-bar-chart${asRows ? ' is-rows' : ''}`}>
                 {days.map(({ day, count }) => (
                   <li key={day.getTime()} className="usage-bar-item">

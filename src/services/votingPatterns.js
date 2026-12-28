@@ -24,7 +24,7 @@ import { getStateLean } from '../data/stateLean2024.js'
 import { INDUSTRY_TO_POLICY } from '../data/industryMap.js'
 import { wholePercent } from '../../shared/percent.js'
 
-export const VPA_SCHEMA_VERSION = '1.4'
+export const VPA_SCHEMA_VERSION = '1.5'
 
 // Classifier weights
 const W_PARTY = 0.60
@@ -70,7 +70,8 @@ export function partyMajorityDirection(stats, effParty) {
  * Donor-industry signal for a single vote.
  * Returns 1 if bill's policy area maps to a top-donor industry and the rep
  * historically votes Yea on that industry's bills, 0 if historically Nay,
- * null if no industry match or insufficient correlation data.
+ * null if no industry match, insufficient correlation data, or as many of one
+ * as of the other.
  */
 function donorSignal(bill, topDonorIndustries, correlations) {
   if (!bill?.policy_area) return null
@@ -81,7 +82,7 @@ function donorSignal(bill, topDonorIndustries, correlations) {
     if (!policies?.includes(bill.policy_area)) continue
     const corr = correlations?.find(c => c.industry === industry)
     if (!corr || corr.billsVotedOn < 3) return null
-    return corr.yeaPercent >= 50 ? 1 : 0
+    return corr.yeaCount === corr.nayCount ? null : corr.yeaCount > corr.nayCount ? 1 : 0
   }
   return null
 }
@@ -148,6 +149,8 @@ function positionToNumeric(position) {
  * @param {Array} args.topDonorIndustries - from getIndustryBreakdown()
  * @param {Array} args.correlations - from getMoneyVotesCorrelation()
  * @returns {{score:number|null, totalVotes:number, matched:number, signalCoverage:object}}
+ *   `decided` says for how many votes the party decided what to expect, and for how many the donors'
+ *   industries. The party's 60 outweigh the other 40, and the district says nothing without the party.
  */
 export function computePatternMatchScore({
   bioguideId,
@@ -208,6 +211,7 @@ export function computePatternMatchScore({
     totalVotes: votes.length,
     matched,
     signalCoverage: { party: partyHits, donor: donorHits, district: districtHits, usable },
+    decided: { party: partyHits, donor: usable - partyHits },
   }
 }
 
@@ -315,7 +319,7 @@ export function computeMoneyAligned({ topDonorIndustries, correlations }) {
     return { alignmentRate: null, alignedCount: 0, industryVotes, available: false }
   }
   const alignedCount = relevant.reduce(
-    (sum, c) => sum + (c.yeaPercent >= 50 ? c.yeaCount : c.nayCount),
+    (sum, c) => sum + Math.max(c.yeaCount, c.nayCount),
     0,
   )
   return {

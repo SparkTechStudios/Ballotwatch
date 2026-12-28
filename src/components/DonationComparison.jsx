@@ -158,7 +158,7 @@ function DonationComparison() {
             <div className="comparison-about">
               <h2>The Largest Named Donors, By Industry</h2>
               <p>
-                Not the whole total, only the largest named donors among each campaign’s biggest single contributions: {counted(dataA)} for the first member, {counted(dataB)} for the second. They are sorted by the employer they reported, a committee by its name. Who is retired, self-employed or named no employer has no row here.
+                Not the whole total, only the donors with the most under one name in each campaign’s largest contributions, up to 100 from people and up to 100 from committees: {counted(dataA)} for the first member, {counted(dataB)} for the second. They are sorted by the employer they reported, a committee by its name. Who is retired, self-employed or named no employer has no row here.
               </p>
             </div>
           )}
