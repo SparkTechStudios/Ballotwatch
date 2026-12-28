@@ -24,7 +24,7 @@ import { BRAND } from '../../src/config/brand.js'
 import { SENATE_NOTE } from './floorSchedule.js'
 import { resultMarkdown } from '../../shared/voteWords.js'
 import { candidateLine } from '../../shared/namedBallot.js'
-import { NO_VOTE_YET, SCHEDULE_LINE, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
+import { howFar, SCHEDULE_LINE, VOTES_NOT_CHECKED } from '../../shared/scheduleWords.js'
 import { congressGovBillUrl } from '../../src/utils/tellYourRepDraft.js'
 
 const name = BRAND.name
@@ -92,20 +92,21 @@ function publishedWeeks(schedule) {
 // A checked bill has `recorded_vote`, null when there is none.
 const votesNotChecked = (weeks) => weeks.some((w) => w.shown.some((i) => i.bill_id && i.recorded_vote === undefined))
 
-// What the record says about a scheduled bill's vote, in parts, for the page
-// and its Markdown. A vote on a step (an amendment, sending the bill back) is
-// named, because its result is not the bill's.
-function scheduledVoteParts({ bill_id: billId, recorded_vote: v }, { say, count, link }) {
-  if (v) {
-    return [
+// What the record says about a scheduled bill's vote and how far the bill got,
+// in parts, for the page and its Markdown. A vote on a step (an amendment,
+// sending the bill back) is named, because its result is not the bill's.
+function scheduledVoteParts({ bill_id: billId, recorded_vote: v, official_steps: steps }, { say, count, link }) {
+  const bill = billId && congressGovBillUrl(...billId.split('-'))
+  return [
+    ...(v ? [
       !v.on_passage && v.question && say(v.question),
       say(v.result || `Voted on ${weekLabel(v.voted_at)}`),
       v.tally && count(v.tally),
       link(`House roll call ${parseRollCallId(v.roll_call_id).roll}`, v.path),
-    ].filter(Boolean)
-  }
-  const bill = billId && congressGovBillUrl(...billId.split('-'))
-  return [v === null && NO_VOTE_YET, bill && link('Congress.gov', bill)].filter(Boolean)
+    ] : []),
+    ...howFar(v, steps).map(({ text }) => text),
+    bill && link('Congress.gov', bill),
+  ].filter(Boolean)
 }
 
 const HTML = {

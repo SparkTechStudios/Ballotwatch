@@ -19,6 +19,7 @@ import handler, { _resetFloorScheduleMemo, SENATE_NOTE } from '../../api/v1/floo
 import { _resetMemory } from '../../api/_lib/rateLimit.js'
 import { loadFloorSchedule, resolveFloorWeeks, easternDate } from '../../api/_lib/floorSchedule.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
+import { _resetOfficialSteps } from '../../api/_lib/officialSteps.js'
 
 const FIXTURE = readFileSync(resolve(process.cwd(), 'test/fixtures/houseFloor/20260914.xml'), 'utf8')
 const NOT_FOUND_HTML = '<HTML><body><span id="Label1">The requested file was not found.</span></body></HTML>'
@@ -35,7 +36,8 @@ function get(url) {
 
 describe('GET /api/v1/floor/schedule', () => {
   beforeEach(() => {
-    _resetMemory(); _resetEtlMetaCache(); _resetFloorScheduleMemo()
+    _resetMemory(); _resetEtlMetaCache(); _resetFloorScheduleMemo(); _resetOfficialSteps()
+    vi.stubEnv('CONGRESS_API_KEY', 'test-key')
     m.insert.mockReset(); m.maybeSingle.mockReset()
     m.maybeSingle.mockResolvedValue({ data: { value: '2026-09-15T10:00:00.000Z' } })
     m.votes.mockReset().mockResolvedValue({ data: [] })
@@ -46,11 +48,13 @@ describe('GET /api/v1/floor/schedule', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   it('serves this week (published) and next week (not published) to an anonymous caller', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url) => (
-      String(url).includes('20260914') ? new Response(FIXTURE) : new Response(NOT_FOUND_HTML)
+      String(url).includes('api.congress.gov') ? Response.json({ actions: [{ actionDate: '2026-01-15', text: 'Introduced in Senate' }] })
+        : String(url).includes('20260914') ? new Response(FIXTURE) : new Response(NOT_FOUND_HTML)
     )))
     const r = await get('/api/v1/floor/schedule')
     expect(r.statusCode).toBe(200)
@@ -75,6 +79,7 @@ describe('GET /api/v1/floor/schedule', () => {
       bill_path: '/bill/119/s/283',
       added_at: '2026-09-08T13:06:15.623',
       recorded_vote: null,
+      official_steps: [],
     })
     expect(nextWeek).toMatchObject({ week: '2026-09-21', status: 'not_published', items: [] })
     expect(m.insert).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '/v1/floor/schedule', status_code: 200 }))
@@ -85,7 +90,11 @@ describe('GET /api/v1/floor/schedule', () => {
     m.votes.mockResolvedValue({ data: [{ id: 'house-119-2-290', bill_id: '119-s-283', question: 'On Motion to Suspend the Rules and Pass', description: null, voted_at: '2026-09-15' }] })
     const url = '/api/v1/floor/schedule?week=2026-09-16'
     const first = (r) => JSON.parse(r.body).data.weeks[0].items[0]
-    expect(first(await get(url)).recorded_vote).toMatchObject({ roll_call_id: 'house-119-2-290', tally: { yea: 380, nay: 40 }, result: 'Passed' })
+    const counted = await get(url)
+    expect(first(counted).recorded_vote).toMatchObject({ roll_call_id: 'house-119-2-290', tally: { yea: 380, nay: 40 }, result: 'Passed' })
+    // Congress.gov answered with something else than a bill's steps.
+    expect(first(counted).official_steps).toBeNull()
+    expect(counted.h.get('cache-control')).toBe('public, s-maxage=30')
 
     m.votes.mockResolvedValue({ data: null, error: { message: 'down' } })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
