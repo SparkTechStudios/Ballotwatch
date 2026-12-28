@@ -24,6 +24,8 @@ function normalizeItem(raw, week) {
     // The House's vote on it since the week began: null when there is none,
     // undefined when it could not be checked.
     vote: raw.recorded_vote,
+    // What the official record says happened to it since then (howFar in scheduleWords.js).
+    steps: raw.official_steps,
   }
 }
 
@@ -47,7 +49,7 @@ export function normalizeSchedule(body) {
 /**
  * Returns { chamber:'House', senateNote, weeks:[{ week, status, congress,
  * sourceUrl, updatedAt, items:[{ id, label, title, category, billId, billHref,
- * tellRepHref, week, sourceUrl, vote }] }] } or null when the schedule couldn't be
+ * tellRepHref, week, sourceUrl, vote, steps }] }] } or null when the schedule couldn't be
  * loaded. `weeks[0]` is this week; `weeks[1]`, when present, is next week.
  * `status` is 'published', 'not_published', or 'unavailable'.
  */
