@@ -28,7 +28,7 @@ const senate = (vote) => vi.fn(async (url) => (/vote_menu/.test(url)
   : vote))
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T12:00:00Z') }) })
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 async function open(ours, answers, fetched) {
   Object.assign(net, { ours, answers })
@@ -40,7 +40,9 @@ async function open(ours, answers, fetched) {
 }
 const down = { unread: true, votes: [] }
 
-it('shows the votes of the official record, and names where they come from', async () => {
+// Also for a reader in Tokyo, where it is already the next day.
+it.each(['America/New_York', 'Asia/Tokyo'])('shows the votes of the official record, and names where they come from (%s)', async (zone) => {
+  vi.stubEnv('TZ', zone)
   const house = await open(down, { ...HOUSE, ...list, '/member/': member('House of Representatives') })
   expect(house).toMatchObject({ said: 'These votes come straight from Congress.gov, newest first. There can be more than are shown here.', cards: ['HR7YesRoll 7 · Dec 1, 2026On Passage'] })
   expect(screen.getByLabelText('Voted Yes')).toBeInTheDocument()

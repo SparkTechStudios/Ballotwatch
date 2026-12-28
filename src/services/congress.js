@@ -329,7 +329,6 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
             description: '',
             result: vote.result || '',
             billNumber: vote.legislationType && vote.legislationNumber ? `${vote.legislationType}${vote.legislationNumber}` : null,
-            billTitle: membersData.voteQuestion || '',
             position,
             chamber: 'house',
             congress: voteCongress
