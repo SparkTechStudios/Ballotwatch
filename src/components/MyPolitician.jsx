@@ -79,6 +79,11 @@ export default function MyPolitician() {
     if (isEditing && change.current) change.current.open = true
   }, [isEditing, key])
 
+  // A message stands in the form, and submitting it closed the form.
+  useEffect(() => {
+    if (error && change.current) change.current.open = true
+  }, [error])
+
   useEffect(() => {
     setFavorites(getFavorites(owner))
   }, [owner])

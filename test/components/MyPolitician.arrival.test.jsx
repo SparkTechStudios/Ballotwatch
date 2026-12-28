@@ -362,6 +362,26 @@ describe('"Change address" in the account panel', () => {
     expect(mocks.geocode).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(lookups()).toEqual(['lookup_first']))
   })
+
+  // Submitting closes the form over the lookup. What is wrong stands in the form.
+  it.each([['in a new tab', '#address'], ['on My reps itself', '']])('shows what is wrong with the new address, %s', async (_, hash) => {
+    known()
+    show(hash ? undefined : { arrived: true }, '', hash)
+    await theirRep()
+    if (!hash) fireEvent.click(screen.getByText('the panel’s link'))
+    const form = document.querySelector('#address')
+    expect(form.open).toBe(true)
+    for (const street of ['2 Nowhere St', '3 Nowhere St']) {
+      let answer
+      mocks.geocode.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+      fireEvent.change(document.querySelector('#street'), { target: { value: street } })
+      fireEvent.click(screen.getByRole('button', { name: 'Find my reps' }))
+      expect(form.open).toBe(false)
+      await act(async () => { answer(null) })
+      await screen.findByRole('heading', { name: 'Maria Cantwell' })
+      expect(screen.getByText(/couldn't determine your House district/)).toBeVisible()
+    }
+  })
 })
 
 describe('the other tools on My reps', () => {
