@@ -2,6 +2,7 @@
 // "new senators" section and the letter's list of senators read this, so
 // neither goes stale on the day.
 export const TERM_START = Date.parse('2027-01-03T17:00:00Z')
+export const termStarted = () => Date.now() >= TERM_START
 
 // 19 people won Senate seats they did not hold before the 2026 elections. Two
 // of them, Sherrod Brown (Ohio) and Kevin Hern (Oklahoma), were already seated

@@ -243,7 +243,7 @@ export function renderStaticPage(shell, data) {
   const meta = staticMeta(data)
   // Pages whose content is a list of facts carry their full text; the rest
   // carry the headline and opening paragraph.
-  const content = staticContent(data.path)
+  const content = staticContent(data.path, data.pages)
   const h1 = `<h1>${escapeHtml(data.page.h1)}</h1>`
   // /open keeps its own header (with its buttons and facts): the title goes
   // inside it, so the page has one header like the one React draws.
@@ -277,7 +277,7 @@ ${content ? content.html : ''}
 }
 
 export function staticMarkdown(data) {
-  const content = staticContent(data.path)
+  const content = staticContent(data.path, data.pages)
   return [
     `# ${data.page.h1}`,
     '',

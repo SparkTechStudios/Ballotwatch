@@ -36,6 +36,9 @@ import { originFrom } from './_lib/request.js'
 import { SITE_ORIGIN as SITE } from './_lib/site.js'
 import { memberPath, parseMemberSegment } from '../shared/memberSlug.js'
 import { withinCongress } from '../shared/congressCalendar.js'
+import { directory as NEW_CONGRESS_PATH, memberPages } from '../src/data/transition.js'
+import { termStarted } from '../src/data/newCongress.js'
+import { supabaseAdmin } from './_lib/supabase.js'
 
 export { originFrom }
 
@@ -179,11 +182,21 @@ async function loadThisWeek() {
   return { kind: 'this-week', path: THIS_WEEK_PATH, schedule, votes, updatedAt, indexable: true }
 }
 
+// The page on the new Congress. From the day it begins, each new member's name leads to their page. Without an
+// answer from the database the names stand without links, and the page is asked for again soon.
+async function loadNewCongress() {
+  const pages = termStarted()
+    ? await withTimeout(memberPages(supabaseAdmin), HOME_READ_TIMEOUT_MS, 'new members').catch((err) => { console.error('[prerender] new members unavailable:', err.message); return null })
+    : new Map()
+  return { kind: 'static', path: NEW_CONGRESS_PATH, page: STATIC_PAGES[NEW_CONGRESS_PATH], pages, indexable: true }
+}
+
 async function loadData(target) {
   if (target.kind === 'home') return loadHome()
   if (target.kind === 'this-week') return loadThisWeek()
   if (target.kind === 'developers') return { kind: 'developers', path: DEVELOPERS_PATH, indexable: true }
   if (target.kind === 'shell') return { kind: 'shell', path: target.path, indexable: target.path !== '/auth' }
+  if (target.path === NEW_CONGRESS_PATH) return loadNewCongress()
   if (target.kind === 'static') return { kind: 'static', path: target.path, page: STATIC_PAGES[target.path], indexable: true }
   if (target.kind === 'member') return getMemberPage(target.id)
   if (target.kind === 'record') return getRecordPage(target.id)
@@ -279,6 +292,7 @@ export default async function handler(req, res) {
     const cache = data.kind === 'home'
       ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
       : data.kind === 'this-week' ? (data.votes ? HOME_CACHE : HOME_DEGRADED_CACHE)
+        : data.path === NEW_CONGRESS_PATH ? withinCongress(data.pages ? STATIC_CACHE : HOME_DEGRADED_CACHE, new Date(), began)
         : data.kind === 'static' || data.kind === 'developers' || data.kind === 'shell' ? STATIC_CACHE : withinCongress(PAGE_CACHE, new Date(), began)
 
     // The app-shell pages (/all, /bills, /my-representative, /auth) have no text view.

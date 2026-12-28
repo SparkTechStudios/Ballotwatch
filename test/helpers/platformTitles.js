@@ -1,4 +1,6 @@
 import { getCurrentCongress } from '../../shared/congressCalendar.js'
+import { termStarted } from '../../src/data/newCongress.js'
+import { transitionMeta } from '../../src/data/transition.js'
 
 // What stands at the top of each page of the platform's menu. A new entry needs
 // its line here. The menu is clicked through twice: Platform.visit.test.jsx does
@@ -13,7 +15,7 @@ export const TITLES = {
   '/compare': 'Compare Campaign Funding',
   '/chamber': 'The Senate Chamber',
   '/shutdown-tracker': 'Government Shutdown Tracker',
-  '/incoming-congress': 'Who’s Joining Congress?',
+  '/incoming-congress': transitionMeta().h1,
   '/ai-congress': 'AI Congress',
   '/how-it-works': 'How BallotWatch Works',
   '/government': 'Who Runs The Government',
@@ -40,7 +42,8 @@ export const BEHIND = [
   ['/chamber', [[/^Methodology and data sources$/, '/chamber/methodology', 'Chamber Methodology']]],
   ['/all', [[/^list of everyone with a recorded vote$/, '/members', 'Members of Congress']]],
   ['/blog', [[/^How a Bill Becomes Law in 2026/, '/blog/how-a-bill-becomes-law-2026', 'How a Bill Becomes Law in 2026']]],
-  ['/incoming-congress', [[/^Barry Moore$/, '/incoming-congress/barry-moore', 'Barry Moore']]],
+  // From the day the new Congress begins, a name leads to the member's own page instead (IncomingCongress.test.jsx).
+  ...(termStarted() ? [] : [['/incoming-congress', [[/^Barry Moore$/, '/incoming-congress/barry-moore', 'Barry Moore']]]]),
 ]
 
 // Pages of one member, bill, vote and so on: the route in src/App.jsx, and an address of that kind.
@@ -91,7 +94,7 @@ export const ABOUT = {
 // one vote, and the page of any other record says so. The page of a committee has a switch of its own in App.jsx.
 export const EVERY_PAGE = {
   ...TITLES, ...FOOTER_TITLES, ...Object.fromEntries(BEHIND.flatMap(([, steps]) => steps.map(([, to, title]) => [to, title]))),
-  '/find-my-representative': 'Find Your Representatives',
+  '/find-my-representative': 'Find Your Representatives', '/incoming-congress/barry-moore': 'Barry Moore',
   '/politician/P000197-nancy-pelosi': 'Member not found', '/politician/P000197-nancy-pelosi/record': 'Member not found',
   '/bill/119/hr/1': 'Bill not found', '/vote/119/senate/2/305': 'On Passage', '/ai-congress/1': 'Session Not Found',
   '/methodology/corrections': 'Corrections', '/chamber/118': 'The Senate Chamber', '/chamber/118/house': 'The House Chamber',

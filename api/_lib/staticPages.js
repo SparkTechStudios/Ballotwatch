@@ -15,7 +15,8 @@ import { BRAND } from '../../src/config/brand.js'
 const name = BRAND.name
 
 export const STATIC_PAGES = {
-  '/incoming-congress': { ...transitionMeta, changefreq: 'weekly', priority: 0.8 },
+  // Read anew each time: its words change when the new Congress begins.
+  get '/incoming-congress'() { return { ...transitionMeta(), changefreq: 'weekly', priority: 0.8 } },
   '/ask-your-ai': {
     title: 'Ask Your AI About Congress: The BallotWatch MCP Server',
     description: 'Connect Claude, ChatGPT or another AI assistant to BallotWatch’s free MCP server and ask who represents you, how they voted and what a bill does. No account, no key.',
