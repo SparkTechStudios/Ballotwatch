@@ -5,7 +5,6 @@ import { zipOnly } from '../utils/zipOnly'
 import { resolveContact } from '../utils/contactUrl'
 import {
   buildScaffold,
-  displayName,
   lastName,
   memberTitle,
   normalizeChamber,
@@ -19,6 +18,7 @@ import { findMembersForAddress, getMemberContact } from '../services/myMembers'
 import { memberListNote } from '../services/district'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
 import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { readingName } from '../../shared/memberNames.js'
 import { BRAND } from '../config/brand'
 import { SENT_EVENT, findSend, forgetSend, recordSend } from '../utils/sentMessages'
 import '../styles/TellYourRep.css'
@@ -117,7 +117,7 @@ export default function TellYourRep({ context, members, offered = true }) {
   const selected = list.find((m) => m.bioguideId === selectedId) || null
   const contactInfo = selected ? contacts[selected.bioguideId] : null
   const merged = selected ? { ...selected, ...nonEmpty(contactInfo?.data) } : null
-  const name = merged ? displayName(merged.name) : ''
+  const name = merged ? readingName(merged.name) : ''
 
   // A link to the letter (#tell-your-rep) arrives before the page has drawn it.
   useEffect(() => {
@@ -321,7 +321,7 @@ export default function TellYourRep({ context, members, offered = true }) {
 
   const renderMember = (m) => (
     <>
-      <span className="tyr-member-name">{SHORT_TITLE[memberTitle(m)] || memberTitle(m)} {displayName(m.name)}</span>
+      <span className="tyr-member-name">{SHORT_TITLE[memberTitle(m)] || memberTitle(m)} {readingName(m.name)}</span>
       <span className="tyr-member-seat">{seatLabel(m)}</span>
       {describeVote(m) && (
         <span className={`tyr-member-vote tyr-vote-${String(voteFor(context, m) || 'none').toLowerCase().replace(/\s+/g, '-')}`}>

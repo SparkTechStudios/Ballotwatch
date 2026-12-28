@@ -49,8 +49,16 @@ export const PLATFORM_GROUPS = [
 /** Every link of the menu, in order. */
 export const PLATFORM_LINKS = [...PLATFORM_MAIN, ...PLATFORM_GROUPS.flatMap((group) => group.links)]
 
-/** True where the reader is: on the entry's own page or on one that belongs to it. */
+// The routes take /all, /ALL/ and /%61ll for the same page, so the menu does too.
+function plain(pathname) {
+  let path = pathname
+  try { path = decodeURI(pathname) } catch { /* Not an address the routes can read either. */ }
+  return path.toLowerCase().replace(/\/+$/, '')
+}
+
+/** 'page' on the entry's own page, 'true' on one that belongs to it. What aria-current says. */
 export function isHere(link, pathname) {
-  const path = pathname.toLowerCase().replace(/\/+$/, '')
-  return path === link.to || path.startsWith(`${link.to}/`) || Boolean(link.also?.test(pathname))
+  const path = plain(pathname)
+  if (path === link.to) return 'page'
+  return path.startsWith(`${link.to}/`) || link.also?.test(path) ? 'true' : undefined
 }

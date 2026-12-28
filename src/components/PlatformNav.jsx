@@ -22,7 +22,7 @@ function MenuLink({ link, icon = false, short = false }) {
   const { pathname } = useLocation()
   const here = isHere(link, pathname)
   return (
-    <Link to={link.to} className={here ? 'is-here' : undefined} aria-current={here ? (pathname === link.to ? 'page' : 'true') : undefined}>
+    <Link to={link.to} className={here ? 'is-here' : undefined} aria-current={here}>
       {icon && (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[link.icon]}</svg>
       )}

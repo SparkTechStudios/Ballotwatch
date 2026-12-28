@@ -8,7 +8,7 @@
 //   npx vite build && npx vite preview --port 4173 &
 //   PLAYWRIGHT_BASE_URL=http://localhost:4173 npx playwright test platform
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { BEHIND, EVERY_PAGE, IN_THE_FOOTER, LABELS, TABS, TITLES } from '../helpers/platformTitles.js'
+import { BEHIND, EVERY_PAGE, FOOTER, LABELS, TABS, TITLES } from '../helpers/platformTitles.js'
 
 const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const expires = Math.floor(Date.now() / 1000) + 3600
@@ -182,15 +182,20 @@ for (const [name, width, height] of SIZES) {
       await signIn(page)
       // Smooth scrolling is on for most readers, and quick keys interrupt it.
       await page.emulateMedia({ reducedMotion: 'no-preference' })
-      const reached: string[] = []
-      for (const [path, place] of [['/my-representative', null], ['/bills', null], ['/my-representative', { street: '1 Example St', city: 'Burlington', state: 'VT', zip: '05401' }]] as const) {
+      const FORM = ['street', 'city', 'state', 'zip']
+      for (const [path, place, wanted] of [
+        ['/my-representative', null, FORM],
+        ['/bills', null, ['Search bills', 'Congress', 'Bill type']],
+        ['/my-representative', { street: '1 Example St', city: 'Burlington', state: 'VT', zip: '05401' }, [...FORM, 'Find my reps', 'Clear']],
+      ] as const) {
+        const reached: string[] = []
         // With a place saved, My reps shows the people, and the form with "Clear" is behind "Change address".
         if (place) await page.evaluate(([key, value]) => localStorage.setItem(key, value), [`userData:${user.id}`, JSON.stringify({ address: place })])
         await page.goto(path, { waitUntil: 'networkidle' })
         await expect(page.locator('main h1').first()).toBeVisible()
         if (place) await page.locator('.address-change summary').press('Enter')
         else await page.locator('main.main-content').focus()
-        for (const key of [...Array(16).fill('Tab'), ...Array(14).fill('Shift+Tab')]) {
+        for (const key of [...Array(16).fill('Tab'), ...Array(16).fill('Shift+Tab')]) {
           await page.keyboard.press(key)
           await expect.poll(() => page.evaluate((path) => {
             const el = document.activeElement!
@@ -198,11 +203,12 @@ for (const [name, width, height] of SIZES) {
             const box = el.getBoundingClientRect()
             const over = [...document.querySelectorAll('.platform-tabs, .platform-bar')].map((bar) => bar.getBoundingClientRect()).filter((bar) => bar.height > 0)
             return over.some((bar) => box.top < bar.bottom - 1 && box.bottom > bar.top + 1) ? `${path}: ${el.outerHTML.slice(0, 60)} from ${box.top} to ${box.bottom}, the bars ${JSON.stringify(over)}, scrolled ${window.scrollY}` : 'in sight'
-          }, path).catch(String)).not.toMatch(/</)
-          reached.push(await page.evaluate(() => document.activeElement!.textContent!.trim().slice(0, 20)))
+          }, path)).not.toMatch(/</)
+          // What the keyboard came to, by what a reader knows it by. Behind the page's last control it goes on to the footer.
+          reached.push(await page.evaluate(() => { const el = document.activeElement!; return el.closest('main') ? el.id || el.getAttribute('aria-label') || el.textContent!.trim() : 'outside' }))
         }
+        for (const keys of [reached.slice(0, 16), reached.slice(16)]) expect(keys, path).toEqual(expect.arrayContaining([...wanted]))
       }
-      expect(reached).toContain('Clear')
     })
 
     test('every page of the footer is there to see', async ({ page }) => {
@@ -210,10 +216,13 @@ for (const [name, width, height] of SIZES) {
       await page.goto('/about')
       await expectMenu(page, '/about')
       const seen = await inSight(page, '.footer-cols a')
-      expect(Object.keys(seen)).toEqual(expect.arrayContaining([...Object.keys(TITLES), ...IN_THE_FOOTER]))
-      expect(Object.values(seen).filter((words) => !words)).toEqual([])
+      expect(seen).toEqual(FOOTER)
       // Each can be pressed: it is scrolled to, stands still and has nothing over it.
       for (const to of Object.keys(seen)) await page.locator(`.footer-cols a[href="${to}"]`).first().click({ trial: true, timeout: 10_000 })
+      const home = page.locator('.footer-home')
+      await expect(home).toHaveAccessibleName('BallotWatch home')
+      await expect(home).toHaveAttribute('href', '/')
+      await home.click({ trial: true, timeout: 10_000 })
     })
 
     test('a visitor gets to every page of the top row, to sign-in and to the lookup', async ({ page }) => {

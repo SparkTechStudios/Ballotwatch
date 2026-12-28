@@ -68,6 +68,17 @@ const FOOTER_TITLES = {
 }
 export const IN_THE_FOOTER = Object.keys(FOOTER_TITLES)
 
+// Every link of the footer for a signed-in reader, with its words.
+export const FOOTER = {
+  '/my-representative': 'My representatives', '/all': 'Members of Congress', '/bills': 'Bills', '/this-week': 'This week', '/ask-your-ai': 'Ask your AI',
+  '/incoming-congress': 'The new Congress', '/map': 'District map', '/compare': 'Campaign funding', '/chamber': 'Senate chamber',
+  '/shutdown-tracker': 'Shutdown tracker', '/ai-congress': 'AI Congress',
+  '/how-it-works': 'How it works', '/glossary': 'Glossary', '/government': 'How the government works', '/blog': 'Blog', '/data-sources': 'Data sources',
+  '/methodology': 'Methodology', '/methodology/ai-explanations': 'AI explanations', '/methodology/corrections': 'Corrections',
+  '/developers': 'For developers', '/developers/docs': 'API docs', '/open': 'Open data', '/llms.txt': 'llms.txt', '/developers#mcp': 'MCP',
+  '/about': 'About', '/contact': 'Contact', 'https://github.com/Shoberman2/politalapp': 'GitHub', '/privacy': 'Privacy', '/terms': 'Terms',
+}
+
 // Every page where the menu has to stand, and what stands there. In test/e2e/platform.spec.ts nothing answers for the database but
 // one vote, and the page of any other record says so. The page of a committee has a switch of its own in App.jsx.
 export const EVERY_PAGE = {
