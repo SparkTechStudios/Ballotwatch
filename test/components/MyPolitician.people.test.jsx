@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom'
 const mocks = vi.hoisted(() => ({ house: vi.fn(), senators: vi.fn(), geocode: vi.fn(), address: vi.fn(), favorites: vi.fn(), save: vi.fn(), clear: vi.fn() }))
 vi.mock('../../src/services/district', async (original) => ({ ...await original(), memberListNote: () => '', getHouseRepForDistrict: mocks.house, getSenatorsForState: mocks.senators, getCongressionalDistrict: mocks.geocode }))
 vi.mock('../../src/services/memberTerms', () => ({ getServices: async () => new Map() }))
-vi.mock('../../src/services/userService', () => ({ getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: mocks.save, clearUserAddress: mocks.clear, saveSeat: vi.fn(), holdAddress: vi.fn(), isFavorite: () => false, toggleFavorite: vi.fn() }))
+vi.mock('../../src/services/userService', () => ({ getUserAddress: mocks.address, getFavorites: mocks.favorites, saveUserAddress: mocks.save, clearUserAddress: mocks.clear, saveSeat: (seat) => seat, holdAddress: vi.fn(), isFavorite: () => false, toggleFavorite: vi.fn() }))
 vi.mock('@vercel/analytics', () => ({ track: vi.fn() }))
 import MyPolitician from '../../src/components/MyPolitician'
 

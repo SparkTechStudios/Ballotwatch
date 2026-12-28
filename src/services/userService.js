@@ -103,15 +103,25 @@ export const clearUserAddress = (owner) => {
  * lookup. With it nobody has to ask the Census again to say who holds it
  * (AccountSheet.jsx, MyPolitician.jsx). Never their names: those are in the
  * list of members, and can be others tomorrow. The seat belongs to that address
- * and to one Congress. `address` is the one that was looked up: when another tab
- * has saved a different one meanwhile, or somebody has pressed "Clear", nothing
- * is kept.
+ * and to one Congress.
+ *
+ * `address` is the one that was looked up: when another tab has saved a
+ * different one meanwhile, or somebody has pressed "Clear", nothing is kept.
+ * `asked` is when that lookup began. Two tabs can look the same address up, and
+ * the answer to the newer question stays, whichever comes last. A lookup that
+ * could not tell the district (null) takes the older answer away.
+ *
+ * Returns the seat to go by: this one, or a newer one that is kept already.
  */
-export const saveSeat = ({ congress, state, district }, address, owner) => {
+export const saveSeat = ({ congress, state, district, asked }, address, owner) => {
+  const seat = { congress, state, district, asked }
   const data = getUserData(owner)
-  if (!data.address || !isSame(data.address, address)) return
-  data.seat = { congress, state, district }
+  if (!data.address || !isSame(data.address, address)) return seat
+  if (data.seat?.congress === congress && data.seat.asked > asked) return data.seat
+  if (district === null) delete data.seat
+  else data.seat = seat
   saveUserData(data, owner)
+  return seat
 }
 
 /** The seat of the saved address in this Congress, or null. */

@@ -27,8 +27,19 @@ import {
 } from '../services/userService'
 import { countLookup, countLookupError } from '../services/lookupCount'
 import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import '../styles/MyPolitician.css'
 import Term from './Term'
+
+// The state and district that an address lies in; the district is null when nobody can tell.
+async function districtOf({ street, city, state, zip }) {
+  const found = await getCongressionalDistrict(street, city, state, zip)
+  if (found?.district) return { state: found.state, district: found.district }
+  // Montana has two districts since 2023; see shared/atLargeStates.js.
+  // The Census misses many streets in the territories: there the ZIP code
+  // settles it, when it says the same as the address.
+  return { state, district: isAtLargeState(state) || territoryForZip(zip) === state ? '0' : null }
+}
 
 export default function MyPolitician() {
   const owner = useAuth().user?.id
@@ -54,7 +65,8 @@ export default function MyPolitician() {
   // that is running: it shows nothing and is not counted.
   const lookup = useRef(0)
   const about = useRef(savedAddress) // the saved address that this page is about
-  const asked = useRef(false) // whether it has been looked up here
+  const seat = useRef(null) // the seat whose people it shows
+  const asking = useRef(false) // whether the Census is looking for it
   const congress = useSeatedCongress()
   const lookedUpIn = useRef(congress)
   const change = useRef(null)
@@ -75,34 +87,39 @@ export default function MyPolitician() {
     return () => { ended = true }
   }, [favorites, congress])
 
-  // The people it found are not in office any more once a new Congress begins.
+  // The people it found are not in office any more once a new Congress begins,
+  // and the district can have other lines. That ends a lookup too.
+  const isLoading = loadingHouse || loadingSenators
   useEffect(() => {
     if (lookedUpIn.current === congress) return
     lookedUpIn.current = congress
-    if (!houseRep && !senators.length) return
-    setHouseRep(null)
-    setSenators([])
+    if (!isLoading && !place) return
+    forget()
     setError(LOOK_AGAIN)
-  }, [congress, houseRep, senators])
+  }, [congress, isLoading, place])
 
   useEffect(() => {
     if (savedAddress?.street && savedAddress?.state) {
       // Whoever only opened the site (Home.jsx) has not asked for a lookup, also
       // when they come back to that page or load it again: the seat that the
-      // last one found is enough, and the address stays here.
-      findRepresentatives(savedAddress, state?.arrived ? getSeat(congress, owner) : null)
+      // last one found is enough, and the address stays here. Whoever wants to
+      // change the address (AccountSheet.jsx) has not asked for one either.
+      const known = state?.arrived || state?.editing ? getSeat(congress, owner) : null
+      if (known || !state?.editing) findRepresentatives(savedAddress, known)
     }
     return () => { lookup.current += 1 }
   }, [])
 
-  // Another tab can clear the address or save a different one. This page goes
-  // along at once, and shows who holds the seat as soon as that tab knows it.
+  // Another tab can clear the address, save a different one, or look the same
+  // one up again. This page goes along at once.
   useEffect(() => {
     const follow = () => {
       const saved = getUserAddress(owner)
       if (!isSame(saved, about.current)) beginAgain(saved)
-      const seat = getSeat(lookedUpIn.current, owner)
-      if (seat && !asked.current) findRepresentatives(saved, seat)
+      const kept = getSeat(lookedUpIn.current, owner)
+      const isNew = kept && (kept.state !== seat.current?.state || kept.district !== seat.current.district)
+      // While this page asks the Census itself, saveSeat says which answer is newer.
+      if (isNew && !asking.current) findRepresentatives(saved, kept)
     }
     window.addEventListener('storage', follow)
     return () => window.removeEventListener('storage', follow)
@@ -126,48 +143,33 @@ export default function MyPolitician() {
       return
     }
 
+    forget()
     about.current = data
-    asked.current = true
-    const mine = lookup.current += 1
-    const ended = () => lookup.current !== mine
+    asking.current = !known
+    const mine = lookup.current
+    const asked = Date.now()
+    // Also when a new Congress began and this page has not heard of it yet.
+    const ended = () => lookup.current !== mine || getSeatedCongress() !== lookedUpIn.current
 
     setLoadingHouse(true)
     setLoadingSenators(true)
     setError(null)
     setHasSearched(true)
-    setPlace(null)
-    setHouseRep(null)
-    setSenators([])
 
     try {
       // Opening the page only reads the saved address: writing it back could
       // undo a newer one that another tab is saving.
       if (!addressData) saveUserAddress(data, owner)
-      const stateAbbr = data.state
-
-      const districtInfo = known || await getCongressionalDistrict(
-        data.street, data.city, stateAbbr, data.zip
-      )
+      const own = known || await districtOf(data)
       if (ended()) return
-
-      let resolvedState = stateAbbr
-      let resolvedDistrict = null
-
-      if (districtInfo?.district) {
-        resolvedState = districtInfo.state
-        resolvedDistrict = districtInfo.district
-      } else {
-        // Montana has two districts since 2023; see shared/atLargeStates.js.
-        // The Census misses many streets in the territories: there the ZIP code
-        // settles it, when it says the same as the address.
-        if (isAtLargeState(stateAbbr) || territoryForZip(data.zip) === stateAbbr) {
-          resolvedDistrict = '0'
-        } else {
-          // Can't determine district: just load senators
-          resolvedDistrict = null
-          setLoadingHouse(false)
-          setError(`We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number.`)
-        }
+      asking.current = false
+      // Another tab can have asked later and know better.
+      const { state: resolvedState, district: resolvedDistrict } = seat.current =
+        known || saveSeat({ ...own, congress: lookedUpIn.current, asked }, data, owner)
+      if (resolvedDistrict === null) {
+        // Can't determine district: just load senators
+        setLoadingHouse(false)
+        setError(`We couldn't determine your House district from your address. Visit house.gov/representatives/find-your-representative to find your district number.`)
       }
 
       setPlace({ ...data, state: resolvedState })
@@ -213,15 +215,11 @@ export default function MyPolitician() {
         return
       }
       if (!found && resolvedDistrict !== null && !memberListNote()) setError('We found nobody in office for this address. The seat can be empty right now.')
-      if (known) return
-      countLookup(by, found)
-      // An address whose district nobody could tell is looked up again the next
-      // time, or shown when another tab has found it.
-      if (resolvedDistrict === null) asked.current = false
-      else saveSeat({ congress, state: resolvedState, district: resolvedDistrict }, data, owner)
+      if (!known) countLookup(by, found)
 
     } catch (err) {
       if (ended()) return
+      asking.current = false
       if (!known) countLookupError(by)
       console.error('[MyPolitician] Error:', err)
       setError('We could not load your representatives. Please try again.')
@@ -237,17 +235,23 @@ export default function MyPolitician() {
     findRepresentatives()
   }
 
-  // Nobody has been looked up for this address on this page, or there is none.
-  const beginAgain = (address) => {
+  // Nobody is shown, and a lookup that is running shows nobody any more.
+  const forget = () => {
     lookup.current += 1
-    about.current = address
-    asked.current = false
+    seat.current = null
+    asking.current = false
     setLoadingHouse(false)
     setLoadingSenators(false)
-    setFormData({ street: address?.street || '', city: address?.city || '', state: address?.state || '', zip: address?.zip || '' })
     setPlace(null)
     setHouseRep(null)
     setSenators([])
+  }
+
+  // Nobody has been looked up for this address on this page, or there is none.
+  const beginAgain = (address) => {
+    forget()
+    about.current = address
+    setFormData({ street: address?.street || '', city: address?.city || '', state: address?.state || '', zip: address?.zip || '' })
     setHasSearched(Boolean(address?.state))
     setError(null)
   }
@@ -257,7 +261,6 @@ export default function MyPolitician() {
     beginAgain(null)
   }
 
-  const isLoading = loadingHouse || loadingSenators
   const note = hasSearched && !isLoading ? memberListNote() : ''
   const hasResults = place && (houseRep || senators.length > 0 || note)
   // The District of Columbia and the territories send a delegate and no senators.

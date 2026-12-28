@@ -6,14 +6,16 @@ import '@testing-library/jest-dom/vitest'
 //     actual profile info, and everything else"); seam=AuthContext, localStorage
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import { HelmetProvider } from 'react-helmet-async'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 
 const auth = vi.hoisted(() => ({ user: null }))
 vi.mock('../../src/context/AuthContext', () => ({ useAuth: () => ({ user: auth.user, loading: false, signOut: vi.fn() }) }))
 // The list of members, as it is now.
-const list = vi.hoisted(() => ({ house: vi.fn(), senators: vi.fn() }))
-vi.mock('../../src/services/district', async (original) => ({ ...await original(), getHouseRepForDistrict: list.house, getSenatorsForState: list.senators }))
+const list = vi.hoisted(() => ({ house: vi.fn(), senators: vi.fn(), geocode: vi.fn() }))
+vi.mock('../../src/services/district', async (original) => ({ ...await original(), getHouseRepForDistrict: list.house, getSenatorsForState: list.senators, getCongressionalDistrict: list.geocode }))
 
+import MyPolitician from '../../src/components/MyPolitician'
 import PlatformNav from '../../src/components/PlatformNav'
 import { saveSeat, saveUserAddress } from '../../src/services/userService'
 import { initialsOf } from '../../src/utils/initialsOf'
@@ -59,6 +61,20 @@ describe('the panel under the profile picture', () => {
     fireEvent.click(screen.getByText('Change address'))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByTestId('where')).toHaveTextContent('/my-representative#address')
+  })
+
+  it('leads to the form with the address in it, and looks nobody up before it is sent', async () => {
+    saveUserAddress(HOME, 'anna')
+    list.geocode.mockResolvedValue({ state: 'WA', district: '7' })
+    auth.user = ANNA
+    render(<HelmetProvider><MemoryRouter initialEntries={['/bills']}><PlatformNav /><Routes><Route path="/my-representative" element={<MyPolitician />} /><Route path="*" element={null} /></Routes></MemoryRouter></HelmetProvider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Your account' }))
+    fireEvent.click(screen.getByText('Change address'))
+    expect(document.querySelector('#street')).toHaveValue('12 Elm St')
+    expect(list.geocode).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Find my reps' }))
+    await waitFor(() => expect(list.geocode).toHaveBeenCalledTimes(1))
+    expect(await screen.findByRole('heading', { level: 3, name: 'Pramila Jayapal' })).toBeInTheDocument()
   })
 
   it('asks for an address while there is none, and names nobody of another account', () => {

@@ -112,7 +112,8 @@ function AccountSheet({ user, under, onClose, onSignOut }) {
             </Link>
           ))}
           {address?.state ? (
-            <Link className="account-row" to="/my-representative#address">Change address <span>{[address.city, address.state].filter(Boolean).join(', ')}</span></Link>
+            // `editing`: to the form, and no lookup of the address that is there now (MyPolitician.jsx).
+            <Link className="account-row" to="/my-representative#address" state={{ editing: true }}>Change address <span>{[address.city, address.state].filter(Boolean).join(', ')}</span></Link>
           ) : (
             <Link className="account-row" to="/my-representative">Add your address</Link>
           )}
