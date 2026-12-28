@@ -1,7 +1,7 @@
 // Value: protects=what the voting analysis on a member's page says; fails_when=a number has no plain words, names something that was not used, an independent is
 //   compared with themselves, or a vote without a bill has no name; why_new=it said "Signal Agreement" and "margin 0" until December 27, 2026; seam=the mocked services
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const services = vi.hoisted(() => ({ dashboard: vi.fn(), donations: vi.fn() }))
 vi.mock('../../src/services/supabaseVotes', () => ({ getMemberDashboardData: services.dashboard }))
@@ -159,6 +159,20 @@ describe('the voting analysis', () => {
     answer(donations)
     expect(await screen.findByText('Methodology and data sources')).toBeInTheDocument()
     expect(services.donations).not.toHaveBeenCalled()
+  })
+
+  // Fry's votes arrive when Tedford is on the page.
+  it('goes by the donors of the member whom it was asked about, also when another one is on the page by then', async () => {
+    const campaign = (id) => ({ candidate: { id }, cycle: 2026, donors: [] }), donationsAnswer = { current: Promise.resolve(campaign('FRY')) }
+    let votes
+    services.dashboard.mockReturnValueOnce(new Promise((resolve) => { votes = resolve }))
+    const { unmount } = render(<VotingPatternAnalysis member={SANDERS} donationsAnswer={donationsAnswer} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze voting patterns' }))
+    donationsAnswer.current = Promise.resolve(campaign('TEDFORD'))
+    unmount()
+    votes({ votes: VOTES, complete: false })
+    const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('vpa_S')).map((key) => JSON.parse(localStorage.getItem(key)).campaign)
+    await waitFor(() => expect(kept()).toEqual(['FRY 2026']))
   })
 
   it('says nothing about the party when it could not be read how it voted', async () => {

@@ -300,6 +300,9 @@ describe('FEC campaign finance service', () => {
     ['Sam Synthetic', 'TX', 'H1TX00001', [['H1TX00001', 'SYNTHETIC, SAM', 'I', [2018, 2020]], ['H1TX00002', 'SYNTHETIC, BEN', 'I', [2024, 2026]]]],
     // Nor does somebody of nearly the same name who sat there until four years ago.
     ['Sam Synthetic', 'TX', 'H1TX00002', [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2020, 2022]], ['H1TX00002', 'SYNTHETIC, SAM B', 'O', [2026]]]],
+    ['Sam Synthetic', 'TX', 'S1TX00002', [['S1TX00001', 'SYNTHETIC, SAM A', 'I', [2012, 2018]], ['S1TX00002', 'SYNTHETIC, SAM B', 'O', [2026]]]],
+    // Two people of that name have left.
+    ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2008, 2010]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2006, 2012]]]],
     // Two members whom only a middle name tells apart.
     ['Sam Synthetic', 'TX', null, [['H1TX00001', 'SYNTHETIC, SAM A', 'I', [2024, 2026]], ['S1TX00002', 'SYNTHETIC, SAM B', 'I', [2026]]]],
     // Somebody else with every word of the name does not sit there.

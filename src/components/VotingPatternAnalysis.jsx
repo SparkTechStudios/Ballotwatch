@@ -126,6 +126,8 @@ export default function VotingPatternAnalysis({ member, donations = null, donati
     inFlight.current = true
     setLoading(true)
     setError(null)
+    // The request of now. By the time that the votes are there, the page can be another member's.
+    const answer = donationsAnswer?.current
 
     try {
       const dash = await getMemberDashboardData(bioguideId)
@@ -156,7 +158,7 @@ export default function VotingPatternAnalysis({ member, donations = null, donati
       let cycle = null
       try {
         // When the page is without the donors, they are asked for once more.
-        const onPage = await donationsAnswer?.current
+        const onPage = await answer
         const donationsData = onPage && !onPage.dataUnavailable ? onPage : await getDonationsByPoliticianName(displayName, state, { left: yearLeft(member) })
         campaign = campaignOf(donationsData)
         donorsRead = Boolean(donationsData && !donationsData.dataUnavailable) && (!onPage || campaign === campaignOf(onPage))
