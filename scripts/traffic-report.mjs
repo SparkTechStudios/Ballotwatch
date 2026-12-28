@@ -8,6 +8,8 @@
 // Reads Vercel Web Analytics through the Vercel command line, so it needs no key
 // of its own: only `vercel login`. Most page views are automated, so people are
 // counted by the real_visit event (src/utils/measure.js), never by page views.
+// An automated browser can move a pointer too, so the report also sets apart who
+// is probably a program. That happens here only: the site collects them all.
 //
 // Vercel gives a browser a new number every day, so nobody can be followed from
 // one day to the next. People and visitors are therefore added up day by day:
@@ -28,14 +30,26 @@ const shift = (day, days) => dayOf(Date.parse(day) + days * DAY)
 /** The Monday that a day's week starts on: 2026-12-25 to 2026-12-21. */
 export const mondayOf = (day) => shift(day, -((new Date(day).getUTCDay() + 6) % 7))
 
+// Of the 27 visitors of December 25 to 27, 2026, 18 were Linux desktops sent by
+// Google, 7 of them within one hour. Android and Chrome OS have names of their own.
+const SEARCH_ENGINE = /^(www\.|search\.|[a-z]{2}\.search\.)?(google|bing|duckduckgo|ecosia|yahoo|yandex|baidu|startpage|qwant|brave)\.[a-z.]+$/
+export const probablyProgram = (row) => row.osName === 'GNU/Linux' && SEARCH_ENGINE.test(row.referrerHostname || '')
+
+/** The report's two lines. One browser can come from two sites in a day, so people are everybody less the programs. */
+export function peopleAndPrograms(people, computers) {
+  const programs = total(computers.filter(probablyProgram))
+  return `People: ${Math.max(0, total(people) - programs)}\nProbably programs: ${programs}`
+}
+
 /** People, lookups and returns by week, newest first, from Vercel's rows per day. */
-export function byWeek({ first, today, people, events }) {
+export function byWeek({ first, today, people, events, computers = [] }) {
   const weeks = {}
   for (let week = mondayOf(today); week >= first; week = shift(week, -7)) {
-    if (shift(week, 6) >= COUNTING_SINCE) weeks[week] = { people: 0, lookups: 0, returned: 0 }
+    if (shift(week, 6) >= COUNTING_SINCE) weeks[week] = { people: 0, probablyPrograms: 0, lookups: 0, returned: 0 }
   }
   const add = (row, key) => { const week = weeks[mondayOf(row.day)]; if (week) week[key] += row.n }
   for (const row of people) add(row, 'people')
+  for (const row of computers.filter(probablyProgram)) add(row, 'probablyPrograms')
   for (const row of events) {
     if (LOOKUPS.includes(row.eventName)) add(row, 'lookups')
     if (row.eventName === 'lookup_returned') add(row, 'returned')
@@ -74,13 +88,14 @@ async function main() {
   const howMany = Math.max(1, Math.floor(Number(args[args.indexOf('--weeks') + 1])) || 4)
   const today = dayOf(Date.now())
   const first = shift(mondayOf(today), -7 * (howMany - 1))
-  const [views, visitors, people, events, sources, pages] = await Promise.all([
+  const [views, visitors, people, events, sources, pages, computers] = await Promise.all([
     read(first, VIEWS),
     read(first, VIEWS, ...EACH_DAY),
     read(first, EVENTS, ...EACH_DAY, ...only('real_visit')),
     read(first, EVENTS, '--group-by', 'eventName', '--limit', '50'),
     read(first, EVENTS, ...EACH_DAY, ...only('real_visit'), '--group-by', 'referrerHostname', '--limit', '8'),
     read(first, VIEWS, '--group-by', 'route', '--limit', '10'),
+    read(first, EVENTS, ...EACH_DAY, '--filter', 'eventName:real_visit', '--group-by', 'osName', '--group-by', 'referrerHostname', '--limit', '100'),
   ])
   const count = totalBy(events, 'eventName', '')
   const n = (name) => count[name] || 0
@@ -89,7 +104,8 @@ async function main() {
     to: today,
     returnedToLookUp: n('lookup_returned'),
     peopleEachDayAddedUp: total(people),
-    weeks: byWeek({ first, today, people, events }),
+    probablyPrograms: total(computers.filter(probablyProgram)),
+    weeks: byWeek({ first, today, people, events, computers }),
     lookups: LOOKUPS.reduce((sum, name) => sum + n(name), 0),
     firstLookups: n('lookup_first'),
     lookupsWithoutMatch: n('lookup_no_match'),
@@ -102,6 +118,7 @@ async function main() {
     recordsShared: n('record_shared'),
     billsShared: n('bill_shared'),
     peopleFrom: totalBy(sources, 'referrerHostname', 'direct or unknown'),
+    peopleFromWithoutPrograms: totalBy(computers.filter((row) => !probablyProgram(row)), 'referrerHostname', 'direct or unknown'),
     pageViews: total(views),
     visitorsEachDayAddedUp: total(visitors),
     viewsByKind: totalBy(pages, 'route', '(before kinds were counted)'),
@@ -110,12 +127,15 @@ async function main() {
 
   const pad = (value, width) => String(value).padStart(width)
   const list = (rows) => Object.entries(rows).map(([k, v]) => `  ${pad(v, 6)}  ${k}`).join('\n') || '  none yet'
-  const table = Object.entries(report.weeks).map(([week, w]) => `  ${week}  ${pad(w.people, 6)}  ${pad(w.lookups, 7)}  ${pad(w.returned, 9)}`).join('\n')
+  const table = Object.entries(report.weeks).map(([week, w]) => `  ${week}  ${pad(Math.max(0, w.people - w.probablyPrograms), 6)}  ${pad(w.probablyPrograms, 8)}  ${pad(w.lookups, 7)}  ${pad(w.returned, 9)}`).join('\n')
   console.log(`BallotWatch, ${first} to ${today}${first < COUNTING_SINCE ? `. People and lookups are counted since ${COUNTING_SINCE}.` : ''}
+
+${peopleAndPrograms(people, computers)}
+Probably a program is a Linux desktop that came from a search engine. It is a guess: a few real Linux readers land there too.
 
 Came back in a later week to look up their representatives: ${report.returnedToLookUp}
 
-  Week of     People  Lookups  Came back
+  Week of     People  Programs  Lookups  Came back
 ${table}
 
 People are browsers in which somebody moved, tapped, scrolled or typed, added up day
@@ -128,8 +148,8 @@ Accounts: ${report.newAccounts} created, ${report.signIns} sign-ins
 Messages to Congress: ${report.messagesStarted} started, ${report.contactPageButton} presses of the contact page button, ${report.messagesMarkedSent} marked as sent
 Shared: ${report.recordsShared} records, ${report.billsShared} bills
 
-Where people came from
-${list(report.peopleFrom)}
+Where people came from, without the probable programs
+${list(report.peopleFromWithoutPrograms)}
 
 Page views, automated ones included: ${report.pageViews}, from ${report.visitorsEachDayAddedUp} visitors added up day by day
 ${list(report.viewsByKind)}
