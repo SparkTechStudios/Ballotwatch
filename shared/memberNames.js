@@ -66,6 +66,13 @@ export const nameWords = (name) => nameTokens(name).filter((word) => !SUFFIXES.h
 // "Jr.", "Sr." or "III".
 export const isSuffix = (word) => SUFFIXES.has(nameTokens(word)[0])
 
+// "Robert F. Kennedy Sr." and "KENNEDY, ROBERT F JR" are two people. A name without one of these can be either.
+export const suffixOf = (name) => nameTokens(name).find((word) => SUFFIXES.has(word))
+export function haveOtherSuffix(one, other) {
+  const [first, second] = [one, other].map(suffixOf)
+  return Boolean(first && second && first !== second)
+}
+
 // A name as people read it. Congress.gov writes "Bean, Aaron", "King, Angus S., Jr.", "Weber, Randy K. Sr." and, on the
 // member's own page, "Randy K. Weber, Sr.".
 export function readingName(name) {

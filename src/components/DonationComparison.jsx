@@ -2,9 +2,45 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import SEO from './SEO'
 import { getDonationsByPoliticianName } from '../services/donations'
+import { typedMember } from '../services/typedMember'
 import { getIndustryBreakdown, formatCurrency } from '../data/industryMap'
 import '../styles/DonationComparison.css'
 import Term from './Term'
+import { recordDate } from '../utils/recordDate.js'
+import { sharePhrase } from '../../shared/percent.js'
+import { toStateName } from '../utils/states'
+
+const racesFor = ({ office, state, district }) => {
+  const place = office === 'President' ? '' : [toStateName(state) || state, office === 'House' && Number(district) > 0 && `District ${Number(district)}`].filter(Boolean).join(', ')
+  return [office, place].filter(Boolean).join(', ')
+}
+
+// Which race, because two people can have one name. The two totals can be of different elections, so each says which one it is for.
+function Raised({ data }) {
+  const through = recordDate(data.coverageEndDate)
+  const isKnown = data.totalRaised != null
+  return (
+    <>
+      {data.candidate?.office && <span className="comparison-when">{racesFor(data.candidate)}</span>}
+      <span className="comparison-total">{isKnown ? formatCurrency(data.totalRaised) : 'Total not available'}</span>
+      {data.cycle && (
+        <span className="comparison-when">
+          {isKnown ? 'raised in' : 'for'} the {data.cycle} election cycle{isKnown && through ? `, through ${through}` : ''}
+        </span>
+      )}
+    </>
+  )
+}
+
+const gaveTogether = (data) => (data?.donors || []).reduce((sum, donor) => sum + donor.totalAmount, 0)
+const amountOf = (data, amount) => isUnread(data) ? 'No data' : amount > 0 ? `${formatCurrency(amount)}, ${sharePhrase(amount, gaveTogether(data))}` : 'None'
+const isUnread = (data) => !data || Boolean(data.dataUnavailable)
+const counted = (data) => isUnread(data) ? 'no data' : data.donors?.length ? `${data.donors.length} donor${data.donors.length === 1 ? '' : 's'}` : 'no named donors'
+
+// Why nobody can be looked up under a typed name, or nothing.
+const problemWith = (typed, member) => member.member ? `“${typed}” can be more than one person. Type “${member.member}” for the member of Congress. For somebody else, add the middle name.`
+  : member.isSeveral ? `“${typed}” can be more than one person. Type a first and a last name.`
+  : member.isUnread ? 'We could not look up who that is just now. Try again in a moment.' : ''
 
 function DonationComparison() {
   const navigate = useNavigate()
@@ -24,10 +60,18 @@ function DonationComparison() {
     setError(null)
 
     try {
-      const [resultA, resultB] = await Promise.all([
-        getDonationsByPoliticianName(nameA.trim()),
-        getDonationsByPoliticianName(nameB.trim()),
-      ])
+      const typed = [nameA.trim(), nameB.trim()]
+      const members = await Promise.all(typed.map(typedMember))
+      const problems = [...new Set(members.map((member, i) => problemWith(typed[i], member)).filter(Boolean))]
+      if (problems.length) {
+        setDataA(null)
+        setDataB(null)
+        setIndustryA([])
+        setIndustryB([])
+        setError(problems.join(' '))
+        return
+      }
+      const [resultA, resultB] = await Promise.all(members.map(({ name, state = '' }, i) => getDonationsByPoliticianName(name || typed[i], state)))
 
       setDataA(resultA)
       setDataB(resultB)
@@ -122,15 +166,24 @@ function DonationComparison() {
             <div className="comparison-col-label" />
             <div className="comparison-col">
               <h3>{dataA?.candidate?.name || nameA}</h3>
-              {dataA && <span className="comparison-total">{formatCurrency(dataA.totalRaised)} raised</span>}
+              {dataA && <Raised data={dataA} />}
               {!dataA && <span className="comparison-no-data">No data</span>}
             </div>
             <div className="comparison-col">
               <h3>{dataB?.candidate?.name || nameB}</h3>
-              {dataB && <span className="comparison-total">{formatCurrency(dataB.totalRaised)} raised</span>}
+              {dataB && <Raised data={dataB} />}
               {!dataB && <span className="comparison-no-data">No data</span>}
             </div>
           </div>
+
+          {allIndustries.length > 0 && (
+            <div className="comparison-about">
+              <h2>The Largest Named Donors, By Industry</h2>
+              <p>
+                Not the whole total, only the donors with the most under one name in each campaign’s largest contributions, up to 100 from people and organizations and up to 100 from other political committees: {counted(dataA)} for the first member, {counted(dataB)} for the second. Each share is of what those donors gave together. The industry is our own estimate, from the employer and the occupation that a person reported and from the name of a committee. Who is retired, self-employed or named no employer has no row here.
+              </p>
+            </div>
+          )}
 
           {allIndustries.map(industry => {
             const amtA = getAmount(industryA, industry)
@@ -138,7 +191,7 @@ function DonationComparison() {
 
             return (
               <div key={industry} className="comparison-row">
-                <div className="comparison-col-label">{industry}</div>
+                <div className="comparison-col-label">{industry === 'Other' ? 'No industry found' : industry}</div>
                 <div className="comparison-col">
                   <div className="comparison-bar-track">
                     <div
@@ -146,7 +199,7 @@ function DonationComparison() {
                       style={{ width: `${(amtA / maxAmount) * 100}%` }}
                     />
                   </div>
-                  <span className="comparison-amount">{amtA > 0 ? formatCurrency(amtA) : 'None'}</span>
+                  <span className="comparison-amount"><span className="visually-hidden">{dataA?.candidate?.name || nameA}: </span>{amountOf(dataA, amtA)}</span>
                 </div>
                 <div className="comparison-col">
                   <div className="comparison-bar-track">
@@ -155,7 +208,7 @@ function DonationComparison() {
                       style={{ width: `${(amtB / maxAmount) * 100}%` }}
                     />
                   </div>
-                  <span className="comparison-amount">{amtB > 0 ? formatCurrency(amtB) : 'None'}</span>
+                  <span className="comparison-amount"><span className="visually-hidden">{dataB?.candidate?.name || nameB}: </span>{amountOf(dataB, amtB)}</span>
                 </div>
               </div>
             )

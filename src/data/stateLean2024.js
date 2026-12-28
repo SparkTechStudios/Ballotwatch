@@ -1,15 +1,14 @@
 /**
  * 2024 Presidential margins by state.
  *
- * Used for senators (who have no congressional district). All 50 states + DC.
+ * Used for senators and for the one House seat of a small state, whom the whole state elects. All 50 states + DC.
  *
  * Source: 2024 presidential results by state (public record).
  * Values: object with { harrisMargin, trumpMargin } percentage points.
  *         Positive harrisMargin = Harris won; positive trumpMargin = Trump won.
  *
- * Verify exact margins before ship. These are reasonable approximations from
- * final 2024 certified results; substitute authoritative Daily Kos Elections
- * or AP values before the feature's methodology modal cites this data.
+ * The margins are rounded and some are a point or two off. The comparison only
+ * asks who won, and the page shows no margin.
  */
 
 export const STATE_LEAN_2024 = {

@@ -8,21 +8,19 @@
  * The ETL runner owns last_successful_run metadata after all critical
  * phases are known to have passed.
  *
- * Party loyalty = % of roll calls where member voted with
- * their party's majority position (CQ Roll Call methodology).
+ * Party loyalty = % of a member's yes and no votes that went with most of
+ * their party, or of the one an independent caucuses with. When that party was
+ * evenly split, nobody voted with most of it. An independent without a caucus
+ * is compared with themselves here, because the column takes no null. Whoever
+ * reads the figure asks `votesComparedWith` first (shared/caucus.js).
  */
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { getCurrentCongress } from '../shared/congressCalendar.js';
+import { votesComparedWith } from '../shared/caucus.js';
+import { wholePercent } from '../shared/percent.js';
 import type { ETLConfig, MemberStats } from './types.js';
 import { logger, chunk } from './utils.js';
-
-// Independents who caucus with a party.
-// Updated rarely — hardcode is acceptable.
-const INDEPENDENT_CAUCUS: Record<string, string> = {
-  'S000033': 'Democratic',  // Bernie Sanders (I-VT)
-  'K000383': 'Democratic',  // Angus King (I-ME)
-};
 
 interface VoteRow {
   politician_id: string;
@@ -47,22 +45,21 @@ interface RollCallStatsRow {
 }
 
 /**
- * Get the effective party for loyalty calculation.
- * Maps party codes to full names and handles Independent caucusing.
+ * Whom a member is counted and compared with: 'Democrats', 'Republicans', or
+ * their own party's name. The table says "Democrat" and "Republican", and the
+ * two senators who caucus with the Democrats are "Independent" there. Until
+ * December 27, 2026 those two were under another name than the Democrats, so
+ * they were compared with each other only.
  */
-function getEffectiveParty(politicianId: string, partyCode: string): string {
-  if (INDEPENDENT_CAUCUS[politicianId]) {
-    return INDEPENDENT_CAUCUS[politicianId];
-  }
-  if (partyCode === 'D') return 'Democratic';
-  if (partyCode === 'R') return 'Republican';
-  return partyCode; // Independents not caucusing stay as-is
+function getEffectiveParty(politicianId: string, party: string): string {
+  return votesComparedWith(politicianId, party) ?? party;
 }
 
 /**
  * Determine the majority position for a party on a given roll call.
  * Returns the position that the most members of that party voted for,
  * considering only Yea and Nay votes (Present/Not Voting are excluded).
+ * An even split has no majority.
  */
 export function getPartyMajorityPosition(
   partyVotes: Array<{ position: string }>
@@ -75,8 +72,8 @@ export function getPartyMajorityPosition(
     else if (v.position === 'Nay') nayCount++;
   }
 
-  if (yeaCount === 0 && nayCount === 0) return null; // No substantive votes
-  return yeaCount >= nayCount ? 'Yea' : 'Nay';
+  if (yeaCount === nayCount) return null;
+  return yeaCount > nayCount ? 'Yea' : 'Nay';
 }
 
 export interface ComputeStatsResult {
@@ -200,12 +197,7 @@ export async function computeMemberStats(
       rollCallPartyMajority.set(rollCallId, majorityMap);
 
       // Per-party Yea/Nay counts for roll_call_stats table.
-      // "Independent" bucket holds non-caucusing independents only
-      // (getEffectiveParty remaps caucusing I's to 'Democratic' string).
-      //
-      // Aliases: the ETL's normalizeParty() stores 'Democrat'/'Republican'
-      // (singular nouns), but getEffectiveParty returns 'Democratic'/'Republican'
-      // (adjectives) for caucus overrides. Match all forms to avoid undercounting.
+      // "Independent" bucket holds non-caucusing independents only.
       const countPositions = (positions: Array<{ position: string }>) => {
         let yea = 0;
         let nay = 0;
@@ -215,15 +207,13 @@ export async function computeMemberStats(
         }
         return { yea, nay };
       };
-      const DEM_ALIASES = new Set(['Democrat', 'Democratic', 'D']);
-      const REP_ALIASES = new Set(['Republican', 'R']);
       let demYea = 0, demNay = 0, repYea = 0, repNay = 0, indYea = 0, indNay = 0;
       for (const [party, positions] of partyVotes) {
         const counts = countPositions(positions);
-        if (DEM_ALIASES.has(party)) {
+        if (party === 'Democrats') {
           demYea += counts.yea;
           demNay += counts.nay;
-        } else if (REP_ALIASES.has(party)) {
+        } else if (party === 'Republicans') {
           repYea += counts.yea;
           repNay += counts.nay;
         } else {
@@ -305,9 +295,7 @@ export async function computeMemberStats(
         }
       }
 
-      const loyaltyPct = substantiveVotes > 0
-        ? Math.round((loyalVotes / substantiveVotes) * 100)
-        : 0;
+      const loyaltyPct = wholePercent(loyalVotes, substantiveVotes) ?? 0;
 
       memberStats.push({
         politician_id: politicianId,

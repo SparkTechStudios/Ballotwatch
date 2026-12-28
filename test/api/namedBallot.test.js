@@ -159,7 +159,7 @@ describe('one member', () => {
     expect(html).toContain('Johnson (LA) 2025-01-03')
     expect(html).toContain('581 recorded roll-call votes in the 119th Congress: 466 yes, 113 no, 1 present, 0 not voting, 1 for a Speaker candidate.')
     expect(renderMarkdown(page)).toContain('| Johnson (LA) |')
-    expect(renderMarkdown(page)).toContain('466 yea, 113 nay, 0 not voting, 1 for a Speaker candidate, votes with party 98%')
+    expect(renderMarkdown(page)).toContain('466 yea, 113 nay, 0 not voting, 1 for a Speaker candidate, 98% of yes and no votes with most Republicans')
 
     const record = await getRecordPage(MEMBER.id)
     expect(record.stats).toMatchObject({ total: 581, cast: 581, named: 1, notVoting: 0 })
@@ -177,7 +177,7 @@ describe('one member', () => {
     db.responses.member_stats = { data: STATS_NOW }
     for (const out of await pages()) {
       expect(out).toContain('1 for a Speaker candidate')
-      expect(out).not.toMatch(/votes with party/i)
+      expect(out).not.toMatch(/with (party|most)/i)
     }
     expect(await api()).toBeNull()
     db.responses.member_stats = { data: STATS_NOW }
@@ -186,8 +186,41 @@ describe('one member', () => {
     // A real 0 is a figure: one vote, against the party.
     STATS_NOW = { ...STATS_NOW, total_votes: 2, nay_count: 1 }
     db.responses.member_stats = { data: STATS_NOW }
-    for (const out of await pages()) expect(out).toMatch(/votes with party:? 0%/i)
+    const [html, markdown] = await pages()
+    expect(html).toContain('With most Republicans 0% of yes and no votes')
+    expect(markdown).toContain('0% of yes and no votes with most Republicans')
     expect(await api()).toBe(0)
+  })
+
+  // The stored figure of an independent without a caucus is 100: they agree with themselves (Kevin Kiley, December 27, 2026).
+  it('compares an independent with nobody, unless they caucus with a party', async () => {
+    seedMember(named)
+    const everywhere = async (person) => {
+      db.responses.politicians = { data: person }
+      mocks.getRoster.mockResolvedValue(makeRoster([person], C))
+      const page = await getMemberPage(person.id)
+      const out = { html: text(renderPage(shell, page)), markdown: renderMarkdown(page), mcp: (await getMember({ bioguide_id: person.id })).stats.party_loyalty_pct }
+      db.responses.member_stats = { data: [STATS] }
+      out.api = (await call(memberStatsHandler, `/api/v1/members/${person.id}/stats`)).data.stats[0].party_loyalty_pct
+      db.responses.member_stats = { data: STATS }
+      return out
+    }
+    const alone = await everywhere({ ...MEMBER, party: 'Independent' })
+    expect([alone.mcp, alone.api]).toEqual([null, null])
+    expect(alone.html + alone.markdown).not.toMatch(/with (party|most)|98%/i)
+
+    const sanders = await everywhere({ ...MEMBER, id: 'S000033', name: 'Bernard Sanders', party: 'Independent' })
+    expect([sanders.mcp, sanders.api]).toEqual([98, 98])
+    expect(sanders.html).toContain('With most Democrats 98% of yes and no votes (independents who caucus with them included)')
+    expect(sanders.markdown).toContain('98% of yes and no votes with most Democrats (independents who caucus with them included)')
+  })
+
+  it('leaves them out of the ranking, which is as long as it was asked for', async () => {
+    const row = (politician_id, party, party_loyalty_pct) => ({ politician_id, party_loyalty_pct, politicians: { party } })
+    const rows = [row('K000401', 'Independent', 100), row('S000033', 'Independent', 99), row('A000001', 'Republican', 98), row('A000002', 'Democratic', 97)]
+    db.responses.member_stats = (c) => ({ data: rows.slice(0, c.ops.find(([name]) => name === 'limit')[1]) })
+    const { data } = await call(statsHandler, '/api/v1/stats?type=party_loyalty&limit=2')
+    expect(data.rankings.map((each) => each.politician_id)).toEqual(['S000033', 'A000001'])
   })
 
   it('says "Not recorded" while the ballot has no names, and "Not voting" once it has', async () => {

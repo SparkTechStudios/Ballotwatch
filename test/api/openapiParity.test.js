@@ -12,6 +12,19 @@ describe('OpenAPI spec is served unchanged', () => {
     expect(served).toBe(src)
   })
 
+  // Without quotes a colon and a space begin a new key, and no client can read the file any more.
+  it('quotes every text with a colon in it', () => {
+    const broken = []
+    let block = -1 // how far in the key of a text of several lines ("|", ">") stands
+    for (const line of readFileSync(resolve(root, 'docs/api/openapi.yaml'), 'utf8').split('\n')) {
+      const indent = line.search(/\S/)
+      if (indent < 0 || (block >= 0 && indent > block)) continue
+      block = /: +[|>][+-]?$/.test(line) ? indent : -1
+      if (/^\s*(- )?[\w$/{}.-]+: +(?!["'|>[{&*#])\S.*(: | #)/.test(line) || /: +"[^"]*$/.test(line)) broken.push(line)
+    }
+    expect(broken).toEqual([])
+  })
+
   // The file says OpenAPI 3.1, which has no `nullable`: a client would refuse every null.
   it('says "null" in the type where a value can be missing', () => {
     const src = readFileSync(resolve(root, 'docs/api/openapi.yaml'), 'utf8')

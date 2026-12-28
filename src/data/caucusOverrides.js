@@ -1,21 +1,9 @@
-/**
- * Caucus overrides for independent members of Congress.
- *
- * For the Voting Pattern Analysis classifier: independents caucusing with a
- * party are treated as members of that party when computing party-majority
- * direction and crossover rate.
- *
- * MUST MATCH `INDEPENDENT_CAUCUS` in etl/computeStats.ts. If you add or remove
- * an entry here, update the ETL file too. The `caucusOverrides.test.js`
- * regression test catches entries in the database not covered by this map,
- * but it cannot detect map drift between frontend and ETL.
- *
- * Keys are Congress.gov bioguide IDs. Values are 'D' or 'R'.
- */
-export const CAUCUS_OVERRIDES = {
-  S000033: 'D', // Bernie Sanders (I-VT) caucuses with Democrats
-  K000383: 'D', // Angus King (I-ME) caucuses with Democrats
-};
+// For the Voting Pattern Analysis: independents caucusing with a party are
+// treated as members of that party when computing party-majority direction
+// and crossover rate. The list is in shared/caucus.js.
+import { CAUCUS_OVERRIDES } from '../../shared/caucus.js'
+
+export { CAUCUS_OVERRIDES }
 
 /**
  * Return the party a politician effectively votes with.
