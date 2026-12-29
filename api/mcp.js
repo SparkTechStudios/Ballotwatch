@@ -265,7 +265,10 @@ function text(obj, structured = false) {
 export function buildServer({ onToolCall } = {}) {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const t of TOOLS) {
-    const config = { title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: toolAnnotations(t) }
+    // Zod 4 leaves this out of the list unless told: without it a client cannot
+    // see that bill_id is no field, and the server would drop it without a word.
+    const inputSchema = z.object(t.inputSchema).meta({ additionalProperties: false })
+    const config = { title: t.title, description: t.description, inputSchema, annotations: toolAnnotations(t) }
     if (t.outputSchema) config.outputSchema = t.outputSchema
     server.registerTool(t.name, config, async (args) => {
       const started = Date.now()
