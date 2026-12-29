@@ -34,32 +34,28 @@ function MenuLink({ link, icon = false, short = false }) {
 
 // Each route starts with only its own section open. On smaller screens the
 // sheet shows the same lists in full, with a plain heading instead of a button.
-function MenuGroup({ group, pathname }) {
-  const current = group.links.some((link) => isHere(link, pathname))
-  const [expanded, setExpanded] = useState(current)
-  const id = `menu-${group.title}`
-  const list = useRef(null)
-
-  useLayoutEffect(() => {
-    if (current && expanded && window.matchMedia?.('(min-width: 1100px)').matches) {
-      list.current.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' })
-    }
-  }, [current, expanded])
-
-  return (
-    <div className="platform-group">
-      <h2 id={id}>
-        <span>{group.title}</span>
-        <button type="button" aria-expanded={expanded} aria-controls={`${id}-links`} onClick={() => setExpanded(!expanded)}>
-          {group.title}
-          <span aria-hidden="true">{expanded ? '−' : '+'}</span>
-        </button>
-      </h2>
-      <ul id={`${id}-links`} ref={list} aria-labelledby={id} className={expanded ? undefined : 'is-collapsed'}>
-        {group.links.map((link) => <li key={link.to}><MenuLink link={link} /></li>)}
-      </ul>
-    </div>
+function MenuGroups({ pathname }) {
+  const [openGroup, setOpenGroup] = useState(() =>
+    PLATFORM_GROUPS.find((group) => group.links.some((link) => isHere(link, pathname)))
   )
+  return PLATFORM_GROUPS.map((group) => {
+    const expanded = openGroup === group
+    const id = `menu-${group.title}`
+    return (
+      <div className="platform-group" key={id}>
+        <h2 id={id}>
+          <span>{group.title}</span>
+          <button type="button" aria-expanded={expanded} aria-controls={`${id}-links`} onClick={() => setOpenGroup(expanded ? null : group)}>
+            {group.title}
+            <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+          </button>
+        </h2>
+        <ul id={`${id}-links`} aria-labelledby={id} className={expanded ? undefined : 'is-collapsed'}>
+          {group.links.map((link) => <li key={link.to}><MenuLink link={link} /></li>)}
+        </ul>
+      </div>
+    )
+  })
 }
 
 function Brand() {
@@ -152,11 +148,7 @@ export default function PlatformNav() {
           <ul className="platform-main">
             {PLATFORM_MAIN.map((link) => <li key={link.to}><MenuLink link={link} icon /></li>)}
           </ul>
-          <div className="platform-extras">
-            {PLATFORM_GROUPS.map((group) => (
-              <MenuGroup key={`${group.title}:${location.pathname}`} group={group} pathname={location.pathname} />
-            ))}
-          </div>
+          <MenuGroups key={location.pathname} pathname={location.pathname} />
         </nav>
         <p className="platform-studio"><img className="studio-mark" src="/sparktech-studios.svg" width="26" height="26" alt="" /> SparkTech Studios</p>
       </div>

@@ -46,23 +46,16 @@ async function answerEverything(page: Page, baseURL = 'http://localhost:4173') {
 async function press(page: Page, link: Locator) {
   await expect(link).toBeVisible()
   const { width, height } = page.viewportSize()!
-  // Each desktop section can scroll independently below the five fixed links.
-  const list = width >= 1100 ? await link.evaluate((el) => {
-    const ul = el.closest('.platform-group ul')
-    if (!ul || ul.scrollHeight <= ul.clientHeight) return null
-    const box = ul.getBoundingClientRect()
-    return box.top + box.height / 2
-  }) : null
-  await page.mouse.move(width < 1100 ? width / 2 : 130, list ?? height / 2)
+  await page.mouse.move(width < 1100 ? width / 2 : 130, height / 2)
   // Where it is, once nothing moves any more.
-  const look = () => link.evaluate(async (el, middle) => {
+  const look = () => link.evaluate(async (el) => {
     const scrolled = () => { let sum = 0; for (let up: Element | null = el; up; up = up.parentElement) sum += up.scrollTop; return sum }
     let last
     do { last = scrolled(); await new Promise((done) => { setTimeout(done, 50) }) } while (scrolled() !== last)
     const box = el.getBoundingClientRect()
     const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
-    return { x, y, scrolled: last, below: y > (middle ?? window.innerHeight / 2), there: el.contains(document.elementFromPoint(x, y)) }
-  }, list)
+    return { x, y, scrolled: last, below: y > window.innerHeight / 2, there: el.contains(document.elementFromPoint(x, y)) }
+  })
   let at = await look()
   for (let turns = 0; !at.there && turns < 40; turns++) {
     const { scrolled } = at
@@ -91,15 +84,18 @@ async function expectMenu(page: Page, at: string) {
     const box = el.getBoundingClientRect()
     return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
   }), { message: at }).toBe(true)
-  // Check the entire directory, including both desktop sections, on every route.
+  const seen = await inSight(page, '.platform-menu a')
   if (width >= 1100) {
     for (const section of ['Explore', 'Learn']) {
-      const toggle = page.getByRole('button', { name: section, exact: true })
+      const toggle = page.locator('.platform-menu').getByRole('button', { name: section, exact: true })
       if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+      Object.assign(seen, await inSight(page, '.platform-menu a'))
+      expect(await doesNotFit(page, true), `${at}, ${section}`).toEqual([])
     }
+  } else {
+    expect(await doesNotFit(page, true), `${at}, the open menu`).toEqual([])
   }
-  expect(await inSight(page, '.platform-menu a'), at).toEqual(LABELS)
-  expect(await doesNotFit(page, true), `${at}, the open menu`).toEqual([])
+  expect(seen, at).toEqual(LABELS)
   await expect(page.getByRole('button', { name: 'Your account' }), at).toBeVisible()
   if (width < 1100) await page.keyboard.press('Escape')
 }
@@ -349,6 +345,26 @@ for (const [name, width, height] of SIZES) {
     })
   })
 }
+
+test('each expanded desktop section fits in full, even after switching sections', async ({ page, baseURL }) => {
+  await answerEverything(page, baseURL)
+  await signIn(page)
+  await page.goto('/my-representative')
+  const menu = page.locator('.platform-menu')
+  for (const [width, height] of [[1440, 900], [1100, 600], [1100, 640], [1280, 741]]) {
+    await page.setViewportSize({ width, height })
+    for (const [section, total] of [['Explore', 11], ['Learn', 10]] as const) {
+      await menu.getByRole('button', { name: section, exact: true }).click()
+      await expect(menu.getByRole('link')).toHaveCount(total)
+      await expect(menu.locator('button[aria-expanded=true]')).toHaveCount(1)
+      const clipped = await menu.locator('a:visible, button:visible').evaluateAll((links) => links.filter((link) => {
+        const box = link.getBoundingClientRect()
+        return [box.top + 1, box.bottom - 1].some((y) => !link.contains(document.elementFromPoint(box.left + box.width / 2, y)))
+      }).map((link) => link.textContent))
+      expect(clipped, `${width} by ${height}, ${section}`).toEqual([])
+    }
+  }
+})
 
 test('desktop starts with five links and opens the current section on reload', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1100, height: 600 })
