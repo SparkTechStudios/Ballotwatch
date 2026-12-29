@@ -101,6 +101,7 @@ enum BillsCongressGov {
         let latestAction: LatestAction?
         let policyArea: PolicyArea?
         let sponsors: [Person]?
+        let actions: Count?
         let cosponsors: Count?
         let committees: Count?
         let legislationUrl: String?

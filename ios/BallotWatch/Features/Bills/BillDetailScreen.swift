@@ -677,7 +677,9 @@ final class BillDetailModel: ObservableObject {
         guard detail != nil || db != nil else { return nil }
 
         let latestAction = detail?.latestAction?.text ?? parts.actions.first?.text
+        // The bill and its steps come in answers of their own, and one can be older. Both say how many steps there were.
         let hasAllActions = parts.received.contains(.actions) && !parts.actionsPartial
+            && detail?.actions?.count == parts.actions.count
             && (latestAction == nil || parts.actions.contains { $0.text?.trimmed == latestAction?.trimmed })
         let title = [detail?.title, db?.title].compactMap { $0?.trimmed }
             .first { BillKey.isRealTitle($0, for: key) && !$0.isEmpty } ?? key.display
