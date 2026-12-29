@@ -71,7 +71,13 @@ describe('a signed-in reader clicks through the platform', () => {
       const [button] = inMain('.platform-nav button').filter((el) => el.getAttribute('aria-label') === 'Open menu')
       expect(Boolean(button)).toBe(width < 1100)
       if (button) fireEvent.click(button)
-      led[to] = await follow(inMain(`#platform-menu a[href="${to}"]`)[0], to)
+      const selector = `#platform-menu a[href="${to}"]`
+      const toggle = document.querySelector(selector)?.closest('.platform-group')?.querySelector('button')
+      if (width >= 1100 && toggle?.getAttribute('aria-expanded') === 'false') {
+        expect(onScreen(toggle)).toBe(true)
+        fireEvent.click(toggle)
+      }
+      led[to] = await follow(inMain(selector)[0], to)
     }
     expect(led).toEqual(EVERY_PAGE)
   })

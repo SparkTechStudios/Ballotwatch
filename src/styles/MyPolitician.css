@@ -37,6 +37,12 @@
 .my-politician:not(.guest-lookup) .rep-section + .rep-section .rep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .my-politician:not(.guest-lookup) .rep-section > h3 { margin: 0 0 18px; color: var(--ink-3); font-size: 19px; font-weight: 550; letter-spacing: -0.02em; }
 
+/* Keep the alternate lookup with the form, separate from Your Messages. */
+@media (min-width: 1100px) {
+  .my-politician:not(.guest-lookup) > .address-card:has(+ .another-place) { margin-bottom: 8px; }
+  .my-politician:not(.guest-lookup) > .another-place { margin-bottom: 56px; }
+}
+
 /* Address form: no box, just the fields. */
 .my-politician .address-card {
   margin-bottom: 64px;
