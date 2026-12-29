@@ -32,6 +32,32 @@ function MenuLink({ link, icon = false, short = false }) {
   )
 }
 
+// Each route starts with only its own section open. On smaller screens the
+// sheet shows the same lists in full, with a plain heading instead of a button.
+function MenuGroups({ pathname }) {
+  const [openGroup, setOpenGroup] = useState(() =>
+    PLATFORM_GROUPS.find((group) => group.links.some((link) => isHere(link, pathname)))
+  )
+  return PLATFORM_GROUPS.map((group) => {
+    const expanded = openGroup === group
+    const id = `menu-${group.title}`
+    return (
+      <div className="platform-group" key={id}>
+        <h2 id={id}>
+          <span>{group.title}</span>
+          <button type="button" aria-expanded={expanded} aria-controls={`${id}-links`} onClick={() => setOpenGroup(expanded ? null : group)}>
+            {group.title}
+            <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+          </button>
+        </h2>
+        <ul id={`${id}-links`} aria-labelledby={id} className={expanded ? undefined : 'is-collapsed'}>
+          {group.links.map((link) => <li key={link.to}><MenuLink link={link} /></li>)}
+        </ul>
+      </div>
+    )
+  })
+}
+
 function Brand() {
   return (
     <Link className="brand" to={DEFAULT_SIGNED_IN_PATH} aria-label={`${BRAND.name}, my reps`}>
@@ -44,7 +70,7 @@ function Brand() {
 /**
  * What stands around every page of a signed-in reader. No bar across the top
  * and no footer: those are the website's (founder, December 27, 2026). The
- * whole menu stands at the left of a wide window. On a tablet the five main
+ * five main pages and two expandable lists stand at the left. On a tablet the five main
  * pages are a rail there, on a phone they are tabs at the bottom, and the menu
  * button opens the rest as a sheet. The profile picture is at the top right.
  * The entries are in src/config/platform.js.
@@ -122,14 +148,7 @@ export default function PlatformNav() {
           <ul className="platform-main">
             {PLATFORM_MAIN.map((link) => <li key={link.to}><MenuLink link={link} icon /></li>)}
           </ul>
-          {PLATFORM_GROUPS.map((group) => (
-            <div className="platform-group" key={group.title}>
-              <h2 id={`menu-${group.title}`}>{group.title}</h2>
-              <ul aria-labelledby={`menu-${group.title}`}>
-                {group.links.map((link) => <li key={link.to}><MenuLink link={link} /></li>)}
-              </ul>
-            </div>
-          ))}
+          <MenuGroups key={location.pathname} pathname={location.pathname} />
         </nav>
         <p className="platform-studio"><img className="studio-mark" src="/sparktech-studios.svg" width="26" height="26" alt="" /> SparkTech Studios</p>
       </div>
