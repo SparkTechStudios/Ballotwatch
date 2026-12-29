@@ -5,7 +5,9 @@ import Foundation
 /// Candidate totals come from `/candidate/{id}/totals/`. Committee metadata
 /// does not contain receipts, which was the source of the web app's former $0
 /// totals. The receipt list is intentionally limited to the largest itemized
-/// receipts for the selected candidate's principal campaign committee.
+/// contributions to the selected candidate's principal campaign committee: the
+/// lines 11(a)(i) and 11(c) of its report. On the others are transfers from the
+/// campaign's own committees, loans, refunds and interest, which nobody gave.
 enum FECService {
     /// The BallotWatch proxy (`api/proxy/fec.js`) adds the OpenFEC key
     /// server-side; paths and parameters must be on its allow-list.
@@ -45,6 +47,8 @@ enum FECService {
     struct CampaignFinance: Hashable, Sendable {
         let candidateID: String
         let candidateName: String
+        /// The chamber of the race, when it is not the one for the seat that the member holds.
+        let raceElsewhere: Chamber?
         let committeeID: String?
         let committeeName: String?
         let cycle: Int
@@ -55,6 +59,8 @@ enum FECService {
         let pacTotal: Double
         let coverageEndDate: String?
         let largestReceipts: [ItemizedReceipt]
+        /// The totals came, and the list of who gave did not.
+        let receiptsUnread: Bool
     }
 
     static func currentCycle(for date: Date = Date()) -> Int {
@@ -85,40 +91,34 @@ enum FECService {
         name: String,
         state: String,
         chamber: Chamber,
+        leftOn: String? = nil,
         date: Date = Date()
     ) async throws -> CampaignFinance {
         let activeCycle = currentCycle(for: date)
-        let candidates = try await searchCandidates(name: name)
-            .filter { $0.state.caseInsensitiveCompare(state) == .orderedSame }
-            .filter { $0.office == (chamber == .house ? "H" : "S") }
-
-        guard let candidate = candidates.max(by: {
-            candidateScore($0, activeCycle: activeCycle) < candidateScore($1, activeCycle: activeCycle)
-        }) else {
-            throw ServiceError.candidateNotFound
+        // Whoever has left is looked up as on their last day. They were elected at the latest in the year before it.
+        let lastDay = leftOn.flatMap(DateParsing.date).map { min(activeCycle, currentCycle(for: $0.addingTimeInterval(-365 * 86_400))) } ?? activeCycle
+        let candidates = try await searchCandidates(name: name, state: state, cycle: lastDay)
+            .sorted { ($0.lastRace(until: activeCycle), $0.sits ? 1 : 0) > ($1.lastRace(until: activeCycle), $1.sits ? 1 : 0) }
+        guard let first = candidates.first else { throw ServiceError.candidateNotFound }
+        // A member can run for the House and for the Senate. The app shows the newest campaign that has a report, and of two in one
+        // cycle the one that has raised more. When the FEC does not answer for one of them, it is the other one.
+        var campaigns: [Campaign] = [], failure: Error?
+        for race in [first] + candidates.filter({ $0.office != first.office }).prefix(1) {
+            do { if let campaign = try await newestCampaign(of: race, until: activeCycle) { campaigns.append(campaign) } } catch { failure = error }
         }
+        guard let campaign = campaigns.max(by: { $0.rank < $1.rank }) else { throw failure ?? ServiceError.totalsNotFound }
+        let (candidate, selectedCycle, totals) = (campaign.race, campaign.cycle, campaign.totals)
 
-        let selectedCycle = candidate.availableCycles
-            .filter { $0 <= activeCycle }
-            .sorted(by: >)
-            .first ?? activeCycle
-
-        async let totalsTask: APIResponse<CandidateTotals> = request(
-            path: "candidate/\(candidate.candidateID)/totals",
-            query: ["cycle": String(selectedCycle), "per_page": "1"]
-        )
         async let committeesTask: APIResponse<Committee> = request(
             path: "candidate/\(candidate.candidateID)/committees",
             query: ["cycle": String(selectedCycle), "per_page": "100"]
         )
 
-        guard let totals = try await totalsTask.results.first else {
-            throw ServiceError.totalsNotFound
-        }
         let committees = try await committeesTask.results
         let committee = principalCommittee(from: committees, cycle: selectedCycle)
 
-        let receipts: [Receipt]
+        // For a campaign with hundreds of thousands of receipts the FEC can need longer than the proxy waits. The totals are known.
+        var receipts: [Receipt]? = []
         if let committee {
             let common = [
                 "committee_id": committee.committeeID,
@@ -128,20 +128,19 @@ enum FECService {
             ]
             async let peopleTask: APIResponse<Receipt> = request(
                 path: "schedules/schedule_a",
-                query: common.merging(["is_individual": "true"], uniquingKeysWith: { _, new in new })
+                query: common.merging(["is_individual": "true", "line_number": "F3-11AI"], uniquingKeysWith: { _, new in new })
             )
             async let committeesTask: APIResponse<Receipt> = request(
                 path: "schedules/schedule_a",
-                query: common.merging(["contributor_type": "committee"], uniquingKeysWith: { _, new in new })
+                query: common.merging(["line_number": "F3-11C"], uniquingKeysWith: { _, new in new })
             )
-            receipts = try await peopleTask.results + committeesTask.results
-        } else {
-            receipts = []
+            do { receipts = contributions(among: try await peopleTask.results + committeesTask.results) } catch { receipts = nil }
         }
 
         return CampaignFinance(
             candidateID: candidate.candidateID,
             candidateName: candidate.name,
+            raceElsewhere: candidate.office == (chamber == .house ? "H" : "S") ? nil : candidate.office == "S" ? .senate : .house,
             committeeID: committee?.committeeID,
             committeeName: committee?.name,
             cycle: selectedCycle,
@@ -151,26 +150,64 @@ enum FECService {
             individualTotal: totals.individualContributions ?? 0,
             pacTotal: totals.pacContributions ?? 0,
             coverageEndDate: totals.coverageEndDate,
-            largestReceipts: aggregate(receipts)
+            largestReceipts: aggregate(receipts ?? []),
+            receiptsUnread: receipts == nil
         )
     }
 
-    private static func searchCandidates(name: String) async throws -> [Candidate] {
-        let normalized = normalize(name)
-        let parts = normalized.split(separator: " ").map(String.init)
-        let first = parts.first ?? ""
-        let last = parts.last ?? normalized
-        let variants = [normalized, "\(last), \(first)", "\(last) \(first)", last]
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-
-        for variant in variants {
-            let response: APIResponse<Candidate> = try await request(
-                path: "candidates/search",
-                query: ["q": variant, "per_page": "20"]
-            )
-            if !response.results.isEmpty { return response.results }
+    /// Each receipt once, and none of the entries that only explain another one ("memo").
+    private static func contributions(among receipts: [Receipt]) -> [Receipt] {
+        var seen = Set<String>()
+        return receipts.filter { receipt in
+            guard receipt.memoCode == nil, receipt.isMemo != true, (receipt.amount ?? 0) > 0 else { return false }
+            return receipt.subID.map { seen.insert($0).inserted } ?? true
         }
-        return []
+    }
+
+    /// The member's races, one or two of them. The last name alone finds everybody whom the whole name does, and those who are on file
+    /// with an initial or another first name. No state has a hundred candidates of one last name.
+    private static func searchCandidates(name: String, state: String, cycle: Int) async throws -> [Candidate] {
+        guard let last = normalize(name).split(separator: " ").last.map(String.init) else { return [] }
+        let response: APIResponse<Candidate> = try await request(
+            path: "candidates/search",
+            query: ["q": last, "state": state, "per_page": "100"]
+        )
+        return races(of: name, among: response.results.filter { $0.state.caseInsensitiveCompare(state) == .orderedSame }, cycle: cycle)
+    }
+
+    /// The twin of `racesOfMember` in src/services/donations.js, where the reasons are. First comes the one who sits there, with a race
+    /// for the Senate beside it, then whoever has run since the last election under that name, then whoever held a seat under it and has
+    /// left without anybody telling us, and then the one member with that last name. "KELLY, MIKE" of Pennsylvania ran in 2016, and the
+    /// member is "KELLY, GEORGE J JR".
+    private static func races(of name: String, among found: [Candidate], cycle: Int) -> [Candidate] {
+        func areOne(_ races: [Candidate]) -> [Candidate] {
+            races.allSatisfy { one in races.allSatisfy { MemberNames.canBeOne(one.name, $0.name) } } ? races : []
+        }
+        func isTheirs(_ race: Candidate) -> Bool {
+            MemberNames.isSame(name, asFiled: race.name) || (race.sits && MemberNames.hasEveryWord(name, asFiled: race.name))
+        }
+        func isSince(_ one: Candidate, _ other: Candidate) -> Bool { one.lastRace(until: cycle) >= other.lastRace(until: cycle) }
+        let here = found.filter { $0.office != "P" && !MemberNames.haveOtherSuffix(name, $0.name) }
+        let recent = here.filter { $0.isRecent(in: cycle) }, theirs = recent.filter(isTheirs), seats = theirs.filter(\.sits)
+        if !seats.isEmpty {
+            // A member of the House who has also run for the Senate, now or since then.
+            let next = recent.filter { race in
+                race.office == "S" && !race.sits && seats.allSatisfy {
+                    $0.office == "H" && MemberNames.canBeOne($0.name, race.name) && MemberNames.shareAGivenName($0.name, race.name) && isSince(race, $0)
+                }
+            }
+            if next.count == 1 { return next + seats }
+            guard !areOne(seats).isEmpty else { return [] }
+            // Somebody sits in one seat, the one that they were elected to last. Robert Menendez of the House is not his father.
+            let now = seats.filter { seat in seats.allSatisfy { isSince(seat, $0) } }, senate = now.filter { $0.office == "S" }
+            return senate.isEmpty ? now : senate
+        }
+        if !theirs.isEmpty { return areOne(theirs) }
+        let former = here.filter { $0.sits && MemberNames.isSame(name, asFiled: $0.name) }
+        if !former.isEmpty { return areOne(former) }
+        let last = MemberNames.last(name) ?? ""
+        let sitting = recent.filter { $0.sits && MemberNames.words($0.name.components(separatedBy: ",")[0]).contains(last) }
+        return Set(sitting.map(\.name)).count == 1 ? sitting : []
     }
 
     private static func normalize(_ name: String) -> String {
@@ -188,9 +225,24 @@ enum FECService {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static func candidateScore(_ candidate: Candidate, activeCycle: Int) -> Int {
-        let recent = candidate.availableCycles.filter { $0 <= activeCycle }.max() ?? 0
-        return (candidate.availableCycles.contains(activeCycle) ? 10_000 : 0) + recent
+    private struct Campaign {
+        let race: Candidate
+        let cycle: Int
+        let totals: CandidateTotals
+
+        var rank: (Int, Double, Int) { (cycle, totals.receipts ?? 0, race.office == "S" ? 1 : 0) }
+    }
+
+    /// The newest campaign in this race that has a report. A cycle begins on January 1, and its first reports come in April.
+    private static func newestCampaign(of race: Candidate, until cycle: Int) async throws -> Campaign? {
+        for each in race.newestCycles(until: cycle).prefix(2) {
+            let response: APIResponse<CandidateTotals> = try await request(
+                path: "candidate/\(race.candidateID)/totals",
+                query: ["cycle": String(each), "per_page": "1"]
+            )
+            if let totals = response.results.first { return Campaign(race: race, cycle: each, totals: totals) }
+        }
+        return nil
     }
 
     private static func principalCommittee(from committees: [Committee], cycle: Int) -> Committee? {
@@ -292,13 +344,28 @@ enum FECService {
         let office: String
         let cycles: [Int]?
         let electionYears: [Int]?
+        /// "I" for whoever sits in the seat.
+        let challenge: String?
 
-        var availableCycles: [Int] { Array(Set((cycles ?? []) + (electionYears ?? []))) }
+        var sits: Bool { challenge == "I" }
+        /// The year of the last election that this race was for.
+        func lastRace(until cycle: Int) -> Int { (electionYears ?? []).filter { $0 <= cycle }.max() ?? 0 }
+        /// Whoever sits in Congress was elected no longer ago than their term. The FEC calls somebody who left long ago an incumbent too.
+        func isRecent(in cycle: Int) -> Bool { lastRace(until: cycle) >= cycle - (office == "S" ? 6 : 2) }
+        /// The cycles that it has been in, the newest first. Whoever sits there raises money between two elections too. A race that somebody
+        /// only runs in begins with the cycle of its election: before that the FEC has the money of their seat in the House under it as
+        /// well (Alexandria Ocasio-Cortez is on file for the Senate in 2028). A special election in 2027 is in the cycle of 2028.
+        func newestCycles(until cycle: Int) -> [Int] {
+            let elections = (electionYears ?? []).map { $0 + $0 % 2 }
+            let known = Set(elections + (sits ? cycles ?? [] : [])).filter { $0 <= cycle }.sorted(by: >)
+            return known.isEmpty ? [cycle] : known
+        }
 
         enum CodingKeys: String, CodingKey {
             case name, state, office, cycles
             case candidateID = "candidate_id"
             case electionYears = "election_years"
+            case challenge = "incumbent_challenge"
         }
     }
 
@@ -337,8 +404,14 @@ enum FECService {
         let state: String?
         let amount: Double?
         let entityType: String?
+        let subID: String?
+        let memoCode: String?
+        let isMemo: Bool?
 
         enum CodingKeys: String, CodingKey {
+            case subID = "sub_id"
+            case memoCode = "memo_code"
+            case isMemo = "memoed_subtotal"
             case contributorName = "contributor_name"
             case employer = "contributor_employer"
             case state = "contributor_state"

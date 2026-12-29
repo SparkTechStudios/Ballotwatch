@@ -32,7 +32,7 @@ struct MemberFinanceDetails: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text("The \(String(finance.cycle)) cycle\(DateParsing.date(from: finance.coverageEndDate).map { ", through \(MembersFormat.shortDate($0))" } ?? "").")
+        Text("The \(finance.raceElsewhere.map { "race for the \($0 == .senate ? "Senate" : "House"), " } ?? "")\(String(finance.cycle)) cycle\(DateParsing.date(from: finance.coverageEndDate).map { ", through \(MembersFormat.shortDate($0))" } ?? "").")
         group {
             amount("Total raised", finance.totalRaised)
             amount("From individuals", finance.individualTotal)
@@ -40,23 +40,24 @@ struct MemberFinanceDetails: View {
             amount("Spent", finance.totalSpent)
             amount("Cash on hand", finance.cashOnHand)
         }
+        if finance.receiptsUnread { Text("Who gave could not be read just now. Open the member again in a moment.").padding(.top, 16) }
         let sectors = MembersIndustry.breakdown(finance.largestReceipts)
         if !sectors.isEmpty {
-            SectionTitle("Industries In Itemized Receipts").padding(.top, 16)
+            SectionTitle("The Largest Donors, By Industry").padding(.top, 16)
             group { ForEach(sectors.prefix(8)) { amount($0.industry, $0.total) } }
         }
         if !finance.largestReceipts.isEmpty {
-            SectionTitle("Largest Itemized Receipts").padding(.top, 16)
+            SectionTitle("The Largest By Name").padding(.top, 16)
             group {
                 ForEach(finance.largestReceipts.prefix(10)) { receipt in
                     VStack(alignment: .leading, spacing: 2) {
                         amount(receipt.name, receipt.amount)
-                        let kind = receipt.entityType == "COM" ? "PAC" : (receipt.entityType == "ORG" ? "Organization" : nil)
+                        let kind = ["COM": "PAC", "PAC": "PAC", "CCM": "Campaign committee", "PTY": "Party committee", "ORG": "Organization"][receipt.entityType ?? ""]
                         Text([kind, receipt.employer, receipt.state].compactMap { $0 }.joined(separator: " · ")).plainType(.secondary)
                     }
                 }
             }
-            Text("Receipts cover the principal committee. Employers are reported by individual contributors.")
+            Text("Added up by name and employer from the largest contributions to the main campaign committee, up to 100 from people and organizations and 100 from other political committees. What the campaign’s own other committees passed on is left out. Employers are reported by the people who gave.")
                 .plainType(.secondary).foregroundStyle(theme.ink3)
         }
         Link("View FEC records", destination: FECService.candidateURL(candidateID: finance.candidateID, cycle: finance.cycle))

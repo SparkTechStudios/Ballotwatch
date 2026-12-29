@@ -25,7 +25,8 @@ enum VotingPatterns {
         caucusOverrides[bioguideID] ?? party
     }
 
-    /// A party's own yes and no on a roll call, or nil when either is not on record.
+    /// A party's own yes and no on a roll call, or nil when either is not on record. An independent without a caucus has no
+    /// party to be compared with, only themselves.
     static func counts(stats: RollCallStats?, party: Party) -> (yea: Int, nay: Int)? {
         guard let stats else { return nil }
         let yea: Int?
@@ -33,8 +34,7 @@ enum VotingPatterns {
         switch party {
         case .democrat:    yea = stats.demYea; nay = stats.demNay
         case .republican:  yea = stats.repYea; nay = stats.repNay
-        case .independent: yea = stats.indYea; nay = stats.indNay
-        case .unknown:     return nil
+        case .independent, .unknown: return nil
         }
         guard let yea, let nay, yea + nay > 0 else { return nil }
         return (yea, nay)

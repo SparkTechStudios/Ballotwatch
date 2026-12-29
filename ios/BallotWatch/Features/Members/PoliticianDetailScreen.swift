@@ -160,7 +160,8 @@ struct PoliticianDetailScreen: View {
                 Text("We could not check how the parties split on every vote.").plainType(.body).foregroundStyle(theme.ink2)
                 Button("Try again") { Task { await model.loadVotes() } }.buttonStyle(SecondaryButtonStyle())
             } else if model.visible.isEmpty {
-                Text(model.againstOnly ? "No recorded votes against their party." : "No recorded votes for this Congress.")
+                Text(!model.againstOnly ? "No recorded votes for this Congress." : model.hasParty ? "No recorded votes against their party."
+                    : "An independent, and no party caucus is on record, so there is no party to compare with.")
                     .plainType(.body).foregroundStyle(theme.ink2)
             }
             if !model.visible.isEmpty { recentDays }
@@ -384,7 +385,10 @@ final class PoliticianDetailModel: ObservableObject {
         guard !known.isEmpty else { return nil }
         return percent(known.filter { $0 != .notVoting }.count, of: known.count)
     }
+    /// An independent without a caucus has no party to be compared with, only themselves.
+    var hasParty: Bool { effectiveParty != .independent }
     var loyalty: Int? {
+        guard hasParty else { return nil }
         // The totals are of one Congress and the votes below can go back into the
         // one before, so the votes only answer while there are no totals.
         if let stats { return stats.partyAgreementPct.map { Int($0.rounded()) } }
@@ -417,10 +421,10 @@ final class PoliticianDetailModel: ObservableObject {
     }
     func load() async {
         guard !loaded else { return }
-        async let own: Void = reload()
-        async let money: Void = loadFinance()
+        async let voting: Void = loadVotes()
+        async let rest: Void = loadBioAndFinance()
         ideology = try? await sources.ideology(politician.id)
-        _ = await (own, money)
+        _ = await (voting, rest)
         loaded = !Task.isCancelled
     }
     /// What a new Congress changes: the votes, the totals, and maybe the seat.
@@ -451,7 +455,7 @@ final class PoliticianDetailModel: ObservableObject {
     }
     /// Their votes beside those of their party, which comes with the seat.
     private func compare() {
-        splitsUnread = votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
+        splitsUnread = hasParty && votes.contains { $0.vote.rollCallID != nil && isUnchecked($0) }
         guard votes.count >= 50 else { notable = nil; return }
         let rolls = Dictionary(votes.compactMap { item in item.vote.rollCallID.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
         let ranked = VotingPatterns.rankNotableVotes(bioguideID: politician.id, party: member.party, votes: votes.map(\.vote),
@@ -461,7 +465,8 @@ final class PoliticianDetailModel: ObservableObject {
         notable = (ranked.typical.compactMap { byID[$0.id] }, ranked.atypical.compactMap { byID[$0.id] })
     }
     func financeSource(_ f: FECService.CampaignFinance) -> String {
-        let raised = "Raised in the \(f.cycle) cycle"
+        let race = f.raceElsewhere.map { " in the race for the \($0 == .senate ? "Senate" : "House")" } ?? ""
+        let raised = "Raised in the \(f.cycle) cycle\(race)"
         if f.individualTotal > f.totalRaised / 2 { return raised + ", mostly from individuals." }
         if f.pacTotal > f.totalRaised / 2 { return raised + ", mostly from PACs." }
         if f.individualTotal > 0 || f.pacTotal > 0 {
@@ -470,8 +475,13 @@ final class PoliticianDetailModel: ObservableObject {
         return raised + "."
     }
 
+    /// Whose campaign it is depends on whether they have left.
+    private func loadBioAndFinance() async {
+        await loadBio()
+        await loadFinance()
+    }
     private func loadFinance() async {
-        do { finance = try await sources.finance(politician) }
+        do { finance = try await sources.finance(politician, service.status == .left ? service.until : nil) }
         catch FECService.ServiceError.candidateNotFound, FECService.ServiceError.totalsNotFound { financeRecordMissing = true }
         catch { financeMessage = "Campaign finance could not be loaded." }
     }
@@ -541,8 +551,8 @@ struct MemberPageSources {
         await BallotWatchAPI.withoutFalseAbsences($0, calls: $1)
     }
     var ideology: (_ id: String) async throws -> VoteviewIdeology.Estimate? = { try await VoteviewIdeology.estimate(for: $0) }
-    var finance: (_ member: Politician) async throws -> FECService.CampaignFinance = {
-        try await FECService.campaignFinance(name: $0.name, state: $0.state, chamber: $0.chamber)
+    var finance: (_ member: Politician, _ leftOn: String?) async throws -> FECService.CampaignFinance = {
+        try await FECService.campaignFinance(name: $0.name, state: $0.state, chamber: $0.chamber, leftOn: $1)
     }
     var now: () -> Date = { Date() }
 }

@@ -321,6 +321,9 @@ final class MembersDirectoryTests: XCTestCase {
         XCTAssertEqual(try name("Simon, Lateefah"), "Lateefah Simon")
         XCTAssertEqual(try name("Bishop, Sanford D., Jr."), "Sanford D. Bishop Jr.")
         XCTAssertEqual(try name("Madonna"), "Madonna")
+        // Congress.gov writes it both ways, and once between the first and the last name (December 2026).
+        XCTAssertEqual(try name("Weber, Randy K. Sr."), "Randy K. Weber Sr.")
+        XCTAssertEqual(try name("King, Angus S., Jr."), "Angus S. King Jr.")
     }
 }
 
@@ -521,7 +524,7 @@ final class MemberPageTests: XCTestCase {
     }
     private func sources(_ terms: [MembersCongressTerm]?, profile: MembersCongressProfile? = nil, now: Date = december) -> MemberPageSources {
         MemberPageSources(profile: { _ in profile }, terms: { _ in terms }, votesSinceLeaving: { _ in [:] }, stats: { _ in nil }, votes: { _, _ in [] }, rollCalls: { _ in [] }, splits: { _ in [] },
-                          bills: { _ in [] }, withoutFalseAbsences: { votes, _ in votes }, ideology: { _ in nil }, finance: { _ in throw URLError(.badURL) }, now: { now })
+                          bills: { _ in [] }, withoutFalseAbsences: { votes, _ in votes }, ideology: { _ in nil }, finance: { _, _ in throw URLError(.badURL) }, now: { now })
     }
 
     /// How the parties split cannot be read, so nobody can say that no vote went against the party.
@@ -544,6 +547,16 @@ final class MemberPageTests: XCTestCase {
         XCTAssertFalse(model.splitsUnread)
         XCTAssertEqual(model.visible.map(\.vote.rollCallID), ["b"])
         XCTAssertEqual(model.loyalty, 50)
+    }
+
+    /// Whose campaign it is goes by the last day of somebody who has left.
+    func testTheMoneyIsLookedUpAsOnTheLastDay() async {
+        for (end, expected) in [(nil, nil), ("2026-12-01", "2026-12-01")] as [(String?, String?)] {
+            var from = sources([term("HERN", district: "1", end: end, state: "OK")]), asked: [String?] = []
+            from.finance = { _, leftOn in asked.append(leftOn); throw URLError(.badURL) }
+            await PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from).load()
+            XCTAssertEqual(asked, [expected])
+        }
     }
 
     /// The split is there, without the counts of the member's own party.
@@ -703,6 +716,26 @@ final class MemberPageTests: XCTestCase {
         XCTAssertEqual(model.effectiveParty, .democrat)
         XCTAssertEqual(model.loyalty, 0)
         XCTAssertEqual([model.notable?.typical.count, model.notable?.atypical.count], [0, 6])
+    }
+
+    /// Nobody agrees with themselves "100%". The stored figure of an independent without a caucus did (Kevin Kiley, December 2026).
+    func testAnIndependentWithoutACaucusIsComparedWithNobody() async {
+        var from = sources([term("HERN", district: "1", state: "OK", party: "I")])
+        from.votes = { _, _ in (0..<50).map { self.vote("Yea", "r\($0)", "2026-12-10") } }
+        from.splits = { ids in ids.map { .init(rollCallID: $0, demYea: 5, demNay: 200, repYea: 200, repNay: 5, indYea: 1, indNay: 0) } }
+        let fromVotes = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
+        await fromVotes.load()
+        XCTAssertEqual(fromVotes.effectiveParty, .independent)
+        XCTAssertNil(fromVotes.loyalty)
+        XCTAssertEqual([fromVotes.notable?.typical.count ?? 0, fromVotes.notable?.atypical.count ?? 0], [0, 0])
+        // Nothing is missing, so there is nothing to try again.
+        fromVotes.againstOnly = true
+        XCTAssertEqual([fromVotes.hasParty, fromVotes.splitsUnread, fromVotes.visible.isEmpty], [false, false, true])
+        from.stats = { _ in MemberStats(politicianID: "HERN", congress: 119, totalVotes: 50, yeaCount: 50, nayCount: 0, presentCount: 0, notVotingCount: 0, partyLoyaltyPct: 100) }
+        let fromTotals = PoliticianDetailModel(politician: person("HERN", state: "OK"), sources: from)
+        await fromTotals.load()
+        XCTAssertNil(fromTotals.loyalty)
+        XCTAssertEqual(fromTotals.attendance, 100)
     }
 
     /// District lines belong to one Congress.
