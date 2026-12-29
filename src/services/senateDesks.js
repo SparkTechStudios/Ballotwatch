@@ -64,6 +64,7 @@ export async function getDeskAssignmentsForCongress(congress) {
  * `years`: "2011–2023", "1997–present". The table is filled by hand, so an open
  * end is only "present" for somebody who serves (shared/memberService.js).
  * Used by DeskLineagePanel ("Through this desk: 12 senators since 1836").
+ * Throws when the list could not be read: an empty one means that we have none.
  *
  * @returns {Promise<Array<Object>>}
  */
@@ -76,7 +77,7 @@ export async function getLineageForDesk(deskId) {
     .order('year_start', { ascending: true })
   if (error) {
     console.warn('[senateDesks] getLineageForDesk failed', error.message)
-    return []
+    throw new Error(error.message)
   }
   const rows = data ?? []
   const open = rows.filter((row) => !row.year_end && row.bioguide_id).map((row) => row.bioguide_id)

@@ -468,19 +468,20 @@ dt .chamber-fidelity-dot-inline {
   opacity: 0;
 }
 
-/* ----- Drawer (desktop slide-in) / modal (mobile) ----- */
+/* ----- Drawer (desktop slide-in) / modal (mobile) -----
+   Above the shutdown banner (1001), which would cover the close button. */
 
 .chamber-drawer-backdrop {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  z-index: 100;
+  z-index: 1100;
   animation: chamber-fade-in 200ms ease-out;
 }
 
 .chamber-drawer {
   position: fixed;
-  z-index: 101;
+  z-index: 1101;
   background: var(--surface-raised);
   color: var(--ink);
   box-shadow: var(--shadow-broad-lg);

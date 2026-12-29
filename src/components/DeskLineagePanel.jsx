@@ -146,9 +146,8 @@ function DeskLineagePanel({ desk, politician, congress, onClose, isMobile = fals
               </div>
             )}
             {!loading && !error && lineage.length === 0 && (
-              <div className="chamber-drawer-empty">
-                No prior occupants recorded.{desk.serving && " This desk's history begins with the current senator."}
-              </div>
+              // The list covers only a few desks, so an empty one says nothing about who sat here.
+              <div className="chamber-drawer-empty">No history available here.</div>
             )}
             {!loading && !error && lineage.length > 0 && (
               <ol className="chamber-drawer-lineage-list">
