@@ -46,16 +46,23 @@ async function answerEverything(page: Page, baseURL = 'http://localhost:4173') {
 async function press(page: Page, link: Locator) {
   await expect(link).toBeVisible()
   const { width, height } = page.viewportSize()!
-  await page.mouse.move(width < 1100 ? width / 2 : 130, height / 2)
+  // Each desktop section can scroll independently below the five fixed links.
+  const list = width >= 1100 ? await link.evaluate((el) => {
+    const ul = el.closest('.platform-group ul')
+    if (!ul || ul.scrollHeight <= ul.clientHeight) return null
+    const box = ul.getBoundingClientRect()
+    return box.top + box.height / 2
+  }) : null
+  await page.mouse.move(width < 1100 ? width / 2 : 130, list ?? height / 2)
   // Where it is, once nothing moves any more.
-  const look = () => link.evaluate(async (el) => {
+  const look = () => link.evaluate(async (el, middle) => {
     const scrolled = () => { let sum = 0; for (let up: Element | null = el; up; up = up.parentElement) sum += up.scrollTop; return sum }
     let last
     do { last = scrolled(); await new Promise((done) => { setTimeout(done, 50) }) } while (scrolled() !== last)
     const box = el.getBoundingClientRect()
     const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
-    return { x, y, scrolled: last, below: y > window.innerHeight / 2, there: el.contains(document.elementFromPoint(x, y)) }
-  })
+    return { x, y, scrolled: last, below: y > (middle ?? window.innerHeight / 2), there: el.contains(document.elementFromPoint(x, y)) }
+  }, list)
   let at = await look()
   for (let turns = 0; !at.there && turns < 40; turns++) {
     const { scrolled } = at
@@ -84,6 +91,13 @@ async function expectMenu(page: Page, at: string) {
     const box = el.getBoundingClientRect()
     return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
   }), { message: at }).toBe(true)
+  // Check the entire directory, including both desktop sections, on every route.
+  if (width >= 1100) {
+    for (const section of ['Explore', 'Learn']) {
+      const toggle = page.getByRole('button', { name: section, exact: true })
+      if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+    }
+  }
   expect(await inSight(page, '.platform-menu a'), at).toEqual(LABELS)
   expect(await doesNotFit(page, true), `${at}, the open menu`).toEqual([])
   await expect(page.getByRole('button', { name: 'Your account' }), at).toBeVisible()
@@ -168,8 +182,13 @@ for (const [name, width, height] of SIZES) {
       await page.goto('/about')
       for (const [to, title] of Object.entries(TITLES)) {
         if (width < 1100) await page.getByRole('button', { name: 'Open menu' }).click()
-        await press(page, page.locator(`.platform-menu a[href="${to}"]`))
+        const entry = page.locator(`.platform-menu a[href="${to}"]`)
+        if (width >= 1100 && !await entry.isVisible()) {
+          await press(page, page.locator('.platform-group').filter({ has: page.locator(`a[href="${to}"]`) }).getByRole('button'))
+        }
+        await press(page, entry)
         await expect(page).toHaveURL(new RegExp(`${to}$`))
+        if (width >= 1100) await expect(entry).toBeVisible()
         await expect(page.locator('main h1').first()).toHaveText(title)
         await expect(page.locator('main h1').first()).toBeVisible()
         await expect.poll(() => page.evaluate(() => [document.activeElement?.closest('main') !== null, window.scrollY]), { message: to }).toEqual([true, 0])
@@ -330,6 +349,30 @@ for (const [name, width, height] of SIZES) {
     })
   })
 }
+
+test('desktop starts with five links and opens the current section on reload', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1100, height: 600 })
+  await answerEverything(page, baseURL)
+  await signIn(page)
+  await page.goto('/my-representative')
+  const menu = page.locator('.platform-menu')
+  const explore = menu.getByRole('button', { name: 'Explore' })
+  await expect(menu.getByRole('link')).toHaveCount(5)
+  await expect(explore).toHaveAttribute('aria-expanded', 'false')
+  await explore.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(menu.getByRole('link', { name: 'District map' })).toBeFocused()
+  await explore.press('Space')
+  await expect(menu.getByRole('link')).toHaveCount(5)
+  await menu.getByRole('button', { name: 'Learn' }).click()
+  await menu.getByRole('link', { name: 'Glossary' }).click()
+  await expect(page).toHaveURL(/\/glossary$/)
+  await page.reload()
+  await expect(menu.getByRole('link', { name: 'Glossary' })).toHaveAttribute('aria-current', 'page')
+  await expect(explore).toHaveAttribute('aria-expanded', 'false')
+  await menu.getByRole('link', { name: 'My reps' }).click()
+  await expect(menu.getByRole('link')).toHaveCount(5)
+})
 
 // A tablet or a phone is turned while the menu is open, somewhere down the page.
 test('the open menu keeps its close button, however the window changes', async ({ page, baseURL }) => {
