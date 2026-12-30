@@ -5,7 +5,7 @@ import { getMemberDashboardData, getOlderVotes } from '../services/supabaseVotes
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
 import { sayPosition, sayVote, votedWords } from '../../shared/voteWords.js'
-import { rollCallPath } from '../../api/_lib/rollCallResult.js'
+import { buildRollCallId, officialRollCallUrl, rollCallPath } from '../../api/_lib/rollCallResult.js'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/VoteDashboard.css'
 
@@ -438,6 +438,8 @@ function VoteDashboard({ bioguideId }) {
         <div className="dash-vote-list">
           {cards.length > 0 ? cards.map((card, index) => {
             const parsed = parseBillNumber(card.billNumber, card.congress)
+            // None for a bill that they introduced.
+            const rollCallId = buildRollCallId({ ...card, roll: card.rollNumber })
 
             return (
               <div key={index} className="dash-vote-card">
@@ -458,7 +460,7 @@ function VoteDashboard({ bioguideId }) {
                         {sayPosition(card.position) || 'N/A'}
                       </span>
                     ) : <span className="dash-vote-badge dash-vote-sponsor">Introduced</span>}
-                    <span className="dash-card-date">{[card.rollNumber && `Roll ${card.rollNumber}`, formatDate(card.date)].filter(Boolean).join(' · ')}</span>
+                    <VoteSource vote={{ roll_call_id: rollCallId, source_url: officialRollCallUrl(rollCallId) }} date={formatDate(card.date)} />
                   </div>
                   <h4 className="dash-bill-title">
                     {toBill(parsed, card.billTitle || card.description || card.question || 'Vote')}

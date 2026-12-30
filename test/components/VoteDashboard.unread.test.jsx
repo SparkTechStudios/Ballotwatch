@@ -45,21 +45,21 @@ const down = { unread: true, votes: [] }
 it.each(['America/New_York', 'Asia/Tokyo'])('shows the votes of the official record, and names where they come from (%s)', async (zone) => {
   vi.stubEnv('TZ', zone)
   const house = await open(down, { ...HOUSE, ...list, '/member/': member('House of Representatives') })
-  expect(house).toMatchObject({ said: 'These votes come straight from Congress.gov, newest first. There can be more than are shown here.', cards: ['HR7YesRoll 7 · Dec 1, 2026On Passage'] })
+  expect(house).toMatchObject({ said: 'These votes come straight from Congress.gov, newest first. There can be more than are shown here.', cards: ['HR7YesRoll 7 · Dec 1, 2026 · Official recordOn Passage'] })
   expect(screen.getByLabelText('Voted Yes')).toBeInTheDocument()
   cleanup()
   // The Senate writes its members without accents, and has two of one last name.
   const one = (last, state, vote) => `<member><member_full>${last}</member_full><last_name>${last}</last_name><first_name>A</first_name><state>${state}</state><vote_cast>${vote}</vote_cast></member>`
   const xml = `<vote_date>December 1, 2026,  11:30 PM</vote_date>${one('Lujan', 'AZ', 'Yea')}${one('Graham', 'NM', 'Yea')}${one('Lujan', 'NM', 'Nay')}`
   const upper = await open(null, { '/member/': member('Senate', 'Luján', 'New Mexico', 'NM') }, senate({ ok: true, text: async () => xml }))
-  expect(upper).toMatchObject({ said: 'These votes come straight from senate.gov, newest first. There can be more than are shown here.', cards: ['S. 5NoRoll 12 · Dec 1, 2026A Senate Bill'] })
+  expect(upper).toMatchObject({ said: 'These votes come straight from senate.gov, newest first. There can be more than are shown here.', cards: ['S. 5NoRoll 12 · Dec 1, 2026 · Official recordA Senate Bill'] })
 })
 
 it('reads the whole list of the House to know the newest, and links the bill', async () => {
   const more = { '/house-vote/119': ({ limit, offset }) => ({ pagination: { count: limit + 2 }, houseRollCallVotes: offset ? [roll(9, '2026-12-20T00:10:00-05:00'), roll(7)] : [roll(240, '2025-09-08T18:56:00-04:00', 1), roll(8, '2026-12-02T10:00:00-05:00', 2, {})] }) }
   const answers = { '/119/2/9/members': cast('Yea'), ...HOUSE, '/119/2/8/members': cast('Present', 'Call of the House'), '/119/1/240/members': cast('No'), ...more, '/member/': member('House of Representatives') }
   expect((await open(null, answers)).cards).toEqual([
-    'HR9YesRoll 9 · Dec 20, 2026On Passage', 'PresentRoll 8 · Dec 2, 2026Call of the House', 'HR7YesRoll 7 · Dec 1, 2026On Passage', 'HR240NoRoll 240 · Sep 8, 2025On Passage',
+    'HR9YesRoll 9 · Dec 20, 2026 · Official recordOn Passage', 'PresentRoll 8 · Dec 2, 2026 · Official recordCall of the House', 'HR7YesRoll 7 · Dec 1, 2026 · Official recordOn Passage', 'HR240NoRoll 240 · Sep 8, 2025 · Official recordOn Passage',
   ])
   const cards = [...document.querySelectorAll('.dash-card-content')]
   expect(cards.map(({ style }) => style.cursor)).toEqual(['pointer', 'default', 'pointer', 'pointer'])
@@ -69,6 +69,24 @@ it('reads the whole list of the House to know the newest, and links the bill', a
   // A page of the list that does not come: then nobody knows the newest.
   const half = { ...answers, '/house-vote/119': (params) => (params.offset ? new Error('down') : more['/house-vote/119'](params)) }
   expect((await open(null, half)).said).toBe(UNREAD)
+})
+
+// They were plain text until December 30, 2026. Roll 240 is of the first session, so of another year than the others.
+it('links each vote of the official record to its page and to its own source, and an introduced bill to neither', async () => {
+  const links = () => [...document.querySelectorAll('.dash-vote-card')].map((card) => [...card.querySelectorAll('.dash-card-date a')].map((link) => `${link.textContent}: ${link.getAttribute('href')}`))
+  const both = { '/house-vote/119': { houseRollCallVotes: [roll(7), roll(240, '2025-09-08T18:56:00-04:00', 1)], pagination: { count: 2 } } }
+  await open(down, { ...HOUSE, '/119/1/240/members': cast('No'), ...both, '/member/': member('House of Representatives') })
+  expect(links()).toEqual([
+    ['Roll 7: /vote/119/house/2/7', 'Official record: https://clerk.house.gov/Votes/20267'],
+    ['Roll 240: /vote/119/house/1/240', 'Official record: https://clerk.house.gov/Votes/2025240'],
+  ])
+  cleanup()
+  const xml = '<vote_date>December 1, 2026,  11:30 PM</vote_date><member><last_name>Sanders</last_name><state>VT</state><vote_cast>Nay</vote_cast></member>'
+  await open(down, { '/member/': member('Senate', 'Sanders', 'Vermont', 'VT') }, senate({ ok: true, text: async () => xml }))
+  expect(links()).toEqual([['Roll 12: /vote/119/senate/2/12', 'Official record: https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00012.htm']])
+  cleanup()
+  await open(down, { ...introduced, '/member/': member('House of Representatives') })
+  expect(links()).toEqual([[], []])
 })
 
 it('never looks for a senator among the votes of the House', async () => {
