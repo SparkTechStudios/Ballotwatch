@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ vi.mock('../../src/lib/supabase', () => ({ get supabase() { return mocks.db } })
 vi.mock('../../src/components/SEO', () => ({ default: () => null }))
 vi.mock('../../src/services/congress', () => ({ getCongressRoster: async () => [] }))
 
+import { onScreen } from '../helpers/window'
 import ChamberPage from '../../src/components/ChamberPage'
 import DeskLineagePanel from '../../src/components/DeskLineagePanel'
 
@@ -23,7 +25,9 @@ const seat = (desk_id, bioguide_id) => ({ congress: 119, desk_id, bioguide_id, a
 const others = Array.from({ length: 60 }, (_, i) => ({ desk: i + 101, id: `X${String(i).padStart(6, '0')}` }))
 
 let tables
+let broken
 beforeEach(() => {
+  broken = null
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') })
   tables = {
     votes: [],
@@ -41,6 +45,7 @@ beforeEach(() => {
     global: {
       fetch: async (input, init) => {
         const url = new URL(input)
+        if (url.pathname.endsWith(`/${broken}`)) return Response.json({ message: 'no answer' }, { status: 500 })
         const rows = tables[url.pathname.split('/').at(-1)].filter((row) => [...url.searchParams].every(([column, rule]) => {
           const [, op, value] = /^(eq|in|is)\.\(?(.*?)\)?$/.exec(rule) || []
           return !op || !(column in row) || (op === 'is' ? row[column] === null : value.split(',').includes(String(row[column])))
@@ -77,9 +82,49 @@ describe('a Senate desk', () => {
     expect(first).not.toContain('No prior occupants')
   })
 
-  it('says so when nobody sat there before', async () => {
+  it('says that we have no history, not that there was nobody before', async () => {
+    // Only three desks have a history on file. The others had occupants too.
     tables.senate_desk_lineage = []
-    expect(await openDesk(1)).toHaveTextContent('No prior occupants recorded.')
+    const drawer = await openDesk(1)
+    expect(drawer).toHaveTextContent('No history available here.')
+    expect(drawer).not.toHaveTextContent(/no prior occupants|begins with/i)
+  })
+
+  it('offers to try again when the history could not be read', async () => {
+    broken = 'senate_desk_lineage'
+    const drawer = await openDesk(1)
+    expect(drawer).not.toHaveTextContent(/no prior occupants|no history/i)
+    broken = null
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Try again' }))
+    expect(await within(drawer).findByText('1997–present', undefined, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  it('opens above the shutdown banner, so its close button can be pressed', () => {
+    const style = document.createElement('style')
+    style.textContent = ['ShutdownBanner', 'Chamber'].map((name) => readFileSync(`src/styles/${name}.css`, 'utf8')).join('\n')
+    document.head.append(style)
+    try {
+      const { container } = render(<><div className="shutdown-banner" /><DeskLineagePanel desk={{ desk_id: 1 }} politician={null} congress={119} /></>)
+      const layer = (selector) => Number(getComputedStyle(container.querySelector(selector)).zIndex)
+      expect(layer('.shutdown-banner')).toBeGreaterThan(0)
+      expect(layer('.chamber-drawer-backdrop')).toBeGreaterThan(layer('.shutdown-banner'))
+      expect(layer('.chamber-drawer')).toBeGreaterThan(layer('.chamber-drawer-backdrop'))
+    } finally {
+      style.remove()
+    }
+  })
+
+  it('keeps the keyboard inside the panel until it closes', async () => {
+    const behind = render(<div className="shutdown-banner"><a href="/shutdown">Details</a></div>).container
+    const drawer = await openDesk(1)
+    const reached = () => [...document.querySelectorAll('a[href], button, input, select, [tabindex="0"]')].filter(onScreen)
+    expect(reached()).toEqual([within(drawer).getByRole('button', { name: 'Close desk history' })])
+    // A press beside the panel still closes it, and gives the page back.
+    const backdrop = document.querySelector('.chamber-drawer-backdrop')
+    expect(onScreen(backdrop)).toBe(true)
+    fireEvent.click(backdrop)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(reached()).toContain(behind.querySelector('a'))
   })
 
   it('shows the senator who sits there now', async () => {

@@ -3,6 +3,14 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.7] - 2026-12-29
+
+### Fixed
+
+- A desk in the Senate chamber without a history on file says "No history available here." It said that the history begins with the current senator, which is wrong for most desks: Marco Rubio sat at desk 95 before Ashley Moody. We have a history for only three desks.
+- When a desk's history cannot be read, the panel says so and offers "Try again". It said that nobody had sat there before.
+- On a computer the shutdown banner no longer covers the title and the close button of an open desk, and the Tab key stays in the desk until it is closed.
+
 ## [0.17.1.6] - 2026-12-28
 
 ### Fixed
