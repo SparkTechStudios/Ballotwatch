@@ -1,10 +1,11 @@
 import { getCurrentCongress } from '../utils/congressUtil'
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { getMemberDashboardData } from '../services/supabaseVotes'
+import { getMemberDashboardData, getOlderVotes } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
 import { sayPosition, sayVote, votedWords } from '../../shared/voteWords.js'
+import { rollCallPath } from '../../api/_lib/rollCallResult.js'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/VoteDashboard.css'
 
@@ -120,6 +121,18 @@ function getProceduralTitle(vote) {
 // Two votes on one day about the same bill can have the same question. The number tells them apart.
 const rollOf = (vote) => { const roll = String(vote.roll_call_id || '').split('-').at(-1); return /^\d+$/.test(roll) ? `Roll ${roll}` : '' }
 
+// The roll number opens our page of the vote, and next to it is the official record.
+function VoteSource({ vote, date }) {
+  const path = rollCallPath(vote.roll_call_id)
+  const parts = [
+    path ? <Link key="vote" to={path}>{rollOf(vote)}</Link> : rollOf(vote),
+    date,
+    vote.source_url && <a key="official" href={vote.source_url} target="_blank" rel="noopener noreferrer">Official record</a>,
+  ].filter(Boolean)
+  // The card around it opens the bill.
+  return <span className="dash-card-date" onClick={(e) => e.target.closest('a') && e.stopPropagation()}>{parts.flatMap((part, i) => (i ? [' · ', part] : [part]))}</span>
+}
+
 function VoteDashboard({ bioguideId }) {
   const navigate = useNavigate()
   const [dashData, setDashData] = useState(null)
@@ -176,6 +189,19 @@ function VoteDashboard({ bioguideId }) {
     })
     setOfficial({ introduced: [], ...found, isUnread: Boolean(found.isUnread || (supaData?.unread && !found.votes.length)) })
     setLoading(false)
+  }
+
+  // The next 20, and the older votes from the database once those that are here run out.
+  const showMore = async () => {
+    const { votes, complete, older } = dashData
+    if (older === 'reading') return
+    if (older !== 'unread') setVisibleCount(visibleCount + 20)
+    if (complete !== false || visibleCount + 20 <= votes.length) return
+    // Another member can be on the page by the time the answer comes.
+    const update = (change) => setDashData((now) => (now?.votes === votes ? { ...now, ...change } : now))
+    update({ older: 'reading' })
+    const next = await getOlderVotes(bioguideId, votes)
+    update(next?.unread ? { older: 'unread' } : { older: null, complete: next?.complete ?? true, votes: [...votes, ...(next?.votes || [])] })
   }
 
   const handleExpandBill = async (parsed, billTitle, index) => {
@@ -252,7 +278,7 @@ function VoteDashboard({ bioguideId }) {
 
   // Supabase data available
   if (dashData) {
-    const { votes, complete, isStale, lastRun } = dashData
+    const { votes, complete, older, isStale, lastRun } = dashData
     const displayVotes = votes.slice(0, visibleCount)
 
     return (
@@ -307,7 +333,7 @@ function VoteDashboard({ bioguideId }) {
                     >
                       {sayVote(vote)}
                     </span>
-                    <span className="dash-card-date">{[rollOf(vote), formatDate(vote.voted_at)].filter(Boolean).join(' · ')}</span>
+                    <VoteSource vote={vote} date={formatDate(vote.voted_at)} />
                   </div>
 
                   {/* Title: procedural cards render question text with
@@ -380,13 +406,15 @@ function VoteDashboard({ bioguideId }) {
         </div>
 
         {/* Load more */}
-        {votes.length > visibleCount && (
+        {older === 'unread' && <p className="dash-older-unread" role="alert">The older votes could not be read just now.</p>}
+        {(votes.length > visibleCount || complete === false) && (
           <button
             type="button"
             className="dash-load-more btn-outline btn-sm"
-            onClick={() => setVisibleCount(prev => prev + 20)}
+            onClick={showMore}
           >
-            Show more votes ({votes.length - visibleCount} remaining)
+            {older === 'reading' ? 'Loading older votes' : older === 'unread' ? 'Try again'
+              : complete === false ? 'Show more votes' : `Show more votes (${votes.length - visibleCount} remaining)`}
           </button>
         )}
       </section>
