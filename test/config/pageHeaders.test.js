@@ -37,10 +37,9 @@ describe('standard browser headers', () => {
     })
   })
 
-  it('leave the stricter policy of the proxy to the proxy', () => {
-    const sent = headersFor('/api/proxy/congress/bill/119/hr/1')
-    expect(sent).not.toHaveProperty('content-security-policy')
-    expect(sent).toMatchObject({ 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff' })
+  it('leave the answers of the proxy as they are, because it sets a stricter policy itself', () => {
+    expect(headersFor('/api/proxy/congress/bill/119/hr/1')).toEqual({})
+    expect(headersFor('/api/proxy/fec/candidates/search')).toEqual({})
   })
 
   it('keep the rules that a path already had', () => {
