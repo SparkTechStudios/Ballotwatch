@@ -23,17 +23,17 @@ function newestFirst(votes, next) {
  * member stats. Null when Supabase has no votes of this member. `unread` says
  * that the votes could not be read, which is something else, and
  * `splitsMissing` on how many of the yes and no votes it is not known how the
- * parties voted.
+ * parties voted. With a day in `before` these are only votes from before it.
  *
  * roll_call_stats is fetched in a second query keyed by roll_call_id. If the
  * table doesn't exist (migration 002 not yet run) or an entry is missing
  * (ETL hasn't populated it yet), the Voting Pattern Analysis classifier
  * gracefully degrades to 2-signal mode.
  */
-export async function getMemberDashboardData(politicianId, limit = 500, now = new Date()) {
+export async function getMemberDashboardData(politicianId, limit = 500, now = new Date(), before = null) {
   try {
     // Fetch votes with bill data
-    const { data: readVotes, error: votesError } = await supabase
+    let query = supabase
       .from('votes')
       .select(`
         *,
@@ -46,7 +46,10 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
         )
       `)
       .eq('politician_id', politicianId)
+    if (before) query = query.lt('voted_at', before)
+    const { data: readVotes, error: votesError } = await query
       .order('voted_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(limit + 1)
 
     if (votesError) {
@@ -130,6 +133,9 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
       }
     }
 
+    // Older votes are added to a list for good, so without the questions they wait for another try.
+    if (before && rollCallIds.length && !questionsRead) return { unread: true, votes: [] }
+
     // Without the questions any House "Not Voting" may be a vote for Speaker
     // whose name is not on record, so then none of them is shown as missed.
     const shown = questionsRead
@@ -161,3 +167,9 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
     return { unread: true, votes: [], stats: null }
   }
 }
+
+/**
+ * The votes that come after `votes` in the list. Those end with a whole day, so
+ * what is missing is from before it, also when new votes have come in since.
+ */
+export const getOlderVotes = (politicianId, votes) => getMemberDashboardData(politicianId, 500, new Date(), dayOf(votes.at(-1)))

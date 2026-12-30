@@ -81,11 +81,6 @@
 **Context:** From 0.16.2.0 a House roll call or list that could not be read makes the nightly run fail and keeps the freshness marker where it was (`report.failed` in `etl/extractHouseVotes.ts`). The Senate reader (`extractSenateVotesFromXML`) only logs it.
 **What to do:** Report both the same way.
 
-## A member's vote history on the website ends at 500 votes
-**Priority:** Medium
-**Context:** `src/services/supabaseVotes.js` reads the newest 500 votes, and "Show more" in `VoteDashboard.jsx` only opens rows that are already there. On December 25, 2026, 422 of 434 House members had more than 500 votes in this Congress, so their older ones, the January 3, 2025 election of the Speaker among them, can be reached on the vote's own page but not from the member's.
-**What to do:** Let "Show more" read the next page.
-
 ## The Senate import still reads an unknown answer as "Not Voting"
 **Priority:** Low
 **Context:** From 0.16.2.0 a House answer we do not know keeps the roll call out (`whyNotStored` in `etl/transform.ts`). The Senate reader in `etl/extractHouseVotes.ts` still turns every word it does not know into "Not Voting" before that check, for example "Present, Giving Live Pair" or an impeachment's "Guilty".
