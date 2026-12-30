@@ -7,8 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- "Show more votes" on a member's page goes on to the member's very first vote in our record. The list ended at the newest 500, and members of the House have up to 745. When the older votes cannot be read, the page says so and offers "Try again".
-- Every vote in that list links to its own page and to the official record of the House Clerk or the Senate. The site said so already, and only the copy for search engines had the link.
+- "Show more votes" on a member's page goes on to the member's very first vote in our record. The list ended at the newest 500, and members of the House have up to 745. When the older votes or their questions cannot be read, the page says so and offers "Try again".
+- Every vote in that list links to its own page and to the official record of the House Clerk or the Senate. The site said so already, and only the copy for search engines had the link. On a phone each link has a tap area of its own, 44 pixels high.
 - The button names how many votes are left only once the whole list is there. It counted only those among the newest 500.
 
 ## [0.17.1.7] - 2026-12-29

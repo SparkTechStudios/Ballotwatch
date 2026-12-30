@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-const db = vi.hoisted(() => ({ votes: [], calls: [], reads: 0, isDown: false }))
+const db = vi.hoisted(() => ({ votes: [], calls: [], reads: 0, isDown: false, noQuestions: false }))
 // Answers as the database does: filtered, in the order that is asked for, and never more than asked for.
 vi.mock('../../src/lib/supabase', () => ({
   supabase: {
@@ -28,7 +28,7 @@ vi.mock('../../src/lib/supabase', () => ({
         maybeSingle: () => { single = true; return query },
         then: (resolve) => {
           if (table === 'votes') db.reads += 1
-          resolve(table === 'votes' && db.isDown ? { data: null, error: { message: 'down' } } : { data: single ? null : rows, error: null })
+          resolve((table === 'votes' && db.isDown) || (table === 'roll_calls' && db.noQuestions) ? { data: null, error: { message: 'down' } } : { data: single ? null : rows, error: null })
         },
       }
       return query
@@ -60,7 +60,7 @@ const showAll = async (until = () => !button()) => {
   }
 }
 
-beforeEach(() => { Object.assign(db, { reads: 0, isDown: false }); vi.spyOn(console, 'warn').mockImplementation(() => {}) })
+beforeEach(() => { Object.assign(db, { reads: 0, isDown: false, noQuestions: false }); vi.spyOn(console, 'warn').mockImplementation(() => {}) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 it('reaches the very first of 745 votes, each once and with its links', async () => {
@@ -108,4 +108,21 @@ it('says when the older votes could not be read, and reads them on another try',
   await showAll()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(rolls()).toEqual(down(530))
+}, 60000)
+
+// Without its question a missed vote may be one for Speaker, so it would read "Not recorded".
+it('adds no older votes while their questions cannot be read, and tries again', async () => {
+  member(530)
+  db.votes[3].position = 'Not Voting'
+  await open()
+  db.noQuestions = true
+  await showAll(() => screen.queryByRole('alert') || !button())
+  expect(screen.getByRole('alert')).toHaveTextContent('The older votes could not be read just now.')
+  expect(rolls()).not.toContain(4)
+  expect(screen.queryByText(/^All 530/)).toBeNull()
+  db.noQuestions = false
+  expect(button()).toHaveTextContent(/^Try again$/)
+  await showAll()
+  expect(rolls()).toEqual(down(530))
+  expect([...document.querySelectorAll('.dash-vote-card')].at(-4)).toHaveTextContent('Not voting')
 }, 60000)

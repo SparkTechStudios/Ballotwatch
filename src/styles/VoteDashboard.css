@@ -60,7 +60,8 @@ a.dash-bill-number, .dash-bill-desc a, .dash-card-date a { color: var(--accent);
 .dash-empty p { margin: 0; color: var(--ink-2); font-size: 18px; line-height: 1.5; }
 .dash-empty .dash-empty-sub { margin-top: 4px; color: var(--ink-3); }
 .vote-dashboard .dash-load-more { display: flex; white-space: normal; margin: clamp(48px, 5vw, 72px) 0 0; }
-.dash-card-date a { white-space: nowrap; }
+/* Each link is 44px high, also when they wrap onto lines of their own. */
+.dash-card-date a { display: inline-block; min-width: 44px; padding: 11px 0; white-space: nowrap; }
 .dash-older-unread { margin: clamp(48px, 5vw, 72px) 0 0; color: var(--ink-2); font-size: 18px; line-height: 1.5; }
 .vote-dashboard .dash-older-unread + .dash-load-more { margin-top: 16px; }
 

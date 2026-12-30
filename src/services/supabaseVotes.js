@@ -133,6 +133,9 @@ export async function getMemberDashboardData(politicianId, limit = 500, now = ne
       }
     }
 
+    // Older votes are added to a list for good, so without the questions they wait for another try.
+    if (before && rollCallIds.length && !questionsRead) return { unread: true, votes: [] }
+
     // Without the questions any House "Not Voting" may be a vote for Speaker
     // whose name is not on record, so then none of them is shown as missed.
     const shown = questionsRead
