@@ -1,7 +1,7 @@
 // Runs one test set: the product's own code asks the product's own AI, plain
 // code grades the answers, and one result comes out. While it runs, OpenAI is
 // the only address that can be reached. The set makes up every other reply, so
-// no database, no Congress.gov and no reader is ever touched.
+// no Congress.gov and no reader is ever touched.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import type { Grade } from './grade.js'
@@ -20,7 +20,6 @@ export interface Result { right: number; of: number; wrong: string[]; never: str
 /** Dollars for a million tokens in and out: developers.openai.com/api/docs/pricing, read on December 25, 2026. */
 export const PRICES: Record<string, { in: number; out: number }> = {
   'gpt-5.4-mini': { in: 0.75, out: 4.5 },
-  'gpt-4o-mini': { in: 0.15, out: 0.6 },
 }
 
 export const listed = () => JSON.parse(readFileSync(new URL('./studio.json', import.meta.url), 'utf8')).sets as
@@ -42,11 +41,11 @@ export async function score<Q extends { asks: string }>(exam: Exam<Q>, key: stri
       if (!reply) stop ??= `The product wanted something from ${url.host}. A test may only reach the AI.`
       return reply ?? Response.error()
     }
-    const { model, messages, max_completion_tokens, max_tokens } = JSON.parse(String(init?.body))
+    const { model, messages, max_completion_tokens } = JSON.parse(String(init?.body))
     const price = PRICES[model] ?? { in: 0, out: 0 }
     if (!PRICES[model]) stop ??= `There is no price for ${model}. Add it to evals/kit.ts and check usd in evals/studio.json.`
     // English has more than 3 characters a token, and no answer is longer than the product allows.
-    const atMost = (JSON.stringify(messages).length / 3 * price.in + (max_completion_tokens ?? max_tokens ?? 128_000) * price.out) / 1e6
+    const atMost = (JSON.stringify(messages).length / 3 * price.in + (max_completion_tokens ?? 128_000) * price.out) / 1e6
     if (usd + atMost > most) stop ??= `The next answer could take the cost over the ${most} dollars in evals/studio.json, so it stopped.`
     if (stop) return Response.error()
     usd += atMost      // set aside until the real cost is known
@@ -95,7 +94,8 @@ export async function score<Q extends { asks: string }>(exam: Exam<Q>, key: stri
   return { result, rows }
 }
 
-/** What `npm run eval:...` does: the result goes to STUDIO_EVAL_OUT, a readable report to the screen. */
+/** What the command does: a readable report on the screen, and the result in STUDIO_EVAL_OUT. Whoever asks for that file
+ *  reads the score there, and an error only means that there is none. Without the file a failed set ends with an error. */
 export async function main<Q extends { asks: string }>(exam: Exam<Q>) {
   try {
     const key = process.env.OPENAI_API_KEY?.trim()
@@ -106,8 +106,10 @@ export async function main<Q extends { asks: string }>(exam: Exam<Q>) {
       console.log(problem ? `\nWRONG  ${q.asks} ${problem}\n       ${answer.replaceAll('\n', '\n       ')}\n` : `right  ${q.asks}`)
     }
     const { bar } = listed().find((s) => s.id === exam.id)!
-    console.log(`\n${result.right} of ${result.of} right for $${result.usd}. The pass mark is ${bar * 100}%.${result.never.length ? ` ${result.never.length} went wrong that never may.` : ''}`)
+    const passed = result.right / result.of >= bar && !result.never.length
+    console.log(`\n${passed ? 'PASSED' : 'FAILED'}  ${result.right} of ${result.of} right for $${result.usd}. The pass mark is ${bar * 100}%.${result.never.length ? ` ${result.never.length} went wrong that never may.` : ''}`)
     if (process.env.STUDIO_EVAL_OUT) writeFileSync(process.env.STUDIO_EVAL_OUT, JSON.stringify(result))
+    else if (!passed) process.exitCode = 1
   } catch (err) {
     console.error(`No score. ${(err as Error).message}`)
     process.exitCode = 1

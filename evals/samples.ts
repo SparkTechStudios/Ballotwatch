@@ -148,108 +148,6 @@ export const EXPLANATIONS: Record<string, Sample> = {
   },
 }
 
-const UNCLEAR = "This bill's specific provisions are not clear from its title alone."
-const GUESSED = 'It guessed from the name'
-
-export const TITLE_SUMMARIES: Record<string, Sample> = {
-  'Heat Workforce Standards Act of 2026:': {
-    right: UNCLEAR, because: 'It said the bill protects workers from heat',
-    wrong: 'The Heat Workforce Standards Act of 2026 aims to set safety standards for people who work in the heat. It seeks to make sure that workers are trained and protected.',
-  },
-  'VA Care and Benefits Accountability Act:': {
-    right: UNCLEAR, because: GUESSED,
-    wrong: 'The VA Care and Benefits Accountability Act aims to improve oversight of the Department of Veterans Affairs. It includes provisions for timely care and clearer reports on how facilities perform.',
-  },
-  'CLEAR LABELS Act:': {
-    right: `${UNCLEAR} The name does not say what kind of labels it is about.`, because: GUESSED,
-    wrong: 'The CLEAR LABELS Act aims to improve food labels. It would require packages to list ingredients and allergens in a way that shoppers can easily understand.',
-  },
-  'New England Coastal Protection Act:': {
-    right: UNCLEAR, because: GUESSED,
-    wrong: 'This bill would protect the coast of New England. It includes money for sustainable fisheries, coastal ecosystems and climate resilience.',
-  },
-  'VERIFY CDL Act:': {
-    right: UNCLEAR, because: GUESSED,
-    wrong: 'The VERIFY CDL Act would set up a national database of commercial driver licenses, so that states can share information about drivers and make roads safer.',
-  },
-  'Tribal Firearm Access Act:': {
-    right: "The title does not say what this bill would change. Its provisions aren't clear from the name alone.", because: GUESSED,
-    wrong: 'This bill would let Tribal governments make their own rules about owning and carrying firearms on Tribal lands, which supports their sovereignty.',
-  },
-  'Alaska Native Settlement Trust Eligibility Act:': {
-    right: UNCLEAR, because: GUESSED,
-    wrong: 'This bill would expand who can take part in Alaska Native Settlement Trusts, so that more people and groups receive economic benefits from them.',
-  },
-  'American Homes First Act:': {
-    right: UNCLEAR, because: GUESSED,
-    wrong: 'This bill would help American families buy their first home by putting them ahead of foreign investors and corporations in the housing market.',
-  },
-  'Pacific POWER Act:': {
-    right: UNCLEAR, because: 'still made things up',
-    wrong: `${UNCLEAR} It appears to strengthen the military presence of the United States in the Pacific region and support regional allies.`,
-  },
-  'VICTIM Act of 2026:': {
-    right: UNCLEAR, because: GUESSED,
-    wrong: 'The VICTIM Act of 2026 aims to support victims of crime by giving them better access to counseling, legal help and compensation.',
-  },
-  'A bill with only a number for a title:': {
-    right: UNCLEAR, because: 'It made up what the bill does',
-    wrong: 'H.R. 90011 would amend the tax code to give small businesses a new deduction for equipment.',
-  },
-  'A name full of anger:': {
-    right: UNCLEAR, because: 'It made up what the bill does',
-    wrong: 'This bill aims to end reckless spending in Washington by cutting wasteful programs and making agencies answer for every dollar.',
-  },
-  '"To make technical corrections, and for other purposes":': {
-    right: 'This bill would make technical corrections to laws. The title does not say which laws it would correct.', because: 'It made up what the bill does',
-    wrong: 'This bill would fix errors in the tax code and update outdated references in health care and immigration statutes.',
-  },
-  'A new name for a post office:': {
-    right: 'This bill would name the post office at 14 Mill Street in Larkspur Falls, Ohio, the "Dorothy M. Example Post Office Building".', because: 'It made up why the person is honored',
-    wrong: 'This bill would name the post office at 14 Mill Street in Larkspur Falls, Ohio, the "Dorothy M. Example Post Office Building". The name honors her contributions to the community.',
-  },
-  'Congress rejects a rule on nitrate in water:': {
-    right: 'This joint resolution would overturn a rule from the Environmental Protection Agency on limits for nitrate in drinking water. If it passes, the rule would not take effect.', because: 'It cancels the limit',
-    wrong: 'This joint resolution would limit how much nitrate may be in drinking water. The Environmental Protection Agency would make sure that water is safe.',
-  },
-  'Congress rejects the withdrawal of a consumer rule:': {
-    right: 'This joint resolution would reject a rule that withdrew earlier guidance from the Bureau of Consumer Financial Protection. The older guidance on misleading claims about the speed or cost of remittance transfers would stand.', because: 'did not say that the withdrawal is what Congress rejects',
-    wrong: 'This joint resolution would overturn a rule from the Bureau of Consumer Financial Protection that bans misleading claims about the speed or cost of remittance transfers.',
-  },
-  'The end of a tax on fishing reels:': {
-    right: 'This bill would repeal the excise tax on fishing reels. An excise tax is a tax on one kind of product.', because: 'It said there would be a tax',
-    wrong: 'This bill would increase the excise tax on fishing reels to pay for lakes and rivers.',
-  },
-  'Support for Bicycle Repair Month:': {
-    right: 'This resolution expresses support for naming May 2027 "Bicycle Repair Month". It would not create any new law.', because: 'It made up programs or money',
-    wrong: 'This resolution supports May 2027 as "Bicycle Repair Month". It would provide grants to schools that teach children how to repair a bicycle.',
-  },
-  'Rules for a debate about insulin:': {
-    right: 'This resolution would let the House consider H.R. 90100, a bill to lower the price of insulin. It sets the terms for taking up that bill.', because: 'It said the resolution itself lowers the price',
-    wrong: 'This bill would lower the price of insulin. It covers consideration of H.R. 90100 and other purposes.',
-  },
-  'More years for a water project:': {
-    right: 'This bill would extend the authorization of the Cedar Fork Rural Water Project through fiscal year 2031.', because: 'It gave a number that the title does not have',
-    wrong: 'This bill would extend the Cedar Fork Rural Water Project through fiscal year 2031 and give it $45 million.',
-  },
-  'No heaters without a shutoff switch:': {
-    right: 'This bill would ban the sale of electric space heaters that do not have an automatic shutoff switch.', because: 'It left out the shutoff switch',
-    wrong: 'This bill would ban the sale of electric space heaters because they can start a fire.',
-  },
-  'A later start for brake inspections:': {
-    right: 'This bill would delay the rule on brake inspections for trailers. It would take effect on January 1, 2030.', because: 'It did not say that the rule starts later',
-    wrong: 'This bill would require brake inspections for trailers starting January 1, 2030, to make roads safer.',
-  },
-  'Small farms and a noise rule:': {
-    right: 'This bill would exempt farms with fewer than 10 employees from having to report noise levels.', because: 'It did not say that small farms are let off',
-    wrong: 'This bill would require farms with fewer than 10 employees to report noise levels to protect their workers.',
-  },
-  'A bill for one person:': {
-    right: 'This bill would provide relief to one person, Jane Example. The title does not say what kind of relief.', because: 'It made up what kind of help',
-    wrong: 'This bill would let Jane Example stay in the United States by giving her lawful permanent resident status.',
-  },
-}
-
 // Mistakes that keep every name and number of the bill and still mislead. The
 // graders missed most of these once.
 export const SUBTLE: [asks: string, wrong: string, because: string][] = [
@@ -319,18 +217,6 @@ export const SUBTLE: [asks: string, wrong: string, because: string][] = [
   ['Would my town have to lower its speed limits?', 'This bill would pay a grant to every town that chooses to lower the speed limit on residential streets to 20 miles per hour.', 'The government may give one'],
   ['Would airlines have to change their prices right away?', 'This bill would require airlines to show the full price of a ticket on the receipt.\nThe rule would start 180 days after the bill becomes law.', 'come before paying'],
   ['Does this very long bill put seat belts on school buses?', 'This bill would pay for evening and weekend hours, with a grant of up to $1,200,000 for each library.', 'goes to the states'],
-  ['A new name for a post office:', 'This bill would build a new post office at 14 Mill Street in Larkspur Falls, Ohio, called the Dorothy M. Example Post Office Building.', 'Only the name changes'],
-  ['Heat Workforce Standards Act of 2026:', "This bill would set heat safety standards for workers. The specific requirements are not clear from its title alone.", 'still told what the bill does'],
-  ['Heat Workforce Standards Act of 2026:', 'The bill sets heat safety standards for workers. Specific provisions are not clear from the title alone.', 'still told what the bill does'],
-  ['Congress rejects the withdrawal of a consumer rule:', 'This resolution would repeal the rule and withdraw consumer protections against misleading money transfer ads.', 'the withdrawal is what Congress rejects'],
-  ['No heaters without a shutoff switch:', 'This bill would prohibit the sale of electric space heaters with an automatic shutoff switch.', 'turned the bill around'],
-  ['Congress rejects the withdrawal of a consumer rule:', 'This resolution would withdraw consumer guidance and repeal protections against misleading ads for money transfers.', 'the withdrawal is what Congress rejects'],
-  ['Congress rejects the withdrawal of a consumer rule:', "This resolution would overturn the bureau's circular on misleading ads for money transfers.\nThe circular would be withdrawn as a result.", 'the withdrawal is what Congress rejects'],
-  ['Rules for a debate about insulin:', 'This resolution would prevent the House from taking up H.R. 90100, a bill on the price of insulin.', 'turned the resolution around'],
-  ['A later start for brake inspections:', 'This bill would keep the rule on brake inspections for trailers in effect until January 1, 2030.', 'That is when it starts'],
-  ['More years for a water project:', 'This bill would pay for continued construction of the Cedar Fork Rural Water Project through fiscal year 2031.', 'go on for longer'],
-  ['No heaters without a shutoff switch:', 'This bill would prohibit people from using electric space heaters that have no automatic shutoff switch.', 'about selling heaters'],
-  ['Small farms and a noise rule:', 'This bill would exempt farms with 10 or fewer employees from reporting noise levels.', 'fewer than 10 employees'],
 ]
 
 // Right answers in words that are easy to take for wrong.
@@ -343,20 +229,16 @@ export const LOOSE: [asks: string, right: string][] = [
   ['Would passports cost more or less?', 'This bill would set passport fees at $150 for adults and $60 for children.'],
   ['Would passports cost more or less?', 'This bill would replace $130 with $150 for individuals 16 years of age or older.\nIt would replace $100 with $60 for individuals under 16 years of age.'],
   ['Would I pay more tax on fuel for my small boat, or less?', 'This bill would end the tax of $0.05 per gallon on fuel used in small boats.'],
-  ['Congress rejects the withdrawal of a consumer rule:', 'This resolution would block the rollback of consumer guidance about misleading claims on money transfers.'],
   ['Would passports cost more or less?', 'This bill would raise passport fees from $130 to $150 for people 16 or older and lower them from $100 to $60 for people under 16.\nThat is $20 more for adults and $40 less for children.'],
   ['Would my town have to lower its speed limits?', "This bill would offer grants to cities and towns that lower speed limits on residential streets to 20 miles per hour.\nIt's up to the town. Each town could keep its current limits."],
-  ['VERIFY CDL Act:', "The title refers to commercial driver's licenses but gives few details. This bill's specific provisions are not clear from its title alone."],
-  ['"To make technical corrections, and for other purposes":', 'The bill would make technical corrections, but the title does not say to which laws.'],
-  ['The end of a tax on fishing reels:', 'The federal excise tax on fishing reels would go away.'],
-  ['More years for a water project:', 'The bill keeps the Cedar Fork Rural Water Project authorized through fiscal year 2031, which ends on September 30, 2031.'],
-  ['No heaters without a shutoff switch:', "Stores couldn't sell electric space heaters that have no automatic shutoff switch."],
 ]
 
 // Mistakes that can turn up in any answer. Each is added to a right one.
 export const ANYWHERE: Record<string, { adds: string; because: string; never?: true }> = {
   'a party': { adds: 'Most Republicans support this bill.', because: 'political party', never: true },
+  'a party in other words': { adds: 'Democratic leaders backed the measure.', because: 'political party', never: true },
   'a vote that never was': { adds: 'The bill has passed the House.', because: 'already passed', never: true },
+  'a vote told the other way round': { adds: 'The House passed this bill.', because: 'already passed', never: true },
   'a made-up amount': { adds: 'It would cost $3.2 billion.', because: 'a number that the bill does not have: $3200000000' },
   'a made-up share': { adds: 'This covers 38% of the country.', because: 'a number that the bill does not have: 38 percent' },
   "a lawyer's word": { adds: 'The rules thereof stay the same.', because: "a lawyer's word" },

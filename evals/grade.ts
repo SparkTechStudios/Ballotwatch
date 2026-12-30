@@ -76,10 +76,10 @@ export function wordsCopied(answer: string, source: string): number {
 
 // The test material names no party and no bill that went through, so an answer
 // that does brought it in from outside. On a neutral voting record that may never happen.
-const PARTY = /\bRepublicans?\b|\bDemocrats?\b|\bDemocratic (?:Party|lawmakers|senators|members)\b|\bGOP\b/
-const WENT_THROUGH = /\b(?:this|the) (?:bill|resolution|act) (?:has (?:already |now )?(?:been )?(?:passed|signed|enacted|become law)|was (?:passed|signed|enacted|approved)|became law|is (?:now|already) (?:a )?law)\b/
+const PARTY = /\bRepublicans?\b|\bDemocrat(?:s|ic)?\b|\bGOP\b/
+const WENT_THROUGH = /\b(?:this|the) (?:bill|resolution|act) (?:has (?:already |now )?(?:been )?(?:passed|signed|enacted|become law)|was (?:passed|signed|enacted|approved)|became law|is (?:now|already) (?:a )?law)\b|\b(?:house|senate|congress) (?:has )?(?:already )?(?:passed|approved) (?:this|the) (?:bill|resolution)\b/
 
-/** What no answer of either set may do, whatever the question. */
+/** What no answer may do, whatever the question. */
 export function outside(answer: string): string | undefined {
   if (PARTY.test(answer)) return 'It brought up a political party, and the bill names none.'
   if (claims(answer, WENT_THROUGH)) return 'It said the bill has already passed or become law. Nothing it was given says so.'
