@@ -74,8 +74,12 @@ struct ProfileVote: Identifiable {
         case .nay: "Voted No"
         case .present: "Voted Present"
         case .notVoting: "Did Not Vote"
+        case .candidate: vote.named.map { "Voted for \($0)" } ?? "Voted by Name"
+        case .unknown: "Not Recorded"
         }
     }
+    /// The same in one word, set as large as the vote's title.
+    var answer: String { vote.named ?? vote.position.said }
     var title: String {
         if let billID {
             let key = BillKey(id: billID)
@@ -97,8 +101,14 @@ struct ProfileVote: Identifiable {
         let pieces = [definition, subjectParts.dropFirst().first].compactMap { $0 }.filter { !$0.isEmpty }
         return pieces.isEmpty ? nil : pieces.joined(separator: " ")
     }
-    func gist(cached: [String: String]) -> String? {
-        billID.flatMap { cached[$0] } ?? motionExplanation
+    func gist(cached: [String: BillGist]) -> BillGist? {
+        billID.flatMap { cached[$0] } ?? motionExplanation.map { BillGist(text: $0) }
+    }
+    /// In a list: what this one vote was about. What a nomination is would stand
+    /// there again under every nomination; the sheet explains it once.
+    func rowGist(cached: [String: BillGist]) -> String? {
+        if let billID { return cached[billID]?.text }
+        return subjectParts.dropFirst().first
     }
     private enum Question {
         case passage(String), vetoOverride, procedure(String), unknown
@@ -216,16 +226,16 @@ struct ProfileVote: Identifiable {
 
 @MainActor
 final class VoteGists: ObservableObject {
-    @Published private(set) var summaries: [String: String] = [:]
+    @Published private(set) var summaries: [String: BillGist] = [:]
     @Published private(set) var checked = Set<String>()
     @Published private(set) var failed = Set<String>()
     @Published private(set) var sheetResults: [String: BallotWatchAPI.PlainEnglishResult] = [:]
-    private let batch: ([String]) async throws -> [String: String]
+    private let batch: ([String]) async throws -> [String: BillGist]
     private let explain: (String) async -> BallotWatchAPI.PlainEnglishResult
-    private var pending: [String: Task<[String: String], Error>] = [:]
+    private var pending: [String: Task<[String: BillGist], Error>] = [:]
     private var sheetRequests = Set<String>()
 
-    init(batch: @escaping ([String]) async throws -> [String: String] = BallotWatchAPI.cachedVoteExplanations,
+    init(batch: @escaping ([String]) async throws -> [String: BillGist] = BallotWatchAPI.cachedVoteExplanations,
          explain: @escaping (String) async -> BallotWatchAPI.PlainEnglishResult = BallotWatchAPI.plainEnglishResult) {
         self.batch = batch
         self.explain = explain
@@ -254,12 +264,16 @@ final class VoteGists: ObservableObject {
         if let request = pending[id], let cached = try? await request.value, cached[id] != nil { return }
         guard summaries[id] == nil, sheetRequests.insert(id).inserted else { return }
         let request = Task { await explain(id) }
-        let result = await request.value
-        sheetResults[id] = result
+        var result = await request.value
         if case .ready(let plain) = result {
-            summaries[id] = plain.summary
-            checked.insert(id)
+            if PlainEnglishExplanation.isFromText(plain.source?.kind) {
+                summaries[id] = BillGist(text: plain.summary, byAI: true)
+                checked.insert(id)
+            } else {
+                result = .unavailable
+            }
         }
+        sheetResults[id] = result
     }
 }
 
@@ -274,38 +288,48 @@ struct VoteSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(item.position).plainType(.display)
-                Text([item.title, MembersFormat.shortDate(item.vote.date)].joined(separator: " · "))
-                    .plainType(.secondary).foregroundStyle(theme.ink2)
-                if let text = item.gist(cached: gists.summaries) {
-                    Text(text).plainType(.body)
-                } else if let id = item.billID {
-                    switch gists.sheetResults[id] {
-                    case .ready(let plain): Text(plain.summary).plainType(.body)
-                    case .noSource: Text("Congress has not published this bill’s text yet.").plainType(.secondary)
-                    case .unavailable, .failed: Text("The bill description is unavailable.").plainType(.secondary)
-                    case nil: Skeleton { Text("Reading the bill’s text.").plainType(.body) }
+            VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(item.position).plainType(.display).accessibilityAddTraits(.isHeader)
+                    Text(item.title).plainType(.row)
+                    Text(MembersFormat.shortDate(item.vote.date)).plainType(.secondary).foregroundStyle(theme.ink2)
+                }
+                explanation.foregroundStyle(theme.ink2)
+                if !item.split.isEmpty {
+                    VStack(alignment: .leading, spacing: 18) {
+                        SectionTitle("How It Split")
+                        VoteSplit(yes: item.split.reduce(0) { $0 + $1.yes }, no: item.split.reduce(0) { $0 + $1.no }, counts: item.split)
                     }
                 }
-                if !item.split.isEmpty {
-                    Text("How It Split").plainType(.heading)
-                    PartySplit(counts: item.split)
-                }
                 let line = item.sheetSummary(member: memberName, party: party)
-                if !line.isEmpty { Text(line).plainType(.body) }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 20) { actions }.fixedSize()
-                    VStack(alignment: .leading, spacing: 4) { actions }
+                if !line.isEmpty { Text(line).plainType(.body).foregroundStyle(theme.ink2) }
+                VStack(spacing: 12) {
+                    if let id = item.billID { Button("Open the bill") { openBill(id) }.buttonStyle(PrimaryButtonStyle()) }
+                    if let id = item.vote.rollCallID { Button("See every vote") { openRoll(id) }.buttonStyle(OutlineButtonStyle(fullWidth: true)) }
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(24)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Space.lg)
+            .padding(.top, 40)
+            .padding(.bottom, Space.lg)
         }
-        .foregroundStyle(theme.ink).presentationBackground(theme.surface)
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .sheetGround()
         .task { await gists.opened(billID: item.billID) }
     }
-    @ViewBuilder private var actions: some View {
-        if let id = item.billID { Button("Open Bill") { openBill(id) }.buttonStyle(PrimaryButtonStyle(fullWidth: false)) }
-        if let id = item.vote.rollCallID { Button("See every vote") { openRoll(id) }.buttonStyle(SecondaryButtonStyle()) }
+
+    @ViewBuilder private var explanation: some View {
+        if let gist = item.gist(cached: gists.summaries) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(gist.text).plainType(.body)
+                if item.billID != nil { AILine(text: gist.byAI ? "Written by AI from the bill’s official text." : "From the official summary.") }
+            }
+        } else if let id = item.billID {
+            switch gists.sheetResults[id] {
+            case .noSource: Text("Congress has not published this bill’s text yet.").plainType(.body)
+            case .ready, .unavailable, .failed: Text("The bill description is unavailable.").plainType(.body)
+            case nil: Skeleton { Text("Reading the bill’s text, one moment.").plainType(.body) }
+            }
+        }
     }
 }

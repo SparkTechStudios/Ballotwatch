@@ -110,6 +110,22 @@ describe('civic briefing Gmail helpers', () => {
     )
   })
 
+  // Congress.gov's list gives this text as the result of every election of the Speaker, also where nobody was elected.
+  it('leaves "Elected Speaker Name" out of the result, and keeps the result of any other vote', async () => {
+    const { buildCivicBriefing, renderBriefingEmail } = await import('../../api/_lib/civicBriefing.js')
+    const votes = [[2, 'Election of the Speaker', 'Elected Speaker Name', 'Jeffries'], [3, 'On Passage', 'Passed', 'Yea']]
+    const answers = {
+      '/member': { members: [{ bioguideId: 'T100001', name: 'Able, Ann', firstName: 'Ann', lastName: 'Able', state: 'Texas', district: 1, partyName: 'Democratic', terms: { item: [{ chamber: 'House of Representatives' }] } }] },
+      '/house-vote/:c': { houseRollCallVotes: votes.map(([rollCallNumber, voteQuestion, result]) => ({ sessionNumber: 1, rollCallNumber, voteQuestion, result, startDate: '2025-01-03' })) },
+      ...Object.fromEntries(votes.map(([roll, , , voteCast]) => [`/house-vote/:c/1/${roll}/members`, { houseRollCallVoteMemberVotes: { results: [{ bioguideID: 'T100001', voteCast }] } }])),
+    }
+    global.fetch.mockImplementation(async (url) => Response.json(answers[new URL(url).pathname.replace('/v3', '').replace(/(house-vote)\/\d+/, '$1/:c')] ?? {}))
+
+    const briefing = await buildCivicBriefing({ target: 'Ann Able' })
+    expect(briefing.votes.map((v) => [v.title, v.position, v.result])).toEqual([['Election of the Speaker', 'Jeffries', ''], ['On Passage', 'Yea', 'Passed']])
+    expect(JSON.stringify([briefing, renderBriefingEmail(briefing)])).not.toContain('Elected Speaker Name')
+  })
+
   it('rejects Gmail sends without a destination email before calling Gmail', async () => {
     const { encryptSecret, sendGmailMessage } = await import('../../api/_lib/civicBriefing.js')
 

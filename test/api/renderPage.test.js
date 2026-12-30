@@ -4,6 +4,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: vi.fn() } 
 
 import { renderPage, injectIntoShell, memberMeta, rollCallMeta, billMeta } from '../../api/_lib/renderPage.js'
 import { renderMarkdown } from '../../api/_lib/markdown.js'
+import { memberService } from '../../shared/memberService.js'
 import { member, rollCall, bill, shell } from '../fixtures/pages.js'
 
 describe('renderPage', () => {
@@ -24,10 +25,10 @@ describe('renderPage', () => {
   it('adds sponsored and cosponsored bill sections after the existing ones, and omits them when the read failed', () => {
     const html = renderPage(shell, member)
     expect(html).toContain('Bills They Sponsored')
-    expect(html).toContain('31 bills sponsored · most recent 1 shown')
+    expect(html).toContain('31 bills sponsored since January 2025 · most recent 1 shown')
     expect(html).toContain('href="/bill/119/hr/1234">H.R. 1234 · Housing &lt;Affordability&gt; Act</a>')
     expect(html).toContain('href="https://www.congress.gov/bill/119th-congress/house-bill/1234" rel="noopener">Congress.gov</a>')
-    expect(html).toContain('140 bills cosponsored')
+    expect(html).toContain('140 bills cosponsored since January 2025')
     expect(html.indexOf('How They Voted')).toBeLessThan(html.indexOf('Bills They Sponsored'))
     expect(html.indexOf('Bills They Sponsored')).toBeLessThan(html.indexOf('Bills They Cosponsored'))
     expect(html.indexOf('Bills They Cosponsored')).toBeLessThan(html.indexOf('rc-colophon'))
@@ -46,17 +47,17 @@ describe('renderPage', () => {
     expect(person.givenName).toBe('Nancy')
     expect(person.familyName).toBe('Pelosi')
     expect(person.workLocation).toMatchObject({ '@type': 'Place', name: 'California district 11', address: { addressRegion: 'CA' } })
-    expect(person.memberOf).toEqual({ '@type': 'OrganizationRole', memberOf: { '@type': 'Organization', name: 'United States House of Representatives' }, startDate: '2025-01-03' })
+    expect(person.memberOf).toEqual({ '@type': 'OrganizationRole', memberOf: { '@type': 'Organization', name: 'United States House of Representatives' }, startDate: '1987-06-02' })
     expect(person.sameAs).toEqual([member.source_url, member.congress_gov_url])
     const crumbs = blocks.find((b) => b['@type'] === 'BreadcrumbList').itemListElement
     expect(crumbs[1].item).toBe('https://www.ballotwatch.io/members')
     expect(crumbs[2].item).toBe(person.url)
 
-    // A three-word name is ambiguous: no guessed given/family names. No term: plain memberOf.
-    const odd = renderPage(shell, { ...member, name: 'Mary Gay Scanlon', terms: [] })
+    // A three-word name is ambiguous: no guessed given/family names. No term: no claim to a seat.
+    const odd = renderPage(shell, { ...member, name: 'Mary Gay Scanlon', terms: [], service: memberService([]) })
     const p2 = JSON.parse(odd.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1])
     expect(p2.givenName).toBeUndefined()
-    expect(p2.memberOf).toEqual({ '@type': 'Organization', name: 'United States House of Representatives' })
+    expect(p2.memberOf).toBeUndefined()
     // < is escaped so a name cannot close the script tag.
     expect(renderPage(shell, { ...member, name: 'A </script><b> B' })).not.toContain('</script><b>')
   })
@@ -96,9 +97,10 @@ describe('renderPage', () => {
   })
 
   it('inserts record text containing replacement patterns literally', () => {
-    const tricky = { ...bill, title: "Costs $' and $& and $$ and $1 million", summary: "Appropriates $' for $& projects." }
+    const tricky = { ...bill, title: "Costs $' and $& and $$ and $1 million", crs_summary: "Appropriates $' for $& projects." }
     const html = renderPage(shell, tricky)
     expect(html).toContain("Costs $&#39; and $&amp; and $$ and $1 million")
+    expect(html).toContain('Appropriates $&#39; for $&amp; projects.')
     expect(html.match(/<div id="root">/g)).toHaveLength(1)
     expect(html.match(/<\/head>/g)).toHaveLength(1)
     expect(html.match(/<script type="module"/g)).toHaveLength(1)
@@ -131,7 +133,7 @@ describe('renderMarkdown', () => {
     const md = renderMarkdown(member)
     expect(md.startsWith('# Nancy Pelosi')).toBe(true)
     expect(md).toContain('- Canonical: https://www.ballotwatch.io/politician/P000197-nancy-pelosi')
-    expect(md).toContain('## Bills sponsored (31, most recent 1 shown)')
+    expect(md).toContain('## Bills sponsored since January 2025 (31, most recent 1 shown)')
     expect(md).toContain('| 2026-09-03 | [house-119-2-295](https://www.ballotwatch.io/vote/119/house/2/295) | On Passage |')
     expect(md.length).toBeLessThan(renderPage(shell, member).length / 4)
 

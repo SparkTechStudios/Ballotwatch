@@ -12,10 +12,8 @@ Used for:
 
 - Bills.
 - Bill actions.
-- Member sponsorship.
 - Roll call votes.
 - Vote positions.
-- Committee routing where available.
 
 Caveat: Official sources can change or correct records after initial publication.
 The ETL is designed to update records idempotently. Every API response reports
@@ -29,6 +27,63 @@ fetched; the ETL never writes a stub over a real title, never guesses a date,
 and its daily CRS pass fetches placeholder-titled bills first. Until then the
 bill is left out of the sitemap, and it sorts last in the API's bill list and
 search.
+
+## Sponsors, Cosponsors and Committees
+
+Source: the bill status files Congress publishes in bulk on
+[govinfo.gov](https://www.govinfo.gov/bulkdata/BILLSTATUS), free, several times a
+day, made from the data behind Congress.gov.
+
+Used for, on every bill since the 119th Congress (January 2025):
+
+- The sponsor and the cosponsors, with the day each signed on or withdrew.
+- The committees and subcommittees it went to, when, and what they did last.
+- The day of introduction and the policy area.
+
+The title and the stage come from Congress.gov's own list of bills. They change, and
+the files can be behind: on December 26, 2026 the record of 180 bills was, half of
+them by two months or more.
+
+Every night `etl/billFacts.ts` compares each bill of the Congress that sits with
+both and writes what differs. It fills gaps and corrects. It remembers how new the
+record of each bill was and never goes back to an older one. What changed since the
+files saw it comes from the Congress.gov API the same night
+(`etl/extractIntroducedBills.ts`). A cosponsor or a committee that Congress has taken
+off a bill goes when the files and the API have the same record of the bill, and
+neither has it any more.
+
+Caveat: the day a committee got a bill is the day in Washington. A committee that
+only held a hearing on a bill is not listed. Bills of earlier Congresses have a
+title, a date and a stage here, and no sponsor. Six numbers of the 119th Congress
+are set aside for the leaders and were never used (H.R. 6, 9, 11, 13, 16 and 19).
+The files leave them out, so they have no sponsor here.
+
+## When Members Serve
+
+Source: [congress-legislators](https://github.com/unitedstates/congress-legislators),
+a public-domain list that volunteers keep up to date.
+
+Used for:
+
+- The first and last day of every member's service since 1973
+  (`member_congress_terms`).
+- Who serves now, on the website, in the MCP tools, the open data and the
+  iPhone app.
+
+Every night `etl/memberTerms.ts` compares our table with the list, for the
+Congress that sits and the one before it. `shared/memberService.js` turns a
+member's rows into one of three answers: serving, left, or unknown. Unknown
+makes no claim either way. It covers a row the list does not know, and the
+first hours or days of a Congress, until the list says who was sworn in. Until
+then the site offers only members already confirmed in the new Congress, and
+says that it is still updating.
+
+Caveat: The list is not an official record. In December 2026 we compared it
+with Congress.gov for every member of the 119th Congress, and with the House
+Clerk and the Senate for everybody who joined or left during it. Three first
+days were wrong and are corrected in `etl/memberTerms.ts` (Edward Markey, Lisa
+Murkowski, Ed Case). A few other days differ by one from the official record.
+BallotWatch never says why somebody left.
 
 ## Derived Fields
 
@@ -47,6 +102,12 @@ chamber's word, such as "Agreed to", in `roll_calls.official_result`. The lists
 cover the whole Congress, so a later correction arrives by itself. A tied
 question that succeeded did so by the Vice President's vote; a ruling of the
 chair is the exception, because it stands on a tie.
+
+The election of the Speaker is counted instead: "Johnson (LA) elected" with more
+than half of the votes cast for a person by name, otherwise "No one elected".
+Congress.gov's list does not say who won. It has the text "Elected Speaker Name"
+for all 20 elections since 2023, also for the 17 that elected nobody, and
+BallotWatch never shows it.
 
 Until the import has read a vote, its result is only what the count proves. In
 the House that is a simple majority, or two-thirds for suspension of the rules
@@ -95,8 +156,8 @@ Caveat: Coverage depends on API availability and project configuration.
 
 ## AI Summaries
 
-Source: Structured bill and vote records, plus OpenAI-backed summarization where
-enabled.
+Source: The official text of each bill, read by an OpenAI model, plus structured
+bill and vote records. Nothing is written from a bill's title.
 
 Used for:
 

@@ -4,7 +4,6 @@ import {
   billRef,
   buildScaffold,
   congressGovBillUrl,
-  displayName,
   lastName,
   memberRef,
   seatLabel,
@@ -93,10 +92,10 @@ describe('buildScaffold', () => {
 
 describe('helpers', () => {
   it('formats names, seats, references, and bill URLs', () => {
-    expect(displayName('Bean, Aaron')).toBe('Aaron Bean')
-    expect(displayName('Robert Aderholt')).toBe('Robert Aderholt')
     expect(lastName({ name: 'Robert B. Aderholt Jr.' })).toBe('Aderholt')
     expect(lastName({ name: 'Bean, Aaron', lastName: 'Bean' })).toBe('Bean')
+    expect(['Bean, Aaron', 'Van Drew, Jefferson', 'King, Angus S., Jr.', 'Weber, Randy K. Sr.', 'Randy K. Weber, Sr.', '', undefined].map((name) => lastName({ name })))
+      .toEqual(['Bean', 'Van Drew', 'King', 'Weber', 'Weber', '', ''])
     expect(seatLabel({ chamber: 'House of Representatives', state: 'ak', district: '0' })).toBe('AK-AL')
     expect(seatLabel({ chamber: 'house', state: 'TX', district: '07' })).toBe('TX-7')
     expect(seatLabel({ chamber: 'Senate', state: 'TX', district: '07' })).toBe('TX')
@@ -106,5 +105,16 @@ describe('helpers', () => {
     expect(congressGovBillUrl(119, 'hjres', 12)).toBe('https://www.congress.gov/bill/119th-congress/house-joint-resolution/12')
     expect(congressGovBillUrl(111, 's', 3)).toBe('https://www.congress.gov/bill/111th-congress/senate-bill/3')
     expect(congressGovBillUrl(119, 'xx', 1)).toBeNull()
+  })
+})
+
+// Value: protects=the outline stating who the member named for Speaker; fails_when=it prints "Candidate", or a vote whose name is not on record; why_new=votes by name are new; seam=none
+describe('a vote by name', () => {
+  const context = { ...voteContext, ref: 'vote:119-house-1-2', title: 'Election of the Speaker', result: 'Johnson (LA) elected', memberVotes: { P000197: 'Candidate', A000055: null }, memberCandidates: { P000197: 'Jeffries' } }
+  const outline = (bioguideId) => buildScaffold({ context, member: { name: 'Nancy Pelosi', bioguideId, chamber: 'house', state: 'CA', district: '11' } })
+  it('says who the member voted for, or nothing', () => {
+    expect(outline('P000197')).toContain('You voted for Jeffries.\nResult: Johnson (LA) elected.')
+    expect(outline('P000197')).not.toContain('Candidate')
+    expect(outline('A000055')).not.toMatch(/recorded vote|voted for/)
   })
 })

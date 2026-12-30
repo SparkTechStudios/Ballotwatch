@@ -4,6 +4,8 @@
 
 import { supabaseAdmin } from './supabase.js'
 import { deriveResult, officialRollCallUrl, parseRollCallId, rollCallPath, saneTally, tallyFromStats } from './rollCallResult.js'
+import { isNamedBallot } from '../../shared/namedBallot.js'
+import { officialSteps, stepsKey } from './officialSteps.js'
 
 // Our record of votes starts with the 119th Congress. For an older week "no
 // recorded vote" would only mean that we do not have it.
@@ -24,17 +26,22 @@ async function read(query) {
  * House's latest vote on passage since that week began, otherwise its latest
  * vote on the bill, or null when there is none. Two reads for the whole list.
  * Throws when a read fails: then nobody may say "voted" or "not voted".
+ * Many bills pass without a counted vote, so each one also has `official_steps`
+ * (officialSteps.js), which wait at most `waitMs` for Congress.gov.
  */
-export async function withRecordedVotes(schedule) {
+export async function withRecordedVotes(schedule, waitMs = 4000) {
   const covered = schedule.weeks.filter((w) => w.congress >= FIRST_CONGRESS)
   const billIds = [...new Set(covered.flatMap((w) => w.items.map((i) => i.bill_id)).filter(Boolean))]
   if (!billIds.length) return schedule
+  const reading = officialSteps(covered, waitMs)
 
   const calls = (await read(supabaseAdmin.from('roll_calls')
     .select('id, bill_id, question, description, voted_at, official_result')
     .like('id', 'house-%')
     .in('bill_id', billIds)
     .gte('voted_at', covered.map((w) => w.week).sort()[0])))
+    // The election of the Speaker is a vote on a person, never on a bill.
+    .filter((c) => !isNamedBallot(c.question))
     .map((c) => ({ ...c, ...parseRollCallId(c.id) }))
     .sort((a, b) => b.session - a.session || b.roll - a.roll)
   const stats = calls.length ? await read(supabaseAdmin.from('roll_call_stats')
@@ -59,11 +66,12 @@ export async function withRecordedVotes(schedule) {
       source_url: officialRollCallUrl(call.id),
     }
   }
+  const steps = await reading
   return {
     ...schedule,
     weeks: schedule.weeks.map((w) => (!covered.includes(w) ? w : {
       ...w,
-      items: w.items.map((i) => (i.bill_id ? { ...i, recorded_vote: latestVote(i.bill_id, w.week) } : i)),
+      items: w.items.map((i) => (i.bill_id ? { ...i, recorded_vote: latestVote(i.bill_id, w.week), official_steps: steps.get(stepsKey(i.bill_id, w.week)) } : i)),
     })),
   }
 }

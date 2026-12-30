@@ -7,6 +7,7 @@ const { services } = vi.hoisted(() => ({ services: { getMembersIndex: vi.fn() } 
 vi.mock('../../src/services/membersIndex', async (importOriginal) => ({ ...(await importOriginal()), getMembersIndex: services.getMembersIndex }))
 
 import MembersIndex from '../../src/components/MembersIndex'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 
 const members = [
   { id: 'S000148', name: 'Charles Schumer', chamber: 'senate', state: 'NY', district: null, party: 'Democratic', current: true },
@@ -22,7 +23,7 @@ describe('MembersIndex', () => {
   it('renders from the prerendered list without fetching, with slugged links', () => {
     const el = document.createElement('script')
     el.type = 'application/json'; el.id = '__bw_page'
-    el.textContent = JSON.stringify({ kind: 'members', congress: 119, total: 2, members })
+    el.textContent = JSON.stringify({ kind: 'members', congress: 119, seated: getSeatedCongress(), total: 2, members })
     document.body.appendChild(el)
     renderPage()
     expect(services.getMembersIndex).not.toHaveBeenCalled()
@@ -30,6 +31,17 @@ describe('MembersIndex', () => {
     expect(screen.getByRole('link', { name: 'Nancy Pelosi' }).getAttribute('href')).toBe('/politician/P000197-nancy-pelosi')
     expect(screen.getByRole('link', { name: 'Charles Schumer' }).getAttribute('href')).toBe('/politician/S000148-charles-schumer')
     expect(screen.getByRole('heading', { level: 2, name: 'Senate' })).toBeTruthy()
+  })
+
+  it('fetches the list when the served copy is from the Congress before', async () => {
+    const el = document.createElement('script')
+    el.type = 'application/json'; el.id = '__bw_page'
+    el.textContent = JSON.stringify({ kind: 'members', congress: 119, seated: getSeatedCongress() - 1, total: 2, members })
+    document.body.appendChild(el)
+    services.getMembersIndex.mockResolvedValue({ congress: 120, members: [members[0]], total: 1 })
+    renderPage()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Charles Schumer' })).toBeTruthy())
+    expect(screen.queryByRole('link', { name: 'Nancy Pelosi' })).toBeNull()
   })
 
   it('fetches the list after client-side navigation', async () => {

@@ -3,23 +3,25 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { DEFAULT_SIGNED_IN_PATH, GUEST_LOOKUP_PATH } from '../config/access'
 import { representativesSignupHref } from '../config/cta'
-import { getCongressionalDistrict, getDistrictFromAddress, US_STATES } from '../services/district'
+import { getCongressionalDistrict, getDistrictFromAddress, memberListNote } from '../services/district'
 import { findMembersForDistrict } from '../services/myMembers'
 import { holdAddress, saveUserAddress } from '../services/userService'
 import { recordPilotMatch, recordPilotRecordClick, recordPilotStart } from '../services/lookupPilot'
 import { countLookup, countLookupError, seatFound } from '../services/lookupCount'
-import { DELEGATE_JURISDICTIONS, isAtLargeState, isDelegateJurisdiction } from '../../shared/atLargeStates.js'
-import { displayName } from '../utils/tellYourRepDraft'
+import { isAtLargeState, isDelegateJurisdiction, territoryForZip } from '../../shared/atLargeStates.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
+import { readingName } from '../../shared/memberNames.js'
 import { congressImageUrl, handleMemberPhotoError } from '../utils/memberImage'
+import { LOOK_AGAIN, useSeatedCongress } from '../utils/useSeatedCongress'
 import { pendingZip, forgetZip } from '../services/lookupZip'
 import ZipLookup from './ZipLookup'
 import LookupStudy from './LookupStudy'
 import RecordLink from './RecordLink'
 import RepresentativeAddressForm from './RepresentativeAddressForm'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import '../styles/MyPolitician.css'
 
-const jurisdictions = [...US_STATES, ...DELEGATE_JURISDICTIONS]
 const HOUSE_DIRECTORY = 'https://www.house.gov/representatives/find-your-representative'
 
 export default function GuestRepresentativeLookup() {
@@ -62,8 +64,12 @@ export default function GuestRepresentativeLookup() {
     if (addressMode) document.getElementById('street')?.focus()
   }, [hash, key, addressMode])
 
+  // The people it found are not in office any more once a new Congress begins.
+  const congress = useSeatedCongress()
+  const over = result && result.congress !== congress
+
   function showMatch(match, prompted) {
-    setResult(match)
+    setResult({ ...match, note: memberListNote(), congress: getSeatedCongress() })
     const type = seatFound(match.members, match.delegate)
     if (type) recordPilotMatch(type, prompted)
     countLookup(match.zipOnly ? 'zip' : 'address', type)
@@ -82,7 +88,8 @@ export default function GuestRepresentativeLookup() {
           return
         }
         const { state, city = '' } = info
-        setForm({ street: '', city, state, zip })
+        // A territory's ZIP code is the whole answer. The address form stays as the reader left it.
+        if (!territoryForZip(zip)) setForm({ street: '', city, state, zip })
         const delegate = isDelegateJurisdiction(state)
         const district = delegate || isAtLargeState(state) ? '0' : null
         const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
@@ -121,7 +128,7 @@ export default function GuestRepresentativeLookup() {
       const district = statewide ? '0' : match?.district ?? null
       const members = (await findMembersForDistrict(state, district)).filter(member => member.bioguideId)
       if (left.current) return
-      showMatch({ state, district, delegate, members, address: address.street && match ? address : null }, prompted)
+      showMatch({ state, district, delegate, members, address: address.street && match ? { ...address, state } : null }, prompted)
     } catch {
       if (left.current) return
       setError('We could not load your representatives. Please try again.')
@@ -133,7 +140,7 @@ export default function GuestRepresentativeLookup() {
   }
 
   function saveAddress() {
-    if (user) saveUserAddress(result.address)
+    if (user) saveUserAddress(result.address, user.id)
     else holdAddress(result.address, addressKey)
   }
 
@@ -146,6 +153,9 @@ export default function GuestRepresentativeLookup() {
         setRequest({ zip: value })
       }}
       onAddress={value => {
+        // The delegate of a territory goes when the reader goes on with a ZIP code of another place.
+        const place = territoryForZip(zip)
+        if (place && value && territoryForZip(value) !== place) setResult(null)
         setForm(current => ({ ...current, zip: value }))
         setError('')
         setAddressMode(true)
@@ -159,7 +169,6 @@ export default function GuestRepresentativeLookup() {
       </div>}
       <RepresentativeAddressForm
         formData={form}
-        jurisdictions={jurisdictions}
         isLoading={pending}
         lockFields={pending}
         canSubmit={canSubmit}
@@ -180,12 +189,15 @@ export default function GuestRepresentativeLookup() {
     </>
   )
 
-  const people = result && (
+  const people = over ? (
+    <section className="representatives-results"><p role="alert">{LOOK_AGAIN}</p></section>
+  ) : result && (
     <section className="representatives-results" aria-labelledby="guest-lookup-results">
       <h2 id="guest-lookup-results" tabIndex={-1} ref={resultsHeading}>{result.zipOnly && !result.district ? 'Your Senators' : 'Your Representatives'}</h2>
       {result.district != null && !result.delegate && (
         <p className="results-subtitle">{result.state} · {result.district === '0' ? 'At-large district' : `District ${result.district}`}</p>
       )}
+      {result.note && <p className="results-subtitle">{result.note}</p>}
       {!result.zipOnly && result.district == null && <p>We couldn’t match this address to a House district. Check the address or use the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>}
       {result.district != null && !result.members.some(member => member.chamber === 'house') && (
         <p>We couldn’t find a current House member for this district. Check the <a href={HOUSE_DIRECTORY}>official House lookup</a>.</p>
@@ -195,8 +207,8 @@ export default function GuestRepresentativeLookup() {
           {result.members.map(member => (
             <li key={member.bioguideId}>
               <img src={congressImageUrl(member.bioguideId)} width="450" height="550" alt="" onError={(e) => handleMemberPhotoError(e, member.bioguideId, (img) => { img.style.visibility = 'hidden' })} />
-              <span><b>{displayName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
-              <RecordLink bioguideId={member.bioguideId} name={displayName(member.name)} onClick={recordPilotRecordClick} />
+              <span><b>{readingName(member.name)}</b> <small>{member.chamber === 'senate' ? 'Senator' : result.state === 'PR' ? 'Resident Commissioner' : result.delegate ? 'House delegate' : 'House representative'}</small></span>
+              <RecordLink bioguideId={member.bioguideId} name={readingName(member.name)} onClick={recordPilotRecordClick} />
             </li>
           ))}
         </ul>
@@ -212,9 +224,9 @@ export default function GuestRepresentativeLookup() {
     <div className="my-politician guest-lookup">
       <SEO noindex title="Find My Representative" path={GUEST_LOOKUP_PATH}
         description="Find your House member and senators and read their votes." />
-      <div className="page-header sky">
+      <PageHead as="div" className="page-header">
         <h1>Find Your Representatives</h1>
-      </div>
+      </PageHead>
 
       <LookupStudy />
 

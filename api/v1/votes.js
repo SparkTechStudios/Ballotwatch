@@ -3,7 +3,9 @@ import { supabaseAdmin } from '../_lib/supabase.js'
 import { handleCors, paginatedResponse, errorResponse, parsePagination, nodeHandler } from '../_lib/response.js'
 import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
-import { billsForRollCalls, rollCallIdsForVotes } from '../_lib/rollCallBills.js'
+import { billsForRollCalls, candidatesForVotes, rollCallIdsForVotes } from '../_lib/rollCallBills.js'
+import { summariesById } from '../_lib/explanations.js'
+import { CANDIDATE, UNNAMED_NOTE, withholdUnnamed } from '../../shared/namedBallot.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -40,7 +42,8 @@ async function route(req) {
 
   let rows
   try {
-    rows = await withRollCallBills(data || [])
+    rows = await withholdUnnamed(supabaseAdmin, await withCandidates(await withBillSummaries(await withRollCallBills(data || []))))
+    rows = rows.map((r) => (r.position == null ? { ...r, position_note: UNNAMED_NOTE } : r))
   } catch {
     logUsage(auth.key, '/v1/votes', 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch votes', 500, 'QUERY_ERROR')
@@ -64,10 +67,26 @@ export async function withRollCallBills(rows) {
     if (!rc) return r
     const b = rc.bill || {}
     const filled = { ...r, bill_id: rc.bill_id }
-    const columns = { bill_title: b.title, bill_summary: b.summary, bill_crs_summary: b.crs_summary, bill_policy_area: b.policy_area, bill_source_url: b.source_url }
+    const columns = { bill_title: b.title, bill_crs_summary: b.crs_summary, bill_policy_area: b.policy_area, bill_source_url: b.source_url }
     for (const [key, value] of Object.entries(columns)) if (key in r) filled[key] = value ?? null
     return filled
   })
+}
+
+// The view fills bill_summary from `bills.summary`, which is not the bill's
+// summary (billSummary.js). Every row gets the real one, and who wrote it.
+export async function withBillSummaries(rows) {
+  const summaries = await summariesById(rows.map((r) => r.bill_id))
+  return rows.map((r) => {
+    const { summary = null, summary_source = null } = summaries.get(r.bill_id) || {}
+    return { ...r, bill_summary: summary, bill_summary_source: summary_source }
+  })
+}
+
+// Every row has `candidate`: who the member named for Speaker, else null.
+export async function withCandidates(rows) {
+  const names = await candidatesForVotes(rows.filter((r) => r.position === CANDIDATE && !r.candidate).map((r) => r.id))
+  return rows.map((r) => ({ ...r, candidate: r.candidate || names.get(r.id) || null }))
 }
 
 export default nodeHandler(route)

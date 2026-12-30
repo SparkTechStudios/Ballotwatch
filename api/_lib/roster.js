@@ -1,24 +1,30 @@
 // Who is in Congress now, for the MCP tools that turn a name, a state or a
 // district into members (search_members, find_representatives, get_roll_call).
 //
-// `politicians` has one row per member seen in the current Congress and
-// `member_congress_terms` one row per Congress served, but neither says when a
-// member left: term_end is never filled in, and a member sworn in mid-Congress
-// has votes before they have a term row. So "serving" is read off the record
-// itself: a roll call lists the sitting members of its chamber (as Yea, Nay,
-// Present or Not Voting), which makes the newest complete roll call the
-// membership list. One sitting member is the exception: the Speaker is left
-// off every roll call he does not vote on. So a member the newest roll call
-// omits is checked against Congress.gov's "current member" flag and, failing
-// that, the roll calls just before it. Delegates and the Resident
-// Commissioner do not vote on the House floor, so they count as serving while
-// they hold a term in the current Congress.
+// The dates in `member_congress_terms` say who left (shared/memberService.js,
+// the rule every page uses): nobody who left is serving here. For everybody
+// else the record itself is the check, because an import can miss a day: a
+// roll call lists the sitting members of its chamber (as Yea, Nay, Present or
+// Not Voting), which makes the newest complete roll call the membership list.
+// One sitting member is the exception: the Speaker is left off every roll call
+// he does not vote on. So a member the newest roll call omits is checked
+// against Congress.gov's "current member" flag and, failing that, their dates
+// or the roll calls just before it. Delegates and the Resident Commissioner do
+// not vote on the House floor, so their term decides.
+//
+// `serving` is null for a member whom nobody has confirmed in a Congress that
+// has just begun.
 
 import { supabaseAdmin } from './supabase.js'
 import { parseRollCallId } from './rollCallResult.js'
 import { MAX_ROLL_CALL_ROWS } from './site.js'
 import { isDelegateJurisdiction } from '../../shared/atLargeStates.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
+import { nameTokens, nameWords, readName, sameGivenName } from '../../shared/memberNames.js'
+import { memberService, TERM_COLUMNS, TERMS_LIST } from '../../shared/memberService.js'
 import { STATE_NAMES, toStateAbbr } from '../../src/utils/states.js'
+
+export { nameTokens }
 
 const TTL_MS = 10 * 60 * 1000
 // A roll call with fewer rows than this is still being ingested (or is not a
@@ -39,12 +45,8 @@ const MAX_RECENT_ROWS = 1000
 const ROSTER_PAGE = 1000
 const DISTRICT_LOOKUP_TIMEOUT_MS = 4000
 
-export function currentCongress(date = new Date()) {
-  const year = date.getUTCFullYear()
-  // Congressional terms change at noon Eastern on January 3 of odd years.
-  const effectiveYear = year % 2 && date.getTime() < Date.UTC(year, 0, 3, 17) ? year - 1 : year
-  return Math.floor((effectiveYear - 1789) / 2) + 1
-}
+// Congressional terms change at noon Eastern on January 3 of odd years.
+export const currentCongress = getSeatedCongress
 
 function must(res, what) {
   if (res?.error) throw new Error(`${what}: ${res.error.message || 'query failed'}`)
@@ -161,15 +163,15 @@ async function allPoliticians() {
   return rows
 }
 
-const termsOf = (congress) =>
-  supabaseAdmin.from('member_congress_terms').select('bioguide_id, chamber, state, district, party').eq('congress', congress).limit(ROSTER_PAGE).then((r) => must(r, 'member_congress_terms'))
+const termsOf = async (congress) =>
+  must(await supabaseAdmin.from('member_congress_terms').select(`bioguide_id, ${TERM_COLUMNS}`).eq('congress', congress).limit(ROSTER_PAGE), 'member_congress_terms')
 
-async function loadRoster(congress, { fallBack = true } = {}) {
+async function loadRoster(congress, { fallBack = true, now = new Date() } = {}) {
   const quiet = (chamber, of) => seatedIn(chamber, of).catch((err) => { console.warn(`[roster] ${chamber} membership unknown:`, err.message); return null })
-  const [politicians, terms, houseNow, senateNow] = await Promise.all([allPoliticians(), termsOf(congress), quiet('house', congress), quiet('senate', congress)])
+  const [politicians, terms, earlier, houseNow, senateNow] = await Promise.all([allPoliticians(), termsOf(congress), termsOf(congress - 1), quiet('house', congress), quiet('senate', congress)])
   // The first days of a new Congress: no terms loaded and no roll call yet.
   // The outgoing Congress is the newest record there is, and says so.
-  if (fallBack && congress > 1 && !terms.length && !houseNow && !senateNow) return loadRoster(congress - 1, { fallBack: false })
+  if (fallBack && congress > 1 && !terms.length && !houseNow && !senateNow) return loadRoster(congress - 1, { fallBack: false, now })
   let house = houseNow
   let senate = senateNow
   // A new Congress one chamber into its first votes: the House has a roll
@@ -181,16 +183,17 @@ async function loadRoster(congress, { fallBack = true } = {}) {
   const carried = { house: false, senate: false, delegates: false }
   let held = terms
   if (fallBack && congress > 1 && !terms.length) {
-    const previous = await termsOf(congress - 1).catch(() => [])
-    if (previous.length) { held = previous; carried.delegates = true }
-    if (!house) { house = await quiet('house', congress - 1); carried.house = Boolean(house || previous.length) }
-    if (!senate) { senate = await quiet('senate', congress - 1); carried.senate = Boolean(senate || previous.length) }
+    if (earlier.length) { held = earlier; carried.delegates = true }
+    if (!house) { house = await quiet('house', congress - 1); carried.house = Boolean(house || earlier.length) }
+    if (!senate) { senate = await quiet('senate', congress - 1); carried.senate = Boolean(senate || earlier.length) }
   }
   const seated = { house, senate }
   const houseCongress = carried.house ? congress - 1 : congress
   const carriedDistricts = new Map(carried.house ? held.map((t) => [t.bioguide_id, t.district]) : [])
   const holdsTerm = new Set(held.map((t) => t.bioguide_id))
   const termById = new Map(terms.map((t) => [t.bioguide_id, t]))
+  const datesById = new Map()
+  for (const t of [...earlier, ...terms]) datesById.set(t.bioguide_id, [...(datesById.get(t.bioguide_id) || []), t])
   const rows = new Map(politicians.map((p) => [p.id, p]))
   // A term without a politicians row still yields a citable stub.
   for (const t of held) {
@@ -199,31 +202,49 @@ async function loadRoster(congress, { fallBack = true } = {}) {
   }
 
   const open = []
+  const dated = new Set()   // the ones among them whose dates say they serve
+  // A row nobody checked says nothing about who serves, once others are checked.
+  const checked = held.some((t) => String(t.source ?? '').includes(TERMS_LIST))
+  const newestList = (id) => ['house', 'senate'].filter((c) => !carried[c] && seated[c]?.ids.has(id)).map((c) => ({ chamber: c, asOf: seated[c].asOf })).at(0)
   const members = [...rows.values()].map((p) => {
-    const term = termById.get(p.id) || null
-    const chamber = p.chamber || term?.chamber || null
-    const state = p.state || term?.state || null
+    const onList = newestList(p.id)
+    const service = memberService(datesById.get(p.id), now, onList?.asOf)
+    const known = service.status !== 'unknown'
+    const term = (known ? service.seat : termById.get(p.id)) || null
+    const chamber = (known ? term.chamber : onList?.chamber || p.chamber || term?.chamber) || null
+    const state = (known ? term.state : p.state || term?.state) || null
     const delegate = chamber === 'house' && isDelegateJurisdiction(state)
-    const list = seated[chamber]
+    const list = delegate ? null : seated[chamber]
     // Voting seats follow the newest roll call; when it cannot say, and for
     // delegates, holding a term in this Congress is the fallback.
+    const listed = list ? list.ids.has(p.id) : holdsTerm.has(p.id) && (known || !checked)
+    // Only a roll call of the Congress that sits now says who sits in it, and
+    // only about members who were in when it was held.
+    const current = list && !carried[chamber] && congress === service.seated
+    let serving = listed
+    if (service.status === 'left') serving = false
+    else if (service.awaiting && !current) serving = null
+    else if (service.status === 'serving' && (!current || service.seatSince >= list.asOf)) serving = true
     const member = {
       id: p.id,
       name: p.name,
       chamber,
       state,
-      district: seatDistrict(chamber, state, term?.district ?? carriedDistricts.get(p.id)),
+      district: seatDistrict(chamber, state, serving === null ? service.seat.district : term?.district ?? carriedDistricts.get(p.id)),
       party: partyName(p.party || term?.party),
-      serving: !delegate && list ? list.ids.has(p.id) : holdsTerm.has(p.id),
+      serving,
     }
     // Left off the newest roll call: gone, or simply not listed on it.
-    if (!delegate && list && !member.serving && (chamber === 'house' || chamber === 'senate')) open.push(member)
+    if (list && serving === false && service.status !== 'left' && (chamber === 'house' || chamber === 'senate')) {
+      open.push(member)
+      if (service.status === 'serving') dated.add(member)
+    }
     return member
   })
 
-  // Congress.gov settles the open cases; where it cannot, a member listed on
-  // a recent roll call still counts (the Speaker's longest gap in the 119th
-  // Congress was 16 roll calls).
+  // Congress.gov settles the open cases; where it cannot, their dates do, and
+  // without dates a member listed on a recent roll call still counts (the
+  // Speaker's longest gap in the 119th Congress was 16 roll calls).
   const budget = { left: MAX_MEMBER_LOOKUPS }
   const unsettled = []
   const occupiedHouse = new Set(members.filter((m) => m.serving && m.chamber === 'house' && m.district != null).map((m) => m.state + '-' + m.district))
@@ -238,8 +259,9 @@ async function loadRoster(congress, { fallBack = true } = {}) {
     : !occupiedHouse.has(m.state + '-' + m.district))
   await forEachMemberBatch(unfilled, async (m) => {
     const known = await lookupMember(m.id, budget)
-    if (known.current == null) unsettled.push(m)
-    else m.serving = known.current
+    if (known.current != null) m.serving = known.current
+    else if (dated.has(m)) m.serving = true
+    else unsettled.push(m)
   })
   for (const chamber of ['house', 'senate']) {
     const ids = unsettled.filter((m) => m.chamber === chamber).map((m) => m.id)
@@ -258,8 +280,13 @@ async function loadRoster(congress, { fallBack = true } = {}) {
   const missing = members.filter((m) => m.serving && m.chamber === 'house' && m.district == null)
   await forEachMemberBatch(missing, async (m) => { m.district = seatDistrict('house', m.state, (await lookupMember(m.id, budget)).districts[houseCongress]) })
 
+  // Somebody nobody has confirmed in the Congress that sits now.
+  const awaiting = members.some((m) => m.serving === null) ? getSeatedCongress(now) : null
   return {
     congress,
+    // The Congress whose votes are on record: a new one has none in its first hours.
+    voteCongress: awaiting && !houseNow && !senateNow ? awaiting - 1 : congress,
+    awaiting,
     members,
     byId: new Map(members.map((m) => [m.id, m])),
     // The dates the membership was read from, per chamber: null when unknown,
@@ -295,60 +322,6 @@ export function _resetRosterCache() {
 // Name search
 // ---------------------------------------------------------------------------
 
-const TITLES = new Set([
-  'sen', 'senator', 'rep', 'representative', 'congressman', 'congresswoman', 'congressmember', 'congressperson',
-  'delegate', 'del', 'speaker', 'leader', 'whip', 'chair', 'chairman', 'chairwoman', 'mr', 'mrs', 'ms', 'dr', 'hon', 'the',
-])
-const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv'])
-// A title that says which chamber the person means.
-const TITLE_CHAMBER = {
-  sen: 'senate', senator: 'senate',
-  rep: 'house', representative: 'house', congressman: 'house', congresswoman: 'house', congressmember: 'house', congressperson: 'house',
-  delegate: 'house', del: 'house', speaker: 'house',
-}
-
-// Given names people use interchangeably. The record stores whichever form
-// the member uses ("Bernie Sanders" but "Charles Schumer"), so a search has to
-// accept both.
-const NICKNAME_GROUPS = [
-  ['charles', 'chuck', 'charlie'], ['bernard', 'bernie'], ['william', 'bill', 'billy', 'will'], ['robert', 'bob', 'bobby', 'rob'],
-  ['richard', 'rick', 'dick', 'rich'], ['james', 'jim', 'jimmy', 'jamie'], ['joseph', 'joe', 'joey'], ['thomas', 'tom', 'tommy'],
-  ['michael', 'mike'], ['edward', 'ed', 'eddie', 'ted'], ['theodore', 'ted', 'teddy'], ['elizabeth', 'liz', 'beth', 'betsy'],
-  ['katherine', 'catherine', 'kathy', 'cathy', 'kate', 'katie'], ['margaret', 'maggie', 'peggy'], ['patricia', 'pat', 'patty'],
-  ['patrick', 'pat'], ['christopher', 'chris'], ['christine', 'chris', 'chrissy'], ['daniel', 'dan', 'danny'], ['donald', 'don'],
-  ['david', 'dave'], ['stephen', 'steven', 'steve'], ['timothy', 'tim'], ['anthony', 'tony'], ['gregory', 'greg'], ['jeffrey', 'jeff'],
-  ['kenneth', 'ken'], ['lawrence', 'larry'], ['matthew', 'matt'], ['nicholas', 'nick'], ['peter', 'pete'], ['raymond', 'ray'],
-  ['ronald', 'ron'], ['samuel', 'sam'], ['andrew', 'andy', 'drew'], ['benjamin', 'ben'], ['gerald', 'gerry', 'jerry'],
-  ['jerrold', 'jerry'], ['john', 'jack', 'johnny'], ['jonathan', 'jon'], ['alexander', 'alex'], ['alexandria', 'alex'],
-  ['abigail', 'abby'], ['deborah', 'debbie', 'deb'], ['susan', 'sue', 'susie'], ['suzanne', 'sue'], ['cynthia', 'cindy'],
-  ['mitchell', 'mitch'], ['douglas', 'doug'], ['frederick', 'fred'], ['henry', 'hank'], ['harold', 'hal'], ['vincent', 'vince'],
-  ['zachary', 'zach'], ['nathaniel', 'nathan', 'nate'], ['jacob', 'jake'], ['joshua', 'josh'], ['philip', 'phil'], ['russell', 'russ'],
-  ['louis', 'lou'], ['leonard', 'len', 'lenny'], ['eugene', 'gene'], ['albert', 'al'], ['alan', 'al'], ['victoria', 'vicky'],
-  ['rebecca', 'becca', 'becky'], ['jennifer', 'jen', 'jenny'], ['kimberly', 'kim'], ['pamela', 'pam'], ['sandra', 'sandy'],
-  ['teresa', 'terri', 'terry'], ['barbara', 'barb'], ['marcus', 'marc'], ['randall', 'randy'], ['rodney', 'rod'],
-  ['bradley', 'brad'], ['clifford', 'cliff'], ['dennis', 'denny'], ['wesley', 'wes'], ['maxwell', 'max'], ['valerie', 'val'],
-  ['earl', 'buddy'], ['jesus', 'chuy'],
-]
-const NICKNAMES = new Map()
-for (const group of NICKNAME_GROUPS) {
-  for (const name of group) NICKNAMES.set(name, new Set([...(NICKNAMES.get(name) || []), ...group]))
-}
-
-export function nameTokens(value) {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/['‘’`.]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-}
-
-function sameGivenName(a, b) {
-  return a === b || Boolean(NICKNAMES.get(a)?.has(b))
-}
-
 function editDistance(a, b, max) {
   if (Math.abs(a.length - b.length) > max) return max + 1
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
@@ -370,7 +343,7 @@ function editDistance(a, b, max) {
 // finds "Eleanor Norton" and "Chuck Shumer" finds "Charles Schumer", but
 // "Nancy Smith" does not return every Nancy).
 export function scoreName(queryTokens, name) {
-  const words = nameTokens(name).filter((w) => !SUFFIXES.has(w))
+  const words = nameWords(name)
   if (!queryTokens.length || !words.length) return 0
   const family = words.length > 1 ? words.slice(1) : words
   // "aoc" finds Alexandria Ocasio-Cortez.
@@ -410,9 +383,7 @@ export function stateCode(value) {
 export function parseMemberQuery(query) {
   const raw = String(query || '')
   const hint = /\(?(?<![A-Za-z])([DRI])-([A-Za-z]{2})(?![A-Za-z])(?:-(\d{1,2}|AL))?\)?/i.exec(raw)
-  const words = nameTokens(hint ? raw.replace(hint[0], ' ') : raw)
-  const title = words.find((t) => TITLE_CHAMBER[t])
-  let tokens = words.filter((t) => !TITLES.has(t) && !SUFFIXES.has(t))
+  let { tokens, chamber } = readName(hint ? raw.replace(hint[0], ' ') : raw)
   // "A. O. C." is the initials "aoc".
   if (tokens.length > 1 && tokens.every((t) => t.length === 1)) tokens = [tokens.join('')]
   const state = hint ? stateCode(hint[2]) : null
@@ -421,7 +392,7 @@ export function parseMemberQuery(query) {
     party: hint && state ? partyName(hint[1]) : null,
     state,
     district: hint && state && hint[3] ? (/^al$/i.test(hint[3]) ? '0' : String(Number(hint[3]))) : null,
-    chamber: title ? TITLE_CHAMBER[title] : null,
+    chamber,
   }
 }
 
@@ -443,7 +414,7 @@ export function searchRoster(roster, { query, state, chamber, party, includeForm
     && (!parsed.district || m.district === parsed.district))
 
   if (!parsed.tokens.length) {
-    return pool.filter((m) => includeFormer || m.serving).sort((a, b) => seatOrder(a).localeCompare(seatOrder(b))).map((m) => ({ member: m, score: null }))
+    return pool.filter((m) => includeFormer || m.serving !== false).sort((a, b) => seatOrder(a).localeCompare(seatOrder(b))).map((m) => ({ member: m, score: null }))
   }
   // A Bioguide ID typed as the query is a direct hit, within the filters.
   const asId = String(query || '').trim().toUpperCase()

@@ -322,10 +322,12 @@ Agent surfaces:
     as Markdown. Both return JSON text, and `search` also returns structured content.
   - Prompts: `my_representatives`, `member_record`, `how_did_they_vote`,
     `this_week_in_congress`, `explain_a_bill`.
-  - "Serving now" comes from the record, not from `term_end` (which is never
-    filled in): a voting member is serving when the newest complete roll call
-    of their chamber lists them. For members omitted from that roll call, the
-    roster checks Congress.gov and recent roll calls (`api/_lib/roster.js`).
+  - "Serving now" starts from the dates in `member_congress_terms`, by the rule
+    every page uses (`shared/memberService.js`): nobody who left is serving.
+    The newest complete roll call of a chamber is the check on the rest. For
+    members omitted from it, the roster asks Congress.gov, then goes by their
+    dates and recent roll calls (`api/_lib/roster.js`). In the first hours of a
+    Congress `serving` is null for members nobody has confirmed in it.
 - Member, member-record (`/politician/:id/record`), bill, and roll-call pages
   return full HTML without JavaScript and answer `Accept: text/markdown` with a
   compact Markdown record.

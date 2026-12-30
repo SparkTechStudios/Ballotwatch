@@ -348,11 +348,12 @@ export const COMMITTEE_GLOSSARY: Record<string, CommitteeGlossEntry> = {
 };
 
 /**
- * Look up a committee or subcommittee by Congress.gov systemCode.
+ * Look up a committee or subcommittee by Congress.gov systemCode. Congress.gov
+ * writes a whole committee with "00" at the end ("HSAG00"), this glossary without.
  * Returns null if not in the glossary — caller should render
  * the name (always present from Congress.gov) without the gloss.
  */
 export function lookupCommittee(code: string | null | undefined): CommitteeGlossEntry | null {
   if (!code) return null;
-  return COMMITTEE_GLOSSARY[code.toUpperCase()] || null;
+  return COMMITTEE_GLOSSARY[code.toUpperCase().replace(/00$/, '')] || null;
 }

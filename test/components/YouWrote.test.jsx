@@ -9,6 +9,8 @@ import { YouWroteNotes, YourMessages } from '../../src/components/YouWrote'
 import { SENT_KEY, recordSend } from '../../src/utils/sentMessages'
 import { POSITION_RE } from '../fixtures/positionLanguage.js'
 
+// Read in the year they were written in: in a later one the page adds the year. Only the date stands still.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
 const at = new Date(2026, 9, 3, 12).toISOString() // Oct 3, local
 const billSend = { ref: 'bill:119-hr-1', kind: 'bill', member: 'P000197', memberName: 'Nancy Pelosi', billId: '119-hr-1', at }
 const voteSend = { ref: 'vote:119-house-2-295', kind: 'vote', member: 'A000055', memberName: 'Robert Aderholt', billId: '119-hr-4795', at }

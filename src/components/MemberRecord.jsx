@@ -19,7 +19,7 @@ import { copyTextToClipboard } from '../utils/clipboard'
 import { canNativeShare, recordShareLinks } from '../utils/recordShare'
 import { toStateName } from '../utils/states'
 import { bioguideFromSegment, memberPath } from '../../shared/memberSlug.js'
-import { RESULT_SOURCES, sayPosition } from '../../shared/voteWords.js'
+import { RESULT_SOURCES, sayVote, votedWords } from '../../shared/voteWords.js'
 import SEO from './SEO'
 import '../styles/RollCall.css'
 import '../styles/MemberRecord.css'
@@ -38,7 +38,7 @@ function countShare(member, channel) {
   }
 }
 
-const positionClass = (p) => `rc-position rc-position-${String(p || '').toLowerCase().replace(/\s+/g, '-')}`
+const positionClass = (p) => `rc-position rc-position-${String(p || 'unrecorded').toLowerCase().replace(/\s+/g, '-')}`
 
 // The server-rendered page embeds the record; when it is this member's, the
 // first render needs no fetch.
@@ -155,12 +155,10 @@ export default function MemberRecord() {
         <div className="rec-id">
           <h1 className="rec-name">{r.name}</h1>
           <p className="rec-seat">
-            {recordSeatTitle(r)} · {toStateName(r.state)}{r.district ? <> <Term id="district">district</Term> {r.district}</> : ''} · {r.chamber === 'senate' ? 'Senate' : 'House'} ·{' '}
+            {recordSeatTitle(r) && <>{recordSeatTitle(r)} · </>}{toStateName(r.state)}{r.district ? <> <Term id="district">district</Term> {r.district}</> : ''} · {r.chamber === 'senate' ? 'Senate' : 'House'} ·{' '}
             <span className={`rec-party rec-party-${party.toLowerCase()}`}>{party}</span><InfoDot id="party" />
           </p>
-          {r.servingSince && r.congress && (
-            <p className="rec-since">Serving in the {ordinalCongress(r.congress)} Congress since {longDate(r.servingSince)}</p>
-          )}
+          {r.serviceLine && <p className="rec-since">{r.serviceLine}</p>}
           <div className="rec-actions">
             <Link className="rc-action-btn btn-primary" to={memberPath(r.id, r.name)}>Full record</Link>
             {nativeShare && <button type="button" className="rc-action-btn btn-outline" onClick={share}>Share</button>}
@@ -213,7 +211,7 @@ export default function MemberRecord() {
                       )}
                     </p>
                   </div>
-                  <strong className={positionClass(v.position)} aria-label={`Voted ${sayPosition(v.position)}`}>{sayPosition(v.position)}</strong>
+                  <strong className={positionClass(v.position)} aria-label={votedWords(v)}>{sayVote(v)}</strong>
                 </li>
               ))}
             </ul>

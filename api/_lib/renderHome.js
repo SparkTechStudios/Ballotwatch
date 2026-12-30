@@ -18,6 +18,8 @@ import { CTA_LABEL, lookupHref } from '../../src/config/cta.js'
 import { LANDING_FAQ } from '../../src/data/landingFaq.js'
 import { FEATURED_VOTE, FEATURED_VOTES } from '../../src/data/featuredVote.js'
 import { newSenatorsCopy } from '../../src/data/newCongress.js'
+import { ASKED_ON, HOME_EXAMPLE } from '../../src/data/askYourAi.js'
+import { candidateLine } from '../../shared/namedBallot.js'
 import {
   HOME_TITLE, HOME_DESCRIPTION, HOME_ABOUT, HOME_FEATURES, HOME_LINKS, DEFAULT_OG_IMAGE, homeJsonLd,
   HOME_H1, HOME_MISSION,
@@ -28,6 +30,7 @@ import {
 export function voteSummary(v) {
   const parts = []
   if (v.tally) parts.push(`${v.tally.yea} yes, ${v.tally.nay} no`)
+  if (v.candidates) parts.push(candidateLine(v.candidates))
   if (v.result) parts.push(v.result)
   return parts.join(' · ')
 }
@@ -123,6 +126,19 @@ function newSenatorsHtml() {
     </section>`
 }
 
+// Claude's own answer, in the little Markdown it wrote: **bold** and [links](address).
+function askHtml() {
+  const answer = HOME_EXAMPLE.answer.split('\n\n').map((text) => `<p>${escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2">$1</a>')}</p>`).join('')
+  return `<section class="home-copy" aria-labelledby="home-ask-h">
+      <h2 id="home-ask-h">A Question To Claude</h2>
+      <p><strong>${escapeHtml(HOME_EXAMPLE.question)}</strong></p>
+      ${answer}
+      <p>Claude’s answer on ${ASKED_ON}, word for word, with only BallotWatch connected. <a href="/ask-your-ai">Connect your AI</a></p>
+    </section>`
+}
+
 export function renderHomeBody(data) {
   const votes = data.votes
   const latest = votes?.latest || null
@@ -152,6 +168,7 @@ export function renderHomeBody(data) {
     <h2 id="home-features-h">Members and Votes</h2>
     <ul>${features}</ul>
   </section>
+  ${askHtml()}
   ${newSenatorsHtml()}
   <section class="home-faq" aria-labelledby="home-faq-h">
     <h2 id="home-faq-h">Common Questions</h2>
@@ -195,17 +212,19 @@ export function homeMarkdown(data) {
     if (latest.bill) lines.push(`- Bill: ${latest.bill.path ? `[${latest.bill.label}](${SITE}${latest.bill.path})` : latest.bill.label}${latest.bill.title ? ` ${latest.bill.title}` : ''}`)
     if (latest.bill?.sponsor) lines.push(`- Sponsor: [${latest.bill.sponsor.name}](${SITE}${memberPath(latest.bill.sponsor.id, latest.bill.sponsor.name)})`)
     if (latest.tally) lines.push(`- Tally: ${latest.tally.yea} yea, ${latest.tally.nay} nay`)
+    if (latest.candidates) lines.push(`- Votes by name: ${candidateLine(latest.candidates)}`)
     if (latest.result) lines.push(`- Result (${resultBasis(latest)}): ${resultMarkdown(latest)}`)
     lines.push(`- Every member's vote: ${SITE}${rollCallPath(latest.id)}`)
   }
   if (recent.length) {
     lines.push('', '## Recent roll calls', '', '| Date | Roll call | Question | Bill | Tally | Result |', '|---|---|---|---|---|---|')
     for (const v of recent) {
-      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(voteHeading(v))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : ''} | ${mdCell(resultMarkdown(v))} |`)
+      lines.push(`| ${mdCell(v.voted_at)} | [${mdCell(`${v.chamber} ${v.roll}`)}](${SITE}${rollCallPath(v.id)}) | ${mdCell(voteHeading(v))} | ${v.bill ? (v.bill.path ? `[${mdCell(v.bill.label)}](${SITE}${v.bill.path})` : mdCell(v.bill.label)) : ''} | ${v.tally ? `${v.tally.yea}-${v.tally.nay}` : mdCell(candidateLine(v.candidates))} | ${mdCell(resultMarkdown(v))} |`)
     }
   }
   lines.push('', '## What you can do', '')
   for (const f of HOME_FEATURES) lines.push(`- **${f.title}** (${SITE}${f.href}): ${f.body}`)
+  lines.push('', '## A question to Claude', '', `**${HOME_EXAMPLE.question}**`, '', HOME_EXAMPLE.answer, '', `Claude's answer on ${ASKED_ON}, word for word, with only BallotWatch connected. ${SITE}/ask-your-ai`)
   lines.push('', '## FAQ', '')
   for (const { q, a } of LANDING_FAQ) lines.push(`### ${q}`, '', a, '')
   lines.push('## More', '')
@@ -234,7 +253,8 @@ export function renderStaticPage(shell, data) {
     : `<div class="bw info-page">
   <section class="ip-hero sky"><div class="ip-inner">
     ${h1}
-    <p class="ip-lede">${escapeHtml(data.page.lede)}</p>
+    <p class="ip-lede">${escapeHtml(data.page.lede)}</p>${content?.updated ? `
+    <p class="ip-updated">${escapeHtml(content.updated)}</p>` : ''}
   </div></section>
 ${content ? content.html : ''}
 </div>`)
@@ -263,6 +283,7 @@ export function staticMarkdown(data) {
     '',
     data.page.lede,
     '',
+    ...(content?.updated ? [content.updated, ''] : []),
     `- Canonical: ${SITE}${data.path}`,
     '',
     ...(content

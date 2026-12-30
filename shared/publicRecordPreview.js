@@ -2,7 +2,7 @@
 // without a service-role credential, Auth session, or mutation capability.
 const PUBLIC_RECORD_TABLES = new Set([
   'politicians', 'member_congress_terms', 'member_stats', 'bills',
-  'votes', 'roll_calls', 'roll_call_stats', 'etl_metadata',
+  'votes', 'roll_calls', 'roll_call_stats', 'bill_explanations', 'etl_metadata',
 ])
 
 export function isPublicRecordPreview(env) {

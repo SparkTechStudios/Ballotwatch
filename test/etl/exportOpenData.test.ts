@@ -21,19 +21,21 @@ import {
 import { OPEN_DATA_TABLES, openDataFiles } from '../../shared/openData.js'
 
 // ---------------------------------------------------------------------------
-// A tiny in-memory PostgREST stand-in: select/order/range/limit/gt/eq/
-// maybeSingle, with a server-side max-rows cap like Supabase's.
+// A tiny in-memory PostgREST stand-in: select/order/range/limit/gt/eq/in/
+// ilike/maybeSingle, with a server-side max-rows cap like Supabase's. `broken`
+// gives the error of a read, by table and column list.
 // ---------------------------------------------------------------------------
 type Row = Record<string, any>
 
-function mockClient(tables: Record<string, Row[]>, { maxRows = 1000, missing = [] as string[] } = {}) {
+function mockClient(tables: Record<string, Row[]>, { maxRows = 1000, missing = [] as string[], broken = (_table: string, _columns: string): any => null } = {}) {
   const calls: { table: string; from?: number; gt?: unknown }[] = []
   function query(table: string) {
-    const st: any = { orders: [] as string[], from: 0, to: Infinity, limit: Infinity, gt: null, eq: null }
+    const st: any = { orders: [] as string[], from: 0, to: Infinity, limit: Infinity, gt: null, tests: [] as Array<(r: Row) => boolean>, columns: '' }
     const run = () => {
       if (missing.includes(table)) return { data: null, error: { code: 'PGRST205', message: `Could not find the table 'public.${table}'` } }
-      let rows = [...(tables[table] || [])]
-      if (st.eq) rows = rows.filter((r) => r[st.eq[0]] === st.eq[1])
+      const error = broken(table, st.columns)
+      if (error) return { data: null, error }
+      let rows = (tables[table] || []).filter((r) => st.tests.every((test: (r: Row) => boolean) => test(r)))
       if (st.gt) rows = rows.filter((r) => r[st.gt[0]] > st.gt[1])
       if (st.orders.length) rows.sort((a, b) => { for (const k of st.orders) { if (a[k] < b[k]) return -1; if (a[k] > b[k]) return 1 } return 0 })
       const end = Math.min(st.to + 1, st.from + st.limit, st.from + maxRows)
@@ -41,12 +43,15 @@ function mockClient(tables: Record<string, Row[]>, { maxRows = 1000, missing = [
       return { data: rows.slice(st.from, end), error: null }
     }
     const q: any = {
-      select() { return q },
+      select(columns: string) { st.columns = columns; return q },
       order(col: string) { st.orders.push(col); return q },
       range(a: number, b: number) { st.from = a; st.to = b; return q },
       limit(n: number) { st.limit = n; return q },
       gt(col: string, v: unknown) { st.gt = [col, v]; return q },
-      eq(col: string, v: unknown) { st.eq = [col, v]; return q },
+      eq(col: string, v: unknown) { st.tests.push((r: Row) => r[col] === v); return q },
+      in(col: string, vs: unknown[]) { st.tests.push((r: Row) => vs.includes(r[col])); return q },
+      or() { st.tests.push(() => false); return q }, // nobody here voted again after leaving
+      ilike(col: string, p: string) { st.tests.push((r: Row) => new RegExp(`^${p.replace(/%/g, '.*')}$`, 'i').test(r[col] ?? '')); return q },
       maybeSingle() { const r = run(); return Promise.resolve({ data: r.data?.[0] ?? null, error: r.error }) },
       then(res: any, rej: any) { return Promise.resolve(run()).then(res, rej) },
     }
@@ -63,8 +68,8 @@ const T = {
   ],
   member_congress_terms: [
     { bioguide_id: 'A000001', congress: 118, term_start: '2023-01-03', term_end: '2025-01-03', chamber: 'house', state: 'CA', district: '12', party: 'Democrat', caucus: null, reason_for_end: null, source: 'congress_gov' },
-    { bioguide_id: 'A000001', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'house', state: 'CA', district: '12', party: 'Democrat', caucus: null, reason_for_end: null, source: 'congress_gov' },
-    { bioguide_id: 'B000002', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'senate', state: 'TX', district: null, party: 'Republican', caucus: null, reason_for_end: null, source: 'congress_gov' },
+    { bioguide_id: 'A000001', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'house', state: 'CA', district: '12', party: 'Democrat', caucus: null, reason_for_end: null, source: 'congress_gov+congress_legislators' },
+    { bioguide_id: 'B000002', congress: 119, term_start: '2025-01-03', term_end: null, chamber: 'senate', state: 'TX', district: null, party: 'Republican', caucus: null, reason_for_end: null, source: 'congress_gov+congress_legislators' },
   ],
   bills: [
     { id: '118-hr-9', title: 'Old Act', introduced_at: '2023-02-01', policy_area: 'Taxation', legislative_stage: 'introduced', source_url: 'https://www.congress.gov/bill/118th-congress/house-bill/9' },
@@ -232,7 +237,8 @@ describe('exportOpenData', () => {
     // Members carry the current term.
     const members = readGz(join(dir, 'members.ndjson.gz')).trim().split('\n').map((l) => JSON.parse(l))
     expect(members.find((x) => x.bioguide_id === 'A000001')).toMatchObject({ serving_current_congress: true, current_term_start: '2025-01-03' })
-    expect(members.find((x) => x.bioguide_id === 'C000003')).toMatchObject({ serving_current_congress: false, current_term_start: null })
+    // No term on record: the file does not guess.
+    expect(members.find((x) => x.bioguide_id === 'C000003')).toMatchObject({ serving_current_congress: null, current_term_start: null })
 
     // Datapackage: one CSV resource per CSV file, fields == CSV header, FKs resolve.
     const dp = JSON.parse(readFileSync(join(dir, 'datapackage.json'), 'utf8'))
@@ -264,6 +270,96 @@ describe('exportOpenData', () => {
     }
 
     expect(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).files.length).toBe(m.files.length)
+  })
+
+  // Value: protects=the open data naming who each member voted for as Speaker; fails_when=the column is empty or missing from the schema; why_new=votes.candidate is new; seam=the in-memory tables above
+  it('publishes the candidate on a vote by name, and nothing there on any other vote', async () => {
+    const speaker = { id: 8, politician_id: 'A000001', roll_call_id: 'house-119-1-2', position: 'Candidate', candidate: 'Johnson (LA)', voted_at: '2025-01-03', source_url: 'https://clerk.house.gov/Votes/20252' }
+    const m = await exportOpenData({ client: mockClient({ ...T, votes: [...T.votes, speaker] }), outDir: dir, congress: 119, now: new Date('2026-10-04T00:00:00Z') })
+    const [header, ...rows] = parseCsv(readGz(join(dir, 'votes-119.csv.gz')))
+    expect(header).toEqual(['roll_call_id', 'bioguide_id', 'position', 'voted_at', 'candidate'])
+    expect(rows.at(-1)).toEqual(['house-119-1-2', 'A000001', 'Candidate', '2025-01-03', 'Johnson (LA)'])
+    expect(rows.slice(0, -1).every((r) => r[4] === '')).toBe(true)
+    const field = (name: string) => OPEN_DATA_TABLES.find((t: any) => t.table === 'votes')!.fields.find((f: any) => f.name === name) as any
+    expect(field('position').constraints.enum).toEqual(['Yea', 'Nay', 'Present', 'Not Voting', 'Candidate'])
+    expect(m.notes.join(' ')).not.toMatch(/candidate/)
+  })
+
+  // Value: protects=434 members from an absence in the open data; fails_when=an election without its names goes out as "Not Voting", or a failed read lets it; why_new=the rows say so until the repair; seam=the in-memory tables above
+  describe('an election of the Speaker without its names', () => {
+    const row = (id: number, politician_id: string, roll: number, position: string, candidate: string | null = null) => ({ id, politician_id, roll_call_id: `house-119-1-${roll}`, position, candidate, voted_at: '2025-01-03', source_url: 'u' })
+    const roll_calls = [...T.roll_calls, { id: 'house-119-1-2', bill_id: null, question: 'Election of the Speaker', description: null, voted_at: '2025-01-03', official_result: 'Elected Speaker Name' }]
+    const run = (votes: Row[], options = {}) => exportOpenData({ client: mockClient({ ...T, roll_calls, votes }, options), outDir: dir, congress: 119, now: new Date('2026-10-04T00:00:00Z') })
+    const positions = () => parseCsv(readGz(join(dir, 'votes-119.csv.gz'))).slice(1).map((r) => [r[0], r[2], r[4]])
+
+    it('goes out with an empty position and a note; a real absence stays', async () => {
+      const m = await run([row(1, 'A000001', 2, 'Not Voting'), row(2, 'C000003', 2, 'Not Voting'), row(3, 'A000001', 10, 'Not Voting')])
+      expect(positions()).toEqual([['house-119-1-2', '', ''], ['house-119-1-2', '', ''], ['house-119-1-10', 'Not Voting', '']])
+      expect(m.notes.join(' ')).toContain('2 votes in house-119-1-2 have an empty position: members voted for a person by name, and those names are not in this snapshot yet.')
+    })
+
+    it.each([['without', 'Not Voting', null], ['with', 'Candidate', 'Johnson (LA)']])('has no result of its own, and its official word is in no file, %s names', async (_name, position, candidate) => {
+      const { files } = await run([row(1, 'A000001', 2, position, candidate)])
+      const [header, ...calls] = parseCsv(readGz(join(dir, 'roll_calls-119.csv.gz')))
+      const election = calls.find((r) => r[0] === 'house-119-1-2')!
+      expect(Object.fromEntries(header.map((name, i) => [name, election[i]]))).toMatchObject({ question: 'Election of the Speaker', result: '' })
+      expect(files.length).toBeGreaterThan(5)
+      for (const { path } of files) expect(path.endsWith('.gz') ? readGz(join(dir, path)) : readFileSync(join(dir, path), 'utf8'), path).not.toContain('Elected Speaker Name')
+    })
+
+    it('goes out in full once the names are in, with the one member who was absent', async () => {
+      const m = await run([row(1, 'A000001', 2, 'Candidate', 'Emmer'), row(2, 'C000003', 2, 'Not Voting')])
+      expect(positions()).toEqual([['house-119-1-2', 'Candidate', 'Emmer'], ['house-119-1-2', 'Not Voting', '']])
+      expect(m.notes.join(' ')).not.toMatch(/empty position/)
+    })
+
+    it('is held back the same way before the column exists', async () => {
+      const noColumn = (table: string, columns: string) => (table === 'votes' && /candidate/.test(columns) ? { code: '42703', message: 'column votes.candidate does not exist' } : null)
+      await run([row(1, 'A000001', 2, 'Not Voting')], { broken: noColumn })
+      expect(positions()).toEqual([['house-119-1-2', '', '']])
+    })
+
+    it.each([
+      ['the names', (table: string, columns: string) => table === 'votes' && columns === 'candidate'],
+      ['the questions', (table: string, columns: string) => table === 'roll_calls' && columns === 'id, question'],
+      ['the ballot', (table: string, columns: string) => table === 'votes' && columns === 'position'],
+    ])('stops the export when %s cannot be read', async (_name, when) => {
+      const broken = (table: string, columns: string) => (when(table, columns) ? { code: '57014', message: 'statement timeout' } : null)
+      await expect(run([row(1, 'A000001', 2, 'Not Voting')], { broken })).rejects.toThrow('statement timeout')
+    })
+  })
+
+  it('says who serves by the rule every page uses', async () => {
+    const seat = (bioguide_id: string, congress: number, term_start: string, term_end: string | null, source = 'congress_gov+congress_legislators') =>
+      ({ bioguide_id, congress, term_start, term_end, chamber: 'house', state: 'CA', district: '12', party: 'D', caucus: null, reason_for_end: null, source })
+    const politicians = ['S', 'L', 'U'].map((id) => ({ id: `${id}000001`, name: id, chamber: 'house', state: 'CA', district: null, party: 'Democrat', photo_url: null }))
+    const member_congress_terms = [
+      seat('L000001', 119, '2025-01-03', '2026-07-11'),
+      seat('S000001', 119, '2026-02-02', null),
+      seat('U000001', 119, '2025-01-03', null, 'congress_gov'), // nobody checked this one
+    ]
+    const members = async (now: string) => {
+      await exportOpenData({ client: mockClient({ ...T, politicians, member_congress_terms }), outDir: dir, now: new Date(now) })
+      return readGz(join(dir, 'members.ndjson.gz')).trim().split('\n').map((l) => JSON.parse(l))
+        .map((m) => [m.bioguide_id, m.serving_current_congress, m.current_term_start, m.district, m.party])
+    }
+    expect(await members('2026-12-25T07:30:00Z')).toEqual([
+      ['L000001', false, null, '12', 'D'],
+      ['S000001', true, '2026-02-02', '12', 'D'],
+      ['U000001', null, null, '12', 'D'],
+    ])
+    // The files are of "the current Congress" and that turns at midnight, UTC:
+    // until noon Eastern the old members sit, and nobody serves in the new one.
+    for (const early of ['2027-01-03T00:30:00Z', '2027-01-03T16:59:00Z']) {
+      expect((await members(early)).map((m) => m.slice(0, 3))).toEqual([['L000001', null, null], ['S000001', null, null], ['U000001', null, null]])
+    }
+    // After noon on January 3 nobody knows yet who was sworn in.
+    expect(await members('2027-01-03T18:00:00Z')).toEqual([
+      ['L000001', false, null, '12', 'D'],
+      ['S000001', null, null, '12', 'D'],
+      ['U000001', null, null, '12', 'D'],
+    ])
+    expect(readGz(join(dir, 'members.csv.gz')).split('\n')[2]).toMatch(/^S000001,S,house,CA,12,D,,,,/)
   })
 
   it('skips bill_cosponsors when the table does not exist', async () => {

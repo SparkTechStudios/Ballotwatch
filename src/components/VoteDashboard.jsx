@@ -1,10 +1,11 @@
 import { getCurrentCongress } from '../utils/congressUtil'
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { getMemberDashboardData } from '../services/supabaseVotes'
+import { Link, useNavigate } from 'react-router-dom'
+import { getMemberDashboardData, getOlderVotes } from '../services/supabaseVotes'
 import { getMemberVotes, explainBillFromOfficialSummary } from '../services/congress'
 import { GLOSSARY_FLAT } from '../data/proceduralGlossary'
-import { sayPosition } from '../../shared/voteWords.js'
+import { sayPosition, sayVote, votedWords } from '../../shared/voteWords.js'
+import { buildRollCallId, officialRollCallUrl, rollCallPath } from '../../api/_lib/rollCallResult.js'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/VoteDashboard.css'
 
@@ -117,12 +118,27 @@ function getProceduralTitle(vote) {
   return 'Vote'
 }
 
+// Two votes on one day about the same bill can have the same question. The number tells them apart.
+const rollOf = (vote) => { const roll = String(vote.roll_call_id || '').split('-').at(-1); return /^\d+$/.test(roll) ? `Roll ${roll}` : '' }
+
+// The roll number opens our page of the vote, and next to it is the official record.
+function VoteSource({ vote, date }) {
+  const path = rollCallPath(vote.roll_call_id)
+  const parts = [
+    path ? <Link key="vote" to={path}>{rollOf(vote)}</Link> : rollOf(vote),
+    date,
+    vote.source_url && <a key="official" href={vote.source_url} target="_blank" rel="noopener noreferrer">Official record</a>,
+  ].filter(Boolean)
+  // The card around it opens the bill.
+  return <span className="dash-card-date" onClick={(e) => e.target.closest('a') && e.stopPropagation()}>{parts.flatMap((part, i) => (i ? [' · ', part] : [part]))}</span>
+}
+
 function VoteDashboard({ bioguideId }) {
   const navigate = useNavigate()
   const [dashData, setDashData] = useState(null)
-  const [fallbackVotes, setFallbackVotes] = useState(null)
+  // What the official record says when our own copy has nothing: getMemberVotes.
+  const [official, setOfficial] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [usingFallback, setUsingFallback] = useState(false)
   const [visibleCount, setVisibleCount] = useState(20)
   const [expandedBill, setExpandedBill] = useState(null)
   const [billExplanations, setBillExplanations] = useState({})
@@ -132,8 +148,6 @@ function VoteDashboard({ bioguideId }) {
   // so a glossary-term click inside another component (e.g. VotingHistory) on
   // the same page doesn't accidentally close (or fail to close) our tooltip.
   const containerRef = useRef(null)
-  const statsRef = useRef(null)
-  const [statsAnimated, setStatsAnimated] = useState(false)
 
   useEffect(() => {
     loadData()
@@ -154,37 +168,40 @@ function VoteDashboard({ bioguideId }) {
     return () => document.removeEventListener('click', handleClickOutside)
   }, [])
 
-  // Animate stats bar on first render
-  useEffect(() => {
-    if (!loading && dashData?.stats && statsRef.current) {
-      const timer = setTimeout(() => setStatsAnimated(true), 100)
-      return () => clearTimeout(timer)
-    }
-  }, [loading, dashData])
-
   const loadData = async () => {
     setLoading(true)
-    setUsingFallback(false)
+    setDashData(null)
+    setOfficial(null)
 
     // Try Supabase first
     const supaData = await getMemberDashboardData(bioguideId)
 
-    if (supaData) {
+    if (supaData && !supaData.unread) {
       setDashData(supaData)
       setLoading(false)
       return
     }
 
-    // Fall back to live API
-    setUsingFallback(true)
-    try {
-      const votes = await getMemberVotes(bioguideId, 50)
-      setFallbackVotes(votes || [])
-    } catch (err) {
+    // Fall back to the official record. That our own copy could not be read is something else than a member without votes.
+    const found = await getMemberVotes(bioguideId, 50).catch((err) => {
       console.error('[VoteDashboard] Fallback also failed:', err)
-      setFallbackVotes([])
-    }
+      return { votes: [], isUnread: true }
+    })
+    setOfficial({ introduced: [], ...found, isUnread: Boolean(found.isUnread || (supaData?.unread && !found.votes.length)) })
     setLoading(false)
+  }
+
+  // The next 20, and the older votes from the database once those that are here run out.
+  const showMore = async () => {
+    const { votes, complete, older } = dashData
+    if (older === 'reading') return
+    if (older !== 'unread') setVisibleCount(visibleCount + 20)
+    if (complete !== false || visibleCount + 20 <= votes.length) return
+    // Another member can be on the page by the time the answer comes.
+    const update = (change) => setDashData((now) => (now?.votes === votes ? { ...now, ...change } : now))
+    update({ older: 'reading' })
+    const next = await getOlderVotes(bioguideId, votes)
+    update(next?.unread ? { older: 'unread' } : { older: null, complete: next?.complete ?? true, votes: [...votes, ...(next?.votes || [])] })
   }
 
   const handleExpandBill = async (parsed, billTitle, index) => {
@@ -216,7 +233,7 @@ function VoteDashboard({ bioguideId }) {
 
   const parseBillNumber = (billNumber, congress = getCurrentCongress()) => {
     if (!billNumber) return null
-    const match = billNumber.match(/^(HR|S|HRES|SRES|HJRES|SJRES|HCONRES|SCONRES)\.?\s*(\d+)$/i)
+    const match = billNumber.replace(/[.\s]/g, '').match(/^(HR|S|HRES|SRES|HJRES|SJRES|HCONRES|SCONRES)(\d+)$/i)
     if (match) {
       return { type: match[1].toLowerCase(), number: match[2], congress }
     }
@@ -229,13 +246,16 @@ function VoteDashboard({ bioguideId }) {
     }
   }
 
+  // The whole card can be clicked. With a keyboard or a screen reader it is the title.
+  const toBill = (parsed, title) => (parsed ? <Link to={`/bill/${parsed.congress}/${parsed.type}/${parsed.number}`} onClick={(e) => e.stopPropagation()}>{title}</Link> : title)
+
   const formatDate = (dateString) => recordDate(dateString)
 
   const getVoteClass = (position) => {
     const pos = position?.toLowerCase()
     if (pos === 'yea' || pos === 'yes' || pos === 'aye') return 'dash-vote-yea'
     if (pos === 'nay' || pos === 'no') return 'dash-vote-nay'
-    if (pos === 'sponsor') return 'dash-vote-sponsor'
+    if (pos === 'candidate') return 'dash-vote-other dash-vote-named'
     return 'dash-vote-other'
   }
 
@@ -248,7 +268,6 @@ function VoteDashboard({ bioguideId }) {
     return (
       <section className="vote-dashboard">
         <div className="dash-loading">
-          <div className="dash-skeleton-stats"></div>
           <div className="dash-skeleton-card"></div>
           <div className="dash-skeleton-card"></div>
           <div className="dash-skeleton-card"></div>
@@ -259,7 +278,7 @@ function VoteDashboard({ bioguideId }) {
 
   // Supabase data available
   if (dashData) {
-    const { votes, stats, isStale, lastRun } = dashData
+    const { votes, complete, older, isStale, lastRun } = dashData
     const displayVotes = votes.slice(0, visibleCount)
 
     return (
@@ -271,41 +290,11 @@ function VoteDashboard({ bioguideId }) {
           </div>
         )}
 
-        {/* Stats Bar */}
-        {stats && stats.total_votes >= 5 && (
-          <div className="dash-stats-bar" ref={statsRef}>
-            <div className="dash-stat-primary">
-              <span className={`dash-stat-number ${statsAnimated ? 'animated' : ''}`}>
-                {stats.party_loyalty_pct}%
-              </span>
-              <span className="dash-stat-label">Party-majority match</span>
-              <div className="dash-loyalty-bar">
-                <div
-                  className="dash-loyalty-fill"
-                  style={{ width: statsAnimated ? `${stats.party_loyalty_pct}%` : '0%' }}
-                />
-              </div>
-            </div>
-
-            <div className="dash-stat-secondary">
-              <span className="dash-stat-number-sm">
-                {stats.yea_count + stats.nay_count + stats.present_count}
-              </span>
-              <span className="dash-stat-label">
-                of {stats.total_votes} votes cast
-              </span>
-              <span className="dash-stat-detail">
-                {Math.round(((stats.yea_count + stats.nay_count + stats.present_count) / stats.total_votes) * 100)}% attendance
-              </span>
-            </div>
-
-            <div className="dash-stat-breakdown">
-              <span className="dash-count dash-count-yea">{stats.yea_count} Yes</span>
-              <span className="dash-count dash-count-nay">{stats.nay_count} No</span>
-              <span className="dash-count dash-count-other">{stats.present_count} Present</span>
-              <span className="dash-count dash-count-other">{stats.not_voting_count} Missed</span>
-            </div>
-          </div>
+        {/* The totals are in The Record, Up Front (VotingRecordSummary.jsx). */}
+        {votes.length > 0 && (
+          <p className="pol-section-label">
+            {complete === false ? `The newest ${votes.length} recorded votes` : votes.length === 1 ? 'The one recorded vote' : `All ${votes.length} recorded votes`}, newest first
+          </p>
         )}
 
         {/* Vote Cards */}
@@ -340,11 +329,11 @@ function VoteDashboard({ bioguideId }) {
                     )}
                     <span
                       className={`dash-vote-badge ${getVoteClass(vote.position)}`}
-                      aria-label={`Voted ${sayPosition(vote.position)}`}
+                      aria-label={votedWords(vote)}
                     >
-                      {sayPosition(vote.position)}
+                      {sayVote(vote)}
                     </span>
-                    <span className="dash-card-date">{formatDate(vote.voted_at)}</span>
+                    <VoteSource vote={vote} date={formatDate(vote.voted_at)} />
                   </div>
 
                   {/* Title: procedural cards render question text with
@@ -357,8 +346,11 @@ function VoteDashboard({ bioguideId }) {
                       {annotateQuestion(procQuestion, activeGlossaryTerm, setActiveGlossaryTerm, tooltipRef)}
                     </div>
                   ) : (
-                    <h4 className="dash-bill-title">{billTitle}</h4>
+                    <h4 className="dash-bill-title">{toBill(parsed, billTitle)}</h4>
                   )}
+
+                  {/* One bill can come up many times: what this vote was on. */}
+                  {!isProcedural && procQuestion && procQuestion !== billTitle && <p className="dash-card-question">{procQuestion}</p>}
 
                   {/* Description: for bill votes use bill summary; for
                       procedural votes use roll_call.description if present. */}
@@ -414,32 +406,40 @@ function VoteDashboard({ bioguideId }) {
         </div>
 
         {/* Load more */}
-        {votes.length > visibleCount && (
+        {older === 'unread' && <p className="dash-older-unread" role="alert">The older votes could not be read just now.</p>}
+        {(votes.length > visibleCount || complete === false) && (
           <button
             type="button"
             className="dash-load-more btn-outline btn-sm"
-            onClick={() => setVisibleCount(prev => prev + 20)}
+            onClick={showMore}
           >
-            Show more votes ({votes.length - visibleCount} remaining)
+            {older === 'reading' ? 'Loading older votes' : older === 'unread' ? 'Try again'
+              : complete === false ? 'Show more votes' : `Show more votes (${votes.length - visibleCount} remaining)`}
           </button>
         )}
       </section>
     )
   }
 
-  // Fallback: live API data
-  if (fallbackVotes) {
+  // Fallback: the official record
+  if (official) {
+    const { votes, source, isUnread, introduced } = official
+    // Bills that they introduced are no votes, and say so.
+    const cards = votes.length ? votes : introduced
     return (
       <section className="vote-dashboard">
-        {usingFallback && (
+        {cards.length > 0 && (
           <div className="dash-stale-banner">
-            Loading from Congress.gov (may be slow). Pre-computed data not yet available.
+            {votes.length > 0 ? `These votes come straight from ${source}, newest first. There can be more than are shown here.`
+              : 'The votes could not be read just now. These are bills and amendments that this member introduced, from Congress.gov. They are not votes.'}
           </div>
         )}
 
         <div className="dash-vote-list">
-          {fallbackVotes.length > 0 ? fallbackVotes.map((vote, index) => {
-            const parsed = parseBillNumber(vote.billNumber, vote.congress)
+          {cards.length > 0 ? cards.map((card, index) => {
+            const parsed = parseBillNumber(card.billNumber, card.congress)
+            // None for a bill that they introduced.
+            const rollCallId = buildRollCallId({ ...card, roll: card.rollNumber })
 
             return (
               <div key={index} className="dash-vote-card">
@@ -449,26 +449,28 @@ function VoteDashboard({ bioguideId }) {
                   style={{ cursor: parsed ? 'pointer' : 'default' }}
                 >
                   <div className="dash-card-meta">
-                    {vote.billNumber && (
-                      <span className="dash-bill-number">{vote.billNumber}</span>
+                    {card.billNumber && (
+                      <span className="dash-bill-number">{card.billNumber}</span>
                     )}
-                    <span
-                      className={`dash-vote-badge ${getVoteClass(vote.position)}`}
-                      aria-label={`Voted ${sayPosition(vote.position)}`}
-                    >
-                      {sayPosition(vote.position) || 'N/A'}
-                    </span>
-                    <span className="dash-card-date">{formatDate(vote.date)}</span>
+                    {votes.length > 0 ? (
+                      <span
+                        className={`dash-vote-badge ${getVoteClass(card.position)}`}
+                        aria-label={`Voted ${sayPosition(card.position)}`}
+                      >
+                        {sayPosition(card.position) || 'N/A'}
+                      </span>
+                    ) : <span className="dash-vote-badge dash-vote-sponsor">Introduced</span>}
+                    <VoteSource vote={{ roll_call_id: rollCallId, source_url: officialRollCallUrl(rollCallId) }} date={formatDate(card.date)} />
                   </div>
                   <h4 className="dash-bill-title">
-                    {vote.billTitle || vote.description || vote.question || 'Vote'}
+                    {toBill(parsed, card.billTitle || card.description || card.question || 'Vote')}
                   </h4>
                 </div>
               </div>
             )
           }) : (
             <div className="dash-empty">
-              <p>No recorded votes to show for this member right now.</p>
+              <p>{isUnread ? 'The votes could not be read just now. Load the page again in a moment.' : 'No recorded votes to show for this member right now.'}</p>
             </div>
           )}
         </div>

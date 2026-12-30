@@ -41,6 +41,17 @@ describe('getRoster: who is serving comes from the newest complete roll call', (
   })
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
+  it('fails once when the database fails at once, with no second error left over', async () => {
+    const stray = vi.fn()
+    process.on('unhandledRejection', stray)
+    const from = vi.spyOn(db, 'from').mockReturnValue({}) // no select(): it throws instead of answering
+    await expect(getRoster(119)).rejects.toThrow('select is not a function')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    from.mockRestore()
+    process.off('unhandledRejection', stray)
+    expect(stray).not.toHaveBeenCalled()
+  })
+
   it('drops members who left, keeps their replacements, and places a member who has no term row yet', async () => {
     seedRosterTables(db, { politicians: POLITICIANS, terms: TERMS, seated: SEATED })
     const roster = await getRoster(119)
@@ -220,6 +231,137 @@ describe('getRoster: who is serving comes from the newest complete roll call', (
     const calls = db.calls.length
     expect(await getRoster(119)).toBe(first)
     expect(db.calls.length).toBe(calls)
+  })
+})
+
+// The rows as etl/memberTerms.ts keeps them: checked dates (shared/memberService.js).
+describe('getRoster: the dates say who left, the roll calls check the rest', () => {
+  const day = (iso) => vi.useFakeTimers({ toFake: ['Date'], now: new Date(iso) })
+  const row = (id, congress, chamber, state, district, term_start, term_end = null) => ({ bioguide_id: id, congress, chamber, state, district, party: 'R', term_start, term_end, source: 'congress_gov+congress_legislators' })
+  const old = (id, chamber, state, district, end) => row(id, 119, chamber, state, district, '2025-01-03', end)
+  const person = (id, name, chamber, state) => ({ id, name, chamber, state, district: null, party: 'Republican' })
+  const PEOPLE = [
+    person('G000359', 'Lindsey Graham', 'senate', 'SC'),   // left in July
+    person('H001104', 'Jon Husted', 'senate', 'OH'),       // left on December 15
+    person('B000944', 'Sherrod Brown', 'senate', 'OH'),    // sworn in that day
+    person('M001242', 'Bernie Moreno', 'senate', 'OH'),    // four more years
+    person('J000299', 'Mike Johnson', 'house', 'LA'),
+    person('T000468', 'Dina Titus', 'house', 'NV'),
+    person('N000147', 'Eleanor Norton', 'house', 'DC'),
+  ]
+  const DATES = [
+    old('G000359', 'senate', 'SC', null, '2026-07-11'),
+    old('H001104', 'senate', 'OH', null, '2026-12-15'),
+    row('B000944', 119, 'senate', 'OH', null, '2026-12-15'),
+    old('M001242', 'senate', 'OH', null),
+    old('J000299', 'house', 'LA', '4'),
+    old('T000468', 'house', 'NV', '1'),
+    old('N000147', 'house', 'DC', '0'),
+  ]
+  // `calls`: who is listed, by the start of the roll call id.
+  function seed({ rows = DATES, calls, voted_at = '2026-12-12' }) {
+    db.responses.politicians = { data: PEOPLE }
+    db.responses.member_congress_terms = ({ ops }) => ({ data: rows.filter((r) => r.congress === ops.find(([op]) => op === 'eq')[2]) })
+    db.responses.roll_calls = ({ ops }) => {
+      const base = ops.find(([op]) => op === 'like')[2].slice(0, -1)
+      return { data: calls[base] ? [{ id: `${base}2-9`, voted_at }] : [] }
+    }
+    db.responses.votes = ({ ops }) => {
+      const call = ops.find(([op, column]) => op === 'eq' && column === 'roll_call_id')?.[2]
+      return { data: call ? calls[call.slice(0, -3)].map((id) => ({ politician_id: id })) : [] }
+    }
+  }
+  const DECEMBER = { 'senate-119-': ['H001104', 'M001242', ...filler('S', 96)], 'house-119-': ['T000468', ...filler('H', 428)] }
+  const serving = async () => {
+    const roster = await getRoster()
+    return [roster, Object.fromEntries(PEOPLE.map((p) => [p.name.split(' ').at(-1), roster.byId.get(p.id).serving]))]
+  }
+  const currentMember = (value) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ member: value == null ? {} : { currentMember: value } }))))
+
+  beforeEach(() => { db.reset(); _resetRosterCache(); vi.stubEnv('CONGRESS_API_KEY', 'test-key'); currentMember(null) })
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers() })
+
+  it('believes the dates over an older roll call, and does not ask about anybody they settle', async () => {
+    day('2026-12-25T15:00:00Z')
+    currentMember(true)
+    seed({ calls: DECEMBER })
+    const [roster, who] = await serving()
+    // Husted is on the roll call of December 12 and Brown is not.
+    expect(who).toEqual({ Graham: false, Husted: false, Brown: true, Moreno: true, Johnson: true, Titus: true, Norton: true })
+    expect(roster).toMatchObject({ congress: 119, voteCongress: 119, awaiting: null })
+    expect(fetch.mock.calls.map(([url]) => /member\/(\w+)/.exec(url)[1])).toEqual(['J000299'])
+  })
+
+  it.each([[true, true], [false, false], [null, true]])('asks Congress.gov (%s) about a member who should be on the newest roll call and is not', async (answer, expected) => {
+    day('2026-12-25T15:00:00Z')
+    currentMember(answer)
+    seed({ calls: DECEMBER })
+    expect((await serving())[1].Johnson).toBe(expected)
+  })
+
+  it('finds somebody who is back on the newest roll call before the list has them, in the chamber that voted', async () => {
+    day('2026-12-25T15:00:00Z')
+    const rows = [...DATES.filter((r) => r.bioguide_id !== 'J000299'), { ...row('J000299', 118, 'senate', 'LA', null, '2023-01-03', '2025-01-03') }]
+    seed({ rows, calls: { ...DECEMBER, 'house-119-': ['J000299', ...DECEMBER['house-119-']] } })
+    const [roster, who] = await serving()
+    expect(who.Johnson).toBe(true)
+    expect(roster.byId.get('J000299').chamber).toBe('house')
+  })
+
+  // Matt Gaetz was elected to the 119th and never sat in it. Congress.gov has a row for him.
+  it('does not take a row nobody checked for a seat, once the others are checked', async () => {
+    day('2026-12-25T15:00:00Z')
+    const unchecked = { ...old('T000468', 'house', 'NV', '1'), source: 'congress_gov' }
+    // No complete roll call of the House: only the rows can say.
+    const calls = { 'senate-119-': DECEMBER['senate-119-'] }
+    seed({ rows: DATES.map((r) => (r.bioguide_id === 'T000468' ? unchecked : r)), calls })
+    expect((await serving())[1]).toMatchObject({ Titus: false, Johnson: true })
+    // Before anybody's dates were checked the rows are all there is.
+    _resetRosterCache()
+    seed({ rows: DATES.map((r) => ({ ...r, source: 'congress_gov' })), calls })
+    expect((await serving())[1]).toMatchObject({ Titus: true, Johnson: true })
+  })
+
+  it('at noon on January 3 says nobody serves and nobody left, except who had left before', async () => {
+    day('2027-01-03T17:00:00Z')
+    seed({ calls: DECEMBER })
+    const [roster, who] = await serving()
+    expect(who).toEqual({ Graham: false, Husted: false, Brown: null, Moreno: null, Johnson: null, Titus: null, Norton: null })
+    expect(roster).toMatchObject({ congress: 119, voteCongress: 119, awaiting: 120 })
+    expect(roster.byId.get('T000468').district).toBe('1')
+    expect(fetch).not.toHaveBeenCalled()
+    // A list by state shows them, a former senator only on request.
+    expect(searchRoster(roster, { state: 'OH' }).map((r) => r.member.name)).toEqual(['Bernie Moreno', 'Sherrod Brown'])
+  })
+
+  it('an hour later knows the senators whose terms go on, and nobody else yet', async () => {
+    day('2027-01-03T18:00:00Z')
+    const rows = [...DATES.map((r) => (r.bioguide_id === 'M001242' ? { ...r, term_end: '2027-01-03' } : r)), row('M001242', 120, 'senate', 'OH', null, '2027-01-03')]
+    seed({ rows, calls: DECEMBER })
+    const [roster, who] = await serving()
+    expect(who).toEqual({ Graham: false, Husted: false, Brown: null, Moreno: true, Johnson: null, Titus: null, Norton: null })
+    // Votes are still the last Congress's.
+    expect(roster).toMatchObject({ congress: 120, voteCongress: 119, awaiting: 120 })
+  })
+
+  it('takes the first roll call of the new House as its membership, and carries no senator over', async () => {
+    day('2027-01-03T22:00:00Z')
+    seed({ calls: { ...DECEMBER, 'house-120-': ['T000468', ...filler('H', 428)] }, voted_at: '2027-01-03' })
+    const [roster, who] = await serving()
+    expect(who).toEqual({ Graham: false, Husted: false, Brown: null, Moreno: null, Johnson: false, Titus: true, Norton: null })
+    expect(roster).toMatchObject({ congress: 120, voteCongress: 120, awaiting: 120, houseCongress: 120 })
+    // The old number can be another place on the new map.
+    expect(roster.byId.get('T000468').district).toBeNull()
+  })
+
+  it('once the list has the new terms, knows who left with the old Congress', async () => {
+    day('2027-01-04T15:00:00Z')
+    const closed = DATES.map((r) => ({ ...r, term_end: r.term_end ?? '2027-01-03' }))
+    const rows = [...closed, ...['M001242', 'J000299', 'T000468', 'B000944'].map((id) => { const r = DATES.find((x) => x.bioguide_id === id); return row(id, 120, r.chamber, r.state, r.district, '2027-01-03') })]
+    seed({ rows, calls: DECEMBER })
+    const [roster, who] = await serving()
+    expect(who).toEqual({ Graham: false, Husted: false, Brown: true, Moreno: true, Johnson: true, Titus: true, Norton: false })
+    expect(roster.awaiting).toBeNull()
   })
 })
 

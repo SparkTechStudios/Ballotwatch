@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../_lib/supabase.js'
 import { handleCors, paginatedResponse, errorResponse, parsePagination, nodeHandler } from '../_lib/response.js'
 import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
+import { withSummaries } from '../_lib/explanations.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -38,9 +39,17 @@ async function route(req) {
     return errorResponse('Failed to fetch bills', 500, 'QUERY_ERROR')
   }
 
+  let bills
+  try {
+    bills = await withSummaries(data || [])
+  } catch {
+    logUsage(auth.key, '/v1/bills', 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch bills', 500, 'QUERY_ERROR')
+  }
+
   logUsage(auth.key, '/v1/bills', 'GET', 200, Date.now() - start)
 
-  return paginatedResponse(data, offset, limit, count || 0, { data_updated_at: await getDataUpdatedAt() })
+  return paginatedResponse(bills, offset, limit, count || 0, { data_updated_at: await getDataUpdatedAt() })
 }
 
 export default nodeHandler(route)

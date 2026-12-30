@@ -13,6 +13,8 @@ const { track } = vi.hoisted(() => ({ track: vi.fn() }))
 vi.mock('@vercel/analytics', () => ({ track }))
 
 import Auth from '../../src/components/Auth'
+import PrivacyPage from '../../src/components/PrivacyPage'
+import TermsPage from '../../src/components/TermsPage'
 import { getUserAddress, holdAddress } from '../../src/services/userService'
 
 function Where() {
@@ -39,9 +41,16 @@ function fill(email = 'a@b.co', password = 'secret1') {
 }
 
 const submit = () => fireEvent.submit(document.querySelector('.auth-form'))
+// Creating an account opens the terms: to the end of them, then "Agree".
+const agree = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Scroll to bottom' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Agree' }))
+}
+const signUp = () => { submit(); agree() }
 const settled = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {
+  localStorage.removeItem('bw-agreed-terms')
   auth.user = null
   auth.loading = false
   auth.signIn = vi.fn()
@@ -50,6 +59,8 @@ beforeEach(() => {
   vi.stubEnv('VITE_SUPABASE_URL', 'https://proj.supabase.co')
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key')
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ external: { google: false } }) }))
+  // jsdom lays nothing out: a scroll arrives where it was sent, and says so.
+  Element.prototype.scrollTo = function scrollTo({ top }) { this.scrollTop = top; fireEvent.scroll(this) }
 })
 
 afterEach(() => {
@@ -82,7 +93,7 @@ describe('Auth: an address waiting for this sign-up', () => {
     auth.signUp.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     const { rerender } = render(tree(page))
     fill()
-    submit()
+    signUp()
     auth.user = { id: 'a' }
     rerender(tree(page))
     expect(screen.queryByTestId('where')).toBeNull()
@@ -106,7 +117,7 @@ describe('Auth: an address waiting for this sign-up', () => {
     auth.signUp.mockResolvedValue({ data: { session: null }, error: null })
     const { rerender } = render(tree(page))
     fill()
-    submit()
+    signUp()
     await screen.findByText(/check your email/i)
     auth.user = { id: 'b' }
     rerender(tree(page))
@@ -119,6 +130,7 @@ describe('Auth: an address waiting for this sign-up', () => {
     auth.signInWithGoogle.mockResolvedValue({ error: null })
     const { rerender } = render(tree(page))
     fireEvent.click(await screen.findByRole('button', { name: /continue with google/i }))
+    agree()
     await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalled())
     auth.user = { id: 'a' }
     rerender(tree(page))
@@ -206,7 +218,7 @@ describe('Auth: email and password', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create Your Account')
     fill('new@b.co', 'secret2')
-    submit()
+    signUp()
     expect((await screen.findByRole('status')).textContent).toBe('Check your email to confirm your account, then sign in.')
     expect(screen.queryByTestId('where')).toBeNull()
     // Back in sign-in mode with the password cleared.
@@ -226,7 +238,7 @@ describe('Auth: email and password', () => {
     renderAt('/auth?next=%2Fbills')
     fireEvent.click(screen.getByRole('button', { name: 'Sign up' }))
     fill()
-    submit()
+    signUp()
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bills'))
   })
 
@@ -247,7 +259,7 @@ describe('Auth: sign-up link and password reset', () => {
     renderAt('/auth?mode=signup&next=%2Fbills')
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Create Your Account')
     fill('new@b.co', 'secret2')
-    submit()
+    signUp()
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bills'))
     expect(auth.signUp).toHaveBeenCalledWith('new@b.co', 'secret2', '/bills')
   })
@@ -269,8 +281,119 @@ describe('Auth: sign-up link and password reset', () => {
     auth.signUp.mockResolvedValue({ data: null, error: { message: 'User already registered' } })
     renderAt('/auth?mode=signup')
     fill()
-    submit()
+    signUp()
     expect((await screen.findByRole('alert')).textContent).toBe('That email already has an account. Sign in instead.')
+  })
+})
+
+describe('Auth: agreeing to the terms', () => {
+  const words = (el) => el.textContent.replace(/\s+/g, ' ')
+  const page = (Page) => {
+    const { container, unmount } = render(<HelmetProvider><MemoryRouter><Page /></MemoryRouter></HelmetProvider>)
+    const text = words(container)
+    unmount()
+    return text
+  }
+
+  it('shows every word of both pages, and makes the account only after the end was reached and "Agree" was pressed', async () => {
+    const terms = page(TermsPage).replace('Terms Of Use', '').replace('Privacy noticeContact', '')
+    const privacy = page(PrivacyPage).replace('Privacy Notice', '').replace('Terms of useContact', '')
+    auth.signUp.mockResolvedValue({ data: { session: { access_token: 't' } }, error: null })
+    renderAt('/auth?mode=signup&next=%2Fbills')
+    fill('new@b.co', 'secret2')
+    submit()
+
+    const sheet = screen.getByRole('dialog', { name: 'Terms of use and privacy notice' })
+    const shown = words(sheet).replaceAll('Privacy noticeContact', '').replaceAll('Terms of useContact', '')
+    expect(shown).toContain(terms)
+    expect(shown).toContain(privacy)
+    expect(screen.queryByRole('button', { name: 'Agree' })).toBeNull()
+
+    const button = screen.getByRole('button', { name: 'Scroll to bottom' })
+    fireEvent.click(button)
+    expect(button.textContent).toBe('Agree') // the same button, so focus stays
+    fireEvent.click(button, { detail: 2 }) // the second click of a double click
+    // Enter still held down from "Scroll to bottom": the browser may not turn it into a click.
+    expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true)
+    expect(auth.signUp).not.toHaveBeenCalled()
+
+    fireEvent.click(button)
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/bills'))
+    expect(auth.signUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back to the filled form on "Cancel" and makes no account', () => {
+    renderAt('/auth?mode=signup')
+    fill('new@b.co', 'secret2')
+    submit()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByLabelText(/email/i).value).toBe('new@b.co')
+    expect(auth.signUp).not.toHaveBeenCalled()
+  })
+
+  it('opens a link of the text beside the sign-up', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    renderAt('/auth?mode=signup')
+    fill()
+    submit()
+    fireEvent.click(screen.getByRole('link', { name: 'corrections process' }))
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/\/methodology\/corrections$/), '_blank', 'noopener')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    open.mockRestore()
+  })
+
+  it('never asks on signing in with email', async () => {
+    auth.signIn.mockResolvedValue({ error: { message: 'Invalid login credentials' } })
+    renderAt('/auth')
+    fill()
+    submit()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await screen.findByRole('alert')
+  })
+
+  it('asks before Google after somebody agreed for an account with email that was not made', async () => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
+    auth.signUp.mockResolvedValue({ data: null, error: { message: 'Password should be at least 6 characters' } })
+    renderAt('/auth?mode=signup')
+    fill()
+    signUp()
+    await screen.findByRole('alert')
+    cleanup()
+    renderAt('/auth')
+    fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(auth.signInWithGoogle).not.toHaveBeenCalled()
+  })
+
+  // Google makes an account for whoever has none, also under "Sign in".
+  it.each(['/auth', '/auth?mode=signup'])('asks before Google can make an account (%s), and once agreed no more on signing in', async (path) => {
+    fetch.mockResolvedValue({ ok: true, json: async () => ({ external: { google: true } }) })
+    auth.signInWithGoogle.mockResolvedValue({ error: null })
+    const google = async () => fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/ }))
+    renderAt(path)
+    await google()
+    expect(auth.signInWithGoogle).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await google()
+    expect(auth.signInWithGoogle).not.toHaveBeenCalled()
+    agree()
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledTimes(1))
+    expect(auth.signUp).not.toHaveBeenCalled()
+    cleanup()
+
+    renderAt('/auth')
+    await google()
+    await waitFor(() => expect(auth.signInWithGoogle).toHaveBeenCalledTimes(2))
+    cleanup()
+
+    // Newer terms are asked for again.
+    localStorage.setItem('bw-agreed-terms', 'January 1, 2020')
+    renderAt('/auth')
+    await google()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(auth.signInWithGoogle).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -298,6 +421,7 @@ describe('Auth: Google provider gating', () => {
     const btn = await screen.findByRole('button', { name: /Continue with Google/ })
     expect(fetch).toHaveBeenCalledWith('https://proj.supabase.co/auth/v1/settings', { headers: { apikey: 'anon-key' } })
     fireEvent.click(btn)
+    agree()
     expect((await screen.findByRole('alert')).textContent).toBe('Provider is not enabled')
     expect(auth.signInWithGoogle).toHaveBeenCalledWith('/map')
   })

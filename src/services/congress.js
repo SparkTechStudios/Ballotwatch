@@ -1,11 +1,14 @@
 import axios from 'axios'
-import { openMemberList } from './memberList'
+import { isOver, listWait, openMemberList, putRight } from './memberList'
 import { resolveMemberImageUrl, normalizeMemberImageUrl } from '../utils/memberImage'
 import { getCongressStartYear, getCurrentCongress } from '../utils/congressUtil'
-import { getLatestBillCongress } from './billsDb'
+import { COSPONSOR_COUNT, cosponsorCount, getLatestBillCongress } from './billsDb'
 import { supabase } from '../lib/supabase'
+import { senateField, senateVotes } from '../../shared/senateVoteList.js'
+import { plainName } from '../../shared/memberNames.js'
+import { toStateAbbr } from '../utils/states'
 
-import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, installProxyPaths } from './apiProxy'
+import { CONGRESS_PROXY_BASE, CONGRESS_UPSTREAM_BASE, LAST_UPDATED_FIRST, installProxyPaths } from './apiProxy'
 
 // Requests go through the same-origin proxy, which adds the API key server-side.
 const BASE_URL = CONGRESS_PROXY_BASE
@@ -57,7 +60,7 @@ export async function getCongressRoster(congress) {
   const limit = 250
   for (let offset = 0; ; offset += limit) {
     const { data } = await congressApi.get(`/member/congress/${congress}`, {
-      params: { limit, offset },
+      params: { limit, offset }, ...listWait(congress),
     })
     for (const member of data.members || []) {
       if (!member.bioguideId) continue
@@ -143,10 +146,11 @@ export const getMemberDetails = async (bioguideId) => {
  * Fetch Senate votes from senate.gov XML feeds.
  * Congress.gov API doesn't have a Senate vote list endpoint,
  * so we use the official senate.gov roll call XML instead.
+ * senate.gov does not let a browser read it for another site. Until it does, this fails there, and the page says that the votes
+ * could not be read.
  */
-const getSenateVotesFromXML = async (bioguideId, member, limit, congress, session) => {
+const getSenateVotesFromXML = async (member, state, limit, congress, session) => {
   const lastName = member?.lastName || member?.name?.split(',')[0] || ''
-  const state = member?.state || ''
 
   console.log(`[Senate XML] Fetching votes for ${lastName} (${state}), session ${session}`)
 
@@ -156,35 +160,15 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
   if (!listResponse.ok) throw new Error(`Senate vote list failed: ${listResponse.status}`)
   const listXml = await listResponse.text()
 
-  // Parse vote numbers from XML (most recent first)
-  const voteNumbers = []
-  const voteRegex = /<vote_number>(\d+)<\/vote_number>/g
-  let match
-  while ((match = voteRegex.exec(listXml)) !== null) {
-    voteNumbers.push(match[1])
-  }
+  // Most recent first
+  const entryMap = new Map(senateVotes(listXml).map(e => [e.number, e]))
+  const recentVotes = [...entryMap.keys()].slice(0, Math.min(limit * 2, 30))
 
-  // Parse corresponding questions and results
-  const voteEntries = []
-  const entryRegex = /<vote>\s*<vote_number>(\d+)<\/vote_number>\s*<vote_date>([^<]*)<\/vote_date>\s*<issue>([^<]*)<\/issue>\s*<question>([^<]*)<\/question>\s*<result>([^<]*)<\/result>[^]*?<title>([^<]*)<\/title>\s*<\/vote>/g
-  while ((match = entryRegex.exec(listXml)) !== null) {
-    voteEntries.push({
-      number: match[1],
-      date: match[2].trim(),
-      issue: match[3].trim(),
-      question: match[4].trim(),
-      result: match[5].trim(),
-      title: match[6].trim()
-    })
-  }
-
-  const entryMap = new Map(voteEntries.map(e => [e.number, e]))
-  const recentVotes = voteNumbers.slice(0, Math.min(limit * 2, 30))
-
-  console.log(`[Senate XML] Found ${voteNumbers.length} total votes, checking ${recentVotes.length}`)
+  console.log(`[Senate XML] Found ${entryMap.size} total votes, checking ${recentVotes.length}`)
 
   // Fetch individual vote XMLs in parallel batches to find this member's position
   const memberVotes = []
+  const all = []
   const batchSize = 5
 
   for (let i = 0; i < recentVotes.length && memberVotes.length < limit; i += batchSize) {
@@ -193,35 +177,24 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
       batch.map(async (voteNum) => {
         const voteUrl = `https://www.senate.gov/legislative/LIS/roll_call_votes/vote${congress}${session}/vote_${congress}_${session}_${voteNum}.xml`
         const response = await fetch(voteUrl)
-        if (!response.ok) return null
+        if (!response.ok) throw new Error(`Senate vote failed: ${response.status}`)
         const xml = await response.text()
 
-        // Find this member by last name + state
-        const memberRegex = new RegExp(
-          `<member>[\\s\\S]*?<last_name>${lastName}</last_name>[\\s\\S]*?<state>${state}</state>[\\s\\S]*?<vote_cast>([^<]+)</vote_cast>[\\s\\S]*?</member>`
-        )
-        const memberMatch = xml.match(memberRegex)
-        if (!memberMatch) return null
+        // By last name and state: the Senate writes "Lujan" and has two Scotts.
+        const own = [...xml.matchAll(/<member>[\s\S]*?<\/member>/g)].map(([entry]) => entry)
+          .find((entry) => plainName(senateField(entry, 'last_name')) === plainName(lastName) && senateField(entry, 'state') === state)
+        if (!own) return null
 
-        const rawPosition = memberMatch[1].trim()
+        const rawPosition = senateField(own, 'vote_cast')
         const position = rawPosition === 'Yea' ? 'Yea'
           : rawPosition === 'Nay' ? 'Nay'
           : rawPosition === 'Present' ? 'Present'
           : rawPosition === 'Not Voting' ? 'Not Voting'
           : rawPosition || 'Unknown'
 
-        // Extract vote date from the individual XML
-        const dateMatch = xml.match(/<vote_date>([^<]+)<\/vote_date>/)
-        const voteDate = dateMatch ? dateMatch[1].trim() : ''
-
-        // Parse the date (format: "March 26, 2026, 05:30 PM")
-        let formattedDate = ''
-        try {
-          const parsed = new Date(voteDate.replace(/,\s*\d{2}:\d{2}\s*(AM|PM)/, ''))
-          if (!isNaN(parsed.getTime())) {
-            formattedDate = parsed.toISOString().split('T')[0]
-          }
-        } catch (e) { /* use empty string */ }
+        // "March 26, 2026, 05:30 PM" is that day in the record, wherever somebody reads it.
+        const day = new Date(`${senateField(xml, 'vote_date').replace(/,\s*\d{1,2}:\d{2}\s*[AP]M$/, '')} UTC`)
+        const formattedDate = Number.isNaN(day.getTime()) ? '' : day.toISOString().slice(0, 10)
 
         const entry = entryMap.get(voteNum)
 
@@ -235,11 +208,13 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
           billTitle: entry?.title || entry?.question || '',
           position,
           chamber: 'senate',
-          congress
+          congress,
+          session
         }
       })
     )
 
+    all.push(...results)
     for (const result of results) {
       if (result.status === 'fulfilled' && result.value && memberVotes.length < limit) {
         memberVotes.push(result.value)
@@ -248,9 +223,34 @@ const getSenateVotesFromXML = async (bioguideId, member, limit, congress, sessio
   }
 
   console.log(`[Senate XML] Found ${memberVotes.length} votes for ${lastName}`)
-  return memberVotes
+  return unlessUnread(memberVotes, all)
 }
 
+/** What came back, or an error when nothing did and some of it could not be read: then nobody can say that there is no vote. */
+const unlessUnread = (found, results) => {
+  const failed = results.find(({ status }) => status === 'rejected')
+  if (!found.length && failed) throw failed.reason
+  return found
+}
+
+// Congress.gov gives a page of the House's votes in no order that it names, so all are read, 250 at a time, to know the newest.
+const PAGE = 250
+const listHouseVotes = async (congress) => {
+  const page = async (offset) => (await congressApi.get(`/house-vote/${congress}`, { params: { limit: PAGE, offset } })).data
+  const first = await page(0)
+  const others = Math.max(0, Math.ceil((first?.pagination?.count ?? 0) / PAGE) - 1)
+  const pages = [first, ...await Promise.all(Array.from({ length: others }, (_, at) => page((at + 1) * PAGE)))]
+  return pages.flatMap((answer) => answer?.houseRollCallVotes || []).filter((vote) => vote.rollCallNumber && vote.sessionNumber)
+    .sort((a, b) => b.sessionNumber - a.sessionNumber || b.rollCallNumber - a.rollCallNumber)
+}
+
+// How each member voted is one more request for every vote.
+const NEWEST_HOUSE_VOTES = 20
+
+/**
+ * A member's newest votes from the official record: `votes`, and `source`, the site they come from. When they cannot be read,
+ * `isUnread` and, if there are any, bills and amendments that the member introduced in `introduced`. Those are no votes.
+ */
 export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) => {
   try {
     console.log(`[Congress API] Fetching votes for member: ${bioguideId}`)
@@ -259,7 +259,8 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     const memberResponse = await congressApi.get(`/member/${bioguideId}`)
     const member = memberResponse.data.member
 
-    const termsArray = member?.terms?.item || []
+    // A list here, and { item: [...] } in the list of members.
+    const termsArray = member?.terms?.item || member?.terms || []
     const currentTerm = termsArray[termsArray.length - 1]
     const chamberRaw = currentTerm?.chamber?.toLowerCase() || ''
     const chamber = chamberRaw.includes('senate') ? 'senate' : 'house'
@@ -268,23 +269,23 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     console.log(`[Congress API] Member chamber: ${chamber}, Congress: ${currentCongress}`)
 
     if (chamber === 'senate') {
+      const state = toStateAbbr(member.state || currentTerm.stateCode)
       const session = now.getUTCFullYear() > getCongressStartYear(currentCongress) ? 2 : 1
-      const votes = await getSenateVotesFromXML(bioguideId, member, limit, currentCongress, session)
+      const votes = await getSenateVotesFromXML(member, state, limit, currentCongress, session)
         .catch((err) => {
           if (session !== 1) throw err
           return []
         })
-      return votes.length || session !== 1
-        ? votes
-        : await getSenateVotesFromXML(bioguideId, member, limit, currentCongress - 1, 2)
+      return {
+        source: 'senate.gov',
+        votes: votes.length || session !== 1
+          ? votes
+          : await getSenateVotesFromXML(member, state, limit, currentCongress - 1, 2),
+      }
     }
 
     // House: use Congress.gov API /house-vote/{congress}
     let voteCongress = currentCongress
-    const listHouseVotes = async (congress) => {
-      const response = await congressApi.get(`/house-vote/${congress}`, { params: { limit: 20 } })
-      return response.data?.houseRollCallVotes || []
-    }
     let votes = await listHouseVotes(voteCongress).catch((err) => {
       if (err.response?.status !== 404) throw err
       return []
@@ -295,12 +296,11 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     }
     console.log(`[Congress API] Found ${votes.length} house votes`)
 
-    const validVotes = votes
-      .filter(v => v.rollCallNumber && v.sessionNumber)
-      .slice(0, limit)
+    const validVotes = votes.slice(0, Math.min(limit, NEWEST_HOUSE_VOTES))
 
     const batchSize = 5
     const memberVotes = []
+    const all = []
 
     for (let i = 0; i < validVotes.length; i += batchSize) {
       const batch = validVotes.slice(i, i + batchSize)
@@ -324,19 +324,21 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
 
           return {
             rollNumber: vote.rollCallNumber,
-            date: vote.startDate || vote.voteDate || vote.date,
-            question: vote.voteQuestion || vote.question || '',
-            description: vote.legislationType || vote.issue || '',
+            // "2025-09-08T18:56:00-04:00" is the day in Washington.
+            date: vote.startDate?.slice(0, 10) || '',
+            question: membersData.voteQuestion || '',
+            description: '',
             result: vote.result || '',
-            billNumber: vote.legislationNumber || null,
-            billTitle: vote.voteQuestion || vote.question || '',
+            billNumber: vote.legislationType && vote.legislationNumber ? `${vote.legislationType}${vote.legislationNumber}` : null,
             position,
             chamber: 'house',
-            congress: voteCongress
+            congress: voteCongress,
+            session: vote.sessionNumber
           }
         })
       )
 
+      all.push(...results)
       for (const result of results) {
         if (result.status === 'fulfilled' && result.value) {
           memberVotes.push(result.value)
@@ -345,11 +347,11 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
     }
 
     console.log(`[Congress API] Found ${memberVotes.length} votes for this member`)
-    return memberVotes
+    return { source: 'Congress.gov', votes: unlessUnread(memberVotes, all) }
   } catch (error) {
     console.error('[Congress API] Error fetching member votes:', error.message)
 
-    // Fallback: return sponsored legislation as "activity" instead
+    // Instead: what they introduced, under its own name.
     try {
       console.log('[Congress API] Falling back to sponsored legislation')
       const sponsoredResponse = await congressApi.get(`/member/${bioguideId}/sponsored-legislation`, {
@@ -358,21 +360,20 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
 
       const bills = sponsoredResponse.data?.sponsoredLegislation || []
 
-      return bills.map(bill => ({
-        rollNumber: null,
-        date: bill.introducedDate,
-        question: 'Sponsored Bill',
-        description: bill.title,
-        result: bill.latestAction?.text || 'Introduced',
-        billNumber: bill.type && bill.number ? `${bill.type}${bill.number}` : null,
-        billTitle: bill.title || 'Sponsored Bill',
-        position: 'Sponsor',
-        chamber: bill.originChamber?.toLowerCase() || 'unknown',
-        isSponsoredBill: true
-      }))
+      return {
+        votes: [],
+        isUnread: true,
+        // Not in the order of their dates, and amendments, without a title, are among them.
+        introduced: bills.map(bill => ({
+          date: bill.introducedDate,
+          billNumber: bill.amendmentNumber ? `${/\/hamdt\//i.test(bill.url) ? 'H' : 'S'}.Amdt. ${bill.amendmentNumber}` : bill.type && bill.number ? `${bill.type}${bill.number}` : null,
+          billTitle: bill.title || (bill.amendmentNumber ? 'An amendment' : 'A bill without a title on record'),
+          congress: bill.congress
+        })).sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      }
     } catch (fallbackError) {
       console.error('[Congress API] Fallback also failed:', fallbackError.message)
-      return []
+      return { votes: [], isUnread: true, introduced: [] }
     }
   }
 }
@@ -400,7 +401,7 @@ export const getRecentBills = async (limit = 20) => {
     const response = await congressApi.get('/bill', {
       params: {
         limit,
-        sort: 'updateDate+desc'
+        sort: LAST_UPDATED_FIRST
       }
     })
     const bills = response.data.bills || []
@@ -463,7 +464,7 @@ const STATE_NAME_TO_ABBR = {
   'Vermont': 'VT', 'Virginia': 'VA', 'Washington': 'WA', 'West Virginia': 'WV',
   'Wisconsin': 'WI', 'Wyoming': 'WY', 'District of Columbia': 'DC',
   'Puerto Rico': 'PR', 'American Samoa': 'AS', 'Guam': 'GU',
-  'Northern Mariana Islands': 'MP', 'U.S. Virgin Islands': 'VI',
+  'Northern Mariana Islands': 'MP', 'U.S. Virgin Islands': 'VI', 'Virgin Islands': 'VI',
 }
 
 // `congress`: the one whose member list this is.
@@ -510,11 +511,9 @@ export const getAllCurrentMembers = async (onBatch) => {
     // to walk the pages one-at-a-time, which took ~15-20s and left the table
     // looking half-empty (House only, "Senate vacant") for most of that time.
     // Fetch page one, then request every remaining page in parallel.
-    const { congress, first, page } = await openMemberList(congressApi, limit)
-    const firstBatch = first.members || []
-    const total = first.pagination?.count ?? firstBatch.length
-
-    let allMembers = normalizeMemberBatch(firstBatch, congress)
+    const { congress, services, first, page } = await openMemberList(congressApi, limit)
+    let listed = first.members || []
+    const total = first.pagination?.count ?? listed.length
 
     const offsets = []
     for (let offset = limit; offset < total; offset += limit) offsets.push(offset)
@@ -522,24 +521,24 @@ export const getAllCurrentMembers = async (onBatch) => {
     // Surface the first page right away, but flag whether the roster is complete
     // so the caller can hold a loading state until every chamber is in (and never
     // render a half-empty, "Senate vacant" table).
-    if (onBatch) onBatch([...allMembers], offsets.length === 0)
+    if (onBatch && offsets.length) onBatch(normalizeMemberBatch(listed, congress), false)
 
     if (offsets.length) {
       const pages = await Promise.all(
         offsets.map((offset) =>
           page(offset)
-            .then((data) => normalizeMemberBatch(data.members || [], congress))
+            .then((data) => data.members || [])
             .catch((err) => {
               console.error(`[Congress API] Member page @${offset} failed:`, err.response?.status || err.message)
               return []
             })
         )
       )
-      for (const page of pages) allMembers.push(...page)
+      listed = listed.concat(...pages)
 
       // De-dupe defensively in case page windows overlap.
       const seen = new Set()
-      allMembers = allMembers.filter((m) => {
+      listed = listed.filter((m) => {
         if (!m.bioguideId) return true
         if (seen.has(m.bioguideId)) return false
         seen.add(m.bioguideId)
@@ -547,6 +546,9 @@ export const getAllCurrentMembers = async (onBatch) => {
       })
     }
 
+    const inOffice = await putRight({ congress, services, members: listed })
+    if (isOver(congress)) return getAllCurrentMembers(onBatch)
+    const allMembers = normalizeMemberBatch(inOffice, congress)
     console.log(`[Congress API] Total members processed: ${allMembers.length}`)
     if (onBatch) onBatch([...allMembers], true)
     return allMembers
@@ -602,19 +604,25 @@ function canonicalBillId(bill) {
   return `${bill.congress}-${type}-${bill.number}`
 }
 
+const chunksOf = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
 async function enrichBillsWithSponsorsFromDb(bills) {
   const ids = [...new Set(bills.map(canonicalBillId).filter(Boolean))]
   if (ids.length === 0) return bills
 
   try {
-    const { data, error } = await supabase
-      .from('bills')
-      .select('id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state')
-      .in('id', ids)
+    // The ids travel in the address, so a long list goes out in parts.
+    const parts = await Promise.all(chunksOf(ids, 100).map(async (part) => {
+      const { data, error } = await supabase
+        .from('bills')
+        .select(`id, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage, ${COSPONSOR_COUNT}`)
+        .is('cosponsors.withdrawn_at', null)
+        .in('id', part)
+      if (error) throw error
+      return data || []
+    }))
 
-    if (error) throw error
-
-    const sponsorsByBill = new Map((data || []).map((row) => [row.id, row]))
+    const sponsorsByBill = new Map(parts.flat().map((row) => [row.id, row]))
     return bills.map((bill) => {
       const row = sponsorsByBill.get(canonicalBillId(bill))
       const sponsor = row?.sponsor_bioguide_id
@@ -628,6 +636,7 @@ async function enrichBillsWithSponsorsFromDb(bills) {
       return {
         ...bill,
         sponsors: sponsor ? [sponsor] : (bill.sponsors || []),
+        ...(row ? { cosponsors: cosponsorCount(row), legislative_stage: row.legislative_stage } : {}),
       }
     })
   } catch (error) {
@@ -637,17 +646,28 @@ async function enrichBillsWithSponsorsFromDb(bills) {
 }
 
 const searchBillsInFlight = new Map()
+const billLists = new Map()
+const PER_REQUEST = 250
+
+// The Bills page opens with the notable bills and its own list, which begin
+// with the same 250 bills. Whoever asks second gets the same answer, also when
+// that is a moment after the first has it.
+const SAME_ANSWER_MS = 30_000
+function getBillList(endpoint, { limit, offset = 0 }) {
+  const key = `${endpoint} ${limit} ${offset}`
+  if (!billLists.has(key)) {
+    const request = congressApi.get(endpoint, { params: { limit, offset, sort: LAST_UPDATED_FIRST } })
+    billLists.set(key, request)
+    const forget = () => billLists.delete(key)
+    request.then(() => setTimeout(forget, SAME_ANSWER_MS), forget)
+  }
+  return billLists.get(key)
+}
 
 async function fetchBillsSearch(options = {}) {
   try {
     const { query, congress = getCurrentCongress(), billType, limit = 20, offset = 0 } = options
     const normalizedBillType = billType?.toLowerCase()
-
-    const params = {
-      limit,
-      offset,
-      sort: 'updateDate+desc'
-    }
 
     let endpoint = '/bill'
 
@@ -659,8 +679,13 @@ async function fetchBillsSearch(options = {}) {
       endpoint = `/bill/${congress}/${normalizedBillType}`
     }
 
-    const response = await congressApi.get(endpoint, { params })
-    let bills = response.data.bills || []
+    // Congress.gov gives 250 at most per request, so a longer list comes in parts.
+    const parts = await Promise.all(
+      Array.from({ length: Math.ceil(limit / PER_REQUEST) }, (_, i) => i * PER_REQUEST).map((start) =>
+        getBillList(endpoint, { limit: Math.min(PER_REQUEST, limit - start), offset: offset + start })),
+    )
+    const [response] = parts
+    let bills = parts.flatMap((part) => part.data.bills || [])
 
     if (normalizedBillType && !congress) {
       bills = bills.filter((bill) => bill.type?.toLowerCase() === normalizedBillType)
@@ -710,14 +735,25 @@ export const searchBills = (options = {}) => {
   return request
 }
 
+/**
+ * Everyone who cosponsors a bill now. Who withdrew does not, unless they signed on again, which is a line of its own.
+ * Not `complete` when Congress.gov stopped answering before the end of the list.
+ */
 export const getBillCosponsors = async (congress, billType, billNumber) => {
+  const all = []
+  let complete = false
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`)
-    return response.data.cosponsors || []
+    while (!complete) {
+      // Congress.gov gives 20 unless asked for more.
+      const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/cosponsors`, { params: { limit: PER_REQUEST, offset: all.length } })
+      const page = data.cosponsors || []
+      all.push(...page)
+      complete = page.length < PER_REQUEST
+    }
   } catch (error) {
     console.error('Error fetching bill cosponsors:', error)
-    return []
   }
+  return { cosponsors: all.filter((c) => !c.sponsorshipWithdrawnDate), complete }
 }
 
 export const getBillCommittees = async (congress, billType, billNumber) => {
@@ -732,11 +768,12 @@ export const getBillCommittees = async (congress, billType, billNumber) => {
 
 export const getBillActions = async (congress, billType, billNumber) => {
   try {
-    const response = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`)
-    return response.data.actions || []
+    // Congress.gov gives 20 unless asked for more. No bill of the 119th Congress has more than 114.
+    const { data } = await congressApi.get(`/bill/${congress}/${billType}/${billNumber}/actions`, { params: { limit: PER_REQUEST } })
+    return { actions: data.actions || [], count: data.pagination?.count ?? 0 }
   } catch (error) {
     console.error('Error fetching bill actions:', error)
-    return []
+    return { actions: [], count: 0 }
   }
 }
 
@@ -865,9 +902,7 @@ let _notableBillsCongress = null
 const NOTABLE_CACHE_TTL = 30 * 60 * 1000
 
 async function fetchNotableBills(congress) {
-  const response = await congressApi.get(`/bill/${congress}`, {
-    params: { limit: 250, sort: 'updateDate+desc' }
-  })
+  const response = await getBillList(`/bill/${congress}`, { limit: PER_REQUEST })
   const bills = response.data.bills || []
 
   // Score and sort
@@ -919,39 +954,10 @@ function buildHeadline(title) {
   return capped.length > 80 ? capped.slice(0, 77) + '...' : capped
 }
 
-// Template-based "why it matters" from the latest action text
-function buildTemplateBlurb(latestAction, title) {
-  const action = (latestAction || '').toLowerCase()
-  if (action.includes('became public law') || action.includes('signed by president')) {
-    return 'Signed into law — this legislation is now in effect and will be implemented by federal agencies.'
-  }
-  if (action.includes('passed house') && action.includes('passed senate')) {
-    return 'Passed both chambers of Congress and is heading to the President\'s desk for signature.'
-  }
-  if (action.includes('passed house')) {
-    return 'Passed the House and now moves to the Senate for consideration.'
-  }
-  if (action.includes('passed senate')) {
-    return 'Passed the Senate and now moves to the House for consideration.'
-  }
-  if (action.includes('cloture')) {
-    return 'A cloture vote has been invoked, limiting debate and moving this bill closer to a final vote.'
-  }
-  if (action.includes('reported by') || action.includes('ordered to be reported')) {
-    return 'Advanced out of committee and is now on the legislative calendar for floor action.'
-  }
-  if (action.includes('hearing')) {
-    return 'Committee hearings are underway as lawmakers gather testimony on this legislation.'
-  }
-  if (action.includes('committee')) {
-    return 'Referred to committee for review — this is where most of the detailed work on legislation happens.'
-  }
-  return title ? `This legislation is currently active in the ${action.includes('senate') ? 'Senate' : 'House'}.` : 'This legislation is currently active in Congress.'
-}
-
-async function generateBillEditorial(title, latestAction, type, number, congress) {
+async function generateBillEditorial(title, type, number, congress) {
   congress ??= getCurrentCongress()
-  const cacheKey = `nb_editorial_${congress}_${type}${number}`
+  // The 2: an entry without it can hold a guessed sentence.
+  const cacheKey = `nb_editorial_2_${congress}_${type}${number}`
   const cached = nbCacheGet(cacheKey)
   if (cached) return cached
 
@@ -972,11 +978,10 @@ async function generateBillEditorial(title, latestAction, type, number, congress
       }
     }
   } catch {
-    // CRS summary not available — fall through to template
+    // CRS summary not available: the headline alone.
   }
 
-  // Fallback: template-based blurb
-  const result = { headline, whyItMatters: buildTemplateBlurb(latestAction, title) }
+  const result = { headline }
   nbCacheSet(cacheKey, result)
   return result
 }
@@ -1000,7 +1005,6 @@ export const getTrendingBills = async (now = new Date()) => {
         bills.map(async (bill) => {
           const editorial = await generateBillEditorial(
             bill.title,
-            bill.latestAction?.text,
             bill.type,
             bill.number,
             bill.congress

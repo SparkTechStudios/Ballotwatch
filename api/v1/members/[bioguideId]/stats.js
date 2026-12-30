@@ -4,6 +4,9 @@ import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../../../_
 import { logUsage } from '../../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../../_lib/etlMeta.js'
 import { congressGovMemberUrl } from '../../../_lib/site.js'
+import { withService } from '../../../_lib/service.js'
+import { totalsAndAbsences, withoutUnnamed } from '../../../../shared/namedBallot.js'
+import { partyAgreement } from '../../../../shared/latestMemberStats.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -18,24 +21,34 @@ async function route(req) {
   const bioguideId = segments[segments.length - 2]
 
   // Verify member exists
-  const { data: member } = await supabaseAdmin
+  const { data: row, error: rowError } = await supabaseAdmin
     .from('politicians')
     .select('id, name, chamber, state, district, party')
     .eq('id', bioguideId)
-    .single()
+    .maybeSingle()
 
-  if (!member) {
+  if (rowError) {
+    logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 500, Date.now() - start)
+    return errorResponse('Failed to fetch member', 500, 'QUERY_ERROR')
+  }
+  if (!row) {
     logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 404, Date.now() - start)
     return errorResponse(`Member not found: ${bioguideId}`, 404, 'NOT_FOUND')
   }
 
-  const { data: stats, error } = await supabaseAdmin
+  const read = () => supabaseAdmin
     .from('member_stats')
     .select('*')
     .eq('politician_id', bioguideId)
     .order('congress', { ascending: false })
 
-  if (error) {
+  // A vote for Speaker whose name is not on record yet is not a missed vote.
+  const [{ res, absences }, [member]] = await Promise.all([
+    totalsAndAbsences(supabaseAdmin, read, bioguideId).catch((error) => ({ res: { error }, absences: [] })),
+    withService([row]).catch(() => []),
+  ])
+
+  if (res.error || !member) {
     logUsage(auth.key, `/v1/members/${bioguideId}/stats`, 'GET', 500, Date.now() - start)
     return errorResponse('Failed to fetch stats', 500, 'QUERY_ERROR')
   }
@@ -46,7 +59,7 @@ async function route(req) {
   return jsonResponse({
     data: {
       member,
-      stats: stats || [],
+      stats: (res.data || []).map(s => ({ ...withoutUnnamed(s, absences), party_loyalty_pct: partyAgreement(s, member) })),
       source_url: sourceUrl,
     },
     meta: { api_version: 'v1', source_url: sourceUrl, data_updated_at: await getDataUpdatedAt() },

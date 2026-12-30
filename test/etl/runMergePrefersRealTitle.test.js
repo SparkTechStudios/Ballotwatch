@@ -30,12 +30,13 @@ vi.mock('../../etl/extractHouseVotes.js', () => ({
   extractRecentVotes: async () => state.extracted,
 }))
 vi.mock('../../etl/extractIntroducedBills.js', () => ({
+  listBills: async () => ({ bills: new Map(), errors: [] }),
   extractIntroducedBills: async () => ({
     bills: state.introduced,
     routings: [],
     cosponsors: [],
     unknownCommitteeCodes: [],
-    stats: { listed: 0, unique: 0, detailed: 0, emitted: 0, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
+    stats: { listed: 0, detailed: 0, emitted: 0, routingsEmitted: 0, cosponsorsEmitted: 0, errors: [] },
   }),
 }))
 vi.mock('../../etl/load.js', async (importOriginal) => ({
@@ -47,8 +48,9 @@ vi.mock('../../etl/load.js', async (importOriginal) => ({
     return { politiciansUpserted: 0, billsUpserted: data.bills.size, rollCallsUpserted: 0, votesInserted: 0, errors: [] }
   },
 }))
+vi.mock('../../etl/memberTerms.js', () => ({ syncMemberTerms: async () => null }))
+vi.mock('../../etl/billFacts.js', () => ({ isNewCongress: () => false, syncBillFacts: async () => ({ inFiles: new Set(), missing: [] }), takeOut: async () => {}, readDates: async () => new Map(), rememberDates: async () => {} }))
 vi.mock('../../etl/fetchCRS.js', () => ({ fetchCRSSummaries: async () => ({ errors: [] }) }))
-vi.mock('../../etl/enrichBillsWithAI.js', () => ({ enrichBillsWithSummaries: async () => ({ errors: [] }) }))
 vi.mock('../../etl/computeStats.js', () => ({ computeMemberStats: async () => ({ membersProcessed: 0, errors: [] }) }))
 vi.mock('../../etl/preWarmBillExplanations.js', () => ({ preWarmBillExplanations: async () => ({ scanned: 0, errors: [] }) }))
 vi.mock('@supabase/supabase-js', () => ({
@@ -91,9 +93,7 @@ const introduced = (id, title) => ({
 
 const options = {
   dryRun: false,
-  enrichOnly: false,
   backfillExplanations: false,
-  skipEnrich: true,
   skipPrewarm: true,
   days: 7,
   verbose: false,

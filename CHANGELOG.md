@@ -3,6 +3,423 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.9] - 2026-12-30
+
+### Fixed
+
+- When our own copy of a member's votes cannot be read, the shorter list from Congress.gov or senate.gov links each vote to its page and to the official record, as the main list does. The roll number was plain text there, and only the bill could be opened. Bills that the member introduced are no votes and stay as they were.
+- A vote's page that cannot be read says that it is temporarily unavailable and links the official record. It said "Roll Call Not Found", as if there were no such vote.
+
+## [0.17.1.8] - 2026-12-29
+
+### Fixed
+
+- "Show more votes" on a member's page goes on to the member's very first vote in our record. The list ended at the newest 500, and members of the House have up to 745. When the older votes or their questions cannot be read, the page says so and offers "Try again".
+- Every vote in that list links to its own page and to the official record of the House Clerk or the Senate. The site said so already, and only the copy for search engines had the link. On a phone each link has a tap area of its own, 44 pixels high.
+- The button names how many votes are left only once the whole list is there. It counted only those among the newest 500.
+
+## [0.17.1.7] - 2026-12-29
+
+### Fixed
+
+- A desk in the Senate chamber without a history on file says "No history available here." It said that the history begins with the current senator, which is wrong for most desks: Marco Rubio sat at desk 95 before Ashley Moody. We have a history for only three desks.
+- When a desk's history cannot be read, the panel says so and offers "Try again". It said that nobody had sat there before.
+- On a computer the shutdown banner no longer covers the title and the close button of an open desk, and the Tab key stays in the desk until it is closed.
+
+## [0.17.1.6] - 2026-12-28
+
+### Fixed
+
+- A desk in the Senate chamber says "Loading history" from the first moment it opens. For an instant it said "No prior occupants recorded", also for desks with a long history. The automatic check of the code failed when it caught that instant.
+
+## [0.17.1.5] - 2026-12-28
+
+### Fixed
+
+- Whoever is elected in a special election in an odd year, as there will be in 2027, has that campaign on their page. The election commission files its money under the even year after it, and the page asked for the odd one: it showed an older campaign, or none. Nothing changes for anybody who sits in Congress today.
+
+## [0.17.1.4] - 2026-12-28
+
+### Fixed
+
+- **At least 33 members had the wrong campaign under "Where The Money Comes From", or none.** Eight senators who came from the House had their last race for the House: Jim Banks, Lisa Blunt Rochester, John Curtis, Ruben Gallego, Andy Kim, Adam Schiff, Elissa Slotkin and Peter Welch. Of the 18 members of the House who ran for the Senate this year, 15 had their race for the House. In the election commission's lists ten of those have raised less, and five show the same sum under both races. Raja Krishnamoorthi's page said $3.9 million, and his campaign for the Senate raised $31.6 million. When a member has two races under one name in the same cycle, the page now shows the one that has raised more. Mike Kelly had the race of somebody else of that name from 2018. Rick Allen, Nick LaLota, Stephen Lynch, Andrew Ogles and Deborah Ross had their own from years ago. Donald Davis, Ashley Hinson, Roger Wicker and John Boozman had none, because the election commission writes their names in another way.
+- **On January 1 the money of 33 members would have gone.** The election commission's next cycle begins that day, and its first reports come in April. It has 32 senators whose seat is up in 2028 on file for that already, and Alexandria Ocasio-Cortez and Pablo José Hernández. Only John Boozman had nothing to lose. The page shows the newest campaign that has a report. So Ryan Zinke, Bonnie Watson Coleman and Julie Johnson, who have none for 2026, have their campaign of 2024 again. The comparison names the district of that election.
+- Whoever loses their seat on January 3 keeps the campaign that their page showed the day before. For people who left longer ago the rule is the old one.
+- The voting analysis goes by the donors of the campaign that the page shows. It asked for them a second time by itself. When the donors could not be read, the analysis is not kept in the browser for a day any more.
+- When a member's page reads everything again at the start of a Congress, only the newest answer about the money counts, whichever comes last.
+- The page says when the race is not for the seat that the member holds: "Race for the Senate".
+- The site keeps an answer of the election commission for six hours (it was five minutes). All readers together have one allowance an hour there, and on a busy day it would have run out.
+- When only the list of donors does not come, the totals stay, and the page says that the donors could not be read. For the largest campaigns the election commission can need more than 15 seconds for that list, and the page said "Unavailable" for everything.
+
+## [0.17.1.3] - 2026-12-28
+
+### Fixed
+
+- `npm run traffic` shows people and probable programs on two lines. A Linux desktop that came from a search engine is probably a program: 18 of the 27 visitors of December 25 to 27. The weeks and the list of where people came from follow the same rule. `--json` has the new fields `probablyPrograms` and `peopleFromWithoutPrograms`, and the older ones keep their meaning. The site collects what it did before.
+
+## [0.17.1.2] - 2026-12-28
+
+### Fixed
+
+- The weekly page ends the House's list with "Show all", which opens every bill of this week and the next with its result and its link. It stopped at 20: of the 78 bills of September 14, 58 had no line. The served page and its Markdown always carry the whole list, and link each week's official schedule.
+
+### Removed
+
+- "58 more on the official schedule", and the same link for a whole week, which sent readers away for the rest of the list. Every bill's line still links to docs.house.gov.
+
+## [0.17.1.1] - 2026-12-28
+
+### Fixed
+
+- The weekly page says how far every bill on the House's list got, also when it passed without a counted vote: "Passed by voice vote, December 21", "With the President since December 22", vetoed, or became law. 13 of the 16 bills of December 21 said "No recorded vote yet" and "Tell your rep before the vote" after the House had passed them. Both are said only while no official step shows that the House has decided, and when Congress.gov does not answer, the bill's line says that.
+- Every bill's line links to Congress.gov, also when its vote was counted.
+
+### Added
+
+- `official_steps` on each bill of `GET /api/v1/floor/schedule`, read from Congress.gov and kept for an hour.
+
+## [0.17.1.0] - 2026-12-27
+
+### Changed
+
+- **Every number about a member says what it counts and over what time.** "The Record, Up Front" opens with one big number, "95% of 914 yes or no votes went with most Democrats", with the Congress and its first day, and one row for each way to vote with a bar, the count and the share. Until now four names stood for the same two figures.
+- "Voting Pattern Analysis" says which votes it covers, from which day to which, and what it goes by, only with what was really used. "The Closest Votes" gives each vote its question, how the member and most of the party voted, the count and the roll call's number. What the browser keeps of it counts for a day, and only for the same party and seat.
+- The donors' industries say where the named donors come from and that they are a part of the total, each with its share. The comparison of two members gives each total its race and its election cycle and each amount its share, and says "No data" where the campaign finance record did not answer.
+- API usage has exact counts, every day by name, and the limit for each key.
+
+### Fixed
+
+- **Bernie Sanders voted with most Democrats 95% of the time and Angus King 88%. The site said 84% and 99%:** the nightly count compared the two independents with each other instead of with the Democrats they caucus with. A few others change by one point, because an evenly split party has no majority now, and 100% is only for all votes and 0% only for none. The pages and the API say that independents count with the party they caucus with. The stored figures were counted anew with this release.
+- An independent without a caucus, Kevin Kiley, was compared with himself: "100% with own party". Now there is no party figure, on the page, in the API (`party_loyalty_pct` is null), in the MCP server, in the Markdown and in the ranking.
+- The analysis counted a missed vote as a no when it looked at the donors' industries, counted a vote twice when two industries go by the same topic, took as many yes as no for a yes, added up the votes on two topics when an industry goes by both, called itself a measure of how easy somebody is to predict, and compared a member with the district of an earlier term. Pennsylvania's 7th district stood as won by Harris in 2024; Trump won it. The eight districts we have are now checked against two sources, and Alaska, Delaware, the Dakotas, Vermont and Wyoming are compared as the one district that each is. Each of its numbers says which votes it leaves out: those on which most of the party did not vote one way, or on which that is not known yet.
+- **The named donors are only people, organizations and committees that gave.** A transfer from the campaign's own fundraising committee, a refund, interest and the entries that only explain another one stood among them, and a receipt that two lists have counted twice. For Nancy Pelosi that was $433,000 instead of $80,000. The largest "donor" was her own fundraising committee.
+- The comparison of two members took an empty race for president for Bernie Sanders, and Andrew Johnson of New York for "Mike Johnson". A typed name has to fit one member of Congress, with every word whole: "Ryan Zink" is not Ryan Zinke, and for "Jamie Jordan" the page asks whether Jim Jordan is meant. Then the money is that of the candidate with the same first name, or of the member who sits for that state. Of somebody who is not in Congress every word of the name has to fit, and only one person may have it: "John F. Kennedy" was John Perkins Kennedy of Tennessee, and a "Jr." is nobody's "Sr." Otherwise the page asks for a fuller name, or there is no data. The page names the race.
+- A list of votes that could not be read said "No recorded votes yet". It says that it could not be read, also below, where it said "Loading from Congress.gov" over an empty list. When the official record stands in for our own copy, the page names the site it comes from and has the newest votes of the House with their question, bill and roll call number (it took twenty from the middle of the list, and looked for senators there too), and bills and amendments that the member introduced are "Introduced" and no votes (they were "Voted Sponsor"). The title of a vote links its bill, also for a keyboard. The summary counts the votes whose answer is not known in a row of their own. Votes of one day are in their order.
+- The API usage page counted at most 1,000 requests, divided the requests of all keys, or of a week, by the monthly limit of one key, and said "0 requests" when the plan, the keys or the count could not be read. A long name of a key breaks, and two keys of one name have the start of the key beside it.
+- With larger letters the buttons under the analysis, under the votes and on API usage ran out of a small phone's window.
+
+## [0.17.0.0] - 2026-12-27
+
+### Changed
+
+- **Signed in, BallotWatch is a portal of its own.** The bar across the top and the website's footer are gone there. The menu stands at the left of a computer, on a tablet the five main pages are a rail with "Menu" under them, and on a phone they stay tabs at the bottom.
+- **A profile picture at the top right of every page** with the reader's initials. It opens a panel right under it, on a phone a sheet from the bottom: name and email, their representatives and address, light or dark, API keys and usage, and signing out. Below them is everything the footer had: contact, about, data sources, methodology, AI explanations, corrections, open data, API docs, MCP, llms.txt, GitHub, privacy and terms.
+- Whoever is signed in and opens the site's address is on My reps. That goes by the district that the last lookup found: the address stays in the browser, and nothing is counted as a lookup. Without one from this Congress (the first time after this release, and once after January 3) it looks the saved address up, as My reps does each time it is opened in another way. An invitation to the lookup study leads to the lookup that can accept it. The landing page is for people who are not signed in.
+- On a computer the menu fits whole on a window down to 600 pixels high. Every entry of the menus stays on one line from a phone 320 pixels wide on, also on its side, and nothing of the open menu runs under the profile picture or the close button. Those two stay in the window while it is open, also when a tablet is turned.
+- With larger letters (a browser's text zoom, a phone's text size) the words of the row at the top and of the tabs take a second line. Until now the row ran out of the window, on a phone with the menu button.
+- The studio's mark stands at the foot of the menu and in the panel.
+
+### Added
+
+- On My reps: "Look up a ZIP code or another address", and "Write To A Senator", the letter about one vote that until now stood on the landing page only.
+- My reps keeps the district that a lookup found, in the browser and for that account only, so the panel can name who represents the reader without another lookup. The names come from the list of members. Another address and "Clear" delete it, a lookup that finds no district takes its place, and it counts for one Congress. The privacy page says what is kept. Of two tabs that look the same address up, the later question counts.
+- "Change address" under the profile picture leads to the form. Nobody is looked up before it is sent, and the form opens again when something is wrong with the address.
+- A browser check on every pull request that nothing in the menus is cut off, on two lines or outside the window, also with the menu open and scrolled, and that nothing of a page lies under the picture, the rail or the tabs.
+
+### Removed
+
+- For a signed-in reader: the website's footer, the bar at the top of a tablet and of a phone, "Account" at the foot of the menu, and the landing page. Every page that they led to is in the menu, under the profile picture or on My reps.
+
+## [0.16.6.2] - 2026-12-27
+
+### Fixed
+
+- Names with "Jr." or "Sr." read right on My reps, in the letter tool, in the address lookup and in the list of members: "Angus S. King Jr." and "Randy K. Weber Sr.". Until now they were "Angus S., Jr. King" and "Randy K. Sr. Weber". One function writes the name everywhere now (`readingName` in `shared/memberNames.js`).
+
+## [0.16.6.1] - 2026-12-27
+
+### Fixed
+
+- The name on a member's card on My reps is a link to the profile, so a keyboard gets there too. Until now only a click on the card did.
+- The menu says "current page" to a screen reader also at addresses like `/ALL/`.
+- The lists of members and bills had a second main region inside the page's own. Each page has one now.
+
+## [0.16.6.0] - 2026-12-27
+
+### Added
+
+- **A navigation of its own for signed-in readers.** Since October 6 they had the landing page's few links around every page, so the members list, the bills, the map and the other tools could be reached through the footer only, or not at all. Now a menu with every feature stands at the left of every page. On a smaller window it is a sheet with the five main pages in a bar, and on a phone those five are tabs at the bottom.
+- **Ask your AI** (`/ask-your-ai`): the MCP server for people. Its address with a Copy button, three real questions with Claude's own answers word for word, how to connect Claude, ChatGPT, Claude Code, Codex and any other assistant, what it can look up, and what it sends. The home page shows one more question with its answer.
+- Members and Ask your AI are in the website's top row, and the server draws the same row.
+- The footer lists every page of the site. The blog with its 40 articles, the map, campaign funding, the Senate chamber, the shutdown tracker, the new Congress and AI Congress were not in it.
+- Three checks that fail when a page cannot be reached: `Platform.reach.test.jsx` compares the routes with the menu, the top row and the footer, `Platform.visit.test.jsx` clicks through the real app, and `test/e2e/platform.spec.ts` does it in a real Chrome on every pull request, from a small phone to a wide window: it signs in on the landing page, and looks for the menu on every page.
+
+### Changed
+
+- My reps opens with the people. The address is one line, and the form to change it opens from there. On a phone each person is a row, so all three are in view.
+- Inside the platform, lists, tools and pages to read open on white with one size of title at one left edge. Members, votes, bills and articles keep the sky.
+- "The Members Register" is now "Members Of Congress" and "The Bills Desk" is "Bills In Congress".
+- Names on My reps read first name first.
+- The lists show the shape of what is coming while they load, not a spinner.
+- The studio's mark in the footer is its whole gold logo.
+- The menu becomes a sheet below 1100 pixels, not 940.
+- A link opens a page at its top, or at the part it names, and takes the keyboard's focus along. The app kept the place where the reader was on the last page.
+- The account sheet keeps the focus until it closes.
+
+### Fixed
+
+- **Whoever signed in on the landing page was sent back to it,** and it never shows that somebody is signed in: the same page again, with the same few links. Signing in there leads to My reps now, also with Google or from a confirmation email. From any other page a reader comes back to that page, as before.
+- **The address one account saved showed to the next account in the same browser.** Address and favorites now belong to the account, also in the letter tool, and a page that is open when an account ends starts anew. What was saved before goes to the account that was signed in here by December 27, 2026, 3 AM Eastern. In every other case it is put aside in the browser and shown to nobody.
+- Account and the reader's email address no longer show in the header while setting a new password.
+- Without JavaScript the header has its links at every width, not only on a wide window.
+
+### Removed
+
+- For signed-in readers: the website's top row with its "Find my reps" button, the closing band "Who Speaks For You?" (My reps is first in the menu; whoever takes part in the lookup study keeps it), and the sky behind the titles of lists, tools and pages to read.
+- The old blue icon of the studio.
+
+## [0.16.5.5] - 2026-12-26
+
+### Fixed
+
+- The page of an amendment to the Constitution will not say "awaiting President" once both chambers have passed it: the states vote on it, and the President has no part. None of the proposals of the 119th Congress has passed a chamber.
+- Nobody is awaited from the day a chamber sends a bill back, not only from the day the other one has received it. S.J. Res. 3 is the one case of the 119th Congress.
+
+## [0.16.5.4] - 2026-12-26
+
+### Changed
+
+- A bill's page says where the bill stands by all its official steps, with the same rules as the iPhone app (`shared/billStanding.ts`). It went by the last action alone, and still does when a step is missing or one of Congress.gov's two answers is older. So 822 bills that one chamber has passed no longer say "In committee" or "In progress" while the other one has them, 686 resolutions say that their chamber passed them, and H.R. 131 and H.R. 504 say "Vetoed by the President".
+- "Awaiting Senate", "awaiting House" and "awaiting President" are only said of somebody who has not voted yet, or has to vote again on what the other chamber changed, only when all steps have arrived, and only until the Congress of the bill is over.
+
+### Fixed
+
+- A bill is "In committee" only while a committee has it. H.R. 9022 said so although its committee had reported it and the House was about to debate it: the words "Rules Committee Resolution" were enough. A bill that its committee has ordered to be reported, but not reported yet, says "In committee" in every list.
+- A law stays a law, whatever is filed about it later, where its steps or our database's stage are at hand: H.R. 1043 (Public Law 119-68) and H.R. 2400 (Public Law 119-151) said "In committee" and "In progress". The nightly import knows a law by all its steps in Congress's files. The two private laws, H.R. 3377 and H.R. 7194, are counted too.
+- A list that knows only that a committee filed its report says "Report filed", because that also happens to laws.
+- A bill that its committee has reported, or let go, has the stage `floor` in our database, as one on a calendar has. H.R. 744 and S. 5332 had the stage `committee`. A bill of which only one committee has reported its part keeps it.
+- Asking for a quorum is no longer taken for a vote against the bill.
+
+### Removed
+
+- The sentences about notable bills in the Bills page's data for search engines, picked by a word in the last action. Some were untrue, like "A cloture vote has been invoked" when the Senate had voted against it. No page showed them. Where there is an official summary, it stays.
+
+## [0.16.5.3] - 2026-12-26
+
+### Fixed
+
+- On a bill's page, the explanation beside "Passed House and Senate" is about just that. It said that the bill still had to pass the other chamber.
+- The glossary says how a bill becomes law without a signature, as H.R. 6644 did on July 11, 2026. It said that the President had signed every law, or Congress had overridden a veto.
+- A resolution that needs only one chamber no longer waits for the other one on its page, and is explained as a resolution.
+- H.R. 4366 was shown as passed by the House, which had only agreed to the rule for its debate. S.J. Res. 98 was shown as passed by the Senate, which had upheld a point of order against it. The next nightly import corrects both in the lists.
+- Bills somebody asked to take up on the floor say "In progress" in the lists, as they do on their own pages. They said "Reached the floor", which means that everyone gets to vote on the bill, and for most of these 72 the Senate had refused to take it up.
+- "Cloture" says that ending debate on a nomination needs a simple majority; 60 votes are for bills. "Congress In One Minute" says that Washington, D.C. and five territories have one nonvoting House member each and no senators, and "Delegate" names Puerto Rico's resident commissioner.
+
+## [0.16.5.2] - 2026-12-26
+
+### Changed
+
+- The nightly import takes out a cosponsor or a committee that Congress has taken off a bill. Until now it only added and corrected. It does so when the bill status files and Congress.gov, asked again the same night, have the same record of the bill and neither has the entry any more, and it logs each one whole. When the files lack more than 50 at once, it takes out nothing.
+
+### Removed
+
+- 27 entries that the official record does not have: 24 committees that only held a hearing on a bill, and three cosponsors. One of the three was entered under another member's name (H.R. 4935).
+
+## [0.16.5.1] - 2026-12-26
+
+### Changed
+
+- The search on the Bills page finds a sponsor by name, as its box always promised: "Elizabeth Warren", "Sen. Kim", "French Hill". It only looked at titles. The sponsor's bills come beside the titles that match, and never push one out. Every bill of this Congress has its sponsor since 0.16.5.0.
+
+### Fixed
+
+- Votes on amendments in the Senate say what was asked: "On the Amendment S.Amdt. 6758". The Senate puts the number in a tag of its own, and the import lost the whole question with it, on 173 votes. The next nightly import fills them in, and from then on follows every correction in the Senate's list.
+- Descriptions of Senate votes have "&" where they had "&amp;".
+- The members list, the filter by sponsor and the filter on a vote's page find a name without its accents: "Velazquez" is Nydia Velázquez. The first two know short first names too, as the MCP server does: "Chuck Schumer" is Charles Schumer.
+- In the API, a member, their totals and their votes answer 500 when the database fails for a moment. They said that there was no such member.
+
+## [0.16.5.0] - 2026-12-26
+
+### Added
+
+- Every bill of this Congress has its sponsor, cosponsors, committees, policy area and the day it was introduced, as soon as the official record has them. Until now BallotWatch knew the sponsor of one bill in four, and one cosponsor in six. The facts come from the bill status files Congress publishes every day on govinfo.gov, free and without a key.
+- 126 bills BallotWatch did not have, most of them from October 2026.
+- `npx tsx --env-file=.env etl/billFacts.ts`, which fills all this in the first time. It only counts what would change until it is told to `--write`, it saves what it takes to go back, and `--undo` goes back. The nightly import writes nothing from the files until that has run once.
+
+### Changed
+
+- The nightly import compares every bill with those files and writes only what differs. It asks Congress.gov for its list of bills, which has the newest title and stage of each, and for the details of the bills that changed since the files saw them. So it takes about 30 minutes instead of 45.
+- The import writes nothing from the files when one is missing, damaged or far smaller than what we have, or when a night would change far more than usual. It says so, and the votes are saved before that.
+- The import remembers how new the official record of each bill was, and never goes back to an older one.
+- In the first 60 days of a new Congress the import also keeps the bills of the old one up to date. Its last bills become law in January.
+- Where a member's page as search engines read it, its Markdown and the MCP tools count the bills a member sponsored or cosponsored, they say since when: January 2025.
+- The day a committee got a bill is the day the bill was sent there, in Washington. It used to be the day of the last thing the committee did. A committee keeps its own line when one of its subcommittees has the bill.
+- Writing explanations of bills may take 17 minutes a night, not 20. That is what the longer imports left it, so a shorter import does not mean more paid explanations.
+
+### Fixed
+
+- 2,776 bills had a wrong day of introduction, nearly always the day of a later action.
+- Bills have all their cosponsors, on their own page too. We read only the first 20 of each. Members who withdrew are not counted, there and in the filter by cosponsor. When Congress.gov stops in the middle of a long list, the page still says how many there are.
+- A committee that only held a hearing on a bill is no longer added as one the bill was sent to. The import deletes nothing, so 24 such lines from before stay.
+- 36 bills stood at an old stage. H.R. 3657 is Public Law 119-112 and was still "in committee".
+- `GET /api/v1/stats?type=bills_by_area` counts every bill. It stopped at 1,000.
+- "Load more" in the bills list neither repeats nor skips bills introduced on the same day.
+- "Most cosponsors" on the Bills page sorts by the number of cosponsors, and each bill shows it. No list had these numbers before, so the choice did nothing.
+- A search for a bill's number puts that bill on top, above bills whose titles mention it.
+- While a search runs, the bills from before cannot be opened and are not counted as bills of the Congress just chosen.
+
+### Removed
+
+- From the nightly import: asking for the details of up to 1,000 bills every night, whether their facts are known or not. Now it asks for those that changed since they were read.
+
+## [0.16.4.1] - 2026-12-26
+
+### Fixed
+
+- A ZIP code in Puerto Rico, Guam, the Virgin Islands, American Samoa or the Northern Mariana Islands names the delegate. The service that knows ZIP codes has none of these places, so the lookup said to check the ZIP code. The MCP server already had the rule.
+- The letter tool names the delegate of the District of Columbia from a ZIP code alone.
+- The address form for signed-in readers offers the District of Columbia and the territories too. Nobody there is told any more to check their address because no senators were found: these places have none. When the Census misses a street in a territory, its ZIP code names the delegate.
+- An address in Puerto Rico or a territory names the delegate also when another state was chosen for it.
+- A whole address pasted into a ZIP code field is not taken for a ZIP code. The field kept the first five characters, which can be a house number. A pasted ZIP code with four more digits goes in as before.
+- An address saved on the public lookup page keeps the state the Census found, not one that was chosen by mistake.
+- On the page for signed-in readers, an answer keeps the address it was found for while another one is typed. When nobody is in office for an address, or the members could not be loaded, the page says so. It showed nothing.
+
+### Removed
+
+- The part of the ZIP code lookup that read a ZIP code or a state out of a whole address. Nothing used it, and it could take a house number for a ZIP code.
+
+## [0.16.4.0] - 2026-12-26
+
+### Added
+
+- In the API, `summary_source` says who wrote a bill's `summary`: `crs` for the official summary by the Congressional Research Service, or a value that starts with `ai-` for a sentence AI wrote from the bill's official text. The list of votes says it in `bill_summary_source`.
+- `npx tsx --env-file=.env etl/deleteTitleGuesses.ts summaries` (or `explanations`), which helps to delete what AI had guessed from titles: 2,443 summaries, and 9,394 longer explanations from May to August. The website had stopped showing those in October, but they could still be read in the database. It saves a copy and writes the SQL that deletes exactly what the copy holds, or nothing. It writes neither when there are more or fewer than were agreed to, and checks the copy once more right before the deletion. It can put them back.
+
+### Changed
+
+- A bill's `summary` in the API is the official one, otherwise the first sentence of the explanation the website shows, otherwise null. It used to be a summary that AI had guessed from the bill's title. `bill_summary` in the list of votes follows the same rule.
+- A bill page with an explanation written from the bill's text can appear in search results, and it returns its full text without JavaScript. A page that had nothing but a guess no longer can.
+- Structured data on a bill page says when AI wrote the description, and from what.
+- Link previews, share images and the text for search results show the official summary where there is one, like the API. Where AI wrote the sentence, they say so.
+- The nightly import writes an explanation again when the bill has another title since. The old one is not shown, so those bills had none until somebody opened them.
+- `etl/run.ts` stops at an option it does not know. It used to ignore it and start the whole import.
+
+### Fixed
+
+- Bill pages, their Markdown and share images no longer give a summary guessed from the title. Some contradicted the explanation right above them.
+- When the database fails for a moment, a bill page no longer asks search engines to drop it. Share pages, one bill and the search in the API, and the answers of `/api/explain` say that they could not load it. They used to say there was nothing, and caches kept that for up to an hour.
+- An explanation is only used when it names what it was written from: the bill's text or the official summary. One from the official summary is never given out as a summary of the bill's text. The nightly import writes the others again.
+- The API description says which fields can be `null` in the way OpenAPI 3.1 has for it. A strict client took the old way for "never null".
+- On a bill's share image a long title no longer runs into the lines at the bottom.
+- The nightly import starts no more explanations once its time for them is up, also when reading a bill's text took long.
+- The data sources page, `llms.txt` and the methodology say that explanations are written from a bill's official text. They still named the official summary.
+
+### Removed
+
+- The nightly step that wrote a summary from the title of 50 bills, with `npm run etl:enrich`, `--enrich-only`, `--skip-enrich` and the workflow input `skip_enrich`. The explanations written from a bill's text go on as before.
+- The section "Summary" on the bill page the server sends, and in its Markdown, for bills without an official summary. It held the guess.
+- The stored guess in what the website and the iPhone app load. No screen showed it.
+
+## [0.16.3.0] - 2026-12-26
+
+### Added
+
+- When each member of Congress started, and when they left. The nightly import reads both from congress-legislators, a public-domain list that volunteers keep, for everyone who has served since 1973. A member who joins, leaves or moves to the other chamber is in our data the morning after the list has it.
+- `npx tsx --env-file=.env etl/memberTerms.ts`, which fills in these dates the first time. It only reads: it counts what would change, and with `--sql` it writes the change, the way back and the table as it was to three files. The database takes the change whole or not at all. The nightly import leaves the table alone until that has run once.
+- In the API, `/api/v1/members` and `/api/v1/members/{id}` say in `serving` whether somebody serves now (null while nobody can say) and in `served_until` when somebody who left did. Search answers have both too, and so has the member in `/api/v1/members/{id}/stats`.
+- A member who came back says so: "Serving since December 15, 2026. Served before from 1993 to 2025."
+- In the MCP tools, `get_member` and `get_member_record` say in `service` how long somebody has served or did serve. `get_member_record` adds `served_until`.
+
+### Changed
+
+- One rule decides who serves in Congress, for the website, the pages the server sends, Markdown, structured data, record cards, share images, the members index, the open data, the MCP tools and the iPhone app. Where nobody can say, a page names the chamber and claims nothing.
+- Somebody who left is "Former U.S. Senator for South Carolina", with the years they served. Their voting record stays in full.
+- Congress history says when each term ran ("2023 to 2025"), and gives the day when a member joined or left in between.
+- On January 3, 2027 the old Congress ends at noon in Washington. From that minute no lookup and no list offers its members, and district lines change with them. Members of the new Congress appear as soon as Congress.gov or our own dates have them. If Congress.gov gives no answer in those days, lookups go on with our own dates. Until the list is complete, pages say that we are still updating who serves.
+- In the MCP tools, `serving_since` is the first day of service without a break, no longer the start of the Congress. `serving` is null while nobody can say.
+- In the open data, `serving_current_congress` is empty while nobody can say, and the notes on `reason_for_end` say that we never fill it in.
+- In the snapshot made between midnight UTC and noon in Washington on January 3, `serving_current_congress` is empty for everybody: its current Congress has not begun yet.
+- In the API, `chamber`, `state` and `district` are the seat a member holds now, or held last, and the filters go by it. They were the seat of the last recorded vote, so a new senator would have stayed a House member until the first Senate vote. `district` is filled in now.
+- A term nobody could check shows no years. Matt Gaetz has one for the 119th Congress, in which he did not serve.
+- When our own dates cannot be read, lookups, lists and member pages try once more, then go by Congress.gov and say that we could not check who has left in the last few days.
+
+### Fixed
+
+- People who left no longer look like members. Lindsey Graham, Jon Husted and 18 others had "Serving since", "Current term" and a button to write to them.
+- Saved representatives who left are called "Former Senator" or "Former Representative".
+- The chart of Senate desks no longer calls somebody who left the current senator, and their time at a desk has an end. For a Congress that is over it says "Senator in the 119th Congress".
+- Past terms no longer say "to present".
+- Somebody who moved to the other chamber, or to another district, is offered in the seat they hold now while Congress.gov still lists the old one (Kevin Hern).
+- A member who comes back and votes before the list has them is not called former.
+- A page that is open when the Congress changes, at noon on January 3 of an odd year, changes with it: the lists, the map, record cards and member pages read again, and a lookup asks the reader to look again. A letter that is being written stays as it is. A list that is being read starts again. No copy of a page, a share image or an API answer from before that moment is handed out after it.
+- Until somebody's new seat is confirmed, pages, cards and the API give no House district for them. In nine states the lines of the new Congress are others.
+- Delegates are called Delegate, and Puerto Rico's member Resident Commissioner, on pages, on cards, in letters and in the iPhone app. A seat for a whole state or territory no longer reads "DC-0".
+- Campaign money also loads on the pages of delegates.
+
+### Removed
+
+- For somebody who left: the letter tool, the office address, the phone number, the official website, and the job title in structured data.
+- The old Congress's member list as a stand-in while the new one is being filled, on the website and in the iPhone app.
+- The heading "Left office or replaced during recorded votes" in the members index. It says "Former Members".
+- `etl/backfillHistorical.ts` no longer writes over the terms we already have. It would wipe the dates.
+
+## [0.16.2.0] - 2026-12-26
+
+### Added
+
+- Who each member named in the election of the Speaker. The vote page shows the count for each person, who was elected, and a filter by person. January 3, 2025: Johnson (LA) 218, Jeffries 215, Emmer 1.
+- The result of such an election is counted from the votes by name, and the page says so. The list our official results come from does not say who won: it has the text "Elected Speaker Name" for all 20 elections since 2023, also for the 17 that elected nobody. That text is not shown anywhere.
+- The API, the MCP tools, the Markdown pages and the open data have a new `candidate` field, and `position` has a fifth value, `Candidate`, used only for these votes. `/api/v1/votes/{rollCallId}` also gives `summary.candidates`, and in the MCP tools `result_derived` says who was elected. Every other vote is unchanged.
+- The iPhone app says who a member voted for as Speaker ("Voted for Jeffries"). Its vote page shows the count for each person, who was elected, and a filter by person, and its list of recent votes says who was elected.
+- `etl/repairSpeakerBallots.ts`, which compares the January 3, 2025 ballot with the House Clerk's record and writes the SQL that puts the names back and takes that missed vote out of the 434 members' totals, both or neither, with a file to undo it. Run it once after the deploy.
+
+### Changed
+
+- A Speaker is shown as elected only with more than half of the votes cast for a person by name. Otherwise the page says "No one elected".
+- Vote pages of these elections can appear in search results, and are in the sitemap, once the names are on record.
+- The daily update stores a House roll call right or not at all. If a member's answer is unknown or empty, or an election of the Speaker does not add up to the House Clerk's totals, nothing of that roll call is stored, the run reports why, and the next run tries again.
+
+### Fixed
+
+- The election of the Speaker no longer says that all 434 members did not vote, and no longer counts as a missed vote for each of them. Until the names are on record, pages, the API, the MCP tools and the open data say so, give the position as empty (null), and leave the vote out of members' totals.
+- The daily update keeps the name when a member votes for a person, so the January 3, 2027 election loads correctly.
+- An answer that is not known is never read as "Not Voting", on a House roll call or in the iPhone app.
+- Participation on the member page counts a vote for Speaker as a vote cast.
+- A member with no yes or no vote yet has no figure for voting with their party. On the first days of a Congress, when there may only be votes for Speaker, it would have said 0% for everybody. The API gives null.
+- The home page's latest recorded vote can be the election of the Speaker, with its count and result, instead of an older yes and no vote.
+- Votes of one day stand in the order of their roll call numbers on the home page, This Week and the record card, and the new Congress above the old one on January 3. Without that the first of several ballots for Speaker could stand as the latest vote.
+- When the count of a ballot cannot be read, the home page leaves its votes out for that moment. While the names of the newest election are not in yet, or the newest ballot elected nobody, it names no latest vote: the ballot that decides it may still be missing. The list of recent votes has them all.
+- When a roll call for Speaker cannot be saved, the daily update does not save its votes either. The next run saves both.
+- In the MCP tools, `get_member` gives null for voting with their party before the first yes or no vote, as the API does, and its latest votes stand in the order of their numbers.
+- "The Record, Up Front" on a member's page is about one Congress. The figure for breaking with their party could come from the Congress before, and the heading named the Congress of the ideology estimate. The estimate now says which Congress it is from when that is another one. The iPhone app no longer fills in the party figure from the Congress before either.
+- A list of votes the daily update could not read counts as a failed update, not as a day without votes.
+
+## [0.16.1.6] - 2026-12-26
+
+### Fixed
+
+- The Bills page opens with the bills where something happened last. It used to sort only the 20 bills whose pages Congress.gov had touched last, so "Latest action" could open with a year-old bill. It now reads 500 before it sorts, and shows 20 at a time.
+- Every list from Congress.gov comes in the order that was asked for. The site sent the order in a form that Congress.gov ignores, without an error: the Bills page, the notable bills and the shutdown tracker's funding bills all read a random part of the list.
+- An answer that comes after the reader has asked for another list is dropped. It used to be added to the new one, so House bills could stand under "Senate bills" or among search results.
+- When Congress.gov does not answer "Load more bills", the list stays as it is and says so. It went on in the database copy, which is in another order, so some bills came twice and others never.
+- Clearing the search box ends "searching...", and a new search no longer shows every loaded bill while it waits.
+- The first 250 bills are asked for once, not twice.
+- A bill that Congress.gov gives twice stands in the list and in the counts once.
+- "Try again" after a search that failed searches again. It used to show the ordinary list under the search term.
+- Searching for a bill by its number finds it as people write it ("H.R. 4821"), and no other bill whose number begins the same way. The bill type counts under "All Congresses" too.
+- The page names the order the bills are in. Bills from the database copy and from a search have no latest action, so they stand by the day they were introduced, and the menu says "Recently introduced".
+- "Matching" stands only next to the answer of a search, "No bills found" only once there is an answer, and one letter in the search box says that a search needs two.
+- A topic chosen under "Topic" stays in the list when no loaded bill has it, so it can be taken off again.
+
+## [0.16.1.5] - 2026-12-26
+
+### Added
+
+- Creating an account shows the terms of use and the privacy notice first, in full. One button goes to the end, then it says "Agree", and only then is the account made. It works the same before "Continue with Google", also under Sign in, because Google makes an account for whoever has none. There it is asked once in each browser.
+- The privacy notice has a section on the iPhone app: what it sends, what it keeps on the phone and what it stores with an account.
+- The plain-text view of both pages (`Accept: text/markdown`) and the served page carry the date of the last change. The iPhone app will show that text before an account is made.
+
+### Fixed
+
+- Both texts said the members list needs no account. It needs one. The privacy notice said an account stores only an email address and a hash of the password. It also stores the members and bills followed in the iPhone app, and API keys.
+- The privacy notice says what Google gives us when somebody signs up with it, that older versions of the iPhone app send a ZIP code to the Census Bureau, that we keep the first 12 characters of an API key beside its hash, and what we log when a program uses the MCP server's tools or an AI assistant reads the site: the tool with its short inputs, such as a ZIP code, or the web address it asked for.
+
+## [0.16.1.4] - 2026-12-26
+
+### Fixed
+
+- The Members page names the leaders of the Congress that sits. From noon Eastern on January 3, 2027 it shows the leaders the parties chose for the 120th Congress. The titles of the 119th used to stay until somebody changed the list by hand. A page that is open at noon changes too.
+
 ## [0.16.1.1] - 2026-12-25
 
 ### Fixed

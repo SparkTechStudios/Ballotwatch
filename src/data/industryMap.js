@@ -166,7 +166,8 @@ export function getIndustryBreakdown(donors) {
   const sectors = {}
 
   for (const donor of donors) {
-    const industry = classifyIndustry(donor.employer || donor.name, donor.occupation)
+    // A committee's name says what it is ("JPMORGAN CHASE PAC"). A person's does not.
+    const industry = classifyIndustry(donor.employer || (donor.entityType === 'IND' ? '' : donor.name), donor.occupation)
     if (!sectors[industry]) {
       sectors[industry] = { industry, totalAmount: 0, donorCount: 0 }
     }

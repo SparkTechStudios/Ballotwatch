@@ -12,6 +12,7 @@ import {
 } from '../utils/congressUtil'
 import SponsorFilterPill from './SponsorFilterPill'
 import { InfoDot } from './Term'
+import { lastActionStatus } from '../../shared/billStanding'
 import { recordDate } from '../utils/recordDate.js'
 import '../styles/BillsPage.css'
 
@@ -49,7 +50,8 @@ const STATUS_BY_STAGE = {
   enacted: { key: 'law', label: 'Became law', cls: 'st-law' },
   passed_both: { key: 'both', label: 'Passed House and Senate', cls: 'st-both' },
   passed_one: { key: 'passed', label: 'Passed one chamber', cls: 'st-passed' },
-  floor: { key: 'progress', label: 'Reached the floor', cls: 'st-progress' },
+  // Somebody asked to take it up, and most of the time the Senate said no. That is no vote on the bill.
+  floor: { key: 'progress', label: 'In progress', cls: 'st-progress' },
   committee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   subcommittee: { key: 'committee', label: 'In committee', cls: 'st-committee' },
   referred: { key: 'committee', label: 'In committee', cls: 'st-committee' },
@@ -57,22 +59,23 @@ const STATUS_BY_STAGE = {
   dead: { key: 'progress', label: 'Failed or vetoed', cls: 'st-progress' },
 }
 
+const STATUS_BY_LAST_ACTION = {
+  law: STATUS_BY_STAGE.enacted,
+  both: STATUS_BY_STAGE.passed_both,
+  passedHouse: { key: 'passed', label: 'Passed House', cls: 'st-passed' },
+  passedSenate: { key: 'passed', label: 'Passed Senate', cls: 'st-passed' },
+  reportFiled: { key: 'progress', label: 'Report filed', cls: 'st-progress' },
+  committee: STATUS_BY_STAGE.committee,
+  introduced: STATUS_BY_STAGE.introduced,
+  progress: STATUS_BY_STAGE.floor,
+}
+
 function getBillStatus(bill) {
-  if (!bill.latestAction?.text && STATUS_BY_STAGE[bill.legislative_stage]) {
-    return STATUS_BY_STAGE[bill.legislative_stage]
-  }
-  const text = (bill.latestAction?.text || '').toLowerCase()
-  if (text.includes('became public law') || text.includes('signed by president')) {
-    return { key: 'law', label: 'Became law', cls: 'st-law' }
-  }
-  if (text.includes('presented to president') || (text.includes('passed house') && text.includes('passed senate'))) {
-    return { key: 'both', label: 'Passed House and Senate', cls: 'st-both' }
-  }
-  if (text.includes('passed house')) return { key: 'passed', label: 'Passed House', cls: 'st-passed' }
-  if (text.includes('passed senate')) return { key: 'passed', label: 'Passed Senate', cls: 'st-passed' }
-  if (text.includes('committee')) return { key: 'committee', label: 'In committee', cls: 'st-committee' }
-  if (text.includes('introduced')) return { key: 'introduced', label: 'Introduced', cls: 'st-introduced' }
-  return { key: 'progress', label: 'In progress', cls: 'st-progress' }
+  const latest = bill.latestAction?.text
+  const stored = STATUS_BY_STAGE[bill.legislative_stage]
+  // A law stays one, whatever is filed about it later (H.R. 1043).
+  if (stored && (!latest || stored.key === 'law')) return stored
+  return STATUS_BY_LAST_ACTION[lastActionStatus(latest)]
 }
 
 const STATUS_FACETS = [
@@ -93,12 +96,21 @@ function billChamber(bill) {
   return 'unknown'
 }
 
+// The live list moves while its parts are read, so a bill can come twice.
+const billKey = (bill) => `${bill.congress}-${String(bill.type).toLowerCase()}-${bill.number}`
+const onlyOnce = (bills) => {
+  const seen = new Set()
+  return bills.filter((bill) => !seen.has(billKey(bill)) && seen.add(billKey(bill)))
+}
+
 function BillsPage() {
   const navigate = useNavigate()
   const [bills, setBills] = useState([])
+  const [found, setFound] = useState(null) // the words searched for, while the loaded bills are the answer to a search
   const [trendingBills, setTrendingBills] = useState([])
   const [loading, setLoading] = useState(true)
   const [searching, setSearching] = useState(false)
+  const [searchTry, setSearchTry] = useState(0) // "Try again" after a search that failed
   const [error, setError] = useState(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [defaultCongress, setDefaultCongress] = useState(null)
@@ -115,12 +127,16 @@ function BillsPage() {
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  // Set when the live Congress.gov list failed and the current-Congress view
-  // fell back to the database copy, so "Load more" pages through the same source.
-  const [liveListFailed, setLiveListFailed] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+  // The list on the screen comes from the database copy, so "Load more" pages
+  // through the same source.
+  const [listFromDb, setListFromDb] = useState(false)
   // When the live list last failed. Filter changes inside the cooldown go
   // straight to the database instead of waiting out another upstream timeout.
   const liveFailedAt = useRef(0)
+  // Counts the lists asked for. An answer that comes after the reader has asked
+  // for another list is dropped.
+  const listAsked = useRef(0)
 
   // Client-side facets over the loaded result set.
   const [statusFacet, setStatusFacet] = useState('all')   // 'all' | status key
@@ -150,6 +166,10 @@ function BillsPage() {
   }, [])
 
   const LIMIT = 20
+  // Congress.gov sorts its list by when it last touched a bill's page, not by
+  // when something happened to the bill: on December 25, 2026 the newest action
+  // stood 324th. So this many are read before "Latest action" puts them in order.
+  const LIVE_LIMIT = 500
 
   useEffect(() => {
     if (!congressFilter || isSearching) return
@@ -159,8 +179,12 @@ function BillsPage() {
   useEffect(() => {
     if (!congressFilter || !isSearching) return
     const term = searchTerm.trim()
+    const asked = ++listAsked.current
+    const current = () => asked === listAsked.current
 
     setSearching(true)
+    setLoadingMore(false)
+    setMoreFailed(false)
     const handle = setTimeout(async () => {
       try {
         const results = await searchBillsInDb({
@@ -172,28 +196,37 @@ function BillsPage() {
           cosponsorBioguideId: cosponsorFilter?.bioguideId || null,
           limit: 100,
         })
+        if (!current()) return
         setBills(results)
+        setFound(term)
         setHasMore(false)
         setOffset(results.length)
         setError(null)
       } catch (err) {
+        if (!current()) return
         console.error('[BillsPage] Search failed:', err)
         setError(`Search failed: ${err.message || 'Unknown error'}`)
       } finally {
-        setSearching(false)
+        if (current()) setSearching(false)
       }
     }, 300)
     return () => clearTimeout(handle)
-  }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching])
+  }, [searchTerm, congressFilter, billTypeFilter, sponsorFilter, cosponsorFilter, isSearching, searchTry])
 
+  // A new list, or the next part of the one on the screen.
   const fetchBills = async (reset = false) => {
+    const asked = reset ? ++listAsked.current : listAsked.current
+    const current = () => asked === listAsked.current
     try {
       if (reset) {
         setLoading(true)
+        setSearching(false)
+        setLoadingMore(false)
         setOffset(0)
       } else {
         setLoadingMore(true)
       }
+      setMoreFailed(false)
 
       const currentOffset = reset ? 0 : offset
 
@@ -206,40 +239,58 @@ function BillsPage() {
       })
 
       let newBills
+      let wanted = LIMIT
+      let useDb = true
       const liveCoolingDown = Date.now() - liveFailedAt.current < LIVE_RETRY_COOLDOWN_MS
-      if (usesArchiveBrowse || (!reset && liveListFailed) || (reset && liveCoolingDown)) {
+      if (usesArchiveBrowse || (!reset && listFromDb) || (reset && liveCoolingDown)) {
         newBills = await browseDb()
       } else {
         try {
           newBills = (await searchBills({
             congress: selectedCongress,
             billType: billTypeFilter !== 'all' ? billTypeFilter : null,
-            limit: LIMIT,
+            limit: LIVE_LIMIT,
             offset: currentOffset,
           })).bills || []
+          wanted = LIVE_LIMIT
         } catch (liveErr) {
+          if (!current()) return
+          liveFailedAt.current = Date.now()
+          // The database copy is in another order, so it cannot go on where
+          // the live list stopped: bills would be missing or stand there twice.
+          if (!reset) {
+            console.warn('[BillsPage] Congress.gov bill list failed:', liveErr.response?.status || liveErr.message)
+            setMoreFailed(true)
+            return
+          }
           // Congress.gov is slow or down (the proxy answers 504 after its
           // upstream timeout). The ETL keeps the current Congress in the
           // database too, so show that copy instead of an error.
           console.warn('[BillsPage] Congress.gov bill list failed; using the database copy:', liveErr.response?.status || liveErr.message)
-          liveFailedAt.current = Date.now()
         }
         // A successful but empty list can briefly lag the ETL copy.
-        const useDb = !newBills || (reset && newBills.length === 0)
-        if (useDb) newBills = await browseDb()
-        setLiveListFailed(useDb)
+        useDb = !newBills || (reset && newBills.length === 0)
+        if (useDb) {
+          newBills = await browseDb()
+          wanted = LIMIT
+        }
       }
+      if (!current()) return
 
+      setListFromDb(useDb)
       if (reset) {
-        setBills(newBills)
+        setBills(onlyOnce(newBills))
+        setFound(null)
+        setShown(LIMIT)
       } else {
-        setBills((prev) => [...prev, ...newBills])
+        setBills((prev) => onlyOnce([...prev, ...newBills]))
       }
 
-      setHasMore(newBills.length === LIMIT)
+      setHasMore(newBills.length === wanted)
       setOffset(currentOffset + newBills.length)
       setError(null)
     } catch (err) {
+      if (!current()) return
       console.error('[BillsPage] Error loading bills:', err)
       let errorMessage
       if (err.response?.status === 401 || err.response?.status === 403) {
@@ -251,8 +302,10 @@ function BillsPage() {
       }
       setError(errorMessage)
     } finally {
-      setLoading(false)
-      setLoadingMore(false)
+      if (current()) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
     }
   }
 
@@ -273,8 +326,17 @@ function BillsPage() {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
       .map(([name, count]) => ({ name, count }))
+    // A chosen topic stays in the list, so that it can be taken off again.
+    if (policyFacet && !topPolicies.some((p) => p.name === policyFacet)) {
+      topPolicies.push({ name: policyFacet, count: policy[policyFacet] || 0 })
+    }
     return { status, policy: topPolicies, chamber }
-  }, [bills])
+  }, [bills, policyFacet])
+
+  // Bills from the database copy have no latest action. They can only be put
+  // in order by the day they were introduced, and the menu says so.
+  const hasActionDates = !bills.length || bills.some((b) => b.latestAction?.actionDate)
+  const sort = sortKey === 'latest' && !hasActionDates ? 'introduced' : sortKey
 
   // Apply the client-side facets + sort to the loaded bills.
   const displayedBills = useMemo(() => {
@@ -284,19 +346,36 @@ function BillsPage() {
     if (chamberFacet) list = list.filter((b) => billChamber(b) === chamberFacet)
 
     const sorted = [...list]
-    if (sortKey === 'latest') {
+    if (sort === 'latest') {
       sorted.sort((a, b) => new Date(b.latestAction?.actionDate || 0) - new Date(a.latestAction?.actionDate || 0))
-    } else if (sortKey === 'cosponsors') {
+    } else if (sort === 'cosponsors') {
       sorted.sort((a, b) => (b.cosponsors?.count || 0) - (a.cosponsors?.count || 0))
-    } else if (sortKey === 'introduced') {
+    } else if (sort === 'introduced') {
       sorted.sort((a, b) => new Date(b.introducedDate || 0) - new Date(a.introducedDate || 0))
-    } else if (sortKey === 'number') {
+    } else if (sort === 'number') {
       sorted.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0))
     }
-    return sorted
-  }, [bills, statusFacet, policyFacet, chamberFacet, sortKey])
+    // The bill whose number was searched for stands above the titles that mention it.
+    return sorted.sort((a, b) => Boolean(b.exact) - Boolean(a.exact))
+  }, [bills, statusFacet, policyFacet, chamberFacet, sort])
 
-  const handleLoadMore = () => fetchBills(false)
+  // "Load more" shows the next rows of what was read, then reads on. With a
+  // filter on the loaded bills it only shows them.
+  const [shown, setShown] = useState(LIMIT)
+  useEffect(() => setShown(LIMIT), [congressFilter, billTypeFilter, statusFacet, policyFacet, chamberFacet, sortKey])
+  const canReadOn = hasMore && statusFacet === 'all' && !policyFacet && !chamberFacet
+  const visibleBills = found !== null ? displayedBills : displayedBills.slice(0, shown)
+  const handleLoadMore = async () => {
+    const list = listAsked.current
+    if (shown + LIMIT > displayedBills.length && canReadOn) await fetchBills(false)
+    if (list === listAsked.current) setShown((n) => Math.min(n, displayedBills.length) + LIMIT)
+  }
+
+  const tryAgain = () => {
+    if (!isSearching) { fetchBills(true); return }
+    setError(null)
+    setSearchTry((n) => n + 1)
+  }
 
   const resetAll = () => {
     setSearchTerm('')
@@ -322,7 +401,7 @@ function BillsPage() {
     return (
       <div className="bills-page-error">
         <div className="error-message">{error}</div>
-        <button className="retry-button btn-primary" onClick={() => fetchBills(true)}>Try again</button>
+        <button className="retry-button btn-primary" onClick={tryAgain}>Try again</button>
       </div>
     )
   }
@@ -357,7 +436,7 @@ function BillsPage() {
       {/* ===== MASTHEAD ===== */}
       <header className="page-masthead">
         <div className="pm-inner">
-          <h1 className="pm-title">The Bills Desk</h1>
+          <h1 className="pm-title">Bills In Congress</h1>
           <p className="pm-deck">Every bill introduced in the U.S. House and Senate, searchable, sourced and explained in plain English. Updated daily from the official Congress.gov record.</p>
           <p className="pm-deck pm-primer">
             New to this? A bill is a proposed law<InfoDot id="bill" />. Its label says where it started:
@@ -439,7 +518,7 @@ function BillsPage() {
         {/* SIDEBAR */}
         <aside className="refine">
           <div className="facet">
-            <h3>Status<InfoDot def="How far a bill has gotten on its way to becoming law: introduced, then studied in a committee, then passed by the House or Senate, then passed by both, then signed by the President. Most bills never leave committee." label="Status" glossaryLink={false} /></h3>
+            <h3>Status<InfoDot def="How far a bill has gotten on its way to becoming law: introduced, then studied in a committee, then passed by the House or Senate, then passed by both, then law. Most bills never leave committee." label="Status" glossaryLink={false} /></h3>
             <div className="facet-list">
               <button className="facet-item btn-toggle" aria-pressed={statusFacet === 'all'} onClick={() => setStatusFacet('all')}>
                 <span>All bills</span><span className="c">{bills.length.toLocaleString()}</span>
@@ -490,19 +569,22 @@ function BillsPage() {
         </aside>
 
         {/* RESULTS */}
-        <main className="results">
+        <div className="results">
           <div className="results-bar">
             <div className="results-count">
-              Showing <b>{displayedBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
-              {searchTerm && <span className="results-filter"> matching "{searchTerm}"</span>}
+              {/* The bills from before can be of another Congress than the one asked for. */}
+              {!searching && <>Showing <b>{visibleBills.length.toLocaleString()}</b> of <b>{bills.length.toLocaleString()}</b> loaded · </>}
+              <span className="results-congress">{formatCongressFilterLabel(congressFilter)}</span>
+              {found && found === searchTerm.trim() && !searching && <span className="results-filter"> matching "{found}"</span>}
+              {!isSearching && searchTerm.trim() && <span className="results-filter"> · type two or more characters to search</span>}
               {sponsorFilter && <span className="results-filter"> sponsored by <b>{sponsorFilter.name}</b></span>}
               {cosponsorFilter && <span className="results-filter"> cosponsored by <b>{cosponsorFilter.name}</b></span>}
-              {searching && <span className="results-filter"> · searching...</span>}
+              {searching && <span className="results-filter"> · searching{searchTerm && ` for "${searchTerm}"`}...</span>}
             </div>
             <label className="results-sort">
               Sort
-              <select className="field" value={sortKey} onChange={(e) => setSortKey(e.target.value)}>
-                <option value="latest">Latest action</option>
+              <select className="field" value={sort} onChange={(e) => setSortKey(e.target.value)}>
+                <option value="latest" disabled={!hasActionDates}>Latest action</option>
                 <option value="cosponsors">Most cosponsors</option>
                 <option value="introduced">Recently introduced</option>
                 <option value="number">Bill number</option>
@@ -512,8 +594,9 @@ function BillsPage() {
 
           {displayedBills.length > 0 ? (
             <>
-              <div className="bill-list">
-                {displayedBills.map((bill, index) => (
+              {/* Until the answer is here these are still the bills from before. */}
+              <div className="bill-list" aria-busy={searching} inert={searching ? '' : undefined}>
+                {visibleBills.map((bill, index) => (
                   <BillRow
                     key={`${bill.congress}-${bill.type}-${bill.number}-${index}`}
                     bill={bill}
@@ -522,21 +605,22 @@ function BillsPage() {
                 ))}
               </div>
 
-              {hasMore && !isSearching && statusFacet === 'all' && !policyFacet && !chamberFacet && (
+              {!isSearching && (visibleBills.length < displayedBills.length || canReadOn) && (
                 <div className="load-more">
+                  {moreFailed && <p role="status">Congress.gov did not answer. Try again in a moment.</p>}
                   <button onClick={handleLoadMore} disabled={loadingMore} className="btn-outline">
                     {loadingMore ? (<><span className="loading-spinner-small"></span> Loading...</>) : 'Load more bills'}
                   </button>
                 </div>
               )}
             </>
-          ) : (
+          ) : !searching && (
             <div className="bills-empty">
               <p>No bills found matching your criteria</p>
               <button className="btn-outline" onClick={resetAll}>Reset filters</button>
             </div>
           )}
-        </main>
+        </div>
       </div>
 
     </div>

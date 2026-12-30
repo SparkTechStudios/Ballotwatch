@@ -2,12 +2,15 @@ import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import RecordLink from './RecordLink'
 import { memberPath } from '../../shared/memberSlug.js'
+import { isSuffix, readingName } from '../../shared/memberNames.js'
 import SEO from './SEO'
 import { getAllCurrentMembers } from '../services/congress'
+import { listNote } from '../services/memberList'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { filterMembersByName } from '../utils/searchFilter'
-import { getLeadershipTitle, isLeadership } from '../data/leadership'
+import { getLeadershipTitle, hasLeadership, isLeadership } from '../data/leadership'
 import { toStateAbbr, toStateName } from '../utils/states'
+import { useTermStarted } from '../utils/useTermStarted'
 import { getRosterComposition, isNonVotingDelegate } from '../utils/congressRoster'
 import '../styles/AllPoliticians.css'
 import Term from './Term'
@@ -24,18 +27,8 @@ function partyLetter(party) {
   return party ? String(party).charAt(0).toUpperCase() : '?'
 }
 
-// Congress.gov returns names as "Last, First [Suffix]"; flip to reading order.
-function displayName(member) {
-  const raw = member.name || `${member.firstName || ''} ${member.lastName || ''}`.trim()
-  if (raw.includes(',')) {
-    const [last, rest] = raw.split(',')
-    return `${rest.trim()} ${last.trim()}`.trim()
-  }
-  return raw
-}
-
 function initialsOf(name) {
-  const parts = name.split(/\s+/).filter(Boolean)
+  const parts = name.split(/\s+/).filter((word) => word && !isSuffix(word))
   if (parts.length === 0) return '?'
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
@@ -84,7 +77,7 @@ function CompositionBlock({ name, term, total, majority, counts, note }) {
 // hold a second link.
 function MemberCard({ member }) {
   const [imgFailed, setImgFailed] = useState(false)
-  const name = displayName(member)
+  const name = readingName(member.name || `${member.firstName || ''} ${member.lastName || ''}`)
   const letter = partyLetter(member.party || member.partyName)
   const bioguideId = member.bioguideId || member.bioguide_id
   const imageUrl = !imgFailed ? (member.imageUrl || resolveMemberImageUrl(bioguideId)) : null
@@ -129,6 +122,7 @@ function AllPoliticians() {
   const [stateFilter, setStateFilter] = useState('all')
   const [chip, setChip] = useState('all') // all | leadership | house | senate
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const termStarted = useTermStarted() // members and leaders change with the Congress, also on a page left open
 
   useEffect(() => {
     const fetchMembers = async () => {
@@ -158,7 +152,7 @@ function AllPoliticians() {
       }
     }
     fetchMembers()
-  }, [])
+  }, [termStarted])
 
   // Voting-seat composition excludes non-voting delegates while the roster
   // retains them as searchable public officials.
@@ -181,7 +175,7 @@ function AllPoliticians() {
 
     filtered.sort((a, b) => (a.name || '').localeCompare(b.name || ''))
     return filtered
-  }, [allMembers, searchTerm, chamberFilter, partyFilter, stateFilter, chip])
+  }, [allMembers, searchTerm, chamberFilter, partyFilter, stateFilter, chip, termStarted])
 
   // Reset paging whenever the result set changes.
   useEffect(() => { setVisibleCount(PAGE_SIZE) }, [searchTerm, chamberFilter, partyFilter, stateFilter, chip])
@@ -191,14 +185,23 @@ function AllPoliticians() {
     [allMembers]
   )
 
+  // While a new Congress is still being filled in, a missing member is no empty seat.
+  const note = listNote(allMembers)
   const visibleMembers = filteredMembers.slice(0, visibleCount)
   const hasMore = visibleCount < filteredMembers.length
 
   if (loading) {
     return (
-      <div className="all-politicians-loading">
-        <div className="loading-spinner"></div>
-        <p>Loading the current roster</p>
+      <div className="bw members-register" role="status" aria-label="Loading the current roster">
+        <header className="page-masthead">
+          <div className="pm-inner">
+            <h1 className="pm-title">Members Of Congress</h1>
+            <p className="pm-deck">Loading everyone in office.</p>
+          </div>
+        </header>
+        <div className="members-grid" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, n) => <div key={n} className="mc-photo skeleton" />)}
+        </div>
       </div>
     )
   }
@@ -207,13 +210,14 @@ function AllPoliticians() {
     return (
       <div className="all-politicians-error">
         <div className="error-message">{error}</div>
+        <p><Link className="btn-text" to="/members">Everyone with a recorded vote</Link></p>
       </div>
     )
   }
 
   const CHIPS = [
     { key: 'all', label: 'All' },
-    { key: 'leadership', label: 'Leadership' },
+    ...(hasLeadership() ? [{ key: 'leadership', label: 'Leadership' }] : []),
     { key: 'house', label: 'House' },
     { key: 'senate', label: 'Senate' },
   ]
@@ -222,28 +226,34 @@ function AllPoliticians() {
     <div className="bw members-register">
       <SEO
         title="Current Members and Delegates of Congress"
-        description={`Browse the current congressional roster of ${composition.rosterTotal} members and delegates. Filter by chamber, party, and state.`}
+        description={note || `Browse the current congressional roster of ${composition.rosterTotal} members and delegates. Filter by chamber, party, and state.`}
         path="/all"
         canonicalPath="/members"
       />
 
       <header className="page-masthead">
         <div className="pm-inner">
-          <h1 className="pm-title">The Members Register</h1>
-          <p className="pm-deck">The <Term id="congressNumber">current Congress</Term> has {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show how many seats each <Term id="party">party</Term> holds and how many are empty.</p>
-          <div className="composition">
-            <CompositionBlock
-              name="House"
-              term="house"
-              total={HOUSE_SEATS}
-              majority={218}
-              counts={composition.house}
-              note={`${composition.delegates.total} non-voting delegate${composition.delegates.total === 1 ? '' : 's'} listed in roster`}
-            />
-            <CompositionBlock name="Senate" term="senate" total={SENATE_SEATS} majority={51} counts={composition.senate} />
-          </div>
+          <h1 className="pm-title">Members Of Congress</h1>
+          {note ? <p className="pm-deck">{note}</p> : (
+            <p className="pm-deck">Everyone in the <Term id="congressNumber">current Congress</Term>: {composition.rosterTotal} members, including <Term id="delegate">delegates</Term> from D.C. and the U.S. territories, who cannot vote on final passage. The bars show the seats each <Term id="party">party</Term> holds.</p>
+          )}
+          <p className="pm-deck">Somebody who left? They are on the <Link to="/members">list of everyone with a recorded vote</Link>.</p>
         </div>
       </header>
+
+      {!note && (
+        <div className="composition">
+          <CompositionBlock
+            name="House"
+            term="house"
+            total={HOUSE_SEATS}
+            majority={218}
+            counts={composition.house}
+            note={`${composition.delegates.total} non-voting delegate${composition.delegates.total === 1 ? '' : 's'} listed in roster`}
+          />
+          <CompositionBlock name="Senate" term="senate" total={SENATE_SEATS} majority={51} counts={composition.senate} />
+        </div>
+      )}
 
       <div className="search-shell">
         <div className="ss-inner">
@@ -290,11 +300,11 @@ function AllPoliticians() {
 
       {visibleMembers.length > 0 ? (
         <>
-          <main className="members-grid">
+          <div className="members-grid">
             {visibleMembers.map((member) => (
               <MemberCard key={member.bioguideId || member.id} member={member} />
             ))}
-          </main>
+          </div>
           {hasMore && (
             <div className="members-foot">
               <button type="button" className="btn-outline" onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}>Load more members</button>

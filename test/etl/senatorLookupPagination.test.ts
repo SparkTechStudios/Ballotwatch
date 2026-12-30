@@ -13,11 +13,13 @@ import { extractRecentVotes } from '../../etl/extractHouseVotes'
 const CONGRESS = 119
 const SESSION = 2
 
-// The extractor filters Senate votes to [today - daysBack, today], so build the
-// fixture around the real clock rather than a frozen date.
+// The extractor filters Senate votes to [today - daysBack, today]. The date
+// stands still inside this Congress and session, so the fixture holds after
+// January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
 const today = new Date()
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const voteDay = `${String(today.getDate()).padStart(2, '0')}-${MONTHS[today.getMonth()]}`
+const voteDay = `${String(today.getUTCDate()).padStart(2, '0')}-${MONTHS[today.getUTCMonth()]}`
 const voteDateIso = today.toISOString().split('T')[0]
 
 function jsonResponse(body: unknown): Response {

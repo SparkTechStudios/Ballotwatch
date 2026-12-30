@@ -79,7 +79,7 @@
       "destination": "/api/prerender?kind=shell&page=auth"
     },
     {
-      "source": "/:page(incoming-congress|how-it-works|glossary|government|methodology|data-sources|about|contact|privacy|terms|open)",
+      "source": "/:page(incoming-congress|ask-your-ai|how-it-works|glossary|government|methodology|data-sources|about|contact|privacy|terms|open)",
       "destination": "/api/prerender?kind=static&page=:page"
     },
     {

@@ -12,7 +12,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 
 ## What it is and who it's for
 
-- What: a reference for the U.S. congressional voting record. Look up your House representative and both senators by ZIP code or address, see how each voted on every recorded roll call, read what a bill does in plain English (from the official CRS summary, labeled when AI-written), and write to your representative about a specific vote.
+- What: a reference for the U.S. congressional voting record. Look up your House representative and both senators by ZIP code or address, see how each voted on every recorded roll call, read what a bill does in plain English (written by AI from the bill's official text, and labeled as such), and write to your representative about a specific vote.
 - Who: voters and constituents, journalists and researchers, civic and educational groups, and AI agents answering questions about Congress.
 - Not: a campaign, party, or advocacy site. No scores, no "key vote" picks, no endorsements. Not affiliated with Congress or any party.
 
@@ -23,6 +23,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - A member's record in 60 seconds: https://www.ballotwatch.io/politician/{bioguide_id}-{name-slug}/record (example: https://www.ballotwatch.io/politician/P000197-nancy-pelosi/record)
 - A roll call (how every member voted): https://www.ballotwatch.io/vote/{congress}/{house|senate}/{session}/{roll} (example: https://www.ballotwatch.io/vote/119/house/2/295)
 - Incoming and departing members of the 120th Congress (2026 election snapshot): https://www.ballotwatch.io/incoming-congress
+- Ask your AI (connect Claude, ChatGPT or another assistant to the MCP server; real questions with their answers): https://www.ballotwatch.io/ask-your-ai
 - How it works: https://www.ballotwatch.io/how-it-works
 - Glossary (what congressional terms like roll call, cloture and cosponsor mean, in plain English): https://www.ballotwatch.io/glossary
 - How the government works (the President, the 15 executive departments, who runs each and what it does, with sources): https://www.ballotwatch.io/government
@@ -34,7 +35,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - Link the most specific BallotWatch page: the roll-call URL for a single vote, the record card for a member's voting record, the bill URL for a bill. Do not cite the homepage for a specific vote.
 - Name the official source too: each record carries a `source_url` (clerk.house.gov, senate.gov, or congress.gov). Pattern: "{Member} voted {position} on {chamber} roll call {roll} ({congress}th Congress, session {session}), per the {House Clerk|Senate} record, via BallotWatch: {roll-call URL}".
 - State the data date: Markdown views and API responses carry `data_updated_at` / "Data updated". Votes are as recorded. A roll call's result (Passed, Rejected, ...) is the one in the official record of the House or the Senate; until that has been read, only what the count proves.
-- Bill explanations marked as AI-written summarize the official CRS summary; quote the CRS summary for anything precise.
+- Bill explanations are written by AI from the bill's official text, or from the official CRS summary while the text is not out, and say from which. For anything precise, quote the text or the CRS summary.
 - Send `Accept: text/markdown` to the homepage, the info pages above, or any record URL for a compact Markdown version.
 
 ## Open data (bulk download, CC0 1.0)
@@ -50,7 +51,7 @@ Contents: 1. Site map and citation rules (llms.txt). 2. Open data files and sche
 - MCP server card: https://www.ballotwatch.io/.well-known/mcp/server-card.json
 - Human page: https://www.ballotwatch.io/open#download
 
-BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
+BallotWatch is a civic reference, not a campaign site. Pages read like an editorial broadsheet. Data is the record as ingested. Results come from the official records of the House and the Senate, said in the site's own words. The sponsor, cosponsors, policy area and day of introduction of every bill since January 2025 come from the bill status files Congress publishes daily (https://www.govinfo.gov/bulkdata/BILLSTATUS). The first and last day of each member's service come from congress-legislators, a public-domain list kept by volunteers (https://github.com/unitedstates/congress-legislators). Bill explanations are written by AI from each bill's official text (or the CRS summary when no text is published), once per bill, and say which text version they read; nothing is inferred from a title.
 
 ## Canonical URLs
 
@@ -64,12 +65,14 @@ BallotWatch is a civic reference, not a campaign site. Pages read like an editor
 - Bills index: https://www.ballotwatch.io/bills
 - This week on the floor (House weekly schedule plus the latest recorded votes): https://www.ballotwatch.io/this-week
 - Methodology: https://www.ballotwatch.io/methodology
+- Ask your AI (the MCP server for people: its address, how to connect each assistant, what it looks up and what it sends): https://www.ballotwatch.io/ask-your-ai
 - How it works (the concept in four steps, what's live, and how AI is and isn't used): https://www.ballotwatch.io/how-it-works
+- Blog (articles about how Congress works): https://www.ballotwatch.io/blog
 - How we get our data (every upstream source, what we take from it, how often, what we compute, and what AI writes): https://www.ballotwatch.io/data-sources
 - About (independence, open source, mission): https://www.ballotwatch.io/about
 - Open data and source (bulk downloads, license, API, MCP, methodology): https://www.ballotwatch.io/open
 
-The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote or an official summary, returns full HTML without JavaScript (other bills return the app shell). The info pages (how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
+The homepage, every member, member-record, and roll-call URL, and every bill with a recorded vote, an official summary or an explanation written from its text, returns full HTML without JavaScript (other bills return the app shell). The info pages (ask your AI, how it works, glossary, the government explainer at /government, methodology, data sources, about, open data, contact, privacy, terms) return their full text without JavaScript, in HTML and in Markdown. Send `Accept: text/markdown` to the same URL for a compact Markdown record (about a tenth of the tokens); the Markdown view works for every bill.
 
 The app pages need a free account in the browser: your saved representatives, the Bills index, the district map, the shutdown tracker, campaign-finance comparison, AI Congress, committee pages and the members index (/all). Member pages, record cards, bill pages, roll calls, the API and the MCP server do not; the floor schedule is in the API at /api/v1/floor/schedule.
 
@@ -79,15 +82,18 @@ The app pages need a free account in the browser: your saved representatives, th
 - OpenAPI: https://www.ballotwatch.io/openapi.yaml
 - Endpoints: /members, /members/{bioguide_id}, /members/{bioguide_id}/votes, /members/{bioguide_id}/stats, /bills, /bills/{id}, /votes, /votes/{roll_call_id}, /stats, /search?q=, /datasets (the open-data manifest), /floor/schedule (House weekly floor schedule, this week and next, parsed from docs.house.gov, with the House's recorded vote on each bill; the Senate publishes no equivalent)
 - Ids: bioguide ids like P000197; bill ids like 119-hr-1; roll-call ids like house-119-2-295 (chamber-congress-session-roll)
+- A bill's `summary` is the official Congressional Research Service summary where there is one, otherwise one sentence AI wrote from the bill's official text, otherwise null. It is never guessed from the title. `summary_source` says which: `crs`, or a value that starts with `ai-` (`ai-bill-text`, or `ai-bill-text-partial` for the outline and opening of a long text). Say that AI wrote it when you quote such a text. /votes has the same pair as `bill_summary` and `bill_summary_source`.
 - Limits: 60 requests per minute and 5,000 per day per IP without a key. A free key (sign in at https://www.ballotwatch.io/developers/keys, no payment) raises this to 600 per minute with no monthly cap. Send it as `Authorization: Bearer bw_live_...`. Over the limit you get 429 with `Retry-After`.
 - Every response carries `meta.data_updated_at`; single records carry a `Link: <official source>; rel="canonical"` header.
 
 ## MCP server
 
+- How a person connects an assistant: https://www.ballotwatch.io/ask-your-ai
 - Endpoint: https://www.ballotwatch.io/mcp (Streamable HTTP, stateless, no auth; same per-IP limits as the API). POST JSON-RPC with `Accept: application/json, text/event-stream`. A batch accepts up to 10 messages. A GET returns a plain-JSON manifest.
 - Tools: find_representatives(address | zip), search_members(query?, state?, chamber?, party?), get_member(bioguide_id), get_member_record(bioguide_id), get_member_votes(bioguide_id, bill?, position?, since?, until?, limit?, offset?), get_member_bills(bioguide_id), compare_members(bioguide_id_a, bioguide_id_b), get_recent_votes(chamber?, since?, until?, bill?, query?, limit?), get_roll_call(congress, chamber, session, roll, state?, party?, position?, bioguide_ids?, format?), search_bills(query?, congress?, stage?, sponsor?, has_vote?, limit?), get_bill(id), explain_bill(id), get_floor_schedule(week?), search(query), fetch(id)
-- Start from a name with search_members (nicknames and close spellings work; it returns the Bioguide ID the other tools take), or from an address or ZIP code with find_representatives. Both return sitting members: a member who left office is marked `serving: false` and is never listed as someone's representative. A ZIP code that spans districts returns every district it touches.
+- Start from a name with search_members (nicknames and close spellings work; it returns the Bioguide ID the other tools take), or from an address or ZIP code with find_representatives. Both return sitting members: a member who left office is marked `serving: false` and is never listed as someone's representative. In the first hours of a new Congress `serving` is null for a member nobody has confirmed in it yet, and find_representatives leaves them out and says so. get_member and get_member_record say since when a member serves, or until when they served, in `service`. A ZIP code that spans districts returns every district it touches.
 - get_recent_votes lists roll calls newest first (filter by chamber, dates, bill or words); get_roll_call returns one roll call, with members grouped by position when more than 60 match. Request format "full" for individual vote objects. get_member_votes with `bill` answers "how did this member vote on H.R. 1". compare_members counts how often two members of one chamber voted the same way this Congress.
+- The House elects its Speaker by name, not by yea or nay (example: https://www.ballotwatch.io/vote/119/house/1/2). There, position is "Candidate" and candidate is the person the member named. get_roll_call and /api/v1/votes/{rollCallId} give the count per candidate; the tools leave the tally null, and result_derived says who was elected, counted from those votes. In member totals such a vote is in total_votes and in none of the yea, nay, present or not-voting counts. While the names of such an election are not in the record yet, position is null (not known, which does not mean absent), a note says so, and the totals leave it out.
 - get_member_record returns the "record in 60 seconds" facts (seat, votes cast / not voting this Congress, ten most recent votes; no campaign-finance data) and the card URL /politician/{bioguide_id}/record. get_floor_schedule returns the House weekly floor schedule (this week and next, or the week containing `week`) from docs.house.gov; the Senate publishes no equivalent.
 - search and fetch are the generic pair ChatGPT deep research and company knowledge call: search(query) takes a name, a ZIP code, a bill number or title words and returns { results: [{ id, title, url }] }; fetch(id) returns { id, title, text, url, metadata } with the record as Markdown. Ids look like member:P000197, bill:119-hr-1 and vote:house-119-1-145; fetch also takes a ballotwatch.io record URL. Other clients get more from the specific tools above.
 - Prompts (shown as slash commands in clients that support them): my_representatives, member_record, how_did_they_vote, this_week_in_congress, explain_a_bill.
@@ -120,11 +126,11 @@ Cadence: Daily, about 07:30 UTC, after the 06:00 UTC ingest.
 Formats: each table as gzip CSV (.csv.gz; RFC 4180, header row, UTF-8, empty field = null) and gzip NDJSON (.ndjson.gz; one JSON object per line, same keys, null for missing). Served as application/gzip downloads (no Content-Encoding): decompress after downloading.
 File names: {table}.csv.gz / {table}.ndjson.gz is the full archive; {table}-{congress}.csv.gz / .ndjson.gz is the current Congress only (manifest.current_congress), for tables marked "per Congress" below.
 
-Sources: Congress.gov (Library of Congress) (https://www.congress.gov/); Office of the Clerk, U.S. House of Representatives (https://clerk.house.gov/Votes); U.S. Senate (Legislative Information System) (https://www.senate.gov/legislative/votes_new.htm).
+Sources: Congress.gov (Library of Congress) (https://www.congress.gov/); Bill status files (U.S. Government Publishing Office) (https://www.govinfo.gov/bulkdata/BILLSTATUS); Office of the Clerk, U.S. House of Representatives (https://clerk.house.gov/Votes); U.S. Senate (Legislative Information System) (https://www.senate.gov/legislative/votes_new.htm); congress-legislators (public domain, kept by volunteers) (https://github.com/unitedstates/congress-legislators).
 
 ## members: Members of Congress
 
-Every member of the House and Senate in the BallotWatch database, with their seat and, when serving in the current Congress, the current term.
+Every member of the House and Senate in the BallotWatch database, with the seat they hold or held last and whether they serve now.
 Files: members.csv.gz, members.ndjson.gz
 Primary key: bioguide_id
 Columns:
@@ -134,9 +140,9 @@ Columns:
   - state (string): Two-letter state or territory code.
   - district (string): House district number; 0 for at-large; empty for senators.
   - party (string): Party as published by Congress.gov.
-  - caucus (string): Caucus override for independents in the current term (e.g. D), else empty.
-  - serving_current_congress (boolean): true when the member holds an open term in the current Congress.
-  - current_term_start (date): Start of the open term in the current Congress, else empty.
+  - caucus (string): Caucus override for independents in that seat (e.g. D), else empty.
+  - serving_current_congress (boolean): true when the member serves now, false when they left. Empty while nobody can say, as in the first hours of a new Congress.
+  - current_term_start (date): First day of the current term in this Congress; empty unless the member serves now.
   - photo_url (string): Official photo URL, when known.
   - profile_url (string): BallotWatch member page.
   - source_url (string): Congress.gov member page.
@@ -149,15 +155,15 @@ Primary key: bioguide_id + congress + term_start
 Columns:
   - bioguide_id (string): Biographical Directory ID.
   - congress (integer): Congress number, e.g. 119.
-  - term_start (date): First day of this term in this Congress.
-  - term_end (date): Last day, when the term ended early or the Congress closed; empty while open.
+  - term_start (date): First day of this term in this Congress: the day the Congress began, or the day the member started.
+  - term_end (date): Last day: the day the member left, or the day the Congress closed. Empty while the term runs, and in the first hours of a new Congress until we know who stayed.
   - chamber (string): house or senate.
   - state (string): Two-letter state or territory code.
   - district (string): House district; empty for senators.
   - party (string): Party during this term.
   - caucus (string): Caucus override for independents, else empty.
-  - reason_for_end (string): Why the term ended early (resignation, death, ...), when known.
-  - source (string): Upstream the row came from (congress_gov, voteview, hand_curated, ...).
+  - reason_for_end (string): Always empty. BallotWatch does not say why a term ended.
+  - source (string): Upstream the row came from (congress_gov, ...). With congress_legislators in it, its dates are the ones on that public list.
 
 ## bills: Bills and resolutions
 
@@ -173,7 +179,7 @@ Columns:
   - introduced_at (date): Date introduced, when known.
   - policy_area (string): Congressional Research Service policy area.
   - legislative_stage (string): Latest stage BallotWatch derives from the bill's actions (introduced, committee, passed_house, ...). The latest action text itself is not stored.
-  - sponsor_bioguide_id (string): Primary sponsor's Bioguide ID.
+  - sponsor_bioguide_id (string): Primary sponsor's Bioguide ID. Empty before the 119th Congress.
   - sponsor_name (string): Primary sponsor's name.
   - sponsor_party (string): Primary sponsor's party.
   - sponsor_state (string): Primary sponsor's state.
@@ -182,7 +188,7 @@ Columns:
 
 ## bill_cosponsors: Bill cosponsors
 
-Cosponsors of each bill, with the date they signed on and, if they withdrew, when.
+Cosponsors of each bill since the 119th Congress (January 2025), with the date they signed on and, if they withdrew, when.
 Files: bill_cosponsors.csv.gz, bill_cosponsors.ndjson.gz; per Congress: bill_cosponsors-{congress}.csv.gz, bill_cosponsors-{congress}.ndjson.gz
 Primary key: bill_id + bioguide_id
 Foreign keys: bill_id -> bills.id
@@ -194,7 +200,7 @@ Columns:
 
 ## roll_calls: Roll-call votes
 
-Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.
+Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result. The election of the Speaker has no yea or nay: count the candidates in votes.
 Files: roll_calls.csv.gz, roll_calls.ndjson.gz; per Congress: roll_calls-{congress}.csv.gz, roll_calls-{congress}.ndjson.gz
 Primary key: id
 Foreign keys: bill_id -> bills.id
@@ -222,15 +228,16 @@ Columns:
 
 ## votes: Member votes
 
-How each member voted on each roll call: Yea, Nay, Present, or Not Voting.
+How each member voted on each roll call: Yea, Nay, Present, Not Voting, or, when the House elects its Speaker, the candidate the member named.
 Files: votes.csv.gz, votes.ndjson.gz; per Congress: votes-{congress}.csv.gz, votes-{congress}.ndjson.gz
 Primary key: roll_call_id + bioguide_id
 Foreign keys: roll_call_id -> roll_calls.id; bioguide_id -> members.bioguide_id
 Columns:
   - roll_call_id (string): Roll call id, e.g. house-119-2-295.
   - bioguide_id (string): Member's Bioguide ID.
-  - position (string): Yea, Nay, Present, or Not Voting.
+  - position (string): Yea, Nay, Present, Not Voting, or Candidate (a vote by name, in the election of the Speaker). Empty while the names of such an election are not in the record yet; the manifest notes say which.
   - voted_at (date): Date of the vote.
+  - candidate (string): Who the member named, spelled as the House Clerk prints it, e.g. Johnson (LA). Set only when position is Candidate.
 
 # 3. REST API (no key required for GET)
 
@@ -263,7 +270,7 @@ Parameters:
 
 ## GET /api/v1/members/{bioguideId}/stats
 
-Get voting statistics for one member
+Get voting statistics for one member. One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. The party is the one the member belongs to today, for the whole Congress. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus.
 Parameters:
   - bioguideId (path, string, required) [e.g. P000197]
 
@@ -304,7 +311,7 @@ Parameters:
 
 Get aggregate statistics
 Parameters:
-  - type (query, string) [one of party_loyalty, attendance, bills_by_area]
+  - type (query, string): party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. Independents are counted with the party they caucus with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes or without a yes or no vote. [one of party_loyalty, attendance, bills_by_area]
   - chamber (query, string) [one of house, senate]
   - limit (query, integer) [range 1..100; default 20]
 
@@ -318,7 +325,7 @@ Parameters:
 
 ## GET /api/v1/floor/schedule
 
-Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
+Get the House weekly floor schedule. Items the House Majority Leader has listed for possible floor consideration this week and next week (when published), parsed from the "Bills This Week" XML on docs.house.gov. The schedule names a week, not a day, and a listing is not a guarantee of a vote. Items later removed from the schedule are omitted. Each bill carries the House's recorded vote on it and its official steps since that week began. The Senate does not publish a weekly floor schedule in this format, so only the House is covered.
 Parameters:
   - week (query, string, date): Any real date (YYYY-MM-DD) from 2010 to 60 days ahead, in the week to fetch; returns only that week. Defaults to this week and next.
 
@@ -334,14 +341,14 @@ Instructions the server sends: BallotWatch serves the U.S. congressional record:
 
 ## find_representatives (Find representatives)
 
-Resolve a U.S. street address or ZIP code to its two senators and House member, sitting members only. An address resolves to one exact district. A ZIP code that spans districts returns each district holding 1% or more of its land (location.districts) and the member for each; a district holding less is named in location.minor_overlaps without its members. Ask for a street address when the answer must be exact.
+Resolve a U.S. street address or ZIP code to its two senators and House member, sitting members only (in the first days of a new Congress, only those already confirmed in it). An address resolves to one exact district. A ZIP code that spans districts returns each district holding 1% or more of its land (location.districts) and the member for each; a district holding less is named in location.minor_overlaps without its members. Ask for a street address when the answer must be exact.
 Arguments:
   - address (string, optional, max length 200): Full street address
   - zip (string, optional, max length 10): 5-digit ZIP code
 
 ## search_members (Search members)
 
-Find members of Congress by name, or list them by state, chamber or party. Use this first to turn a name such as "Chuck Schumer" or "AOC" into the Bioguide ID the other tools need. Nicknames, close spellings, titles ("Rep.", "Sen.") and a seat hint such as "(R-TX)" are understood. A name search also returns members who left during this Congress, marked serving: false; a list without a name shows sitting members only unless include_former is true.
+Find members of Congress by name, or list them by state, chamber or party. Use this first to turn a name such as "Chuck Schumer" or "AOC" into the Bioguide ID the other tools need. Nicknames, close spellings, titles ("Rep.", "Sen.") and a seat hint such as "(R-TX)" are understood. A name search also returns members who left during this Congress, marked serving: false; a list without a name shows sitting members only unless include_former is true. In the first days of a new Congress, serving is null for a member not confirmed in it yet.
 Arguments:
   - query (string, optional, max length 100): Full or partial name, e.g. "Pelosi" or "Sen. Ted Cruz". Omit to list by the filters.
   - state (string, optional, max length 30): State or territory, by name or two-letter code, e.g. "Ohio" or "OH"
@@ -352,23 +359,23 @@ Arguments:
 
 ## get_member (Get member)
 
-A member of Congress by Bioguide ID: seat, party, whether they are serving now, terms, vote statistics, and their ten latest votes.
+A member of Congress by Bioguide ID: seat, party, whether they are serving now and since or until when, terms, vote statistics, and their ten latest votes.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
 
 ## get_member_record (Get member record)
 
-A member's record in 60 seconds: seat, serving since, roll calls and votes cast / not voting this Congress, and the ten most recent votes with position and a link to each roll call. Use for a quick, neutral summary of how a member votes. Cite the record canonical URL and each vote's source_url.
+A member's record in 60 seconds: seat, how long they have served or did serve, roll calls and votes cast / not voting this Congress, and the ten most recent votes with position and a link to each roll call. Use for a quick, neutral summary of how a member votes. Cite the record canonical URL and each vote's source_url.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
 
 ## get_member_votes (Get member votes)
 
-Recorded votes for a member, newest first, with the question, bill, position, and official source. Pass bill to answer "how did this member vote on H.R. 1" (every roll call on that bill), position to list only their Nay or Not Voting votes, and since / until for a date range. Page with offset.
+Recorded votes for a member, newest first, with the question, bill, position, and official source. Pass bill to answer "how did this member vote on H.R. 1" (every roll call on that bill), position to list only their Nay or Not Voting votes, and since / until for a date range. In an election of the Speaker, position is "Candidate" and candidate is the person the member named. Page with offset.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
   - bill (string, optional, max length 40): Only votes on this bill: 119-hr-1 or "H.R. 1"
-  - position (one of Yea|Nay|Present|Not Voting, optional): Vote position, exactly one of "Yea", "Nay", "Present" or "Not Voting" (case-sensitive)
+  - position (one of Yea|Nay|Present|Not Voting|Candidate, optional): Vote position, exactly one of "Yea", "Nay", "Present", "Not Voting" or "Candidate" (case-sensitive). "Candidate" is a vote for a person by name, in the election of the Speaker; candidate says who
   - since (string, optional, pattern ^\d{4}-\d{2}-\d{2}$): YYYY-MM-DD, inclusive
   - until (string, optional, pattern ^\d{4}-\d{2}-\d{2}$): YYYY-MM-DD, inclusive
   - limit (integer, optional, min 1, max 100): Default 25
@@ -376,7 +383,7 @@ Arguments:
 
 ## get_member_bills (Get member bills)
 
-Bills a member sponsored (the newest 20) and cosponsored (the newest 10), with totals. The lists can be incomplete; each result links the member's full list on Congress.gov.
+Bills a member sponsored (the newest 20) and cosponsored (the newest 10) since January 2025, with totals. Each result links the member's full list on Congress.gov.
 Arguments:
   - bioguide_id (string, required, max length 7): Bioguide ID, e.g. P000197
 
@@ -400,7 +407,7 @@ Arguments:
 
 ## get_roll_call (Get roll call)
 
-One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie.
+One roll-call vote: the question, bill, tally, party split, result, and how members voted. When more than 60 members match, they come back as short strings grouped by position; filter by state, party, position or bioguide_ids down to 60 or fewer (or pass format "full") to get one object per member, e.g. bioguide_ids to see how specific members voted or party "R" with position "Nay" for who broke ranks. On a Senate vote whose official result we have not read yet, result_derived is null when the tally alone cannot decide it, and "Tied" when the Vice President may have broken the tie. The election of the Speaker has no yea or nay: candidates gives the count for each person named, votes_by_candidate who named them, and result_derived who was elected, counted from those votes.
 Arguments:
   - congress (integer, required, min 1, max 200): Congress number, 1 to 200, e.g. 119 for the 119th Congress (2025-2026)
   - chamber (one of house|senate, required): Chamber, lowercase: "house" or "senate"
@@ -408,7 +415,7 @@ Arguments:
   - roll (integer, required, min 1, max 5000): Roll-call number within that chamber and session, 1 to 5000, e.g. 145. get_recent_votes lists them.
   - state (string, optional, max length 30): State or territory, by name or two-letter code, e.g. "Ohio" or "OH"
   - party (string, optional, max length 20): D, R or I (or Democrat, Republican, Independent)
-  - position (one of Yea|Nay|Present|Not Voting, optional): Vote position, exactly one of "Yea", "Nay", "Present" or "Not Voting" (case-sensitive)
+  - position (one of Yea|Nay|Present|Not Voting|Candidate, optional): Vote position, exactly one of "Yea", "Nay", "Present", "Not Voting" or "Candidate" (case-sensitive). "Candidate" is a vote for a person by name, in the election of the Speaker; candidate says who
   - bioguide_ids (array, optional): Only these members
   - format (one of compact|full, optional): "full" forces one object per member; "compact" forces grouped strings. Default: full for 60 members or fewer.
 
@@ -419,7 +426,7 @@ Arguments:
   - query (string, optional, max length 100): Title words or a bill number. Optional when another filter is given.
   - congress (integer, optional, min 93, max 200): e.g. 119
   - stage (one of introduced|referred|subcommittee|committee|floor|passed_one|passed_both|enacted|dead, optional): Legislative stage, one of introduced, referred, subcommittee, committee, floor, passed_one, passed_both, enacted, dead (passed_one: passed one chamber; passed_both: passed both), e.g. "enacted"
-  - sponsor (string, optional, max length 7): Bioguide ID of the sponsor
+  - sponsor (string, optional, max length 7): Bioguide ID of the sponsor, on record for bills since January 2025
   - has_vote (boolean, optional): Only bills with a recorded floor vote
   - limit (integer, optional, min 1, max 50): Default 20
 
@@ -472,6 +479,12 @@ Members of Congress, bills, their actions and sponsors, and the official summari
 Cadence: Daily. Plus a weekly full re-check. Some bill details load live.
 URL: https://api.congress.gov/
 
+## Bill status files (U.S. Government Publishing Office)
+
+For every bill of this Congress: sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.
+Cadence: Daily
+URL: https://www.govinfo.gov/bulkdata/BILLSTATUS
+
 ## Office of the Clerk, U.S. House (U.S. House of Representatives)
 
 Every House roll-call vote: the question, the tally, and how each member voted. We read it through the Congress.gov API and link each vote to the Clerk’s page.
@@ -483,6 +496,12 @@ URL: https://clerk.house.gov/Votes
 Every Senate roll-call vote, read from the Senate’s own published vote files.
 Cadence: Daily
 URL: https://www.senate.gov/legislative/votes_new.htm
+
+## congress-legislators (The unitedstates project, a group of volunteers)
+
+The first and last day each member served, from a public-domain list that volunteers keep up to date.
+Cadence: Daily
+URL: https://github.com/unitedstates/congress-legislators
 
 ## docs.house.gov (House Majority Leader)
 
@@ -509,7 +528,7 @@ Source, cadence and caveat for each feature that computes or explains something 
 ## Data sources
 
 Where BallotWatch data comes from and what each source supports.
-Source: Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, the Census Bureau, the FEC, and BallotWatch ETL metadata
+Source: Congress.gov, govinfo.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata
 Cadence: Reviewed as source integrations change
 Caveat: Official records can be corrected after first publication, and source coverage varies by dataset.
 Page: https://www.ballotwatch.io/methodology/data-sources
@@ -517,7 +536,7 @@ Page: https://www.ballotwatch.io/methodology/data-sources
 ## Source-linked explanations
 
 How BallotWatch explains congressional records with structured public data and AI assistance.
-Source: Structured bill, vote, routing, and deterministic statistics passed to server-side AI functions
+Source: The bill’s official text from Congress.gov, and structured vote, routing, and statistics records passed to server-side AI functions
 Cadence: Cached by prompt version and regenerated when prompts change
 Caveat: AI text is explanatory. It does not replace official source records.
 Page: https://www.ballotwatch.io/methodology/ai-explanations
@@ -533,8 +552,8 @@ Page: https://www.ballotwatch.io/methodology/committee-survival
 ## Sponsor activity
 
 What primary bill sponsorship can and cannot tell you about a member.
-Source: Congress.gov sponsor data and BallotWatch sponsor backfill
-Cadence: Updated as bill sponsor data is extracted
+Source: The bill status files Congress publishes on govinfo.gov
+Cadence: Updated every night
 Caveat: Bill count is activity, not effectiveness.
 Page: https://www.ballotwatch.io/methodology/sponsor-activity
 

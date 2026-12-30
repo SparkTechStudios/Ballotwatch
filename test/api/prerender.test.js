@@ -25,9 +25,10 @@ const baseReq = (query, accept = 'text/html') => ({ headers: { host: 'www.ballot
 
 describe('api/prerender', () => {
   let handler, resolveTarget
-  afterEach(() => { delete process.env.PRERENDER_SHELL_FROM_ORIGIN; delete process.env.PRERENDER_TIMEOUT_MS })
+  afterEach(() => { vi.useRealTimers(); delete process.env.PRERENDER_SHELL_FROM_ORIGIN; delete process.env.PRERENDER_TIMEOUT_MS })
 
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-01T12:00:00Z') })
     vi.resetModules()
     process.env.PRERENDER_SHELL_FROM_ORIGIN = '1'
     global.fetch = vi.fn(async () => ({ ok: true, text: async () => shell }))
@@ -58,6 +59,22 @@ describe('api/prerender', () => {
     expect(res.body).toContain('Nancy Pelosi Voting Record')
     expect(res.body).toContain('/assets/index-abc123.js')
     expect(global.fetch).toHaveBeenCalledWith('https://www.ballotwatch.io/index.html', expect.anything())
+
+    // Two hours before a Congress ends, no copy may outlive it.
+    vi.setSystemTime(new Date('2027-01-03T15:00:00Z'))
+    await handler(baseReq({ kind: 'member', id: 'P000197-nancy-pelosi' }), res)
+    expect(res.getHeader('cache-control')).toBe('public, s-maxage=900, stale-while-revalidate=6300')
+  })
+
+  it('keeps no copy of a page that was read while the Congress changed', async () => {
+    vi.setSystemTime(new Date('2027-01-03T16:59:59.900Z'))
+    pages.getMembersIndex.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2027-01-03T17:00:00.100Z'))
+      return { kind: 'members', congress: 119, members: [], groups: { senate: [], house: [], delegates: [], former: [] }, total: 0, indexable: true, updatedAt: null }
+    })
+    const res = makeRes()
+    await handler(baseReq({ kind: 'members' }), res)
+    expect([res.statusCode, res.getHeader('cache-control')]).toEqual([200, 'public, s-maxage=0, stale-while-revalidate=0'])
   })
 
   it('returns Markdown when asked and marks noindex pages in a header', async () => {
@@ -115,7 +132,7 @@ describe('api/prerender', () => {
   })
 
   it('301s the record card to the slugged /record and serves the canonical form', async () => {
-    pages.getRecordPage.mockResolvedValue({ kind: 'record', id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: '11', party: 'Democratic', stats: null, voteCount: 0, recentVotes: [], thin: true, sources: { congressGov: 'https://www.congress.gov/member/P000197', bioguide: 'https://bioguide.congress.gov/search/bio/P000197', chamberVotes: 'https://clerk.house.gov/Votes' }, indexable: true })
+    pages.getRecordPage.mockResolvedValue({ kind: 'record', id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: '11', party: 'Democratic', service: member.service, serviceLine: '', stats: null, voteCount: 0, recentVotes: [], thin: true, sources: { congressGov: 'https://www.congress.gov/member/P000197', bioguide: 'https://bioguide.congress.gov/search/bio/P000197', chamberVotes: 'https://clerk.house.gov/Votes' }, indexable: true })
     let res = makeRes()
     await handler(baseReq({ kind: 'record', id: 'P000197' }), res)
     expect(res.statusCode).toBe(301)
@@ -173,7 +190,7 @@ describe('api/prerender', () => {
     expect(html).toContain('Delegate')
     expect(html.indexOf('<h2>Senate</h2>')).toBeLessThan(html.indexOf('<h2>House of Representatives</h2>'))
     expect(html).toContain('<h2>Delegates and Resident Commissioner</h2>')
-    expect(html).toContain('<h2>Left office or replaced during recorded votes</h2>')
+    expect(html).toContain('<h2>Former Members</h2>')
     const ld = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]))
     const list = ld.find((b) => b['@type'] === 'CollectionPage').mainEntity
     expect(list['@type']).toBe('ItemList')

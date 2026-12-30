@@ -69,7 +69,9 @@ const ENDPOINTS = [
       "bill": {
         "id": "119-hr-1234",
         "title": "Affordable Insulin Act",
-        "crs_summary": "...",
+        "crs_summary": null,
+        "summary": "This bill would ...",
+        "summary_source": "ai-bill-text",
         "policy_area": "Health"
       }
     }
@@ -80,7 +82,7 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/members/:bioguideId/stats',
-    description: 'Get pre-computed voting statistics for a member.',
+    description: 'Get voting totals for a member, one row for each Congress. party_loyalty_pct is the share of yes and no votes that went with most of their party, or of the one they caucus with, as a whole number: 100 only when every vote did, 0 only when none did. Independents are counted with the party they caucus with, and the party is the one the member belongs to today, for the whole Congress. An evenly split party has no majority. It is null before the first yes or no vote, and for an independent without a caucus.',
     params: [],
     example: '/api/v1/members/P000197/stats',
     response: `{
@@ -101,7 +103,7 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/bills',
-    description: 'List bills with filters for policy area, date range, and keyword search.',
+    description: 'List bills with filters for policy area, date range, and keyword search. A bill’s summary is the official one, or one sentence AI wrote from the bill’s text. summary_source says which.',
     params: [
       { name: 'policy_area', type: 'string', description: 'Filter by policy area (e.g., Health, Defense)' },
       { name: 'search', type: 'string', description: 'Keyword search in bill titles' },
@@ -115,14 +117,25 @@ const ENDPOINTS = [
   {
     method: 'GET',
     path: '/api/v1/bills/:id',
-    description: 'Get a single bill with full details, CRS summary, AI summary, and related articles.',
+    description: 'Get a single bill with full details, its summary, and related articles. summary_source is "crs" for the official summary. Every value that starts with "ai-" was written by AI.',
     params: [],
     example: '/api/v1/bills/119-hr-1234',
+    response: `{
+  "data": {
+    "id": "119-hr-1234",
+    "title": "Affordable Insulin Act",
+    "crs_summary": null,
+    "summary": "This bill would ...",
+    "summary_source": "ai-bill-text",
+    "policy_area": "Health",
+    "articles": []
+  }
+}`,
   },
   {
     method: 'GET',
     path: '/api/v1/votes',
-    description: 'List roll call votes with enriched member and bill data.',
+    description: 'List roll call votes with enriched member and bill data. bill_summary_source says who wrote bill_summary.',
     params: [
       { name: 'chamber', type: 'string', description: '"house" or "senate"' },
       { name: 'date_from', type: 'date', description: 'Filter by vote date' },
@@ -144,8 +157,8 @@ const ENDPOINTS = [
     path: '/api/v1/stats',
     description: 'Aggregate statistics for vote and bill patterns.',
     params: [
-      { name: 'type', type: 'string', description: '"party_loyalty" (party-majority match), "attendance", or "bills_by_area"' },
-      { name: 'chamber', type: 'string', description: '"house" or "senate" (for party-majority match)' },
+      { name: 'type', type: 'string', description: '"party_loyalty" (share of yes and no votes with most of their party, or of the one they caucus with, independents counted with that party; an independent without a caucus and a member with ten or fewer recorded votes or without a yes or no vote are left out), "attendance", or "bills_by_area"' },
+      { name: 'chamber', type: 'string', description: '"house" or "senate" (for party_loyalty)' },
       { name: 'limit', type: 'integer', description: 'Number of results (default: 20)' },
     ],
     example: '/api/v1/stats?type=party_loyalty&chamber=senate&limit=10',

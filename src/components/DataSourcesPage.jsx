@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import { DATA_SOURCES } from '../data/infoPages'
@@ -11,11 +12,12 @@ import '../styles/InfoPage.css'
 const COMPUTED = [
   'How we say a vote’s result, such as “Motion agreed to”. The outcome itself is the one in the official record.',
   'Vote counts on a member’s record: votes cast and not voting this Congress.',
-  'A bill’s stage (introduced, in committee, passed), read from its latest official action.',
+  'How many years a member has served. Time away from Congress does not count.',
+  'Where a bill stands (introduced, in committee, passed), read from its official actions.',
 ]
 
 const AI = [
-  'A short plain-English explanation of a bill, written from its official CRS summary and labeled as AI. When there is no summary yet, we say so instead of guessing from the title.',
+  'A short plain-English explanation of a bill, written from its official text and labeled as AI. When no text is published yet, we say so instead of guessing from the title.',
   'Short narration on some pages, such as a member’s voting pattern, written from numbers we computed first. AI never produces a vote count or a percentage.',
 ]
 
@@ -28,15 +30,15 @@ function DataSourcesPage() {
         path="/data-sources"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">How We Get Our Data</h1>
           <p className="ip-lede">
-            Everything on {BRAND.name} comes from official public sources, shown as published and linked back to
-            where it came from.
+            Everything on {BRAND.name} comes from public sources, shown as published and linked back to where it
+            came from.
           </p>
         </div>
-      </section>
+      </PageHead>
 
       <section>
         <div className="ip-inner">

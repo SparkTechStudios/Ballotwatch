@@ -54,6 +54,10 @@ enum DistrictLookup {
     /// which matches no sitting member.
     static let atLargeStates: Set<String> = ["AK", "DE", "ND", "SD", "VT", "WY"]
 
+    /// One House seat for the whole place: those states, and the six places that
+    /// send a delegate. The place alone names the member.
+    static func hasOneSeat(_ state: String) -> Bool { atLargeStates.contains(state) || MembersSeats.nonVoting.contains(state) }
+
     /// The Census vintage with the lines of `congress`. In 2026 Census
     /// "Current_Current" moved to the 120th Congress's maps (the November 2026
     /// election); ACS2025_Current still carries the 119th districts. Same rule
@@ -98,28 +102,20 @@ enum DistrictLookup {
         return try await censusLookup(components)
     }
 
-    /// The lines follow the member list, not the clock: Congress.gov can take
-    /// a day or more after January 3 to list a state's new members, and old
-    /// members on new lines name the wrong person.
+    /// The lines of the Congress that sits now, whose members the app names.
     private static func censusLookup(_ components: URLComponents) async throws -> DistrictResult {
         let sitting = CongressAPI.currentCongress
         let asked = vintage(congress: sitting)
         var found = try await censusLookup(components, vintage: asked)
         // Only now is the state known, and it can need the other set of lines.
-        let listed: Int
-        do {
-            listed = sitting < 120 ? sitting : try await CongressAPI.members(state: found.state).congress
-        } catch {
-            throw DistrictLookupError.network(error)
-        }
-        let needed = vintage(congress: listed, state: found.state)
+        let needed = vintage(congress: sitting, state: found.state)
         if needed != asked {
             try Task.checkCancellation()
             let again = try await censusLookup(components, vintage: needed)
             guard again.state == found.state else { throw DistrictLookupError.noMatch }
             found = again
         }
-        found.congress = listed
+        found.congress = sitting
         return found
     }
 
@@ -203,6 +199,7 @@ enum DistrictLookup {
     static func lookup(zip: String) async throws -> DistrictResult {
         let clean = zip.filter(\.isNumber)
         guard clean.count == 5 else { throw DistrictLookupError.noMatch }
+        if let territory = territory(zip: clean) { return DistrictResult(state: territory, district: "0", city: nil) }
 
         let url = URL(string: "https://api.zippopotam.us/us/\(clean)")!
         let data: Data
@@ -216,15 +213,24 @@ enum DistrictLookup {
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let places = root["places"] as? [[String: Any]],
               let place = places.first,
-              let state = place["state abbreviation"] as? String else {
+              let state = (place["state abbreviation"] as? String)?.trimmed, !state.isEmpty else {
             throw DistrictLookupError.noMatch
         }
 
-        let city = place["place name"] as? String
-        if atLargeStates.contains(state) {
-            return DistrictResult(state: state, district: "0", city: city)
+        return DistrictResult(state: state, district: hasOneSeat(state) ? "0" : nil, city: (place["place name"] as? String)?.trimmed)
+    }
+
+    /// The ZIP service has no Puerto Rico and no territories. The Postal Service
+    /// gives each of them its own numbers.
+    static func territory(zip: String) -> String? {
+        switch Int(zip) ?? 0 {
+        case 601...799, 900...999: "PR"
+        case 800...899: "VI"
+        case 96799: "AS"
+        case 96910...96932: "GU"
+        case 96950...96952: "MP"
+        default: nil
         }
-        return DistrictResult(state: state, district: nil, city: city)
     }
 
     /// Accepts whatever the user typed: a bare ZIP takes the fast path, a
@@ -312,11 +318,19 @@ enum USStates {
         .init(abbr: "VT", name: "Vermont"), .init(abbr: "VA", name: "Virginia"),
         .init(abbr: "WA", name: "Washington"), .init(abbr: "WV", name: "West Virginia"),
         .init(abbr: "WI", name: "Wisconsin"), .init(abbr: "WY", name: "Wyoming"),
-        .init(abbr: "DC", name: "District of Columbia"),
+        // The names of `DELEGATE_JURISDICTIONS` in shared/atLargeStates.js.
+        .init(abbr: "DC", name: "District of Columbia"), .init(abbr: "PR", name: "Puerto Rico"),
+        .init(abbr: "GU", name: "Guam"), .init(abbr: "VI", name: "Virgin Islands"),
+        .init(abbr: "AS", name: "American Samoa"), .init(abbr: "MP", name: "Northern Mariana Islands"),
     ]
 
     static func name(for abbr: String) -> String {
         all.first { $0.abbr == abbr }?.name ?? abbr
+    }
+
+    /// "CA" for "California" and for "CA".
+    static func abbreviation(for state: String?) -> String? {
+        all.first { $0.name == state || $0.abbr == state }?.abbr
     }
 }
 

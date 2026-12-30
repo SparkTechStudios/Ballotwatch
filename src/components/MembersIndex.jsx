@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { getMembersIndex, membersFromPrerender, groupMembers } from '../services/membersIndex'
-import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberSeat } from '../../shared/membersIndex.js'
+import { MEMBER_GROUPS, MEMBERS_H1, membersIndexDescription, membersIndexTitle, memberMeta } from '../../shared/membersIndex.js'
 import { memberPath } from '../../shared/memberSlug.js'
-import { ordinalCongress, partyLetter } from '../../shared/memberRecord.js'
+import { ordinalCongress } from '../../shared/memberRecord.js'
 import { useBeforePrint } from '../utils/useBeforePrint'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { toStateName } from '../utils/states'
@@ -51,7 +52,7 @@ export default function MembersIndex() {
   return (
     <div className="bw info-page ip-wide members-index">
       <SEO title={membersIndexTitle(congress)} description={membersIndexDescription(congress)} path="/members" />
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">{MEMBERS_H1}</h1>
           <p className="ip-lede">
@@ -59,8 +60,9 @@ export default function MembersIndex() {
               ? `${data.total} members with a recorded vote in the ${ordinalCongress(congress)} Congress. Each page lists the member's votes, linked to the official roll call.`
               : failed ? 'The list could not be loaded. Try again in a moment.' : 'Loading the list of members.'}
           </p>
+          {data?.note && <p className="ip-lede">{data.note}</p>}
         </div>
-      </section>
+      </PageHead>
       {groups && MEMBER_GROUPS.filter(([key]) => groups[key]?.length).map(([key, label]) => (
         <section key={key}>
           <div className="ip-inner">
@@ -72,7 +74,7 @@ export default function MembersIndex() {
                   <img className="mi-face" src={congressThumbUrl(m.id)} width="56" height="56" alt="" loading="lazy"
                     onError={(e) => handleMemberPhotoError(e, m.id, (img) => { img.style.visibility = 'hidden' })} />
                   <Link to={memberPath(m.id, m.name)}>{m.name}</Link>{' '}
-                  <span className="mi-meta">{partyLetter(m.party)} · {toStateName(m.state) || m.state} · {memberSeat(m)}</span>
+                  <span className="mi-meta">{memberMeta(m, toStateName)}</span>
                 </li>
               ))}
             </ul>

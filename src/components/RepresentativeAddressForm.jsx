@@ -1,7 +1,11 @@
 import { US_STATES } from '../services/district'
+import { DELEGATE_JURISDICTIONS } from '../../shared/atLargeStates.js'
+import { zipOnly } from '../utils/zipOnly'
+
+const jurisdictions = [...US_STATES, ...DELEGATE_JURISDICTIONS]
 
 export default function RepresentativeAddressForm({
-  formData, jurisdictions = US_STATES, isLoading, loadingLabel = 'Finding',
+  formData, isLoading, loadingLabel = 'Finding',
   lockFields = false, canSubmit = formData.street.trim() && formData.state, error, onChange, onSubmit, onReset,
 }) {
   return (
@@ -65,6 +69,7 @@ export default function RepresentativeAddressForm({
               type="text"
               value={formData.zip}
               onChange={onChange}
+              {...zipOnly((zip) => onChange({ target: { name: 'zip', value: zip } }))}
               placeholder="12345"
               className="form-input field"
               maxLength={5}

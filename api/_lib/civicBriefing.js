@@ -2,8 +2,12 @@ import crypto from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from './supabase.js'
 import { officialRollCallUrl } from './rollCallResult.js'
+import { getRoster } from './roster.js'
 import { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 import { getCurrentCongress, getCurrentSession } from '../../shared/congressCalendar.js'
+import { isNamedBallot } from '../../shared/namedBallot.js'
+import { houseSeatTitle } from '../../shared/memberRecord.js'
+import { senateField, senateVotes } from '../../shared/senateVoteList.js'
 
 export { getHeader, getRequestUrl, readJsonBody, sendResponse } from './request.js'
 
@@ -257,7 +261,14 @@ async function getAllCurrentMembers() {
     offset += batch.length
   }
 
-  return members.filter((member) => member.bioguideId && member.name)
+  // Congress.gov's flag can be days late, so our own roster has the last word
+  // on who serves, and in which seat.
+  const roster = await getRoster().catch(() => null)
+  return members.filter((member) => member.bioguideId && member.name).flatMap((member) => {
+    const known = roster?.byId.get(member.bioguideId)
+    if (!known) return [member]
+    return known.serving ? [{ ...member, chamber: known.chamber, state: known.state, district: known.district && Number(known.district) }] : []
+  })
 }
 
 async function resolveBriefingTarget(target) {
@@ -362,15 +373,18 @@ async function getHouseVotes(bioguideId, limit = 5) {
     const position = rawPosition === 'Aye' || rawPosition === 'Yea' ? 'Yea'
       : rawPosition === 'No' || rawPosition === 'Nay' ? 'Nay'
         : rawPosition || 'Unknown'
+    const title = vote.voteQuestion || vote.question || vote.issue || 'Recorded House vote'
+    // For Speaker the list says "Elected Speaker Name", whoever won and also when nobody did.
+    const result = isNamedBallot(title) ? '' : vote.result || ''
 
     memberVotes.push({
       chamber: 'House',
       rollNumber: vote.rollCallNumber,
       date: vote.startDate || vote.voteDate || '',
       billNumber: vote.legislationNumber || '',
-      title: vote.voteQuestion || vote.question || vote.issue || 'Recorded House vote',
-      result: vote.result || '',
-      resultKind: resultKind(vote.result),
+      title,
+      result,
+      resultKind: resultKind(result),
       position,
       sourceUrl: clerkVoteUrl(vote, congress),
     })
@@ -393,25 +407,10 @@ async function getSenateVotes(member, limit = 5) {
   if (!listResponse.ok) return []
   const listXml = await listResponse.text()
 
-  const entries = new Map()
-  const entryRegex = /<vote>\s*<vote_number>(\d+)<\/vote_number>\s*<vote_date>([^<]*)<\/vote_date>\s*<issue>([^<]*)<\/issue>\s*<question>([^<]*)<\/question>\s*<result>([^<]*)<\/result>[\s\S]*?<title>([^<]*)<\/title>\s*<\/vote>/g
-  let entryMatch
-  while ((entryMatch = entryRegex.exec(listXml)) !== null) {
-    entries.set(entryMatch[1], {
-      date: entryMatch[2].trim(),
-      billNumber: entryMatch[3].trim(),
-      question: entryMatch[4].trim(),
-      result: entryMatch[5].trim(),
-      title: entryMatch[6].trim(),
-    })
-  }
-
-  const voteNumbers = [...listXml.matchAll(/<vote_number>(\d+)<\/vote_number>/g)]
-    .map((match) => match[1])
-    .slice(0, 20)
   const memberVotes = []
 
-  for (const voteNum of voteNumbers) {
+  for (const entry of senateVotes(listXml).slice(0, 20)) {
+    const voteNum = entry.number
     if (memberVotes.length >= limit) break
     const sourceUrl = `https://www.senate.gov/legislative/LIS/roll_call_votes/vote${congress}${session}/vote_${congress}_${session}_${voteNum}.xml`
     const response = await fetch(sourceUrl).catch(() => null)
@@ -423,15 +422,15 @@ async function getSenateVotes(member, limit = 5) {
     const memberMatch = xml.match(memberRegex)
     if (!memberMatch) continue
 
-    const entry = entries.get(voteNum) || {}
-    const parsedDate = entry.date ? new Date(entry.date.replace(/,\s*\d{1,2}:\d{2}\s*(AM|PM)/i, '')) : null
+    // "September 28, 2026, 05:30 PM". The list has no year.
+    const parsedDate = new Date(senateField(xml, 'vote_date').replace(/,\s*\d{1,2}:\d{2}\s*(AM|PM)/i, ''))
     memberVotes.push({
       chamber: 'Senate',
       rollNumber: parseInt(voteNum, 10),
-      date: parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString().slice(0, 10) : '',
-      billNumber: entry.billNumber || '',
+      date: Number.isNaN(parsedDate.getTime()) ? '' : parsedDate.toISOString().slice(0, 10),
+      billNumber: entry.issue,
       title: entry.title || entry.question || 'Recorded Senate vote',
-      result: entry.result || '',
+      result: entry.result,
       resultKind: resultKind(entry.result),
       position: memberMatch[1].trim(),
       sourceUrl,
@@ -456,9 +455,11 @@ export async function buildCivicBriefing({ target }) {
     getSponsoredLegislation(member.bioguideId, 5).catch(() => []),
   ])
 
+  const title = houseSeatTitle(member.state)
   const office = member.chamber === 'senate'
     ? `${member.state} senator`
-    : `${member.state}-${member.district || 'AL'} representative`
+    : title !== 'Representative' ? `${member.state} ${title}`
+      : `${member.state}-${member.district || 'AL'} representative`
   const party = member.party ? `${member.party}-${member.state}` : member.state
   const summary = [
     `${member.name} is currently listed as a ${office} in the Congress.gov member directory.`,

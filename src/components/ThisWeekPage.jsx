@@ -1,4 +1,5 @@
 import ThisWeekOnFloor from './ThisWeekOnFloor'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { InfoDot } from './Term'
 import { currentCongress } from '../../shared/openData.js'
@@ -19,7 +20,7 @@ export default function ThisWeekPage() {
         path="/this-week"
       />
       <div className="info-page ip-wide">
-        <section className="ip-hero sky">
+        <PageHead>
           <div className="ip-inner">
             <h1 className="ip-title">This Week On The Floor<InfoDot id="floor" /></h1>
             <p className="ip-lede">
@@ -30,7 +31,7 @@ export default function ThisWeekPage() {
             </p>
             <p className="ip-updated">{ordinalCongress(currentCongress())} Congress<InfoDot id="congressNumber" label={`${ordinalCongress(currentCongress())} Congress`} /> · updated daily</p>
           </div>
-        </section>
+        </PageHead>
       </div>
       <div className="twof-page-body">
         <ThisWeekOnFloor limit={20} showHeader={false} />

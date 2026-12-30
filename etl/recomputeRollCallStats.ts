@@ -70,8 +70,8 @@ async function fetchAll<T>(path: string, order: string): Promise<T[]> {
 /**
  * Independents who caucus with a party are counted in that party's bucket.
  *
- * MUST MATCH `INDEPENDENT_CAUCUS` in `etl/computeStats.ts` and
- * `CAUCUS_OVERRIDES` in `src/data/caucusOverrides.js`. Getting this wrong does
+ * MUST MATCH `CAUCUS_OVERRIDES` in `shared/caucus.js`, which
+ * `etl/computeStats.ts` and the site go by. Getting this wrong does
  * not fail loudly — it silently moves two senators between buckets on every
  * roll call they voted on, which reads as ~880 rows of drift.
  */
@@ -82,8 +82,8 @@ const INDEPENDENT_CAUCUS: Record<string, 'dem' | 'rep'> = {
 
 /**
  * Bucket a member exactly the way `computeStats.ts` does. The roster stores
- * 'Democrat'/'Republican' but the caucus remap produces 'Democratic', so both
- * spellings have to land in the same bucket.
+ * 'Democrat'/'Republican', other sources 'Democratic' or 'D', so all of them
+ * have to land in the same bucket.
  */
 function partyBucket(politicianId: string, party: string): 'dem' | 'rep' | 'ind' {
   const caucus = INDEPENDENT_CAUCUS[politicianId];

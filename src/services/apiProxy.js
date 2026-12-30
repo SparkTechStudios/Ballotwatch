@@ -8,6 +8,10 @@ export const FEC_PROXY_BASE = '/api/proxy/fec'
 // back inside API payloads (e.g. recordedVotes[].url) and map them to proxy paths.
 export const CONGRESS_UPSTREAM_BASE = 'https://api.congress.gov/v3'
 
+// Congress.gov's own examples say "updateDate+desc", where the "+" stands for a
+// space. Axios sends a real "+" as %2B, and Congress.gov then ignores the order.
+export const LAST_UPDATED_FIRST = 'updateDate desc'
+
 // Vercel's `/api/proxy/<service>/:path*` rewrite does not match a path that
 // ends in "/", so "/candidates/search/" would 404 at the edge before reaching
 // the proxy. Both upstreams accept the path without the trailing slash.

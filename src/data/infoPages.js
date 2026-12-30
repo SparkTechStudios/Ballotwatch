@@ -18,9 +18,13 @@ export const AI_NEVER = [
 // - etl/run.ts + .github/workflows/etl-daily.yml: daily at 06:00 UTC, the last
 //   30 days of votes, bill details and CRS summaries; etl-procedural-backfill
 //   re-checks the whole Congress weekly (Sunday 08:00 UTC).
+// - etl/billFacts.ts: the bill status files of govinfo.gov, every night, for the
+//   Congress of the day. The API fills in what they do not have yet.
 // - etl/extractHouseVotes.ts: House roll calls through Congress.gov's
 //   /house-vote endpoint (the Clerk's record, linked to clerk.house.gov);
 //   Senate roll calls straight from senate.gov LIS XML.
+// - etl/memberTerms.ts: congress-legislators, every night, for the Congress that
+//   sits and the one before it.
 // - api/_lib/floorSchedule.js: docs.house.gov fetched on request, memoized 5 min.
 // - src/services/district.js: Census geocoder called from the browser (JSONP);
 //   Zippopotam.us maps a bare ZIP code to its state.
@@ -38,6 +42,14 @@ export const DATA_SOURCES = [
     linkLabel: 'api.congress.gov',
   },
   {
+    name: 'Bill status files',
+    publisher: 'U.S. Government Publishing Office',
+    takes: 'For every bill of this Congress: sponsor, cosponsors, committees, policy area, and the day it was introduced. Congress publishes them as free files made from the data behind Congress.gov.',
+    cadence: 'Daily',
+    url: 'https://www.govinfo.gov/bulkdata/BILLSTATUS',
+    linkLabel: 'govinfo.gov',
+  },
+  {
     name: 'Office of the Clerk, U.S. House',
     publisher: 'U.S. House of Representatives',
     takes: 'Every House roll-call vote: the question, the tally, and how each member voted. We read it through the Congress.gov API and link each vote to the Clerk’s page.',
@@ -52,6 +64,14 @@ export const DATA_SOURCES = [
     cadence: 'Daily',
     url: 'https://www.senate.gov/legislative/votes_new.htm',
     linkLabel: 'senate.gov',
+  },
+  {
+    name: 'congress-legislators',
+    publisher: 'The unitedstates project, a group of volunteers',
+    takes: 'The first and last day each member served, from a public-domain list that volunteers keep up to date.',
+    cadence: 'Daily',
+    url: 'https://github.com/unitedstates/congress-legislators',
+    linkLabel: 'github.com',
   },
   {
     name: 'docs.house.gov',

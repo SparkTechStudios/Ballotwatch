@@ -1,7 +1,7 @@
 {
   "name": "political-voting-tracker",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -18,12 +18,13 @@
     "etl:dry-run": "npx tsx etl/run.ts --dry-run",
     "agents:report": "node scripts/agent-report.mjs",
     "traffic": "node scripts/traffic-report.mjs",
-    "etl:enrich": "npx tsx etl/run.ts --enrich-only",
     "etl:verbose": "npx tsx etl/run.ts --verbose",
     "alerts:run": "tsx etl/runBillAlerts.ts",
     "etl:backfill-sponsors": "npx tsx etl/backfillSponsorAndRoutings.ts --phase a",
     "etl:backfill-historical-routings": "npx tsx etl/backfillSponsorAndRoutings.ts --phase b",
     "etl:compute-survival": "npx tsx etl/computeCommitteeSurvival.ts",
+    "etl:member-terms": "npx tsx etl/memberTerms.ts",
+    "etl:bill-facts": "npx tsx etl/billFacts.ts",
     "forecast:provenance": "tsx etl/forecast/runProvenanceAudit.ts etl/forecast/fixtures/provenance-118.json",
     "eval:explanations": "node --import tsx evals/explanations/run.ts",
     "eval:title-summaries": "node --import tsx evals/title-summaries/run.ts",
@@ -49,6 +50,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.61.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

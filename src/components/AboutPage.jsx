@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { BRAND } from '../config/brand'
 import '../styles/InfoPage.css'
@@ -14,14 +15,14 @@ function AboutPage() {
         path="/about"
       />
 
-      <section className="ip-hero sky">
+      <PageHead>
         <div className="ip-inner">
           <h1 className="ip-title">An Open, Nonpartisan Record Of Congress</h1>
           <blockquote className="ip-quote">
             <p className="about-mission">{BRAND.mission}</p>
           </blockquote>
         </div>
-      </section>
+      </PageHead>
 
       <section>
         <div className="ip-inner">

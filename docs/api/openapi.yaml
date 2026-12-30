@@ -93,6 +93,7 @@ paths:
   /api/v1/members/{bioguideId}/stats:
     get:
       summary: Get voting statistics for one member
+      description: "One row of totals per Congress. An election of the Speaker whose names are not in this record yet is in none of the counts; note says so. party_loyalty_pct is the share of their yes and no votes that matched the majority of their party, or of the party an independent caucuses with. Independents are counted with the party they caucus with. The party is the one the member belongs to today, for the whole Congress. It is a whole number. 100 means that every vote did and 0 that none did. A vote on which that party was evenly split matched no majority. It is null until the member has a yes or no vote in that Congress, and for an independent without a caucus."
       parameters:
         - $ref: "#/components/parameters/bioguideId"
       responses:
@@ -251,6 +252,7 @@ paths:
       parameters:
         - name: type
           in: query
+          description: party_loyalty ranks members by the share of their yes and no votes that matched the majority of their party, or of the one an independent caucuses with. Independents are counted with the party they caucus with. An independent without a caucus is not in it, and neither is a member with ten or fewer recorded votes or without a yes or no vote.
           schema:
             type: string
             enum: [party_loyalty, attendance, bills_by_area]
@@ -333,8 +335,9 @@ paths:
         "Bills This Week" XML on docs.house.gov. The schedule names a week, not
         a day, and a listing is not a guarantee of a vote. Items later removed
         from the schedule are omitted. Each bill carries the House's recorded
-        vote on it since that week began. The Senate does not publish a weekly
-        floor schedule in this format, so only the House is covered.
+        vote on it and its official steps since that week began. The Senate does
+        not publish a weekly floor schedule in this format, so only the House is
+        covered.
       parameters:
         - name: week
           in: query
@@ -625,9 +628,8 @@ components:
           type: string
           example: v1
         data_updated_at:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
           description: When the ETL last completed successfully; on every response
         source_url:
           type: string
@@ -650,16 +652,23 @@ components:
           type: string
         chamber:
           type: string
+          description: The seat the member holds now, or held last. The same goes for state and district.
         state:
           type: string
         district:
-          type: string
-          nullable: true
+          type: [string, "null"]
+          description: Null for a senator, a seat for a whole state or territory, and a member whose district is not in the record.
         party:
           type: string
         photo_url:
-          type: string
-          nullable: true
+          type: [string, "null"]
+        serving:
+          type: [boolean, "null"]
+          description: Whether the member sits in Congress now. Null when the record cannot say, for example in the first hours of a new Congress. Lists hold former members too.
+        served_until:
+          type: [string, "null"]
+          format: date
+          description: The last day in office, for a member who left. Null otherwise.
         source_url:
           type: string
           description: Congress.gov member page; present on single-record responses
@@ -675,15 +684,36 @@ components:
         congress:
           type: integer
         policy_area:
-          type: string
-          nullable: true
+          type: [string, "null"]
         introduced_at:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: Introduced date from Congress.gov; null for a bill first seen through a roll call until its bill detail has been fetched.
+        crs_summary:
+          type: [string, "null"]
+          description: The official summary by the Congressional Research Service. Null for most bills.
+        summary:
+          type: [string, "null"]
+          description: What the bill does. The official summary where there is one, otherwise one sentence AI wrote from the bill's official text, otherwise null. Never guessed from the title. summary_source says which it is.
+        summary_source:
+          $ref: "#/components/schemas/SummarySource"
         source_url:
           type: string
+    SummarySource:
+      type: [string, "null"]
+      enum: [crs, ai-bill-text, ai-bill-text-partial, null]
+      description: Who wrote the summary. crs is the official summary by the Congressional Research Service. Every value that starts with ai- was written by AI, from the bill's official text (ai-bill-text) or from the outline and opening of a long one (ai-bill-text-partial). Null when there is no summary.
+    Position:
+      type: [string, "null"]
+      enum: [Yea, Nay, Present, Not Voting, Candidate, null]
+      description: Candidate is a vote for a person by name, in the election of the Speaker of the House; candidate says who. Every other vote uses the first four. Null means not known, never absent. It occurs only in an election of the Speaker whose names are not in this record yet.
+    PositionNote:
+      type: string
+      description: Why position is null. Left out otherwise.
+    Candidate:
+      type: [string, "null"]
+      description: Who the member named, spelled as the House Clerk prints it. Null unless position is Candidate.
+      example: Johnson (LA)
     Vote:
       type: object
       properties:
@@ -692,7 +722,11 @@ components:
         roll_call_id:
           type: string
         position:
-          type: string
+          $ref: "#/components/schemas/Position"
+        candidate:
+          $ref: "#/components/schemas/Candidate"
+        position_note:
+          $ref: "#/components/schemas/PositionNote"
         voted_at:
           type: string
           format: date
@@ -700,6 +734,11 @@ components:
           $ref: "#/components/schemas/Member"
         bill:
           $ref: "#/components/schemas/Bill"
+        bill_summary:
+          type: [string, "null"]
+          description: In the list /api/v1/votes, the bill's summary. The same text as summary on the bill.
+        bill_summary_source:
+          $ref: "#/components/schemas/SummarySource"
     PaginatedMembers:
       type: object
       properties:
@@ -779,11 +818,9 @@ components:
           enum: [published, not_published, unavailable]
           description: not_published when docs.house.gov has no schedule for the week (often a recess); unavailable when the upstream request failed
         congress:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
         source_updated_at:
-          type: string
-          nullable: true
+          type: [string, "null"]
           description: The schedule's own update-date
         source_url:
           type: string
@@ -796,39 +833,30 @@ components:
             type: object
             properties:
               item_id:
-                type: string
-                nullable: true
+                type: [string, "null"]
               label:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 example: H.R. 4931
               title:
-                type: string
-                nullable: true
+                type: [string, "null"]
               category:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 description: Short procedure name (Suspension, Under a rule, May be considered)
                 example: Suspension
               category_type:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 description: The category heading exactly as published
                 example: Items that may be considered under suspension of the rules
               bill_id:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 example: 119-hr-4931
               bill_path:
-                type: string
-                nullable: true
+                type: [string, "null"]
                 example: /bill/119/hr/4931
               added_at:
-                type: string
-                nullable: true
+                type: [string, "null"]
               recorded_vote:
-                type: object
-                nullable: true
+                type: [object, "null"]
                 description: >
                   The House's latest vote on passage of this bill since the week
                   began, otherwise its latest vote on the bill. Null when there
@@ -843,23 +871,20 @@ components:
                     type: string
                     format: date
                   question:
-                    type: string
-                    nullable: true
+                    type: [string, "null"]
                     example: On Motion to Suspend the Rules and Pass
                   on_passage:
                     type: boolean
                     description: True for a vote on the whole bill or resolution. False for a step such as an amendment or a motion to recommit; the result is then the step's, not the bill's.
                   tally:
-                    type: object
-                    nullable: true
+                    type: [object, "null"]
                     properties:
                       yea:
                         type: integer
                       nay:
                         type: integer
                   result:
-                    type: string
-                    nullable: true
+                    type: [string, "null"]
                     description: The House's official outcome in plain words. Until it has been read, what the tally proves.
                     example: Passed
                   path:
@@ -868,6 +893,26 @@ components:
                   source_url:
                     type: string
                     example: https://clerk.house.gov/Votes/2026382
+              official_steps:
+                type: [array, "null"]
+                description: >
+                  What Congress.gov proves about the bill since the week began,
+                  also without a recorded vote: how the House decided, then the
+                  President's part. Empty when they show no decision, null when
+                  they could not all be read. Left out like recorded_vote,
+                  and for weeks that began more than 28 days ago.
+                items:
+                  type: object
+                  properties:
+                    step:
+                      type: string
+                      enum: [passed, failed, with_president, vetoed, law]
+                    how:
+                      type: [string, "null"]
+                      enum: [by voice vote, without objection, null]
+                    date:
+                      type: string
+                      format: date
     RollCall:
       type: object
       properties:
@@ -878,8 +923,7 @@ components:
           type: string
           format: date
         source_url:
-          type: string
-          nullable: true
+          type: [string, "null"]
         bill:
           $ref: "#/components/schemas/Bill"
         summary:
@@ -892,15 +936,34 @@ components:
             present:
               type: integer
             not_voting:
-              type: integer
+              type: [integer, "null"]
+              description: Null when it is not known, see note.
             total:
               type: integer
+              description: All members listed, including votes for a candidate.
+            candidates:
+              type: array
+              description: In an election of the Speaker, how many members named each person, most first. Left out on every other roll call. A Speaker needs more than half of the votes cast for a person by name.
+              items:
+                type: object
+                properties:
+                  candidate:
+                    type: string
+                    example: Johnson (LA)
+                  votes:
+                    type: integer
+                    example: 218
+        note:
+          type: string
+          description: Only in an election of the Speaker whose names are not in this record yet. Says why position and not_voting are null.
         votes:
           type: array
           items:
             type: object
             properties:
               position:
-                type: string
+                $ref: "#/components/schemas/Position"
+              candidate:
+                $ref: "#/components/schemas/Candidate"
               member:
                 $ref: "#/components/schemas/Member"

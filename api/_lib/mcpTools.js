@@ -5,7 +5,7 @@
 import { supabaseAdmin } from './supabase.js'
 import { getOrCreateExplanation, explanationPayload } from './explanations.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
-import { getMemberPage, getRecordPage, getRollCallPage, getBillPage, getMemberBills as loadMemberBills, billPath, billLabel } from './pages.js'
+import { getMemberPage, getRecordPage, getRollCallPage, getBillPage, getMemberBills as loadMemberBills, billPath, billLabel, SPONSORS_SINCE } from './pages.js'
 import { buildRollCallId, parseRollCallId, rollCallPath, voteSourceUrl, deriveResult, saneTally, tallyFromStats, TIED } from './rollCallResult.js'
 import { geocodeAddress, geocodeZip } from './geocode.js'
 import { zipDistricts, zipDistrictsCongress, territoryForZip } from './zipDistricts.js'
@@ -16,8 +16,11 @@ import { loadFloorSchedule, resolveFloorWeeks } from './floorSchedule.js'
 import { getRoster, searchRoster, parseMemberQuery, currentCongress, stateCode, partyName } from './roster.js'
 import { recordPath, normalizePosition, partyLetter } from '../../shared/memberRecord.js'
 import { memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
+import { newCongressNote, serviceSentence } from '../../shared/memberService.js'
 import { resultBasis, tieLine } from '../../shared/voteWords.js'
 import { recordMarkdown, billMarkdown } from './markdown.js'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
+import { CANDIDATE, candidateLine, candidateOf, isNamedBallot, MAJORITY_RULE, namedBallotResult, readCandidateCount, UNNAMED_NOTE, unnamedAbsences, withCandidate, withholdUnnamed } from '../../shared/namedBallot.js'
 
 export { currentCongress }
 
@@ -52,12 +55,10 @@ function badDates(pairs) {
 const TIE_NOTE = 'The senators\' votes are tied. The Vice President may have cast the deciding vote, which is not in this record; see source_url for the official result.'
 const resultNote = (vote) => (vote.result === TIED ? TIE_NOTE : tieLine(vote))
 
-// The House elects its Speaker by calling out a name. The record stores only
-// Yea, Nay, Present and Not Voting, so every member's choice was loaded as
-// "Not Voting"; those positions are withheld instead of repeated.
-const NAMED_BALLOT = /election of (the )?speaker/i
-const NAMED_BALLOT_NOTE = 'Members voted for a candidate by name. BallotWatch records only Yea, Nay, Present and Not Voting, so each member\'s choice is not in this record; see source_url for the official record.'
-const namedBallot = (question) => NAMED_BALLOT.test(String(question || ''))
+// The House elects its Speaker by calling out a name (shared/namedBallot.js).
+// A ballot loaded before names were kept has every member's choice as "Not
+// Voting"; those positions are withheld (UNNAMED_NOTE) instead of repeated.
+const NAMED_BALLOT_NOTE = `Members voted for a candidate by name, so there is no yea or nay tally; candidates has the count. ${MAJORITY_RULE}`
 
 function bioguide(input) {
   const id = String(input || '').trim().toUpperCase()
@@ -107,13 +108,14 @@ function voteBill(vote, rc) {
 // first days of a new Congress (see getRoster).
 async function recordCongress() {
   try {
-    return (await getRoster()).congress
+    return (await getRoster()).voteCongress
   } catch {
     return currentCongress()
   }
 }
 
-// Is this member in Congress now? null when the roster cannot be read.
+// Is this member in Congress now? null when nobody can say: the roster cannot
+// be read, or a new Congress has just begun.
 async function servingNow(id) {
   try {
     const roster = await getRoster()
@@ -183,10 +185,16 @@ async function locate({ address, zip, congress }) {
   }
 }
 
+// For the first hours or days of a Congress, when some members are not
+// confirmed in it yet (serving: null).
+const unconfirmedNote = (roster, then) => `${newCongressNote(roster.awaiting)} ${then}`
+
 // What to say when a chamber's membership is not read from a roll call of
 // this Congress: carried from the outgoing Congress, or not checked at all.
+// Members with dates are never carried: they are confirmed or `serving: null`.
 function rosterCaveat(roster, chambers) {
   const name = (c) => (c === 'house' ? 'House' : 'Senate')
+  if (roster.awaiting) return null
   const carried = chambers.filter((c) => roster.carried?.[c])
   const unknown = chambers.filter((c) => !roster.servingAsOf?.[c] && !roster.carried?.[c])
   const notes = []
@@ -215,6 +223,7 @@ export async function findRepresentatives({ address, zip } = {}) {
   const states = [...new Set(found.places.map((p) => p.state))]
   const senators = serving.filter((m) => m.chamber === 'senate' && states.includes(m.state)).sort(byName)
 
+  const unconfirmed = roster.members.filter((m) => m.serving === null && states.includes(m.state))
   const representatives = []
   const vacant = []
   const unplaced = []
@@ -222,15 +231,16 @@ export async function findRepresentatives({ address, zip } = {}) {
     const want = place.district == null ? null : String(place.district)
     const seat = serving.filter((m) => m.chamber === 'house' && m.state === place.state
       && (want == null || m.district === want || (want === '0' && m.district == null)))
-    if (!seat.length && want != null) (serving.some((m) => m.chamber === 'house' && m.state === place.state && m.district == null) ? unplaced : vacant).push(districtName(place))
+    if (!seat.length && want != null && !unconfirmed.some((m) => m.chamber === 'house' && m.state === place.state)) (serving.some((m) => m.chamber === 'house' && m.state === place.state && m.district == null) ? unplaced : vacant).push(districtName(place))
     for (const m of seat.sort(byName)) if (!representatives.includes(m)) representatives.push(m)
   }
 
   const location = { ...found.location }
-  const addNote = (note) => { if (note) location.note = location.note ? `${location.note} ${note}` : note }
+  const addNote = (note) => { if (note) location.note = location.note ? `${location.note.replace(/\.?$/, '.')} ${note}` : note }
   if (vacant.length) addNote(`No sitting House member is recorded for ${vacant.join(', ')}; the seat may be vacant.`)
   // A member sworn in recently can sit without a district on record.
   if (unplaced.length) addNote(`The member for ${unplaced.join(', ')} cannot be named: BallotWatch has no district on record yet for some sitting House members from that state. See https://www.house.gov/representatives/find-your-representative.`)
+  if (unconfirmed.length) addNote(unconfirmedNote(roster, 'Members we have not confirmed in it are left out.'))
   addNote(rosterCaveat(roster, ['house', 'senate']))
   return {
     location,
@@ -280,6 +290,7 @@ export async function searchMembers({ query, state, chamber, party, include_form
   // A family-name or close-spelling match can be a different person.
   if (hits.length && hits[0].score != null && hits[0].score < 80) notes.push('No member in the record has that full name. These share the family name or a close spelling and may be someone else; a member who left before this Congress is not in the record.')
   if (titleMiss) notes.push(`No ${titled === 'house' ? 'House member' : 'senator'} matches that name; these matches are from the other chamber.`)
+  if (hits.slice(0, cap).some(({ member }) => member.serving === null)) notes.push(unconfirmedNote(roster, 'serving is null for a member we have not confirmed in it.'))
   const caveat = rosterCaveat(roster, [...new Set(hits.slice(0, cap).map(({ member }) => member.chamber))].filter((c) => c === 'house' || c === 'senate'))
   if (caveat) notes.push(caveat)
   if (notes.length) out.note = notes.join(' ')
@@ -299,9 +310,10 @@ export async function getMember({ bioguide_id }) {
   return {
     ...memberSummary(m),
     serving,
+    service: serviceSentence(m.service) || null,
     photo_url: m.photo_url,
-    terms: m.terms,
-    stats: m.stats,
+    terms: m.terms.map(({ span, ...term }) => term),
+    stats: m.stats && { ...m.stats, party_loyalty_pct: partyAgreement(m.stats, m) },
     recorded_votes: m.voteCount,
     latest_votes: m.votes.slice(0, 10).map((v) => {
       const rc = context.get(v.roll_call_id)
@@ -311,7 +323,7 @@ export async function getMember({ bioguide_id }) {
         question: v.question,
         description: rc?.description || null,
         bill: voteBill(v, rc),
-        ...memberPosition(v.question, v.position),
+        ...memberPosition(v),
         source_url: v.source_url,
         canonical: `${SITE}${rollCallPath(v.roll_call_id)}`,
       }
@@ -320,11 +332,14 @@ export async function getMember({ bioguide_id }) {
   }
 }
 
-// A member's position on one roll call; withheld on a named ballot.
-function memberPosition(question, position) {
-  return namedBallot(question)
-    ? { position: null, position_note: NAMED_BALLOT_NOTE }
-    : { position: normalizePosition(position) }
+// A member's position on one roll call, with the person named when it was a
+// vote by name. The loaders take the position out (null) where a named ballot
+// has no names on record.
+function memberPosition(vote) {
+  if (vote.position === CANDIDATE) return { position: CANDIDATE, candidate: candidateOf(vote) }
+  return vote.position == null
+    ? { position: null, position_note: UNNAMED_NOTE }
+    : { position: normalizePosition(vote.position) }
 }
 
 // votes has no numeric roll column, so the database orders one day's roll
@@ -365,6 +380,7 @@ const POSITION_SPELLINGS = {
   Nay: ['Nay', 'No'],
   Present: ['Present'],
   'Not Voting': ['Not Voting'],
+  [CANDIDATE]: [CANDIDATE],
 }
 
 export async function getMemberVotes({ bioguide_id, since, until, bill, position, limit = 25, offset = 0 }) {
@@ -375,7 +391,7 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
   const dateError = badDates([['since', since], ['until', until]])
   if (dateError) return dateError
   const wantPosition = position ? normalizePosition(position) : null
-  if (wantPosition && !POSITION_SPELLINGS[wantPosition]) return { error: 'position must be Yea, Nay, Present or Not Voting' }
+  if (wantPosition && !POSITION_SPELLINGS[wantPosition]) return { error: 'position must be Yea, Nay, Present, Not Voting or Candidate' }
 
   let billId = null
   let billRollCalls = null
@@ -387,18 +403,30 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
     billRollCalls = (data || []).map((r) => r.id)
   }
 
-  const VOTE_COLUMNS = 'roll_call_id, position, voted_at, source_url, bill_id, bills:bill_id ( id, title )'
-  const matching = (options) => {
-    let q = supabaseAdmin.from('votes').select(VOTE_COLUMNS, options).eq('politician_id', id)
+  // Asked for missed votes, leave out votes for Speaker whose names are not on
+  // record yet: nobody can say the member missed them.
+  let unnamed = []
+  if (wantPosition === 'Not Voting') {
+    try {
+      const inRange = (a) => !billId && (!since || a.voted_at >= since) && (!until || a.voted_at <= until)
+      unnamed = (await unnamedAbsences(supabaseAdmin, id)).filter(inRange).map((a) => a.roll_call_id)
+    } catch {
+      return { error: 'Vote lookup failed' }
+    }
+  }
+
+  const matching = (options, extra = '') => {
+    let q = supabaseAdmin.from('votes').select(`politician_id, roll_call_id, position${extra}, voted_at, source_url, bill_id, bills:bill_id ( id, title )`, options).eq('politician_id', id)
     if (since) q = q.gte('voted_at', since)
     if (until) q = q.lte('voted_at', until)
     if (wantPosition) q = q.in('position', POSITION_SPELLINGS[wantPosition])
+    if (unnamed.length) q = q.not('roll_call_id', 'in', `(${unnamed.join(',')})`)
     if (billRollCalls) q = q.in('roll_call_id', billRollCalls)
     return q
   }
   let votesQuery = Promise.resolve({ data: [], count: 0, error: null })
   if (!billRollCalls || billRollCalls.length) {
-    votesQuery = matching({ count: 'exact' }).order('voted_at', { ascending: false, nullsFirst: false }).order('roll_call_id', { ascending: false }).range(from, from + cap - 1)
+    votesQuery = withCandidate((extra) => matching({ count: 'exact' }, extra).order('voted_at', { ascending: false, nullsFirst: false }).order('roll_call_id', { ascending: false }).range(from, from + cap - 1))
   }
   const [votes, { data: member }, updatedAt] = await Promise.all([
     votesQuery,
@@ -417,7 +445,7 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
   const total = pastEnd ? pastEnd.count ?? 0 : votes.count ?? rows.length
   if (rows.length && (from > 0 || from + rows.length < total)) {
     const edgeDays = [...new Set([rows[0].voted_at, rows[rows.length - 1].voted_at].filter(Boolean))]
-    const days = edgeDays.length ? await matching().in('voted_at', edgeDays).limit(PAGE) : null
+    const days = edgeDays.length ? await withCandidate((extra) => matching(undefined, extra).in('voted_at', edgeDays).limit(PAGE)) : null
     if (days && !days.error) rows = fixEdgeDays(rows, days.data || [])
   }
   rows = [...rows].sort(voteOrder)
@@ -427,6 +455,7 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
   } catch {
     return { error: 'Vote lookup failed' }
   }
+  rows = await withholdUnnamed(supabaseAdmin, rows, (v) => context.get(v.roll_call_id)?.question)
   const out = {
     bioguide_id: id,
     name: member.name,
@@ -441,7 +470,7 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
         question: rc?.question || null,
         description: rc?.description || null,
         bill: voteBill(v, rc),
-        ...memberPosition(rc?.question, v.position),
+        ...memberPosition(v),
         source_url: voteSourceUrl(v.roll_call_id, v.source_url),
         canonical: `${SITE}${rollCallPath(v.roll_call_id)}`,
       }
@@ -462,28 +491,9 @@ export async function getMemberVotes({ bioguide_id, since, until, bill, position
   } else if (from + rows.length < total) {
     out.note = `Showing ${rows.length} of ${total}. Pass offset ${from + rows.length} for the next page.`
   }
+  if (unnamed.length) out.note = [out.note, `Left out: ${unnamed.length} election${unnamed.length === 1 ? '' : 's'} of the Speaker (${unnamed.join(', ')}). ${UNNAMED_NOTE}`].filter(Boolean).join(' ')
   out.data_updated_at = updatedAt
   return out
-}
-
-// A term's start date is trusted only when the member was already voting
-// then. member_congress_terms gives everyone the Congress's first day, which
-// is wrong for a member sworn in later (a special-election winner).
-const SERVING_SINCE_SLACK_DAYS = 45
-
-async function verifiedServingSince(id, termStart) {
-  if (!termStart) return null
-  const { data, error } = await supabaseAdmin.from('votes').select('voted_at').eq('politician_id', id).gte('voted_at', termStart).order('voted_at', { ascending: true }).limit(1)
-  const first = data?.[0]?.voted_at
-  if (error || !first) return null
-  const days = (new Date(`${String(first).slice(0, 10)}T00:00:00Z`) - new Date(`${String(termStart).slice(0, 10)}T00:00:00Z`)) / 86400000
-  return days >= 0 && days <= SERVING_SINCE_SLACK_DAYS ? termStart : null
-}
-
-// The record card's recent votes with what this record cannot support taken
-// out: a position on a named ballot.
-function soundRecordVote(v) {
-  return namedBallot(v.question) ? { ...v, position: null } : v
 }
 
 // The "record in 60 seconds" card's facts (shared/memberRecord.js), from the
@@ -493,10 +503,9 @@ export async function getMemberRecord({ bioguide_id }) {
   if (!BIOGUIDE.test(id)) return { error: `Bioguide ID "${bioguide_id}" looks wrong; expected a letter and six digits, e.g. P000197.` }
   const r = await getRecordPage(id)
   if (!r) return { error: `No member with Bioguide ID ${id}` }
-  const [context, serving, servingSince] = await Promise.all([
+  const [context, serving] = await Promise.all([
     rollCallContext(r.recentVotes.map((v) => v.roll_call_id)).catch(() => new Map()),
     servingNow(r.id),
-    verifiedServingSince(r.id, r.servingSince),
   ])
   const s = r.stats
   return {
@@ -507,12 +516,15 @@ export async function getMemberRecord({ bioguide_id }) {
     state: r.state,
     district: r.district,
     serving,
-    serving_since: servingSince,
+    // The first day without a break, and the last for somebody who left.
+    serving_since: r.service.status === 'serving' ? r.service.since : null,
+    served_until: r.service.until,
+    service: serviceSentence(r.service) || null,
     this_congress: s
-      ? { congress: s.congress, roll_calls: s.total, votes_cast: s.cast, not_voting: s.notVoting, not_voting_pct: s.notVotingPct }
+      ? { congress: s.congress, roll_calls: s.total, votes_cast: s.cast, not_voting: s.notVoting, not_voting_pct: s.notVotingPct, ...(s.note ? { note: s.note } : {}) }
       : null,
     recorded_votes: r.voteCount,
-    recent_votes: r.recentVotes.map(soundRecordVote).map((v) => {
+    recent_votes: r.recentVotes.map((v) => {
       const rc = context.get(v.roll_call_id)
       const title = v.bill?.title ?? rc?.bills?.title ?? null
       const note = resultNote({ ...v, id: v.roll_call_id })
@@ -521,9 +533,8 @@ export async function getMemberRecord({ bioguide_id }) {
         question: v.question,
         description: rc?.description || null,
         bill: v.bill ? { id: v.bill.id, label: v.bill.label, title: isPlaceholderTitle(title) ? null : title, canonical: `${SITE}${v.bill.path}` } : null,
-        position: v.position,
-        ...(namedBallot(v.question) ? { position_note: NAMED_BALLOT_NOTE } : {}),
-        // Given only when the tally passes the sanity check; else null.
+        ...memberPosition(v),
+        // Given only when the tally passes the sanity check, or the votes by name are on record; else null.
         result: v.result,
         ...(note ? { result_note: note } : {}),
         canonical: v.path ? `${SITE}${v.path}` : null,
@@ -555,7 +566,7 @@ export async function getMemberBills({ bioguide_id }) {
     name: member.name,
     sponsored: { total: bills.sponsored.total, bills: bills.sponsored.items.map(shape) },
     cosponsored: { total: bills.cosponsored.total, bills: bills.cosponsored.items.map(shape) },
-    note: 'Newest first; bills whose title is only a number are left out. BallotWatch has not recorded a sponsor for every bill, so these lists can be incomplete: source_url is the member\'s full list on Congress.gov.',
+    note: `Newest first; bills whose title is only a number are left out. The totals count bills since ${SPONSORS_SINCE}: source_url is the member's full list on Congress.gov.`,
     canonical: `${SITE}${memberPath(id, member.name)}`,
     source_url: congressGovMemberUrl(id),
     data_updated_at: updatedAt,
@@ -605,7 +616,8 @@ export async function compareMembers({ bioguide_id_a, bioguide_id_b }) {
   const memberB = (people || []).find((p) => p.id === b)
   if (!memberA || !memberB) return { error: `No member with Bioguide ID ${memberA ? b : a}. Use search_members to find one by name.` }
   if (memberA.chamber !== memberB.chamber) {
-    return { error: `${memberA.name} sits in the ${memberA.chamber} and ${memberB.name} in the ${memberB.chamber}; members of different chambers never vote on the same roll call.` }
+    const kind = (m) => (m.chamber === 'senate' ? 'senator' : 'House member')
+    return { error: `${memberA.name} is in the record as a ${kind(memberA)} and ${memberB.name} as a ${kind(memberB)}; members of different chambers never vote on the same roll call.` }
   }
   const [votesA, votesB] = await Promise.all([memberPositions(a, memberA.chamber, congress), memberPositions(b, memberA.chamber, congress)])
 
@@ -669,6 +681,7 @@ export async function compareMembers({ bioguide_id_a, bioguide_id_b }) {
 // position instead of one object per member (a full House roll call is 435).
 const FULL_ROWS_MAX = 60
 const POSITION_ORDER = ['Yea', 'Nay', 'Present', 'Not Voting']
+const seatName = (v) => `${v.name} (${partyLetter(v.party)}-${v.state}${v.district && v.district !== '0' ? `-${v.district}` : ''}) ${v.bioguide_id}`
 
 export async function getRollCall({ congress, chamber, session, roll, state, party, position, bioguide_ids, format } = {}) {
   const id = buildRollCallId({ congress, chamber, session, roll })
@@ -677,7 +690,7 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
   if (state && !wantState) return { error: `"${state}" is not a state or territory. Use its name or two-letter code.` }
   const wantParty = party ? partyName(party) : null
   const wantPosition = position ? normalizePosition(position) : null
-  if (wantPosition && !POSITION_ORDER.includes(wantPosition)) return { error: 'position must be Yea, Nay, Present or Not Voting' }
+  if (wantPosition && ![...POSITION_ORDER, CANDIDATE].includes(wantPosition)) return { error: 'position must be Yea, Nay, Present, Not Voting or Candidate' }
   const wantIds = Array.isArray(bioguide_ids) && bioguide_ids.length ? new Set(bioguide_ids.map((x) => String(x).trim().toUpperCase())) : null
 
   const rc = await getRollCallPage(id)
@@ -686,9 +699,10 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
   // politicians.district is empty for most House members; the roster has it.
   let roster = null
   if (rc.chamberKey === 'house' && rc.congress === currentCongress()) roster = await getRoster(rc.congress).catch(() => null)
-  // A named ballot was loaded as all "Not Voting"; so is a roll call whose
-  // every member reads that way. Neither says how anyone voted.
-  const unrecorded = namedBallot(rc.question) || (rc.votes.length >= 20 && rc.votes.every((v) => normalizePosition(v.position) === 'Not Voting'))
+  // A named ballot without names was loaded as all "Not Voting"; so is a roll
+  // call whose every member reads that way. Neither says how anyone voted.
+  const candidates = rc.ballot?.recorded ? rc.ballot.candidates : null
+  const unrecorded = !candidates && (isNamedBallot(rc.question) || (rc.votes.length >= 20 && rc.votes.every((v) => normalizePosition(v.position) === 'Not Voting')))
   const all = rc.votes.map((v) => ({
     bioguide_id: v.member.id,
     name: v.member.name,
@@ -696,6 +710,7 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
     state: v.member.state,
     district: roster?.byId.get(v.member.id)?.district ?? v.member.district ?? null,
     position: unrecorded ? null : normalizePosition(v.position),
+    ...(candidateOf(v) ? { candidate: candidateOf(v) } : {}),
   }))
   const filtered = wantState || wantParty || wantPosition || wantIds
   const rows = all.filter((v) =>
@@ -736,12 +751,14 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
     by_party: byParty,
     result_derived: unrecorded ? null : rc.result,
     result_official: !unrecorded && rc.resultOfficial,
+    ...(candidates ? { candidates } : {}),
     members_listed: all.length,
   }
   if (note) out.result_note = note
+  if (candidates) out.note = NAMED_BALLOT_NOTE
   if (unrecorded) {
     out.positions_recorded = false
-    out.note = namedBallot(rc.question) ? NAMED_BALLOT_NOTE : 'No member\'s position on this roll call is in the record; see source_url for the official record.'
+    out.note = isNamedBallot(rc.question) ? UNNAMED_NOTE : 'No member\'s position on this roll call is in the record; see source_url for the official record.'
   }
   if (filtered) out.members_matched = rows.length
   if (unrecorded) {
@@ -752,14 +769,15 @@ export async function getRollCall({ congress, chamber, session, roll, state, par
   } else {
     const groups = {}
     for (const p of POSITION_ORDER) {
-      const names = rows.filter((v) => v.position === p).map((v) => {
-        const seat = v.district && v.district !== '0' ? `-${v.district}` : ''
-        return `${v.name} (${partyLetter(v.party)}-${v.state}${seat}) ${v.bioguide_id}`
-      })
+      const names = rows.filter((v) => v.position === p).map(seatName)
       if (names.length) groups[p] = names
     }
+    if (candidates) {
+      const named = candidates.map((c) => [c.candidate, rows.filter((v) => v.candidate === c.candidate).map(seatName)])
+      out.votes_by_candidate = Object.fromEntries(named.filter(([, names]) => names.length))
+    }
     // A position outside the four the clerks record is kept, not dropped.
-    const other = rows.filter((v) => !POSITION_ORDER.includes(v.position))
+    const other = rows.filter((v) => !POSITION_ORDER.includes(v.position) && !v.candidate)
     if (other.length) groups.Other = other.map((v) => `${v.name} (${partyLetter(v.party)}-${v.state}) ${v.bioguide_id}: ${v.position}`)
     out.votes_by_position = groups
     out.votes_note = `More than ${FULL_ROWS_MAX} members match, so each entry is the string "Name (Party-State-District) BioguideID". Narrow with state, party, position or bioguide_ids to ${FULL_ROWS_MAX} or fewer for one object per member, or pass format "full".`
@@ -892,16 +910,21 @@ export async function getRecentVotes({ chamber, since, until, query, bill, limit
     const { data } = await supabaseAdmin.from('roll_call_stats').select('roll_call_id, dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').in('roll_call_id', page.map((r) => r.id))
     for (const s of data || []) statsById.set(s.roll_call_id, s)
   }
+  const counts = await Promise.all(page.filter((r) => isNamedBallot(r.question)).map(async (r) => [r.id, await readCandidateCount(supabaseAdmin, r.id)])).catch(() => null)
+  if (!counts) return { error: 'Vote lookup failed' }
+  const candidatesById = new Map(counts)
   const updatedAt = await lastRun()
   const out = {
     total,
     votes: page.map((r) => {
       const stats = statsById.get(r.id)
       const t = tallyFromStats(stats)
-      const unrecorded = namedBallot(r.question)
-      const sane = !unrecorded && t.yea != null && saneTally(t.yea, t.nay, r.meta.chamber)
+      const named = isNamedBallot(r.question)
+      const candidates = candidatesById.get(r.id) || []
+      const sane = !named && t.yea != null && saneTally(t.yea, t.nay, r.meta.chamber)
       const tally = sane ? { yea: t.yea, nay: t.nay } : null
-      const result = sane ? deriveResult(r.question, t.yea, t.nay, r.meta.chamber, r.description, r.official_result) : null
+      const result = named ? namedBallotResult(candidates)
+        : sane ? deriveResult(r.question, t.yea, t.nay, r.meta.chamber, r.description, r.official_result) : null
       const note = resultNote({ id: r.id, result, tally })
       const { chamberKey, congress, session, roll } = r.meta
       const vote = {
@@ -920,7 +943,8 @@ export async function getRecentVotes({ chamber, since, until, query, bill, limit
         source_url: voteSourceUrl(r.id, null),
       }
       if (note) vote.result_note = note
-      if (unrecorded) vote.note = NAMED_BALLOT_NOTE
+      if (candidates.length) Object.assign(vote, { candidates, note: NAMED_BALLOT_NOTE })
+      else if (named) vote.note = UNNAMED_NOTE
       return vote
     }),
   }
@@ -1045,7 +1069,7 @@ export async function explainBill({ id }) {
     explained_from: e ? { ...e.source, note: explanationSourceLine(e.source) } : null,
     official_summary: b.crs_summary || null,
     note: e
-      ? 'plain_english was written by AI from the official text named in explained_from. Cite source_url (Congress.gov) for anything legally precise.'
+      ? 'plain_english was written by AI from the official source named in explained_from. Cite source_url (Congress.gov) for anything legally precise.'
       : out?.status === 'no_source'
         ? 'Congress.gov has published no text or summary for this bill yet, so there is no explanation. Nothing is inferred from the title.'
         : 'No plain-English explanation has been written for this bill yet. Use official_summary when present, otherwise the source_url.',
@@ -1108,7 +1132,7 @@ const BILL_NUMBER = /(?<![.'’])\b(\d{2,3}-[a-z]+-\d+|(?:h\.?\s*r\.?|s\.?|h\.?\
 const SEARCH_LIMIT = 12
 
 function memberTitle(m) {
-  const seat = m.chamber === 'senate' ? 'U.S. Senator' : 'U.S. House'
+  const seat = m.chamber !== 'senate' ? 'U.S. House' : m.serving === null ? 'U.S. Senate' : 'U.S. Senator'
   const district = m.chamber === 'house' && m.district && m.district !== '0' ? `-${m.district}` : ''
   return `${m.name}, ${seat} (${partyLetter(m.party)}-${m.state}${district})${m.serving === false ? ', no longer serving' : ''}: voting record`
 }
@@ -1143,7 +1167,7 @@ async function namedRollCalls(q) {
 
 function voteTitle(v) {
   const about = v.bill ? ` on ${v.bill.label}${v.bill.title ? ` ${v.bill.title}` : ''}` : v.description ? `: ${v.description}` : ''
-  const outcome = v.result_derived && v.tally ? ` (${v.result_derived} ${v.tally.yea}-${v.tally.nay})` : ''
+  const outcome = v.result_derived ? ` (${v.result_derived}${v.tally ? ` ${v.tally.yea}-${v.tally.nay}` : ''})` : ''
   return `${v.chamber === 'senate' ? 'Senate' : 'House'} roll call ${v.roll}, ${v.voted_at}: ${v.question || 'recorded vote'}${about}${outcome}`.slice(0, 300)
 }
 
@@ -1236,7 +1260,7 @@ export async function fetchDocument({ id } = {}) {
       // still a result search can return, so fetch answers with what is known.
       const known = await getRoster().then((roster) => roster.byId.get(doc.id)).catch(() => null)
       if (!known) return { error: `No member with Bioguide ID ${doc.id}` }
-      const seat = known.chamber === 'senate' ? `U.S. Senator for ${known.state}` : `U.S. House, ${known.state}${known.district && known.district !== '0' ? `-${known.district}` : ''}`
+      const seat = known.chamber === 'senate' ? `U.S. Senate, ${known.state}` : `U.S. House, ${known.state}${known.district && known.district !== '0' ? `-${known.district}` : ''}`
       return {
         id: `member:${known.id}`,
         title: memberTitle(known),
@@ -1245,13 +1269,13 @@ export async function fetchDocument({ id } = {}) {
         metadata: meta({ type: 'member', bioguide_id: known.id, source_url: congressGovMemberUrl(known.id) }),
       }
     }
-    const [serving, servingSince] = await Promise.all([servingNow(r.id), verifiedServingSince(r.id, r.servingSince)])
+    const serving = await servingNow(r.id)
     const status = serving === false ? '\nThis member is no longer serving in Congress.\n' : ''
-    const ballots = r.recentVotes.some((v) => namedBallot(v.question)) ? `\n${NAMED_BALLOT_NOTE}\n` : ''
+    const ballots = r.recentVotes.some((v) => v.position == null) ? `\n${UNNAMED_NOTE}\n` : ''
     return {
       id: `member:${r.id}`,
       title: memberTitle({ ...r, serving }),
-      text: recordMarkdown({ ...r, servingSince, recentVotes: r.recentVotes.map(soundRecordVote) }) + ballots + status,
+      text: recordMarkdown(r) + ballots + status,
       url: `${SITE}${memberPath(r.id, r.name)}`,
       metadata: meta({ type: 'member', bioguide_id: r.id, source_url: r.sources.congressGov, data_updated_at: r.updatedAt }),
     }
@@ -1279,14 +1303,15 @@ export async function fetchDocument({ id } = {}) {
   if (out.bill) lines.push(`- Bill: [${out.bill.label}](${out.bill.canonical})${out.bill.title ? ` ${out.bill.title}` : ''}`)
   if (out.voted_at) lines.push(`- Date: ${out.voted_at}`)
   if (out.tally) lines.push(`- Tally: ${out.tally.yea} yea, ${out.tally.nay} nay${out.tally.present ? `, ${out.tally.present} present` : ''}${out.tally.notVoting ? `, ${out.tally.notVoting} not voting` : ''}`)
+  if (out.candidates) lines.push(`- Votes by name: ${candidateLine(out.candidates)}`, `- ${out.note}`)
   if (out.by_party) lines.push(`- By party (yea-nay): Democrats ${out.by_party.dem.yea}-${out.by_party.dem.nay}, Republicans ${out.by_party.rep.yea}-${out.by_party.rep.nay}, Independents ${out.by_party.ind.yea}-${out.by_party.ind.nay}`)
-  if (out.result_derived) lines.push(`- Result (${resultBasis({ resultOfficial: out.result_official })}): ${out.result_derived}${out.result_note ? `. ${out.result_note}` : ''}`)
+  if (out.result_derived) lines.push(`- Result (${resultBasis({ resultOfficial: out.result_official, ballot: out.candidates })}): ${out.result_derived}${out.result_note ? `. ${out.result_note}` : ''}`)
   lines.push(`- Canonical: ${out.canonical}`)
   if (out.source_url) lines.push(`- Official record: ${out.source_url}`)
   if (out.data_updated_at) lines.push(`- Data updated: ${out.data_updated_at}`)
   lines.push('', '## How members voted', '')
   if (out.positions_recorded === false) lines.push(`${out.note} ${out.members_listed} members are listed on this roll call.`, '')
-  for (const [position, names] of Object.entries(out.votes_by_position || {})) {
+  for (const [position, names] of Object.entries({ ...out.votes_by_candidate, ...out.votes_by_position })) {
     lines.push(`**${position} (${names.length}):** ${names.map((n) => n.replace(/ [A-Z]\d{6}$/, '')).join('; ')}`, '')
   }
   return {

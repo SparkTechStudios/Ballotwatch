@@ -331,3 +331,18 @@ describe('pickHeadlineVote and inboxFields', () => {
     expect(inboxFields(null)).toEqual({ re: null, vote: null });
   });
 });
+
+// Value: protects=the latest votes naming who was elected Speaker; fails_when=the ballot shows no count, or a yes-no tally; why_new=votes by name are new; seam=the mocked client above
+describe('getRecentFloorVotes and the election of the Speaker', () => {
+  it('gives the count per person, and nothing invented when no name is on record', async () => {
+    tableResponses['roll_calls'] = { data: [{ ...rollCall('house-120-1-2', null, 'Election of the Speaker'), official_result: 'Elected Speaker Name' }], error: null };
+    tableResponses['roll_call_stats'] = { data: [], error: null };
+    tableResponses['votes'] = { data: ['A', 'B', 'A'].map((candidate) => ({ position: 'Candidate', candidate })), error: null };
+    expect((await getRecentFloorVotes(16)).votes[0]).toMatchObject({ yea: null, nay: null, result: 'A elected', candidates: [{ candidate: 'A', votes: 2 }, { candidate: 'B', votes: 1 }] });
+
+    tableResponses['votes'] = { data: null, error: { code: '42703', message: 'column votes.candidate does not exist' } };
+    const before = (await getRecentFloorVotes(8)).votes[0];
+    expect(before).toMatchObject({ yea: null, nay: null, result: null });
+    expect(before).not.toHaveProperty('candidates');
+  });
+});

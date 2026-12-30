@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter } from 'react-router-dom'
 import { readFileSync } from 'node:fs'
@@ -30,6 +30,7 @@ const getAllCurrentMembers = vi.hoisted(() => vi.fn())
 vi.mock('../../src/services/congress', () => ({ getAllCurrentMembers }))
 const listOf = (congress) => ['10', '37'].map((district) => ({ bioguideId: `X0000${district}`, name: `Member of ${district} in the ${congress}th`, chamber: 'house', state: 'TX', district, partyName: 'Independent', congress }))
 const { default: DistrictMap } = await import('../../src/components/DistrictMap')
+const { default: EachCongress } = await import('../../src/components/EachCongress')
 
 describe('the district map', () => {
   afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -49,6 +50,21 @@ describe('the district map', () => {
     })
     expect(drawn.from).toBe(file)
   })
+})
+
+it('an open district closes when the Congress changes, on a page nobody touches', async () => {
+  vi.useFakeTimers({ now: new Date('2027-01-03T16:59:58Z') })
+  try {
+    getAllCurrentMembers.mockResolvedValue(listOf(119))
+    render(<HelmetProvider><MemoryRouter><EachCongress><DistrictMap /></EachCongress></MemoryRouter></HelmetProvider>)
+    await act(async () => {})
+    fireEvent.click(screen.getByTestId('austin'))
+    expect(screen.getByText('Member of 37 in the 119th')).toBeTruthy()
+    getAllCurrentMembers.mockResolvedValue(listOf(120))
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(drawn.from).toBe('/cd120.json')
+    expect(screen.queryByText(/in the 119th/)).toBeNull()
+  } finally { cleanup(); vi.useRealTimers() }
 })
 
 describe('the district lines', () => {

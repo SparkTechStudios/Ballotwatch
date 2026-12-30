@@ -22,6 +22,7 @@ export const STATE_NAMES = {
 const NAME_TO_ABBR = Object.fromEntries(
   Object.entries(STATE_NAMES).map(([abbr, name]) => [name.toLowerCase(), abbr])
 )
+NAME_TO_ABBR['virgin islands'] = 'VI' // Congress.gov's name for it
 
 // Accepts a full state name or an abbreviation; returns the USPS abbreviation.
 export function toStateAbbr(state) {

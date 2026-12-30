@@ -148,3 +148,12 @@ describe('follow-up lines', () => {
     for (const line of lines) expect(line).not.toMatch(POSITION_RE)
   })
 })
+
+// Value: protects=the follow-up line on a vote by name; fails_when=it prints "voted Candidate"; why_new=votes by name are new; seam=none
+describe('a vote by name', () => {
+  it('says who the member voted for, and stays free of judgment', () => {
+    const line = voteLine('Nancy Pelosi', { position: 'Candidate', candidate: 'Jeffries', question: 'Election of the Speaker', rollNumber: 2, votedAt: '2025-01-03' }, { now: new Date('2026-10-20T12:00:00Z') })
+    expect(line).toBe('Nancy Pelosi voted for Jeffries on Election of the Speaker (Roll Call 2, Jan 3, 2025).')
+    expect(line).not.toMatch(POSITION_RE)
+  })
+})

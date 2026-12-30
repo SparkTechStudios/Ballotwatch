@@ -3,38 +3,38 @@
  * ETL Pipeline Runner
  *
  * Main entry point for the vote tracking ETL pipeline.
- * Orchestrates the Extract → Transform → Load → Enrich workflow.
+ * Orchestrates the Extract → Transform → Load workflow.
  *
  * Usage:
  *   npx ts-node etl/run.ts                    # Run full pipeline
  *   npx ts-node etl/run.ts --dry-run          # Preview without writing to DB
- *   npx ts-node etl/run.ts --enrich-only      # Only run AI enrichment
  *   npx ts-node etl/run.ts --days 30          # Fetch last 30 days of votes
  *
  * Environment Variables:
  *   CONGRESS_API_KEY         - Required: Congress.gov API key
  *   SUPABASE_URL             - Required: Supabase project URL
  *   SUPABASE_SERVICE_ROLE_KEY - Required: Supabase service role key
- *   OPENAI_API_KEY           - Optional: For AI bill summaries (or ANTHROPIC_API_KEY)
+ *   OPENAI_API_KEY           - Optional: For the explanations written from a bill's text
  *   ETL_DAYS_BACK            - Optional: Days of history to fetch (default: 7)
  *   ETL_MAX_VOTES            - Optional: Max votes per run (default: 100)
  *   ETL_DRY_RUN              - Optional: Set to 'true' for dry run mode
  */
 
-import { getCurrentCongress } from '../shared/congressCalendar.js';
+import { getCurrentCongress, getSeatedCongress } from '../shared/congressCalendar.js';
 import type { ETLRunResult, ETLConfig, TransformedData, Bill } from './types.js';
 import type { LoadResult } from './types.js';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { extractRecentVotes, type VoteExtractReport } from './extractHouseVotes.js';
-import { extractIntroducedBills } from './extractIntroducedBills.js';
+import { extractIntroducedBills, listBills, type ListedBills } from './extractIntroducedBills.js';
 import { transformVoteData, validateTransformedData, getTransformStats } from './transform.js';
 import { loadToSupabase, checkTablesExist, getExistingCounts, mergeIntroducedBill } from './load.js';
-import { enrichBillsWithSummaries } from './enrichBillsWithAI.js';
 import { preWarmBillExplanations } from './preWarmBillExplanations.js';
 import { computeMemberStats, type ComputeStatsResult } from './computeStats.js';
 import { fetchCRSSummaries } from './fetchCRS.js';
+import { syncMemberTerms } from './memberTerms.js';
+import { isNewCongress, readDates, rememberDates, syncBillFacts, takeOut, type Missing } from './billFacts.js';
 import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 // =============================================================================
@@ -43,22 +43,22 @@ import { loadConfig, logger, setLogLevel, LogLevel } from './utils.js';
 
 interface CLIOptions {
   dryRun: boolean;
-  enrichOnly: boolean;
   backfillExplanations: boolean;
-  skipEnrich: boolean;
   skipPrewarm: boolean;
   days: number;
   verbose: boolean;
 }
 
-function parseArgs(): CLIOptions {
-  const args = process.argv.slice(2);
+const OPTIONS = ['--dry-run', '--backfill-explanations', '--skip-prewarm', '--verbose', '-v', '--days'];
+
+export function parseArgs(args = process.argv.slice(2)): CLIOptions {
+  // A command from an old note, such as --enrich-only, must not start the whole import.
+  const unknown = args.find((a) => a.startsWith('-') && !OPTIONS.includes(a));
+  if (unknown) throw new Error(`"${unknown}" is not an option of the import (${OPTIONS.join(', ')}). Nothing was started.`);
 
   const options: CLIOptions = {
     dryRun: args.includes('--dry-run'),
-    enrichOnly: args.includes('--enrich-only'),
     backfillExplanations: args.includes('--backfill-explanations'),
-    skipEnrich: args.includes('--skip-enrich'),
     skipPrewarm: args.includes('--skip-prewarm'),
     days: 7,
     verbose: args.includes('--verbose') || args.includes('-v'),
@@ -122,6 +122,10 @@ export async function markLastSuccessfulRun(
  * line, rather than by GitHub's cancel at timeout-minutes.
  */
 export const WATCHDOG_GRACE_MINUTES = 15;
+
+/** The list of all bills takes about a minute, and so do their bulk files. These are for a slow server. */
+const BILL_LIST_BUDGET_MINUTES = 10;
+const BILL_FILES_BUDGET_MINUTES = 10;
 
 /**
  * ETL_TIME_LIMITS=off turns every deadline and the watchdog off. For runs
@@ -207,17 +211,6 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     const existingCounts = await getExistingCounts(config);
     logger.info('Existing records in database', existingCounts);
 
-    // Run enrichment only if requested
-    if (options.enrichOnly) {
-      logger.info('Running AI enrichment only...');
-      const enrichResult = await enrichBillsWithSummaries(config);
-      logger.info('Enrichment complete', enrichResult);
-      result.success = enrichResult.errors.length === 0;
-      result.errors = enrichResult.errors;
-      result.endTime = new Date();
-      return result;
-    }
-
     // Run long-form explanation backfill only (skips extract/transform/load).
     // Used by the etl-backfill-explanations.yml workflow to drain the
     // bill_explanations backlog in a single 6-hour run.
@@ -252,18 +245,23 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     const votesDeadline = timeLimitsOn()
       ? Math.min(startTime.getTime() + minutesFromEnv('ETL_VOTES_BUDGET_MINUTES', 20) * 60_000, jobDeadline)
       : Number.POSITIVE_INFINITY;
-    const votesReport: VoteExtractReport = { skippedForTime: 0, cutShort: [], officialResults: new Map() };
+    const votesReport: VoteExtractReport = { skippedForTime: 0, cutShort: [], officialResults: new Map(), senateWords: new Map() };
     const extractedData = await extractRecentVotes(config, startTime, votesDeadline, votesReport);
     result.extractedVotes = extractedData.length;
     // What was fetched still loads. A cut-short fetch fails the run and keeps
     // the freshness marker where it was: the site must not call the day
     // complete while some of its roll calls are missing.
-    const votesComplete = votesReport.cutShort.length === 0;
+    let votesComplete = votesReport.cutShort.length === 0;
     if (!votesComplete) {
       result.errors.push(
         `Votes: time limit reached in ${votesReport.cutShort.join(', ')}; ` +
         `${votesReport.skippedForTime} roll calls wait for the next run`
       );
+    }
+
+    if (votesReport.failed?.length) {
+      votesComplete = false;
+      result.errors.push(...votesReport.failed);
     }
 
     if (extractedData.length === 0) {
@@ -278,6 +276,13 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
     logger.info('=== TRANSFORM PHASE ===');
     const transformedData = transformVoteData(extractedData, config);
     transformedData.officialResults = votesReport.officialResults;
+    transformedData.senateWords = votesReport.senateWords;
+    // A House roll call that could not be read right is left out whole, so the
+    // day is not complete either.
+    if (transformedData.refused?.length) {
+      votesComplete = false;
+      result.errors.push(...transformedData.refused);
+    }
     reportValidation(transformedData, result);
     logger.info('Transform statistics', getTransformStats(transformedData));
 
@@ -345,28 +350,82 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         logger.error('ETL metadata update failed', metadataError);
       }
     } else if (!config.dryRun) {
-      logger.warn('Skipping last_successful_run update: the votes were cut short or the votes load or stats had errors', {
+      logger.warn('Skipping last_successful_run update: the votes were cut short, not read or refused, or the votes load or stats had errors', {
         votesCutShort: votesReport.cutShort,
+        votesFailed: votesReport.failed?.length ?? 0,
+        votesRefused: transformedData.refused?.length ?? 0,
         loadErrors: loadResult.errors.length,
         statsErrors: statsResult?.errors.length ?? 0,
       });
     }
 
     // ===========================================
+    // MEMBER TERMS PHASE
+    // ===========================================
+    // Since when each member serves, and until when (memberTerms.ts). It runs
+    // after the votes, which it must never hold back: a failure is a warning,
+    // and the next run tries again. `politicians` already holds what this run
+    // wrote there, and the step leaves it that way.
+    logger.info('=== MEMBER TERMS PHASE ===');
+    try {
+      const db = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      await syncMemberTerms(db, { dryRun: config.dryRun });
+    } catch (termsError) {
+      const message = termsError instanceof Error ? termsError.message : String(termsError);
+      result.errors.push(`Member terms: ${message}`);
+      logger.warn(`Member terms not updated: ${message}`);
+    }
+
+    // ===========================================
+    // BILL FILES PHASE
+    // ===========================================
+    // The facts of every bill of one Congress: Congress.gov's own list, and then
+    // Congress's bulk files (billFacts.ts). A failure is a warning: the next phase
+    // then asks Congress.gov as if there were no files, and the next run tries again.
+    const within = (minutes: number) => (timeLimitsOn() ? Math.min(Date.now() + minutes * 60_000, jobDeadline) : undefined);
+    const billsDb = createClient(config.supabaseUrl, config.supabaseServiceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const updateBills = async (congress: number): Promise<{ list: ListedBills; inFiles?: Set<string>; missing?: Missing[] }> => {
+      logger.info(`=== BILL FILES PHASE (Congress ${congress}) ===`);
+      const { bills: list, errors } = await listBills(config, { congress, deadline: within(BILL_LIST_BUDGET_MINUTES) });
+      result.errors.push(...errors.slice(0, 5));
+      try {
+        return { list, ...(await syncBillFacts(billsDb, { congress, list, dryRun: config.dryRun, deadline: within(BILL_FILES_BUDGET_MINUTES) })) };
+      } catch (filesError) {
+        const message = filesError instanceof Error ? filesError.message : String(filesError);
+        result.errors.push(`Bill files: ${message}`);
+        logger.warn(`Bill files not used: ${message}`);
+        return { list };
+      }
+    };
+    // The Congress that sits: the run in the night before noon on January 3 is the last one of the old Congress.
+    const billCongress = getSeatedCongress(startTime);
+    const { list, inFiles, missing = [] } = await updateBills(billCongress);
+
+    // ===========================================
     // INTRODUCED BILLS PHASE
     // ===========================================
-    // Runs every ETL execution — see extractIntroducedBills.ts. A bill the vote
+    // What changed since the files saw it: see extractIntroducedBills.ts. A bill the vote
     // feed also produced is merged (sponsor, stage, real title) and written
     // again; the loader keeps any stored title and dates (mergeBillRow). A
     // failure here must not break the vote pipeline, so it's fully isolated.
     logger.info('=== INTRODUCED BILLS PHASE ===');
     let introPayload: TransformedData | null = null;
+    let introDates: ReadonlyMap<string, number> = new Map();
     try {
       const introDeadline = timeLimitsOn()
         ? Math.min(Date.now() + minutesFromEnv('ETL_INTRO_BILLS_BUDGET_MINUTES', 25) * 60_000, jobDeadline)
         : Number.POSITIVE_INFINITY;
       const intro = await extractIntroducedBills(config, {
-        congress: getCurrentCongress(startTime),
+        congress: billCongress,
+        list,
+        inFiles,
+        // Without them nobody can tell an older answer from a newer one, so then this waits for the next night.
+        known: await readDates(billsDb, billCongress),
+        askAgain: new Set(missing.map(({ row }) => row.bill_id!)),
         deadline: introDeadline,
       });
       const introBills = new Map<string, Bill>();
@@ -388,6 +447,7 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         billCosponsors: intro.cosponsors,
         unknownCommitteeCodes: intro.unknownCommitteeCodes,
       };
+      introDates = intro.dates;
 
       logger.info('Introduced bills merged', intro.stats);
       if (intro.stats.errors.length > 0) {
@@ -412,6 +472,8 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       reportValidation(introPayload, result);
       logger.info('=== LOAD PHASE (bills) ===');
       try {
+        // First, so that tomorrow's files put nothing older in the place of what gets there.
+        if (!config.dryRun) await rememberDates(billsDb, billCongress, introDates, { part: true });
         const billsLoad = await loadToSupabase(introPayload, config);
         billsLoadErrors = billsLoad.errors.length;
         result.loadResult = combineLoadResults(loadResult, billsLoad);
@@ -421,6 +483,13 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
           routingsUpserted: billsLoad.billCommitteeRoutingsUpserted ?? 0,
           cosponsorsUpserted: billsLoad.billCosponsorsUpserted ?? 0,
         });
+        // After an error, or when this cannot be saved, they are only asked for again.
+        if (!config.dryRun && !billsLoadErrors) {
+          await rememberDates(billsDb, billCongress, introDates).catch((error) => logger.warn('Bills: not marked as read', error));
+          const { billCosponsors = [], billCommitteeRoutings = [] } = introPayload;
+          await takeOut(billsDb, missing, { bill_cosponsors: billCosponsors, bill_committee_routings: billCommitteeRoutings }, introDates)
+            .catch((error) => logger.warn('Bills: not everything that Congress took off was taken out', error));
+        }
       } catch (billsLoadError) {
         const message = billsLoadError instanceof Error ? billsLoadError.message : String(billsLoadError);
         billsLoadErrors = 1;
@@ -428,6 +497,9 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
         logger.error('Bills load failed, continuing', billsLoadError);
       }
     }
+
+    // The last bills of a Congress are signed in the weeks after it.
+    if (isNewCongress(billCongress, startTime)) await updateBills(billCongress - 1);
 
     // ===========================================
     // CRS SUMMARY PHASE
@@ -441,21 +513,6 @@ async function runETLPipeline(options: CLIOptions): Promise<ETLRunResult> {
       }
     } catch (crsError) {
       logger.warn('CRS summary phase failed, continuing', crsError);
-    }
-
-    // ===========================================
-    // ENRICH PHASE (Optional - AI summaries)
-    // ===========================================
-    if (!options.skipEnrich) {
-      logger.info('=== ENRICH PHASE ===');
-      const enrichResult = await enrichBillsWithSummaries(config, undefined, jobDeadline);
-      logger.info('Enrichment complete', enrichResult);
-
-      if (enrichResult.errors.length > 0) {
-        result.errors.push(...enrichResult.errors.slice(0, 5));
-      }
-    } else {
-      logger.info('Skipping AI enrichment (--skip-enrich flag)');
     }
 
     // ===========================================
@@ -537,8 +594,6 @@ async function main(): Promise<void> {
 
   logger.info('Starting ETL pipeline...', {
     dryRun: options.dryRun,
-    enrichOnly: options.enrichOnly,
-    skipEnrich: options.skipEnrich,
     skipPrewarm: options.skipPrewarm,
     days: options.days,
     verbose: options.verbose,
@@ -546,8 +601,8 @@ async function main(): Promise<void> {
 
   // The daily run ends itself shortly after its deadline (see
   // WATCHDOG_GRACE_MINUTES), so GitHub never cancels it mid-write. The
-  // AI-only and explanation-backfill modes are long by design and have none.
-  if (!options.enrichOnly && !options.backfillExplanations && timeLimitsOn()) {
+  // explanation backfill is long by design and has none.
+  if (!options.backfillExplanations && timeLimitsOn()) {
     const limitMinutes = minutesFromEnv('ETL_JOB_BUDGET_MINUTES', 50) + WATCHDOG_GRACE_MINUTES;
     setTimeout(() => {
       console.error(`\n✗ ETL pipeline still running ${limitMinutes} minutes in; stopping it before the workflow limit`);

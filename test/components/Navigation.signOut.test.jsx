@@ -17,7 +17,7 @@ function Where() {
 afterEach(cleanup)
 
 describe('Navigation sign out', () => {
-  it('navigates home from the mobile menu even when signOut rejects', async () => {
+  it('navigates home from the open menu even when signOut rejects', async () => {
     state.signOut = vi.fn().mockRejectedValue(new Error('network'))
     const { container } = render(
       <MemoryRouter initialEntries={['/bills']}>
@@ -25,7 +25,8 @@ describe('Navigation sign out', () => {
         <Routes><Route path="*" element={<Where />} /></Routes>
       </MemoryRouter>,
     )
-    fireEvent.click(container.querySelector('button.topnav-account-mobile'))
+    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+    fireEvent.click(container.querySelector('button.platform-avatar'))
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/'))
     expect(state.signOut).toHaveBeenCalledTimes(1)
@@ -40,7 +41,7 @@ describe('Navigation sign out', () => {
         <Routes><Route path="*" element={<Where />} /></Routes>
       </MemoryRouter>,
     )
-    fireEvent.click(container.querySelector('button.nav-account'))
+    fireEvent.click(container.querySelector('button.platform-avatar'))
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/'))
     expect(state.signOut).toHaveBeenCalledTimes(1)

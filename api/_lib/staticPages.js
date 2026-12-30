@@ -16,6 +16,14 @@ const name = BRAND.name
 
 export const STATIC_PAGES = {
   '/incoming-congress': { ...transitionMeta, changefreq: 'weekly', priority: 0.8 },
+  '/ask-your-ai': {
+    title: 'Ask Your AI About Congress: The BallotWatch MCP Server',
+    description: 'Connect Claude, ChatGPT or another AI assistant to BallotWatch’s free MCP server and ask who represents you, how they voted and what a bill does. No account, no key.',
+    h1: 'Ask Your AI About Congress',
+    lede: 'Connect Claude, ChatGPT or another assistant to our MCP server. It looks up members, votes and bills here, and each record comes with its official source. Free, with no account and no key. The server’s address is https://www.ballotwatch.io/mcp',
+    changefreq: 'monthly',
+    priority: 0.9,
+  },
   '/how-it-works': {
     title: 'How It Works',
     description: 'Follow the Social Security Fairness Act from the text of the bill to the House vote. Learn how to check your representative’s record.',
@@ -54,7 +62,7 @@ export const STATIC_PAGES = {
     title: 'How We Get Our Data',
     description: `Where ${name}'s data comes from: Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, the U.S. Census Bureau, and the FEC. What we take from each, how often, and what we compute.`,
     h1: 'How We Get Our Data',
-    lede: `Everything on ${name} comes from official public sources, shown as published and linked back to where it came from.`,
+    lede: `Everything on ${name} comes from public sources, shown as published and linked back to where it came from.`,
     changefreq: 'monthly',
     priority: 0.7,
   },
@@ -86,7 +94,7 @@ export const STATIC_PAGES = {
     title: 'Privacy',
     description: `What ${name} collects, what it doesn't, and why. Tell your rep messages are never sent to or stored by us.`,
     h1: 'Privacy Notice',
-    lede: `You can read the whole congressional record on ${name} without an account. This page explains, in plain language, the small amount of information we do handle and why.`,
+    lede: 'Member profiles, record cards, bills, roll call votes, this week’s votes, the representative lookup and the iPhone app need no account. The site’s tools (saved representatives, the searchable members list, the bills browser, the district map, the shutdown tracker, campaign-finance comparison and AI Congress) need a free one. This page explains, in plain language, the small amount of information we do handle and why.',
     changefreq: 'yearly',
     priority: 0.3,
   },

@@ -103,7 +103,6 @@
   padding: 12px 0;
   opacity: .82;
   transition: opacity .2s;
-  white-space: nowrap;
   background: none;
   border: none;
   cursor: pointer;
@@ -118,6 +117,9 @@
   align-items: center;
   gap: 24px;
 }
+/* Everything here fits on one line. With larger letters (a browser's "zoom text only", Android's text size) the words take a
+   second line, so that nothing leaves the window. */
+.bw .nav-cta { padding-top: 6px; padding-bottom: 6px; white-space: normal; line-height: 1.15; text-align: center; }
 
 /* Clear over the sky until the reader scrolls or opens the menu. */
 .app:has(.sky) .bw-masthead:not(.is-scrolled) .topbar-wrap:not(:has(.topnav.open-mobile)) {
@@ -187,14 +189,15 @@
 /* ============ FOOTER ============
    Five short columns centred under the page, then the mark and the small
    print. No button and no tagline: the closing band above carries the primary
-   action. Space separates the parts; there are no rules. */
-.bw .footer { background: var(--bg); }
+   action. Space separates the parts; there are no rules. The columns go by the
+   footer's own width, because it also stands beside the platform's menu. */
+.bw .footer { container: footer / inline-size; background: var(--bg); }
 .bw .footer-inner { max-width: 1240px; margin: 0 auto; padding: clamp(72px, 7vw, 104px) var(--gutter) 56px; }
 .bw .footer-cols {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 48px clamp(36px, 5.4vw, 88px);
+  gap: 48px clamp(32px, 4cqw, 72px);
 }
 .bw .footer-col h4 {
   font-family: var(--sans);
@@ -206,6 +209,8 @@
   margin: 0 0 8px;
 }
 .bw .footer-col ul { list-style: none; margin: 0; padding: 0; }
+.bw .footer-col.is-wide ul { columns: 2; column-gap: clamp(28px, 3vw, 48px); }
+.bw .footer-col li { break-inside: avoid; }
 .bw .footer-col a {
   display: flex;
   align-items: center;
@@ -227,13 +232,15 @@
 .bw .footer-home { display: inline-flex; align-items: center; min-height: 44px; }
 .bw .footer-bottom p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink-3); }
 .bw .footer-studio { display: flex; align-items: center; gap: 8px; }
+/* The studio's own site lifts its gold the same way on a dark ground. */
+:root[data-theme="dark"] .studio-mark { filter: brightness(1.45); }
 
 /* ============ MOBILE NAV ============
-   Under 940px the links move into a full-screen sheet: big tappable rows,
+   Under 1100px the links move into a full-screen sheet: big tappable rows,
    Sign in and the primary action at the bottom. */
 .bw .nav-burger { display: none; }
 body.nav-sheet-open { overflow: hidden; }
-@media (max-width: 940px) {
+@media (max-width: 1099.98px) {
   .bw .topnav {
     display: none;
     position: fixed;
@@ -304,6 +311,40 @@ body.nav-sheet-open { overflow: hidden; }
   }
   .bw .nav-burger:hover { background: var(--fill-soft); }
 }
+/* The server's header has no button for the sheet. Without the app (no
+   JavaScript, or it did not come: index.html) its links stand in rows of their
+   own under the brand, and the sky makes room for them. */
+@media (max-width: 1099.98px) {
+  :root:not([data-app]):has(.is-server) { --nav-h: 116px; }
+  :root:not([data-app]) .is-server .topbar { flex-wrap: wrap; align-content: center; row-gap: 0; }
+  :root:not([data-app]) .is-server .topnav {
+    position: static;
+    display: flex;
+    flex: 1 0 100%;
+    flex-flow: row wrap;
+    order: 3;
+    gap: 0 24px;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  :root:not([data-app]) .is-server .topnav > a { min-height: 44px; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; }
+  :root:not([data-app]) .is-server .nav-account { display: block; }
+}
+@media (max-width: 660px) {
+  :root:not([data-app]):has(.is-server) { --nav-h: 160px; }
+}
+@media (max-width: 380px) {
+  :root:not([data-app]):has(.is-server) { --nav-h: 204px; }
+  :root:not([data-app]) .is-server .topbar-right { gap: 8px; }
+  :root:not([data-app]) .is-server .brand-name { font-size: 16px; }
+}
+@container footer (min-width: 740px) and (max-width: 1139.98px) {
+  /* Too narrow for five columns: Explore takes a row of its own. */
+  .bw .footer-cols { justify-content: space-between; }
+  .bw .footer-col.is-wide { flex: 1 0 100%; }
+  .bw .footer-col.is-wide ul { columns: 4; column-gap: 16px; }
+}
 @media (max-width: 760px) {
   .bw .topbar { padding: 0 8px 0 20px; gap: 8px; }
   .bw .topnav { padding-left: 20px; padding-right: 20px; }
@@ -312,6 +353,8 @@ body.nav-sheet-open { overflow: hidden; }
   .bw .brand { gap: 9px; }
   .bw .brand-name { font-size: 20px; }
   .bw .footer-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 24px; }
+  .bw .footer-col.is-wide { grid-column: 1 / -1; }
+  .bw .footer-col.is-wide ul { column-gap: 24px; }
   .bw .footer-bottom { flex-direction: column; text-align: center; gap: 4px; margin-top: 56px; }
 }
 @media (max-width: 380px) {

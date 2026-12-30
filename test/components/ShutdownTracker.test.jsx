@@ -6,7 +6,7 @@ import ShutdownTracker from '../../src/components/ShutdownTracker'
 import ShutdownBanner from '../../src/components/ShutdownBanner'
 
 vi.mock('axios', () => ({ default: { create: () => ({ get: async () => ({ data: { bills: [] } }), interceptors: { request: { use() {} } } }) } }))
-vi.mock('../../src/services/apiProxy', () => ({ CONGRESS_PROXY_BASE: '', installProxyPaths: () => {} }))
+vi.mock('../../src/services/apiProxy', () => ({ CONGRESS_PROXY_BASE: '', LAST_UPDATED_FIRST: 'updateDate desc', installProxyPaths: () => {} }))
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {

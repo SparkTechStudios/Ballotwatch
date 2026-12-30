@@ -8,9 +8,10 @@
 // 119th districts. Its rows have GEOID but no CD119 field, so parsers read the
 // district from GEOID.
 //
-// The lines follow the member list, not the clock. Congress.gov can take a day
-// or more after January 3 to list the new members, and old members on new
-// lines name the wrong person just as new members on old lines do.
+// The lines change with the members: at noon Eastern on January 3, 2027. From
+// then on the site offers nobody of the old Congress, even while the new one
+// is still being listed (src/services/memberList.js). Old members on new lines
+// name the wrong person just as new members on old lines do.
 //
 // The iOS app keeps the same rule in DistrictLookup.swift.
 

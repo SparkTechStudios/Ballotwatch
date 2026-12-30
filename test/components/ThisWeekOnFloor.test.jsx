@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 const { services } = vi.hoisted(() => ({
@@ -18,13 +18,16 @@ import ThisWeekOnFloor, { weekLabel } from '../../src/components/ThisWeekOnFloor
 import ThisWeekPage from '../../src/components/ThisWeekPage'
 import { STATIC_PAGES } from '../../api/_lib/staticPages.js'
 
+// These cases are from the 119th Congress. The date stands still, so they hold after January 3, 2027.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T15:00:00Z') })
+
 const SOURCE = 'https://docs.house.gov/floor/Default.aspx?date=2026-09-14'
 
 function item(n, overrides = {}) {
   return {
     id: `2026-09-14:${n}`, label: `H.R. ${n}`, title: `Bill number ${n} Act`, category: 'Suspension',
     categoryType: 'Items that may be considered under suspension of the rules', billId: `119-hr-${n}`,
-    billHref: `/bill/119/hr/${n}`, tellRepHref: `/bill/119/hr/${n}#tell-your-rep`, week: '2026-09-14', sourceUrl: SOURCE, vote: null,
+    billHref: `/bill/119/hr/${n}`, tellRepHref: `/bill/119/hr/${n}#tell-your-rep`, week: '2026-09-14', sourceUrl: SOURCE, vote: null, steps: [],
     ...overrides,
   }
 }
@@ -104,7 +107,8 @@ describe('ThisWeekOnFloor', () => {
     expect(screen.getByText('H.R. 1').closest('a')).toHaveAttribute('href', '/bill/119/hr/1')
     expect(screen.getAllByText('Tell your rep before the vote')[0].closest('a')).toHaveAttribute('href', '/bill/119/hr/1#tell-your-rep')
     expect(screen.getAllByText('Suspension')).toHaveLength(3)
-    expect(screen.getByText('1 more on the official schedule')).toHaveAttribute('href', SOURCE)
+    expect(screen.getByRole('button', { name: 'Show all 4' })).toBeInTheDocument()
+    expect(screen.getAllByText('docs.house.gov')[0]).toHaveAttribute('href', SOURCE)
 
     await screen.findByText('380 yes, 40 no')
     expect(screen.getByText('Passed')).toBeInTheDocument()
@@ -114,6 +118,38 @@ describe('ThisWeekOnFloor', () => {
     expect(container.querySelectorAll('.twof-tally')).toHaveLength(1)
   })
 
+  // Value: protects=every bill on the House's list can be read here with its result; fails_when=the list ends at the limit;
+  //   why_new=58 of the 78 bills of September 14, 2026 had no line on the page; seam=the mocked services above; no_claim=that the list is the House's own
+  it('shows the whole list of both weeks after "Show all"', async () => {
+    const schedule = published(Array.from({ length: 78 }, (_, i) => item(i + 1)))
+    schedule.weeks[1] = { ...schedule.weeks[1], status: 'published', items: [item(79, { id: '2026-09-21:79', week: '2026-09-21' })] }
+    schedule.weeks[0].items[20].steps = [{ step: 'passed', how: 'by voice vote', date: '2026-09-15' }]
+    services.getFloorSchedule.mockResolvedValue(schedule)
+    services.getRecentFloorVotes.mockResolvedValue(VOTES)
+    const { container } = renderIt({ limit: 20 })
+    const button = await screen.findByRole('button', { name: 'Show all 79' })
+    const rows = () => container.querySelectorAll('.twof-row--scheduled')
+    expect(rows()).toHaveLength(20)
+    fireEvent.click(button)
+    expect(rows()).toHaveLength(79)
+    // The button is gone, so the next Tab must reach the first new bill.
+    expect(rows()[20]).toHaveFocus()
+    expect(rows()[20]).toHaveTextContent('Passed by voice vote, September 15')
+    expect(screen.getByText('H.R. 21').closest('a')).toHaveAttribute('href', '/bill/119/hr/21')
+    expect(screen.getByText(/^Next week/)).toHaveTextContent('Next week · week of Sep 21')
+    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull()
+  })
+
+  it('moves the focus to next week when the first new bill is there', async () => {
+    const schedule = published([item(1)])
+    schedule.weeks[1] = { ...schedule.weeks[1], status: 'published', items: [item(2, { id: '2026-09-21:2', week: '2026-09-21' })] }
+    services.getFloorSchedule.mockResolvedValue(schedule)
+    services.getRecentFloorVotes.mockResolvedValue(VOTES)
+    const { container } = renderIt({ limit: 1 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all 2' }))
+    expect(container.querySelectorAll('.twof-row--scheduled')[1]).toHaveFocus()
+  })
+
   it('ends a scheduled bill with the vote, with "no recorded vote yet", or with neither when nobody could check', async () => {
     const vote = (roll, extra) => ({ roll_call_id: `house-119-2-${roll}`, voted_at: '2026-09-15', question: 'On Passage', on_passage: true, tally: { yea: 331, nay: 90 }, result: 'Passed', path: `/vote/119/house/2/${roll}`, ...extra })
     services.getFloorSchedule.mockResolvedValue(published([
@@ -121,24 +157,31 @@ describe('ThisWeekOnFloor', () => {
       item(2, { vote: vote(383, { question: 'On Motion to Recommit', on_passage: false, tally: { yea: 209, nay: 213 }, result: 'Motion rejected' }) }),
       item(3, { vote: vote(384, { tally: null, result: null }) }),
       item(4),
-      item(5, { vote: undefined }),
-      item(6, { label: 'Motion', billId: null, billHref: null, tellRepHref: null, vote: undefined }),
+      item(5, { vote: undefined, steps: undefined }),
+      item(6, { label: 'Motion', billId: null, billHref: null, tellRepHref: null, vote: undefined, steps: undefined }),
+      item(7, { steps: [{ step: 'passed', how: 'by voice vote', date: '2026-09-15' }, { step: 'with_president', how: null, date: '2026-09-16' }] }),
+      item(8, { vote: vote(385, { question: 'On Motion to Recommit', on_passage: false, tally: null, result: 'Motion rejected' }), steps: [{ step: 'failed', how: 'by voice vote', date: '2026-09-15' }] }),
+      item(9, { steps: null }),
     ]))
     services.getRecentFloorVotes.mockResolvedValue(null)
-    const { container } = renderIt()
+    const { container } = renderIt({ limit: 9 })
     await screen.findByText('H.R. 1')
     const feet = [...container.querySelectorAll('.twof-row--scheduled .twof-row-foot')]
     expect(feet.map((f) => [...f.querySelectorAll('a, span:not(.twof-srcs)')].map((c) => c.textContent))).toEqual([
-      ['Passed', '331 yes, 90 no', 'House Roll 382', 'Tell your rep what you think', 'docs.house.gov'],
-      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'Tell your rep before the vote', 'docs.house.gov'],
-      ['Voted on Sep 15', 'House Roll 384', 'Tell your rep what you think', 'docs.house.gov'],
+      ['Passed', '331 yes, 90 no', 'House Roll 382', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['On Motion to Recommit', 'Motion rejected', '209 yes, 213 no', 'House Roll 383', 'Tell your rep before the vote', 'Congress.gov', 'docs.house.gov'],
+      ['Voted on Sep 15', 'House Roll 384', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
       ['No recorded vote yet', 'Tell your rep before the vote', 'Congress.gov', 'docs.house.gov'],
       ['Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
       ['docs.house.gov'],
+      ['Passed by voice vote, September 15', 'With the President since September 16', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['On Motion to Recommit', 'Motion rejected', 'House Roll 385', 'Failed by voice vote, September 15', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
+      ['We couldn’t check Congress.gov right now', 'Tell your rep what you think', 'Congress.gov', 'docs.house.gov'],
     ])
+    expect(screen.getByText('Passed by voice vote, September 15')).toHaveClass('twof-result--pass')
     expect(screen.getByText('House Roll 382')).toHaveAttribute('href', '/vote/119/house/2/382')
     expect(screen.getByText('Passed')).toHaveClass('twof-result--pass')
-    expect(screen.getAllByText('Congress.gov')[0]).toHaveAttribute('href', 'https://www.congress.gov/bill/119th-congress/house-bill/4')
+    expect(screen.getAllByText('Congress.gov')[3]).toHaveAttribute('href', 'https://www.congress.gov/bill/119th-congress/house-bill/4')
     expect(screen.getByText('We couldn’t check for votes on these bills right now.')).toBeInTheDocument()
     expect(screen.getByText(/Many bills pass by voice, with no recorded vote\./)).toBeInTheDocument()
   })
@@ -219,5 +262,22 @@ describe('ThisWeekPage', () => {
     render(<HelmetProvider><MemoryRouter><ThisWeekPage /></MemoryRouter></HelmetProvider>)
     await waitFor(() => expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toMatch(/\/this-week$/))
     expect(document.querySelector('meta[name="robots"]')).toBeNull()
+  })
+})
+
+// Value: protects=the Speaker's election on This Week; fails_when=the row has no count or prints yes and no; why_new=votes by name are new; seam=the mocked services above
+describe('ThisWeekOnFloor and the election of the Speaker', () => {
+  afterEach(cleanup)
+  it('shows the count per person and who was elected', async () => {
+    services.getFloorSchedule.mockResolvedValue(published([]))
+    services.getRecentFloorVotes.mockResolvedValue({ recordedThrough: '2027-01-03', votes: [
+      { id: 'house-120-1-2', chamber: 'House', number: 2, question: 'Election of the Speaker', description: null, bill: null, yea: null, nay: null, result: 'Johnson (LA) elected', candidates: [{ candidate: 'Johnson (LA)', votes: 218 }, { candidate: 'Jeffries', votes: 215 }] },
+      { id: 'house-120-1-1', chamber: 'House', number: 1, question: 'Election of the Speaker', description: null, bill: null, yea: null, nay: null, result: 'No one elected', candidates: [{ candidate: 'Jeffries', votes: 1 }] },
+    ] })
+    const { container } = renderIt()
+    expect(await screen.findByText('Johnson (LA) 218, Jeffries 215')).toBeInTheDocument()
+    expect([...container.querySelectorAll('.twof-result')].map((n) => [n.textContent, n.className])).toEqual([
+      ['Johnson (LA) elected', 'twof-result twof-result--pass'], ['No one elected', 'twof-result twof-result--fail'],
+    ])
   })
 })

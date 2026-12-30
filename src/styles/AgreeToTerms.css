@@ -1,0 +1,40 @@
+/* The terms and the privacy notice before an account is made: a sheet whose
+   text scrolls between its top and its two buttons. Type comes from InfoPage.css. */
+
+.agree-sheet {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(720px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sheet);
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-broad-lg);
+  overflow: hidden;
+}
+.agree-sheet[open] { display: flex; flex-direction: column; animation: sheet-rise .22s cubic-bezier(.2,.6,.2,1); }
+.agree-sheet::backdrop { background: var(--scrim); }
+
+.agree-text { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: clamp(28px, 5vw, 48px) clamp(24px, 5vw, 48px) 32px; }
+.agree-text:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: var(--r-sheet); }
+.agree-text h2 { font-size: clamp(32px, 4vw, 40px); margin-bottom: 16px; }
+.agree-text .agree-next { margin-top: 64px; }
+.agree-text h3 { margin: 36px 0 8px; }
+.agree-text .ip-inner { max-width: none; margin: 0; padding: 0; }
+/* The two texts stand under each other here, so their links to each other go. */
+.agree-text .ip-links { display: none; }
+.agree-text p, .agree-text li { font-size: 17px; }
+
+.agree-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 16px clamp(24px, 5vw, 48px) 24px; }
+.agree-actions .btn-primary { min-width: 176px; }
+
+@media (max-width: 560px) {
+  .agree-sheet { width: 100vw; height: calc(100dvh - 24px); margin: 24px 0 0; border-radius: var(--r-sheet) var(--r-sheet) 0 0; }
+  .agree-actions > * { flex: 1; min-width: 0; padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .agree-sheet[open] { animation: none; } }

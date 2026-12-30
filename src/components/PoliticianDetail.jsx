@@ -1,17 +1,12 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { getMemberDetails } from '../services/congress'
 import { getAllTermsForMember } from '../services/memberTerms'
 import { resolveMemberImageUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { parsePhotoAttribution } from '../utils/photoAttribution'
-import {
-  BILL_CONGRESS_MIN,
-  getCurrentCongress,
-  formatCongressLabel,
-  getCongressEndYear,
-  getCongressStartYear,
-} from '../utils/congressUtil'
-import { getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation } from '../services/donations'
+import { toStateAbbr, toStateName } from '../utils/states'
+import { BILL_CONGRESS_MIN } from '../utils/congressUtil'
+import { donorSample, getDonationsByPoliticianName, formatCurrency, getMoneyVotesCorrelation, yearLeft } from '../services/donations'
 import { getIndustryBreakdown, formatCurrency as formatCompact } from '../data/industryMap'
 import { getMemberDashboardData } from '../services/supabaseVotes'
 import { InfoTip } from './Tooltip'
@@ -26,26 +21,17 @@ import { memberRef } from '../utils/tellYourRepDraft'
 import { bioguideFromSegment, memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
 import { getMemberFaqFacts } from '../services/memberRecord'
 import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
+import { ordinalCongress, partyLetter, recordSeatTitle, seatLine, seatOf, seatPlace } from '../../shared/memberRecord.js'
+import { memberService, serviceSentence, termSpan } from '../../shared/memberService.js'
 import { recordDate } from '../utils/recordDate.js'
+import { sharePhrase } from '../../shared/percent.js'
 import '../styles/PoliticianDetail.css'
+import { useSeatedCongress } from '../utils/useSeatedCongress'
 import Term, { InfoDot } from './Term'
 
 // Same feature flag as the BillsPage filter pills: both surfaces depend on
 // the same sponsor data being persisted by migration 006 + Phase A backfill.
 const SHOW_SPONSOR_FILTER = import.meta.env.VITE_BILLS_SHOW_SPONSOR_FILTER === 'true'
-
-const STATE_NAMES = {
-  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California',
-  CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
-  HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa',
-  KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
-  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri',
-  MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey',
-  NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio',
-  OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina',
-  SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont',
-  VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming'
-}
 
 function PoliticianDetail() {
   const { bioguideId: routeSegment } = useParams()
@@ -63,6 +49,7 @@ function PoliticianDetail() {
   const [error, setError] = useState(null)
   const [imageError, setImageError] = useState(false)
   const [faqFacts, setFaqFacts] = useState(null)
+  const congress = useSeatedCongress()
 
   // Tally sentence and FAQ: the same text as the server's FAQPage JSON-LD.
   useEffect(() => {
@@ -72,40 +59,43 @@ function PoliticianDetail() {
       .then((facts) => { if (active) setFaqFacts(facts) })
       .catch((err) => console.warn('[PoliticianDetail] Tally unavailable:', err.message))
     return () => { active = false }
-  }, [bioguideId])
+  }, [bioguideId, congress])
 
+  // Read again when a new Congress begins, behind the page: a letter that is
+  // being written stays. Answers can come in any order, or not at all, so the
+  // page shows the newest one it got for this member.
+  const wanted = useRef(null)
+  const asked = useRef(0)
+  const shown = useRef({ id: null, question: 0 })
   useEffect(() => {
-    fetchMemberData()
-  }, [bioguideId])
+    wanted.current = bioguideId
+    fetchMemberData(bioguideId)
+    return () => { wanted.current = null }
+  }, [bioguideId, congress])
 
-  const fetchMemberData = async () => {
+  const fetchMemberData = async (id) => {
+    const question = asked.current += 1
+    const isShown = () => shown.current.id === id
     try {
-      setLoading(true)
+      setError(null)
+      setLoading(!isShown())
       const [memberData, termRows] = await Promise.all([
-        getMemberDetails(bioguideId),
-        getAllTermsForMember(bioguideId),
+        getMemberDetails(id),
+        getAllTermsForMember(id),
       ])
+      if (wanted.current !== id || (isShown() && shown.current.question > question)) return
+      shown.current = { id, question }
       setMember(memberData)
       setCareerTerms(termRows)
       setError(null)
       setLoading(false)
-      fetchDonations(memberData)
+      fetchDonations(memberData, question)
     } catch (err) {
-      setError('We could not load this profile. Try again.')
       console.error('[PoliticianDetail] Error loading member:', err)
+      if (wanted.current !== id || isShown() || asked.current !== question) return
+      setError('We could not load this profile. Try again.')
       setLoading(false)
     }
-  }
-
-  const stateNameToAbbr = Object.fromEntries(
-    Object.entries(STATE_NAMES).map(([k, v]) => [v.toLowerCase(), k])
-  )
-
-  const normalizeState = (state) => {
-    if (!state) return ''
-    const lower = state.toLowerCase().trim()
-    if (lower.length === 2) return state.toUpperCase()
-    return stateNameToAbbr[lower] || state
   }
 
   const getTermsArray = (terms) => {
@@ -114,25 +104,35 @@ function PoliticianDetail() {
     return []
   }
 
-  const fetchDonations = async (memberData) => {
+  const donationsAnswer = useRef(null)
+  const fetchDonations = async (memberData, question) => {
+    // Another member is on the page by now, or this one was read again, and only the last answer counts.
+    const { id } = shown.current
+    const isGone = () => shown.current.question !== question
     try {
       setDonationsLoading(true)
+      // Nothing of the member before stays beside this one.
+      setDonations(null)
+      setIndustryData([])
+      setCorrelationData([])
       const displayName = memberData.directOrderName || memberData.invertedOrderName || `${memberData.firstName} ${memberData.lastName}`
       const rawState = memberData.state || getTermsArray(memberData.terms)[0]?.state
-      const state = normalizeState(rawState)
-      const donationsData = await getDonationsByPoliticianName(displayName, state)
+      const state = toStateAbbr(rawState)
+      donationsAnswer.current = getDonationsByPoliticianName(displayName, state, { left: yearLeft(memberData) })
+      const donationsData = await donationsAnswer.current
+      if (isGone()) return
       setDonations(donationsData)
 
       if (donationsData?.donors?.length > 0) {
         const breakdown = getIndustryBreakdown(donationsData.donors)
         setIndustryData(breakdown)
         try {
-          const dashData = await getMemberDashboardData(bioguideId)
+          const dashData = await getMemberDashboardData(id)
           if (dashData?.votes && dashData.votes.length > 0) {
             const votes = dashData.votes
             const bills = votes.map(v => v.bills).filter(Boolean)
             const corr = await getMoneyVotesCorrelation(breakdown, votes, bills)
-            setCorrelationData(corr)
+            if (!isGone()) setCorrelationData(corr)
           }
         } catch (err) {
           console.warn('[PoliticianDetail] Correlation data unavailable:', err.message)
@@ -141,7 +141,7 @@ function PoliticianDetail() {
     } catch (err) {
       console.error('[PoliticianDetail] Error fetching donations:', err)
     } finally {
-      setDonationsLoading(false)
+      if (!isGone()) setDonationsLoading(false)
     }
   }
 
@@ -178,18 +178,6 @@ function PoliticianDetail() {
     return null
   }
 
-  const formatTermYears = (term) => {
-    const congress = getTermCongress(term)
-    const startYear = yearFromDate(term.term_start)
-      || term.startYear
-      || (congress ? getCongressStartYear(congress) : null)
-    const endYear = term.term_end
-      ? yearFromDate(term.term_end)
-      : term.endYear || (congress ? getCongressEndYear(congress) : 'present')
-    if (!startYear) return 'Dates unavailable'
-    return `${startYear}-${endYear || 'present'}`
-  }
-
   const formatCoverageDate = (value) => {
     return recordDate(value) || null
   }
@@ -220,29 +208,38 @@ function PoliticianDetail() {
   const currentTerm = getCurrentTerm(member.terms)
   const displayName = member.directOrderName || member.invertedOrderName || `${member.firstName} ${member.lastName}`
   const party = member.partyHistory?.[0]?.partyName || member.party
-  const rawState = member.state || currentTerm?.state
-  const stateAbbr = normalizeState(rawState)
-  const stateName = STATE_NAMES[stateAbbr] || rawState
-  const district = currentTerm?.district
-  const chamber = currentTerm?.chamber
+  // Our own dated terms say who serves (shared/memberService.js). While they
+  // cannot, the seat comes from Congress.gov, and nothing claims either way.
+  const service = memberService(careerTerms, new Date(), careerTerms.lastVote)
+  const { chamber, state: stateAbbr, district } = seatOf({
+    chamber: formatChamberName(currentTerm?.chamber).toLowerCase(),
+    state: toStateAbbr(member.state || currentTerm?.stateCode),
+    // District lines belong to one Congress.
+    district: Number(currentTerm?.congress) === service.seated ? currentTerm.district : null,
+  }, service)
+  const seat = { chamber, state: stateAbbr, district, service }
+  // A member of the House who runs for the Senate raises the money there.
+  const raceElsewhere = chamber && donations?.candidate?.office && donations.candidate.office.toLowerCase() !== chamber && donations.candidate.office
+  const namedTotal = industryData.reduce((sum, sector) => sum + sector.totalAmount, 0)
+  // The chamber and its Congress come from the same place.
+  const seatCongress = service.status === 'unknown' ? currentTerm?.congress ?? service.seat?.congress : service.seat.congress
   const termCount = memberTermsArray.length
-  const firstTermYear = memberTermsArray.length > 0 ? Math.min(...memberTermsArray.map(t => t.startYear || Infinity)) : null
   const photoAttribution = parsePhotoAttribution(member.depiction?.attribution)
 
-  // Title (Senator vs Representative)
-  const title = chamber?.toLowerCase().includes('senate') ? 'U.S. Senator' : 'U.S. Representative'
+  const serving = service.status === 'serving'
+  // Nobody can write to somebody who left. When our terms do not say,
+  // Congress.gov may, for the Congress that sits now.
+  const hasOffice = serving || (service.status === 'unknown' && !service.awaiting
+    && Boolean(member.currentMember) && Number(currentTerm?.congress) === service.seated)
 
-  // One line for the seat: "U.S. Senator for North Dakota",
-  // "U.S. Representative for California's 11th district".
-  const seatLine = !chamber?.toLowerCase().includes('senate') && stateName && district
-    ? `${title} for ${stateName}'s ${ordinal(district)} district`
-    : [title, stateName].filter(Boolean).join(' for ')
-
-  // The seat is named in the line above, so this says only how long.
-  const yearsServed = new Date().getFullYear() - firstTermYear
-  const standfirst = firstTermYear && firstTermYear !== Infinity
-    ? `Serving since ${firstTermYear}${yearsServed > 0 ? `, ${yearsServed} year${yearsServed !== 1 ? 's' : ''} in Congress` : ''}.`
-    : ''
+  // The seat is named in the line above it, so this says only how long.
+  const standfirst = serviceSentence(service)
+    || (careerTerms.unread ? `We could not check just now whether ${displayName} is in office.` : '')
+  // "since 2019", "1993 to 2025, since 2026", "1995 to 2026"
+  const inOffice = service.status === 'unknown' ? '' : [...service.earlier, { start: service.since, end: service.until }]
+    .map(({ start, end }) => [yearFromDate(start), yearFromDate(end)])
+    .map(([from, to]) => (!to ? `since ${from}` : from === to ? `${from}` : `${from} to ${to}`))
+    .join(', ')
 
   // Build tenure timeline from per-Congress history when available, with the
   // Congress.gov member terms as a fallback for local/offline data.
@@ -252,25 +249,20 @@ function PoliticianDetail() {
 
     const normalized = sourceTerms.map((term) => {
       const congress = getTermCongress(term)
-      const startYear = yearFromDate(term.term_start) || term.startYear || (congress ? null : 0)
-      const endYear = term.term_end
-        ? yearFromDate(term.term_end)
-        : term.endYear || (congress ? getCongressEndYear(congress) : null)
       const chamberName = formatChamberName(term.chamber)
-      const party = (term.caucus || term.party || '').toUpperCase()
-      const districtLabel = term.district != null ? `${term.state}-${term.district}` : term.state
-      const note = [chamberName, party, districtLabel].filter(Boolean).join(' · ')
+      const party = partyLetter(term.caucus || term.party)
+      const place = seatPlace({ chamber: chamberName.toLowerCase(), state: term.state || term.stateCode, district: term.district })
+      const note = [chamberName, party, place].filter(Boolean).join(' · ')
 
       return {
-        years: formatTermYears(term),
+        // Congress.gov has years only, and none for a term that runs.
+        years: term.term_start ? termSpan(term, service) : term.endYear ? `${term.startYear} to ${term.endYear}` : '',
         congress,
-        congressLabel: congress ? formatCongressLabel(congress) : '',
         chamber: chamberName,
         note,
-        startYear: startYear || 0,
         termStart: term.term_start || `${term.startYear || ''}`,
-        isCurrent: !term.term_end && !term.endYear && (!congress || congress === getCurrentCongress()),
-        endYear,
+        isCurrent: serving && term === service.seat,
+        endYear: term.endYear,
       }
     })
       .filter((term) => {
@@ -282,10 +274,7 @@ function PoliticianDetail() {
         return String(a.termStart).localeCompare(String(b.termStart))
       })
 
-    return normalized.map((term, i, arr) => ({
-      ...term,
-      isLast: term.isCurrent || i === arr.length - 1,
-    }))
+    return normalized
   }
 
   // Keep the slug the server redirected to; only build one when the visit was by bare id.
@@ -303,11 +292,13 @@ function PoliticianDetail() {
         schema={{
           '@type': 'Person',
           name: displayName,
-          jobTitle: title,
-          affiliation: {
-            '@type': 'GovernmentOrganization',
-            name: 'United States Congress'
-          },
+          ...(serving && {
+            jobTitle: `U.S. ${recordSeatTitle(seat)}`,
+            affiliation: {
+              '@type': 'GovernmentOrganization',
+              name: 'United States Congress'
+            },
+          }),
           memberOf: { '@type': 'Organization', name: party },
           ...(member.depiction?.imageUrl && { image: member.depiction.imageUrl })
         }}
@@ -331,13 +322,13 @@ function PoliticianDetail() {
         </div>
         <div className="pol-lede">
           <h1 className="pol-name">{displayName}</h1>
-          <p className="pol-kicker">{seatLine}{party && <span className="pol-party"><span> · </span>{partyShort(party)}<InfoDot id="party" /></span>}</p>
+          <p className="pol-kicker">{seatLine(seat, toStateName)}{party && <span className="pol-party"><span> · </span>{partyShort(party)}<InfoDot id="party" /></span>}</p>
           {standfirst && <p className="pol-standfirst">{standfirst}</p>}
           <div className="pol-actions">
             <Link to={`${seoPath}/record`} className="pol-action-btn btn-primary">
               Record in 60 seconds
             </Link>
-            {member.officialWebsiteUrl && (
+            {hasOffice && member.officialWebsiteUrl && (
               <a href={member.officialWebsiteUrl} target="_blank" rel="noopener noreferrer" className="pol-action-btn btn-outline">
                 Official website
               </a>
@@ -359,6 +350,7 @@ function PoliticianDetail() {
           )}
           <YouWroteNotes member={bioguideId} />
           <TellYourRep
+            offered={hasOffice}
             context={{
               kind: 'member',
               ref: memberRef(bioguideId),
@@ -381,17 +373,17 @@ function PoliticianDetail() {
           {chamber && (
             <div>
               <dt><Term id="chamber">Chamber</Term></dt>
-              <dd>{chamber}{currentTerm?.congress ? `, ${currentTerm.congress}th Congress` : ''}</dd>
+              <dd>{chamber === 'senate' ? 'Senate' : 'House of Representatives'}{seatCongress ? `, ${ordinalCongress(seatCongress)} Congress` : ''}</dd>
             </div>
           )}
           <div>
             <dt>State</dt>
-            <dd>{stateName}{stateAbbr ? ` (${stateAbbr}${district ? `-${district}` : ''})` : null}{district ? <InfoDot id="district" /> : null}</dd>
+            <dd>{toStateName(stateAbbr)}{stateAbbr ? ` (${seatPlace(seat)})` : null}{district ? <InfoDot id="district" /> : null}</dd>
           </div>
-          {firstTermYear && firstTermYear !== Infinity && (
+          {(inOffice || termCount > 0) && (
             <div>
               <dt>In office</dt>
-              <dd>Since {firstTermYear} · {termCount} term{termCount !== 1 ? 's' : ''}</dd>
+              <dd>{[capitalized(inOffice), termCount > 0 && `${termCount} term${termCount !== 1 ? 's' : ''}`].filter(Boolean).join(' · ')}</dd>
             </div>
           )}
           {member.birthYear && (
@@ -400,13 +392,13 @@ function PoliticianDetail() {
               <dd>{member.birthYear}</dd>
             </div>
           )}
-          {member.addressInformation?.officeAddress && (
+          {hasOffice && member.addressInformation?.officeAddress && (
             <div>
               <dt>Office</dt>
               <dd>{member.addressInformation.officeAddress}</dd>
             </div>
           )}
-          {member.addressInformation?.phoneNumber && (
+          {hasOffice && member.addressInformation?.phoneNumber && (
             <div>
               <dt>Phone</dt>
               <dd>
@@ -427,7 +419,7 @@ function PoliticianDetail() {
 
       {/* VOTING PATTERN ANALYSIS: near the top, before the long vote history. */}
       <section className="pol-editorial pol-analysis-top">
-        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, party }} />
+        <VotingPatternAnalysis member={{ ...member, bioguideId, state: stateAbbr, district, chamber, party }} donations={donations} donationsAnswer={donationsAnswer} />
       </section>
 
       {/* TENURE TIMELINE */}
@@ -439,9 +431,9 @@ function PoliticianDetail() {
           </p>
           <div className="pol-tenure-grid">
             {tenureItems.map((t, i) => (
-              <div key={`${t.congress || t.years}-${i}`} className={`pol-tenure-item ${t.isLast ? '' : 'pol-tenure-past'}`}>
-                <div className="pol-tenure-year">{t.years}</div>
-                <div className="pol-tenure-title">{t.congressLabel?.replace(` (${t.years})`, '') || t.chamber}</div>
+              <div key={`${t.congress || t.years}-${i}`} className={`pol-tenure-item ${t.isCurrent ? '' : 'pol-tenure-past'}`}>
+                {t.years && <div className="pol-tenure-year">{capitalized(t.years)}</div>}
+                <div className="pol-tenure-title">{t.congress ? `${ordinalCongress(t.congress)} Congress` : t.chamber}</div>
                 <div className="pol-tenure-note">{t.isCurrent ? 'Current term' : t.note || t.chamber}</div>
               </div>
             ))}
@@ -459,7 +451,7 @@ function PoliticianDetail() {
       <section className="pol-editorial">
         <h2 className="pol-section-title">Where The Money Comes From</h2>
         <p className="pol-section-label">
-          <Term id="campaignFinance">Campaign finance</Term> · {donations?.cycle ? `${donations.cycle} election cycle` : 'most recent election cycle'}
+          <Term id="campaignFinance">Campaign finance</Term>{raceElsewhere && ` · Race for the ${raceElsewhere}`} · {donations?.cycle ? `${donations.cycle} election cycle` : 'most recent election cycle'}
         </p>
         {donationsLoading ? (
           <div className="pol-section-loading">
@@ -502,17 +494,21 @@ function PoliticianDetail() {
                 )}
               </div>
             </div>
-            {industryData.length > 0 && (
+            {donations.dataUnavailable && <p className="pol-no-data">Who gave could not be read just now. Load the page again in a moment.</p>}
+            {namedTotal > 0 && (
               <div className="pol-industry-list">
-                <h3 className="pol-rail-h3">By industry</h3>
-                {industryData.slice(0, 8).map((sector, i) => {
+                <h3 className="pol-rail-h3">The Largest Named Donors, By Industry</h3>
+                <p className="pol-rail-note">
+                  The {donations.donors.length} donors with the most under one name, {formatCompact(namedTotal)} together: a part of the total. {donorSample(donations)} The industry is our own estimate, from the employer and the occupation that a person reported and from the name of a committee. Each share is of that {formatCompact(namedTotal)}.
+                </p>
+                {industryData.map((sector, i) => {
                   const max = industryData[0]?.totalAmount || 1
-                  const widthPct = Math.max((sector.totalAmount / max) * 100, 2)
+                  const widthPct = sector.totalAmount > 0 ? Math.max((sector.totalAmount / max) * 100, 2) : 0
                   return (
                     <div key={i} className="pol-ind-row">
-                      <div className="pol-ind-label">{sector.industry}</div>
+                      <div className="pol-ind-label">{sector.industry === 'Other' ? 'No industry found' : sector.industry}</div>
                       <div className="pol-ind-bar"><div className="pol-ind-fill" style={{ width: `${widthPct}%` }}></div></div>
-                      <div className="pol-ind-amount">{formatCompact(sector.totalAmount)}</div>
+                      <div className="pol-ind-amount">{formatCompact(sector.totalAmount)}, {sharePhrase(sector.totalAmount, namedTotal)}</div>
                     </div>
                   )
                 })}
@@ -549,7 +545,8 @@ function PoliticianDetail() {
         {/* TOP DONORS */}
         {donations?.donors && donations.donors.length > 0 && (
           <div className="pol-donors-block">
-            <h3 className="pol-correlation-h3"><Term def="Donations big enough that the campaign had to report who gave them to the FEC (generally over $200)." label="Largest itemized receipts">Largest named donations</Term></h3>
+            <h3 className="pol-correlation-h3"><Term def="Donations big enough that the campaign had to report who gave them to the FEC (generally over $200)." label="Largest itemized receipts">The Largest By Name</Term></h3>
+            <p className="pol-rail-note">Each amount is everything under that name in those contributions.</p>
             <div className="pol-donors-list">
               {donations.donors.slice(0, 10).map((donor, i) => (
                 <div key={i} className="pol-donor-row">
@@ -557,7 +554,7 @@ function PoliticianDetail() {
                     <span className="pol-donor-name">{donor.name}</span>
                     {donor.entityType && donor.entityType !== 'IND' && (
                       <span className={`pol-donor-entity entity-${donor.entityType.toLowerCase()}`}>
-                        {donor.entityType === 'COM' ? 'PAC' : 'Organization'}
+                        {{ COM: 'PAC', PAC: 'PAC', CCM: 'Campaign committee', PTY: 'Party committee' }[donor.entityType] || 'Organization'}
                       </span>
                     )}
                     {donor.employer && <span className="pol-donor-employer">{donor.employer}</span>}
@@ -566,19 +563,19 @@ function PoliticianDetail() {
                 </div>
               ))}
             </div>
-            {donations.candidate?.id && (
-              <div className="pol-fec-source">
-                <p>
-                  Candidate totals include all authorized committees. This list shows the largest
-                  itemized receipts returned for the principal committee; a contributor’s employer
-                  is self-reported context, not a corporate contribution.
-                </p>
-                <a href={`https://www.fec.gov/data/candidate/${donations.candidate.id}/`} target="_blank" rel="noopener noreferrer" className="pol-fec-link">
-                  View full FEC records
-                </a>
-                <InfoDot id="fec" />
-              </div>
-            )}
+          </div>
+        )}
+        {/* The source, also when nobody is named. */}
+        {donations?.candidate?.id && (
+          <div className="pol-fec-source">
+            <p>
+              Candidate totals include all authorized committees.
+              {donations.donors?.length > 0 && ' This list adds up, by name, the largest itemized contributions to the principal committee; a contributor’s employer is self-reported context, not a corporate contribution.'}
+            </p>
+            <a href={`https://www.fec.gov/data/candidate/${donations.candidate.id}/`} target="_blank" rel="noopener noreferrer" className="pol-fec-link">
+              View full FEC records
+            </a>
+            <InfoDot id="fec" />
           </div>
         )}
       </section>
@@ -609,13 +606,6 @@ function PoliticianDetail() {
   )
 }
 
-function ordinal(n) {
-  const i = parseInt(n, 10)
-  if (isNaN(i)) return n
-  if (i === 0) return 'at-large'
-  const s = ['th', 'st', 'nd', 'rd']
-  const v = i % 100
-  return i + (s[(v - 20) % 10] || s[v] || s[0])
-}
+const capitalized = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 export default PoliticianDetail

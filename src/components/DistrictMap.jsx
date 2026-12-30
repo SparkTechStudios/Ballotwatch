@@ -7,6 +7,7 @@ import {
   ZoomableGroup,
 } from 'react-simple-maps'
 import { getAllCurrentMembers } from '../services/congress'
+import { listNote } from '../services/memberList'
 import SEO from './SEO'
 import { normalizeCensusDistrict } from '../../shared/atLargeStates.js'
 import { seatedCongress } from '../../shared/censusVintage.js'
@@ -64,6 +65,7 @@ function DistrictMap() {
   const [zoom, setZoom] = useState(1)
   const [center, setCenter] = useState([-96, 38])
 
+  // Again in a new Congress (EachCongress in App): other members, and other lines.
   useEffect(() => {
     loadMembers()
   }, [])
@@ -148,6 +150,7 @@ function DistrictMap() {
         <p className="map-subtitle">
           All 435 House districts, colored by party. Click any district to see who represents it.
         </p>
+        {!loading && listNote(members) && <p className="map-subtitle">{listNote(members)}</p>}
       </div>
 
       <div className="map-legend">

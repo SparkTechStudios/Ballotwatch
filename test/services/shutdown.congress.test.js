@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const get = vi.hoisted(() => vi.fn(async () => ({ data: { bills: [{ title: 'Making appropriations for Example' }] } })))
 vi.mock('axios', () => ({ default: { create: () => ({ get, interceptors: { request: { use: () => {} } } }) } }))
-vi.mock('../../src/services/apiProxy', () => ({ CONGRESS_PROXY_BASE: '/x', installProxyPaths: () => {} }))
+vi.mock('../../src/services/apiProxy', () => ({ CONGRESS_PROXY_BASE: '/x', LAST_UPDATED_FIRST: 'updateDate desc', installProxyPaths: () => {} }))
 
 afterEach(() => { vi.useRealTimers(); vi.resetModules(); get.mockClear() })
 

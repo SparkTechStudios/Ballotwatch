@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
 
 const db = makeSupabaseMock()
@@ -8,10 +8,15 @@ vi.mock('../../src/lib/supabase', () => ({ supabase: { from: (t) => db.from(t) }
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: vi.fn() } }))
 
 import { getMemberRecord, recordFromPrerender, getMemberFaqFacts } from '../../src/services/memberRecord.js'
+import { getSeatedCongress } from '../../shared/congressCalendar.js'
 import { memberTallySentence, memberFaq } from '../../shared/memberFaq.js'
 import { memberTallySentence as serverTally, memberFaq as serverFaq } from '../../api/_lib/renderPage.js'
 
 const member = { id: 'P000197', name: 'Nancy Pelosi', chamber: 'house', state: 'CA', district: '11', party: 'Democratic' }
+
+// These members sit in the 119th Congress, whatever day the tests run on.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') }) })
+afterEach(() => { vi.useRealTimers() })
 
 describe('services/memberRecord getMemberRecord', () => {
   beforeEach(() => db.reset())
@@ -97,6 +102,12 @@ describe('services/memberRecord recordFromPrerender', () => {
     expect(recordFromPrerender(data, 'p000197')).toBe(data)
   })
 
+  it('rejects a record from the Congress before', () => {
+    const seated = getSeatedCongress()
+    expect(recordFromPrerender({ ...data, service: { seated } }, 'P000197')).toBeTruthy()
+    expect(recordFromPrerender({ ...data, service: { seated: seated - 1 } }, 'P000197')).toBeNull()
+  })
+
   it('rejects missing data, another page kind, another member, or a malformed record', () => {
     expect(recordFromPrerender(null, 'P000197')).toBeNull()
     expect(recordFromPrerender({ ...data, kind: 'member' }, 'P000197')).toBeNull()
@@ -108,11 +119,18 @@ describe('services/memberRecord recordFromPrerender', () => {
 
 describe('services/memberRecord getMemberFaqFacts', () => {
   beforeEach(() => db.reset())
+
+  it('has no facts when the last vote cannot be read: nobody could say whether they left', async () => {
+    db.responses.politicians = { data: { name: 'Colin Allred', chamber: 'house', party: 'Democrat', state: 'TX', district: null }, error: null }
+    db.responses.member_congress_terms = { data: [{ congress: 118, chamber: 'house', state: 'TX', district: '32', term_start: '2023-01-03', term_end: '2025-01-03', source: 'congress_legislators' }], error: null }
+    db.responses.votes = { data: null, error: { message: 'timeout' } }
+    expect(await getMemberFaqFacts('A000376')).toBeNull()
+  })
   const stats = { congress: 119, total_votes: 689, yea_count: 272, nay_count: 396, present_count: 2, not_voting_count: 19 }
 
   it('takes the House seat from the open term when politicians.district is null, as the server does', async () => {
     db.responses.politicians = { data: { name: 'Alexandria Ocasio-Cortez', chamber: 'house', party: 'Democrat', state: 'NY', district: null }, error: null }
-    db.responses.member_congress_terms = { data: [{ congress: 119, district: '14', term_end: null }, { congress: 118, district: '14', term_end: '2025-01-03' }], error: null }
+    db.responses.member_congress_terms = { data: [{ congress: 119, chamber: 'house', state: 'NY', district: '14', term_start: '2025-01-03', term_end: null }, { congress: 118, chamber: 'house', state: 'NY', district: '14', term_start: '2023-01-03', term_end: '2025-01-03' }], error: null }
     db.responses.member_stats = { data: stats, error: null }
     const facts = await getMemberFaqFacts('o000172')
     expect(facts).toEqual({ name: 'Alexandria Ocasio-Cortez', party: 'Democrat', state: 'NY', district: '14', stats })
@@ -125,11 +143,35 @@ describe('services/memberRecord getMemberFaqFacts', () => {
 
   it('gives senators no district, and returns null on a failed read or a malformed id', async () => {
     db.responses.politicians = { data: { name: 'Charles Schumer', chamber: 'senate', party: 'Democrat', state: 'NY', district: null }, error: null }
-    db.responses.member_congress_terms = { data: [{ congress: 119, district: null, term_end: null }], error: null }
+    db.responses.member_congress_terms = { data: [{ congress: 119, chamber: 'senate', state: 'NY', district: null, term_start: '2025-01-03', term_end: null }], error: null }
     db.responses.member_stats = { data: { ...stats, present_count: 0 }, error: null }
     expect(memberTallySentence(await getMemberFaqFacts('S000148'))).toMatch(/^Charles Schumer \(D-NY\) has 689 .*0 present/)
     db.responses.member_stats = { data: null, error: { message: 'timeout' } }
     expect(await getMemberFaqFacts('S000148')).toBeNull()
     expect(await getMemberFaqFacts('nope')).toBeNull()
+  })
+})
+
+// Value: protects=the record card naming who a member voted for as Speaker; fails_when=the browser and the server card differ, or a missing column breaks the card; why_new=votes by name are new; seam=a stand-in database
+describe('a vote by name on the record card', () => {
+  const vote = { roll_call_id: 'house-119-1-2', position: 'Candidate', candidate: 'Jeffries', voted_at: '2025-01-03' }
+  beforeEach(() => {
+    db.reset()
+    db.responses.politicians = { data: member }
+    db.responses.roll_calls = { data: [{ id: 'house-119-1-2', question: 'Election of the Speaker', official_result: 'Elected Speaker Name' }] }
+  })
+
+  it('carries the name, and withholds "Not Voting" while the ballot has none', async () => {
+    // Three for Jeffries, two for others: the card says who won, not only who this member named.
+    const ballot = ['Jeffries', 'Johnson (LA)', 'Jeffries', 'Emmer', 'Jeffries'].map((candidate) => ({ position: 'Candidate', candidate }))
+    db.responses.votes = (call) => (call.ops.some(([op, column]) => op === 'eq' && column === 'politician_id') ? { data: [vote], count: 1 } : { data: ballot })
+    expect((await getMemberRecord('P000197')).recentVotes[0]).toMatchObject({ position: 'Candidate', candidate: 'Jeffries', tally: null, result: 'Jeffries elected', resultKind: 'passed' })
+    db.responses.votes = { data: [{ ...vote, position: 'Not Voting', candidate: null }], count: 1 }
+    expect((await getMemberRecord('P000197')).recentVotes[0]).toMatchObject({ position: null, result: null })
+  })
+
+  it('loads from a table without the column', async () => {
+    db.responses.votes = (call) => (call.ops.some(([op, c]) => op === 'select' && /candidate/.test(c)) ? { data: null, error: { code: '42703', message: 'column votes.candidate does not exist' } } : { data: [{ roll_call_id: 'house-119-2-9', position: 'Yea', voted_at: '2026-01-09' }], count: 1 })
+    expect((await getMemberRecord('P000197')).recentVotes[0]).toMatchObject({ position: 'Yea' })
   })
 })

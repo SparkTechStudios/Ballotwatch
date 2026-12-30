@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { makeSupabaseMock } from '../fixtures/supabaseChain.js'
+import { makeSupabaseMock, tableOf } from '../fixtures/supabaseChain.js'
 
 const db = makeSupabaseMock()
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: (t) => db.from(t), rpc: (fn, args) => db.rpc(fn, args) } }))
@@ -53,6 +53,18 @@ describe('api/sitemap', () => {
       { roll_call_id: 'senate-119-1-262', dem_yea: 0, dem_nay: 47, rep_yea: 60, rep_nay: 3, ind_yea: 0, ind_nay: 0 },
     ] }
     expect(await voteEntries()).toEqual([{ path: '/vote/119/house/2/295', lastmod: '2026-09-03', changefreq: 'monthly' }])
+
+    // An election of the Speaker has no yea and no nay. It is listed once its names are in.
+    reset()
+    const speaker = 'house-119-1-2'
+    db.responses.roll_calls = { data: [{ id: speaker, question: 'Election of the Speaker', voted_at: '2025-01-03' }, { id: 'house-119-1-1', question: 'Call by States', voted_at: '2025-01-03' }] }
+    db.responses.roll_call_stats = { data: [speaker, 'house-119-1-1'].map((id) => ({ roll_call_id: id, dem_yea: 0, dem_nay: 0, rep_yea: 0, rep_nay: 0, ind_yea: 0, ind_nay: 0 })) }
+    db.responses.votes = tableOf([{ roll_call_id: speaker, position: 'Not Voting' }])
+    expect(await voteEntries()).toEqual([])
+    db.responses.votes = tableOf([{ roll_call_id: speaker, position: 'Not Voting' }, { roll_call_id: speaker, position: 'Candidate' }])
+    expect(await voteEntries()).toEqual([{ path: '/vote/119/house/1/2', lastmod: '2025-01-03', changefreq: 'monthly' }])
+    db.responses.votes = { data: null, error: { message: 'connection lost' } }
+    await expect(voteEntries()).rejects.toThrow('connection lost')
 
     reset()
     db.responses.roll_calls = { data: [
@@ -271,7 +283,7 @@ describe('api/sitemap', () => {
     db.responses.roll_calls = (call) => {
       const cols = call.ops.find((o) => o[0] === 'select')?.[1]
       if (cols === 'bill_id, voted_at') return { data: [{ bill_id: '119-hr-1', voted_at: '2026-09-03' }] }
-      if (cols === 'id, voted_at') return { data: [{ id: 'house-119-2-295', voted_at: '2026-09-03' }] }
+      if (cols === 'id, question, voted_at') return { data: [{ id: 'house-119-2-295', voted_at: '2026-09-03' }] }
       return { data: [{ voted_at: '2026-09-03' }] }
     }
     db.responses.roll_call_stats = { data: [{ roll_call_id: 'house-119-2-295', dem_yea: 200, dem_nay: 10, rep_yea: 180, rep_nay: 30, ind_yea: 0, ind_nay: 0 }] }

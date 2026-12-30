@@ -32,6 +32,14 @@ describe('daily ETL phase order', () => {
     expect(statsAt).toBeLessThan(prewarmAt)
   })
 
+  // An AI provider is paid per bill. The bills phase used to take 25 minutes and
+  // now takes a few, which would have left this step more time than ever.
+  it('keeps the limits of the step that pays for explanations: 300 bills and 17 minutes a night', () => {
+    const prewarm = readFileSync(resolve(__dirname, '../../etl/preWarmBillExplanations.ts'), 'utf8')
+    expect(prewarm).toMatch(/const DEFAULT_BUDGET_MS = 17 \* 60 \* 1000;/)
+    expect(prewarm).toMatch(/ETL_PREWARM_MAX \|\| '300'/)
+  })
+
   it('gives the job more wall-clock than the phases it has to fit', () => {
     const timeout = Number(/timeout-minutes:\s*(\d+)/.exec(workflow)?.[1])
     expect(Number.isFinite(timeout)).toBe(true)
@@ -49,7 +57,6 @@ describe('procedural vote backfill workflow', () => {
     // comment — the flags only count if they reach the command.
     const invocation = /^\s*npm run etl --.*$/m.exec(backfill)?.[0] || ''
     expect(invocation).toContain('--skip-prewarm')
-    expect(invocation).toContain('--skip-enrich')
   })
 
   it('reaches back far enough to cover the whole current Congress', () => {

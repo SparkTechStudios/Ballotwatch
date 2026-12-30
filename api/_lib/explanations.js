@@ -3,10 +3,12 @@
 // every later reader gets the stored row.
 //
 // Callers: api/explain.js (website, iOS app) and the explain_bill MCP tool.
+// The API's bill lists read stored rows only (withSummaries).
 
 import { supabaseAdmin } from './supabase.js'
-import { explanationMatchesBill } from './indexGate.js'
+import { billSummary, explanationSentence } from './billSummary.js'
 import { explainBill, parseBillKey, EXPLAINER_MODEL, EXPLAINER_PROMPT_VERSION } from '../../shared/billExplainer.js'
+import { isPublicRecordPreview } from '../../shared/publicRecordPreview.js'
 
 const COLUMNS = 'bill_key, bill_title, explanation, paragraphs, key_points, source_kind, source_label, source_date, source_url, created_at'
 
@@ -42,7 +44,7 @@ export function explanationPayload(row) {
       date: row.source_date,
       url: row.source_url,
     },
-    written_by: 'AI, from the official text',
+    written_by: `AI, from the official ${row.source_kind === 'crs-summary' ? 'summary' : 'text'}`,
     model: EXPLAINER_MODEL,
     generated_at: row.created_at || null,
   }
@@ -52,6 +54,7 @@ export function explanationPayload(row) {
 // or every request would pay for a new explanation.
 // Congress can replace a bill's whole text and title. An explanation written
 // for the old title counts as missing, so a new one is written in its place.
+// So does one that names no source, and one of a bill we do not carry.
 export async function readExplanation(billKey) {
   const { data, error } = await supabaseAdmin
     .from('bill_explanations')
@@ -64,8 +67,43 @@ export async function readExplanation(billKey) {
   if (!data) return null
   const { data: bill, error: billError } = await supabaseAdmin.from('bills').select('title').eq('id', billKey).maybeSingle()
   if (billError) throw new Error(`bill title read failed: ${billError.message}`)
-  if (bill && !explanationMatchesBill({ explanationTitle: data.bill_title, oneLiner: data.explanation }, bill)) return null
+  if (!explanationSentence(bill, data)) return null
   return data
+}
+
+// bill id -> its stored explanation, only what a summary needs, in one read.
+async function readSentences(ids) {
+  const unique = [...new Set(ids)]
+  if (!unique.length) return new Map()
+  const { data, error } = await supabaseAdmin
+    .from('bill_explanations')
+    .select('bill_key, bill_title, explanation, source_kind')
+    .in('bill_key', unique)
+    .eq('model', EXPLAINER_MODEL)
+    .eq('prompt_version', EXPLAINER_PROMPT_VERSION)
+  if (error) throw new Error(`explanations read failed: ${error.message}`)
+  return new Map((data || []).map((row) => [row.bill_key, row]))
+}
+
+// The same bills, each with its `summary` and `summary_source` (billSummary.js).
+// They need `id`, `title` and `crs_summary`. A list keeps its order and its
+// nulls, and may name a bill many times: a page of any length is one read.
+// Throws on a database error: null says that a bill has no summary.
+export async function withSummaries(bills) {
+  const rows = await readSentences(bills.filter((b) => b && !b.crs_summary).map((b) => b.id))
+  return bills.map((b) => b && { ...b, ...billSummary(b, rows.get(b.id)) })
+}
+
+// bill id -> { summary, summary_source }, for rows that only know the id.
+export async function summariesById(ids) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return new Map()
+  const [bills, rows] = await Promise.all([
+    supabaseAdmin.from('bills').select('id, title, crs_summary').in('id', unique),
+    readSentences(unique),
+  ])
+  if (bills.error) throw new Error(`bills read failed: ${bills.error.message}`)
+  return new Map((bills.data || []).map((b) => [b.id, billSummary(b, rows.get(b.id))]))
 }
 
 /**
@@ -79,12 +117,17 @@ export async function getOrCreateExplanation(billKey, { allowGenerate = true } =
 
   const cached = await readExplanation(id)
   if (cached) return { status: 'ok', row: cached }
-  if (!allowGenerate) return { status: 'unavailable', reason: 'not_cached' }
+  // The QA preview can read but not store, so it would pay for the same bill at every visit.
+  if (!allowGenerate || isPublicRecordPreview(process.env)) return { status: 'unavailable', reason: 'not_cached' }
 
   if (inFlight.has(id)) return inFlight.get(id)
   const job = (async () => {
     // Only bills we carry. This also keeps arbitrary ids from spending model calls.
-    const { data: bill } = await supabaseAdmin.from('bills').select('id, title, crs_summary').eq('id', id).maybeSingle()
+    const { data: bill, error: billError } = await supabaseAdmin.from('bills').select('id, title, crs_summary').eq('id', id).maybeSingle()
+    if (billError) {
+      console.error(`[explain] ${id} bill read failed:`, billError.message)
+      return { status: 'unavailable', reason: 'database_error' }
+    }
     if (!bill) return { status: 'not_found' }
     if (await onDemandWrittenToday() >= DAILY_ON_DEMAND_CAP) {
       console.warn(`[explain] daily cap of ${DAILY_ON_DEMAND_CAP} reached; ${id} not written`)

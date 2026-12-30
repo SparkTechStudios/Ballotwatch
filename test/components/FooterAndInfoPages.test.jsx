@@ -59,15 +59,13 @@ describe('site-wide footer', () => {
     expect(exploreLinks.at(-1).getAttribute('href')).toBe('/auth')
   })
 
-  it('asks nobody to sign in who has, except on the landing page, which shows no signed-in state', () => {
+  it("is the website's: a signed-in reader has none (what it had for them is under the profile picture)", () => {
     auth.user = { id: 'u1' }
-    const signIn = (path) => {
+    for (const path of ['/about', '/', '/privacy']) {
       const { container, unmount } = renderAt(path)
-      const found = [...container.querySelectorAll('footer.footer a')].filter((a) => a.textContent === 'Sign in').length
+      expect([path, container.querySelector('footer.footer')]).toEqual([path, null])
       unmount()
-      return found
     }
-    expect([signIn('/about'), signIn('/')]).toEqual([0, 1])
   })
 
   // Extended by /ship test coverage audit (2026-11-17).
@@ -193,7 +191,7 @@ describe('information pages', () => {
   it('privacy notice says Tell your rep text is not sent or stored', () => {
     const { container } = renderAt('/privacy', <PrivacyPage />)
     expect(container.textContent).toMatch(/Tell your rep messages are never sent to or stored by us/)
-    expect(container.textContent).toMatch(/Last updated: December 25, 2026/)
+    expect(container.textContent).toMatch(/Last updated: December 27, 2026/)
   })
 
   it('privacy notice is accurate about accounts and the ZIP lookup', () => {
@@ -230,7 +228,7 @@ const TRACKED_EVENTS = [
   'rep_pilot_start', 'rep_pilot_record_clicked', 'rep_pilot_result',
 ]
 const SESSION_KEYS = ['shutdownBannerDismissed', 'bw-pending-zip', 'bw-recovery']
-const STORAGE_KEYS = ['userData', 'bw-lookup-week', 'bw-counted-account', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'bw-representative-pilot-v1']
+const STORAGE_KEYS = ['userData', 'bw-lookup-week', 'bw-counted-account', 'bw-agreed-terms', 'bw-pending-address', 'wrote:v1', 'bw-theme', 'chamber_scrubber_taught_v1', 'fec_', 'vpa_', 'vpa_index', 'nb_editorial_', 'bw-representative-pilot-v1']
 
 function sourceFiles(dir) {
   const out = []

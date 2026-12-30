@@ -83,15 +83,23 @@ export const METHODOLOGY_PAGES = [
     slug: 'data-sources',
     title: 'Data sources',
     dek: 'Where BallotWatch data comes from and what each source supports.',
-    source: 'Congress.gov, the House Clerk, the U.S. Senate, docs.house.gov, the Census Bureau, the FEC, and BallotWatch ETL metadata',
+    source: 'Congress.gov, govinfo.gov, the House Clerk, the U.S. Senate, docs.house.gov, congress-legislators, the Census Bureau, the FEC, and BallotWatch ETL metadata',
     related: { to: '/data-sources', label: 'Every source, and how often we read it' },
     cadence: 'Reviewed as source integrations change',
     caveat: 'Official records can be corrected after first publication, and source coverage varies by dataset.',
-    codeRefs: ['etl/README.md', 'etl/run.ts', 'supabase/schema.sql'],
+    codeRefs: ['etl/README.md', 'etl/run.ts', 'etl/billFacts.ts', 'supabase/schema.sql'],
     sections: [
       {
         heading: 'Federal legislation and votes',
-        body: 'Congress.gov and chamber roll call feeds support bills, actions, sponsorship, vote positions, and committee routing where available.',
+        body: 'Congress.gov and chamber roll call feeds support bills, actions, and vote positions.',
+      },
+      {
+        heading: 'Sponsors, cosponsors and committees',
+        body: 'For bills since January 2025 these come from the bill status files Congress publishes every day on govinfo.gov, with the policy area and the day of introduction. Each night we compare every bill of the current Congress with them. The title and the stage, and the bills of the last day, come straight from Congress.gov.',
+      },
+      {
+        heading: 'When members serve',
+        body: 'The first and last day of each member’s service come from congress-legislators, a public-domain list kept by volunteers. In the first days of a new Congress it can take a while to say who was sworn in.',
       },
       {
         heading: 'District lookup',
@@ -107,18 +115,18 @@ export const METHODOLOGY_PAGES = [
     slug: 'ai-explanations',
     title: 'Source-linked explanations',
     dek: 'How BallotWatch explains congressional records with structured public data and AI assistance.',
-    source: 'Structured bill, vote, routing, and deterministic statistics passed to server-side AI functions',
+    source: 'The bill’s official text from Congress.gov, and structured vote, routing, and statistics records passed to server-side AI functions',
     cadence: 'Cached by prompt version and regenerated when prompts change',
     caveat: 'AI text is explanatory. It does not replace official source records.',
     codeRefs: [
-      'supabase/functions/explain-bill/index.ts',
+      'shared/billExplainer.js',
       'supabase/functions/explain-bill-path/index.ts',
       'supabase/functions/narrate-votes/index.ts',
     ],
     sections: [
       {
         heading: 'Grounded inputs',
-        body: 'AI functions receive structured records such as bill title, official summaries, committee routing, roll call question text, and computed statistics.',
+        body: 'A bill’s explanation is written from its official text, or from the official summary while no text is published. Nothing is guessed from a title. Other AI functions receive structured records such as committee routing, roll call question text, and computed statistics.',
       },
       {
         heading: 'Guardrails',
@@ -126,7 +134,7 @@ export const METHODOLOGY_PAGES = [
       },
       {
         heading: 'Display standard',
-        body: 'Generated explanations use section-level disclosure and editorial marginalia, not per-sentence badges.',
+        body: 'Generated explanations use section-level disclosure and editorial marginalia, not per-sentence badges. In the API, summary_source says whether a bill’s summary is the official one or was written by AI.',
       },
     ],
   },
@@ -157,10 +165,10 @@ export const METHODOLOGY_PAGES = [
     slug: 'sponsor-activity',
     title: 'Sponsor activity',
     dek: 'What primary bill sponsorship can and cannot tell you about a member.',
-    source: 'Congress.gov sponsor data and BallotWatch sponsor backfill',
-    cadence: 'Updated as bill sponsor data is extracted',
+    source: 'The bill status files Congress publishes on govinfo.gov',
+    cadence: 'Updated every night',
     caveat: 'Bill count is activity, not effectiveness.',
-    codeRefs: ['src/components/SponsorActivityBadge.jsx', 'etl/backfillSponsorAndRoutings.ts'],
+    codeRefs: ['src/components/SponsorActivityBadge.jsx', 'etl/billFacts.ts'],
     sections: [
       {
         heading: 'Primary sponsorship only',
@@ -187,7 +195,7 @@ export const METHODOLOGY_PAGES = [
     sections: [
       {
         heading: 'Candidate matching',
-        body: 'BallotWatch matches names and states to FEC candidate records, then aggregates available donation records.',
+        body: 'BallotWatch matches names and states to FEC candidate records. It takes the newest race for the seat that a member holds. When a member of the House has run for the Senate too, under the same name, it takes the newer race, and of two in one election cycle the one that has raised more. A race without a report counts only when there is no other. Then it aggregates available donation records.',
       },
       {
         heading: 'Industry mapping',

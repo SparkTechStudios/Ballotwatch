@@ -7,6 +7,7 @@
 // Each builder returns { html, markdown, jsonLd }:
 //   html      sections placed under the page's H1 and lede
 //   markdown  lines for the `Accept: text/markdown` view
+//   updated   "Last updated: …", on the legal pages
 //   jsonLd    extra schema.org blocks beside the page's WebPage block
 // Only what the visible page says goes in here. Nothing is added for search.
 
@@ -252,7 +253,7 @@ const BUILDERS = {
 // the component by scripts/build-static-text.mjs.
 function generated(path) {
   const page = STATIC_TEXT[path]
-  return { html: page.html, markdown: page.markdown.split('\n'), jsonLd: [] }
+  return { html: page.html, markdown: page.markdown.split('\n'), updated: page.updated, jsonLd: [] }
 }
 
 // The paths whose full text is server-rendered (llms.txt and tests read this).

@@ -8,10 +8,26 @@ import { build, cleanHtml, dropHidden, toMarkdown, PAGES, STATIC_TEXT_FILE } fro
 import { STATIC_TEXT } from '../../api/_lib/staticText.generated.js'
 import { STATIC_PAGES } from '../../api/_lib/staticPages.js'
 import { FULL_TEXT_PATHS } from '../../api/_lib/staticContent.js'
+import { renderStaticPage, staticMarkdown } from '../../api/_lib/renderHome.js'
+import { TERMS_UPDATED } from '../../src/components/TermsPage.jsx'
+import { PRIVACY_UPDATED } from '../../src/components/PrivacyPage.jsx'
 
 describe('generated info-page text', () => {
   it('matches the page components (run node scripts/build-static-text.mjs)', async () => {
-    expect(readFileSync(resolve(process.cwd(), STATIC_TEXT_FILE), 'utf8')).toBe(await build())
+    const file = readFileSync(resolve(process.cwd(), STATIC_TEXT_FILE), 'utf8')
+    // /open names the files of the current Congress. Read it in the Congress it
+    // was written in; every build writes it anew.
+    const congress = Number(/bills-(\d+)\.csv/.exec(file)[1])
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(1787 + 2 * congress, 5, 1) })
+    // A preview build has no database address, and the text needs none.
+    vi.stubEnv('VITE_SUPABASE_URL', '')
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', '')
+    try {
+      expect(file).toBe(await build())
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
   }, 60000)
 
   it('covers every static info page between the generated text and the data builders', () => {
@@ -23,6 +39,17 @@ describe('generated info-page text', () => {
       expect(page.markdown.length, path).toBeGreaterThan(200)
     }
     expect(JSON.stringify(STATIC_TEXT)).not.toMatch(/\/offices|congressional offices/i)
+  })
+
+  // The iPhone app shows this text before an account is made (AgreeSheet.swift).
+  it('gives a legal text its date, for people and for readers without JavaScript', () => {
+    for (const [path, date] of [['/terms', TERMS_UPDATED], ['/privacy', PRIVACY_UPDATED]]) {
+      const data = { path, page: STATIC_PAGES[path] }
+      const markdown = staticMarkdown(data)
+      expect(markdown.startsWith(`# ${STATIC_PAGES[path].h1}\n\n${STATIC_PAGES[path].lede}\n\nLast updated: ${date}\n\n`), path).toBe(true)
+      expect(renderStaticPage('<html><head></head><body><div id="root"></div></body></html>', data), path).toContain(`<p class="ip-updated">Last updated: ${date}</p>`)
+    }
+    expect(staticMarkdown({ path: '/about', page: STATIC_PAGES['/about'] })).not.toContain('Last updated')
   })
 
   it('drops decorative elements, the hero and script-only controls', () => {

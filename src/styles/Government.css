@@ -11,7 +11,7 @@
   margin: 0 auto;
   padding: 0 40px calc(var(--section-y) / 2);
 }
-.gov-ladder-head:not(.sky) .gov-ladder-title {
+.gov-ladder-head:not(.sky, .plain-head) .gov-ladder-title {
   font-family: var(--serif);
   font-weight: 600;
   font-size: clamp(30px, 4.4vw, 56px);
@@ -22,7 +22,7 @@
   color: var(--ink);
   margin: 0;
 }
-.gov-ladder-head:not(.sky) .gov-ladder-lede {
+.gov-ladder-head:not(.sky, .plain-head) .gov-ladder-lede {
   max-width: 36rem;
   margin: 20px auto 0;
   text-align: center;

@@ -23,6 +23,7 @@ export const HOME_ABOUT = `${BRAND.name} is a free, open-source, nonpartisan rec
 export const HOME_FEATURES = [
   { id: 'votes', title: 'See How They Voted', body: 'Every recorded vote in the House and Senate, member by member.', href: '/this-week', label: 'Recent votes' },
   { id: 'record', title: 'Know Their Record', body: 'See what each member voted on and when they didn’t vote.', href: '/members', label: 'All members of Congress' },
+  { id: 'ask', title: 'Ask Your Own AI', body: 'Connect Claude or ChatGPT to our free MCP server and ask about Congress in your own words.', href: '/ask-your-ai', label: 'Connect your AI' },
   { id: 'write', title: 'Tell Them What You Think', body: 'BallotWatch starts the message. You make it yours and send it on the member’s official page.', href: `${FEATURED_VOTE.path}#tell-your-rep`, label: 'Write about a vote' },
 ]
 
@@ -30,9 +31,11 @@ export const HOME_LINKS = [
   { href: '/members', label: 'Members of Congress' },
   { href: '/incoming-congress', label: 'Who’s joining and leaving Congress' },
   { href: '/bills', label: 'Bills' },
+  { href: '/ask-your-ai', label: 'Ask your AI' },
   { href: '/how-it-works', label: 'How it works' },
   { href: '/government', label: 'How the government works' },
   { href: '/glossary', label: 'Glossary' },
+  { href: '/blog', label: 'Blog' },
   { href: '/methodology', label: 'Methodology' },
   { href: '/data-sources', label: 'Data sources' },
   { href: '/about', label: 'About' },

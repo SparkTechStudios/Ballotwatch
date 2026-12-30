@@ -3,10 +3,10 @@
    `.bills-desk`. Buttons, toggles and `.field` come from App.css. */
 .bills-desk { color: var(--ink-2); }
 .bills-desk .pm-inner, .bills-desk .ss-inner, .bills-desk .tr-inner, .bills-desk .bills-layout { max-width: calc(var(--maxw) + var(--gutter) * 2); margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
-.bills-desk .pm-inner { padding-top: clamp(48px, 5.4vw, 84px); padding-bottom: 28px; }
-.bills-desk .pm-title { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(48px, 7vw, 108px); font-weight: 680; line-height: .94; letter-spacing: -0.055em; }
-.bills-desk .pm-deck { max-width: 38em; margin: 22px 0 0; font-size: clamp(19px, 1.5vw, 22px); line-height: 1.42; letter-spacing: -0.012em; }
-.bills-desk .pm-deck.pm-primer { max-width: 46em; margin-top: 12px; color: var(--ink-3); font-size: 17px; line-height: 1.5; letter-spacing: 0; }
+.bills-desk .pm-inner { padding-top: var(--tool-top); padding-bottom: 16px; }
+.bills-desk .pm-title { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; }
+.bills-desk .pm-deck { max-width: 46em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
+.bills-desk .pm-deck.pm-primer { margin-top: 4px; color: var(--ink-3); font-size: 17px; letter-spacing: 0; }
 
 /* ---- search: one row of pills ---- */
 .bills-desk .search-shell { position: sticky; z-index: 50; top: var(--nav-h); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
@@ -23,16 +23,16 @@
 }
 
 /* ---- trending: plain titles, no chips ---- */
-.bills-desk .tr-inner { padding-top: clamp(36px, 4vw, 56px); }
-.bills-desk .tr-label { display: block; margin-bottom: 20px; color: var(--ink); font-size: clamp(25px, 2.5vw, 36px); font-weight: 650; line-height: 1.1; letter-spacing: -0.042em; }
-.bills-desk .tr-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px 32px; }
+.bills-desk .tr-inner { padding-top: 24px; }
+.bills-desk .tr-label { display: block; margin-bottom: 14px; color: var(--ink); font-size: 21px; font-weight: 650; line-height: 1.1; letter-spacing: -0.03em; }
+.bills-desk .tr-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px 28px; }
 .bills-desk .tr-pill { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 6px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.bills-desk .tr-pill .t { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; color: var(--ink); font-size: 18px; font-weight: 600; line-height: 1.22; letter-spacing: -0.024em; }
+.bills-desk .tr-pill .t { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.22; letter-spacing: -0.024em; }
 .bills-desk .tr-pill .n { color: var(--ink-3); font-size: 16px; }
 .bills-desk .tr-pill:hover .t { color: var(--accent); }
 
 /* ---- filters beside the list ---- */
-.bills-desk .bills-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: clamp(40px, 5.4vw, 84px); margin-top: clamp(56px, 6vw, 88px); }
+.bills-desk .bills-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: clamp(32px, 4vw, 64px); margin-top: 44px; }
 .bills-desk .refine { position: sticky; top: calc(var(--nav-h) + 108px); align-self: start; max-height: calc(100vh - var(--nav-h) - 132px); overflow-y: auto; }
 .bills-desk .facet + .facet { margin-top: 32px; }
 .bills-desk .refine h3 { margin: 0 0 8px; color: var(--ink); font-size: 19px; font-weight: 650; letter-spacing: -0.03em; }
@@ -81,6 +81,8 @@
 .bills-desk .bill-lastaction { margin-top: 6px; color: var(--ink-3); font-size: 16px; line-height: 1.4; }
 
 .bills-desk .load-more { padding: 48px 0 0; }
+.bills-desk .load-more p { margin: 0 0 16px; }
+.bills-desk .bill-list[aria-busy="true"] { opacity: .45; }
 .bills-desk .load-more .loading-spinner-small { display: inline-block; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: bw-spin .7s linear infinite; }
 @keyframes bw-spin { to { transform: rotate(360deg); } }
 .bills-desk .bills-empty { padding: 40px 0 80px; font-size: 20px; }

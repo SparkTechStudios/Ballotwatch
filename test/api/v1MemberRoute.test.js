@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // One representative v1 route: anonymous access, freshness metadata, the
 // canonical Link header, and usage logging with the key object.
-const m = vi.hoisted(() => ({ single: vi.fn(), insert: vi.fn(), maybeSingle: vi.fn() }))
+const m = vi.hoisted(() => ({ single: vi.fn(), insert: vi.fn(), maybeSingle: vi.fn(), page: vi.fn(), terms: vi.fn() }))
 vi.mock('../../api/_lib/supabase.js', () => ({
   supabaseAdmin: {
     from: (table) => {
-      if (table === 'politicians') return { select: () => ({ eq: () => ({ single: m.single }) }) }
+      if (table === 'politicians') return { select: () => ({ eq: () => ({ maybeSingle: m.single }), order: () => ({ order: () => ({ range: m.page }) }) }) }
+      if (table === 'member_congress_terms') return { select: () => ({ in: (_column, ids) => ({ limit: async () => m.terms(ids) }) }) }
+      if (table === 'votes') return { select: () => ({ or: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) }
       if (table === 'etl_metadata') return { select: () => ({ eq: () => ({ maybeSingle: m.maybeSingle }) }) }
       if (table === 'api_usage') return { insert: m.insert }
       throw new Error(`unexpected table ${table}`)
@@ -15,6 +17,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({
 }))
 
 import handler from '../../api/v1/members/[bioguideId].js'
+import listHandler from '../../api/v1/members.js'
 import { _resetMemory } from '../../api/_lib/rateLimit.js'
 import { _resetEtlMetaCache } from '../../api/_lib/etlMeta.js'
 
@@ -26,7 +29,8 @@ function res() {
 describe('GET /api/v1/members/:bioguideId', () => {
   beforeEach(() => {
     _resetMemory(); _resetEtlMetaCache()
-    m.single.mockReset(); m.insert.mockReset(); m.maybeSingle.mockReset()
+    for (const mock of Object.values(m)) mock.mockReset()
+    m.terms.mockReturnValue({ data: [], error: null })
     m.maybeSingle.mockResolvedValue({ data: { value: '2026-09-05T10:25:32.028Z' } })
     m.insert.mockImplementation(() => ({ then: (r) => { r({ error: null }); return { catch() {} } } }))
   })
@@ -45,8 +49,35 @@ describe('GET /api/v1/members/:bioguideId', () => {
     expect(m.insert.mock.calls[0][0].ip_hash).toHaveLength(32)
   })
 
+  // Value: protects=API users from taking somebody who left for a member; fails_when=a former member has no last day, or "nobody can say" reads as false; why_new=the two fields are new; seam=the mocked tables above
+  it('says who serves and who left when, for one member and for a list', async () => {
+    const row = (bioguide_id, term_end, source = 'congress_gov+congress_legislators') => ({ bioguide_id, congress: 119, chamber: 'senate', state: 'SC', district: null, party: 'R', term_start: '2025-01-03', term_end, source })
+    const rows = [row('G000359', '2026-07-11'), row('S001184', null), row('U000001', null, 'congress_gov')]
+    m.terms.mockImplementation((ids) => ({ data: rows.filter((r) => ids.includes(r.bioguide_id)), error: null }))
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:00:00Z') })
+    const get = async (use, url) => { const r = res(); await use({ method: 'GET', url, headers: { 'x-real-ip': '203.0.113.7' } }, r); return [r.statusCode, JSON.parse(r.body).data] }
+    try {
+      const people = ['G000359', 'S001184', 'U000001', 'N000001'].map((id) => ({ id, name: id }))
+      const answers = [[false, '2026-07-11'], [true, null], [null, null], [null, null]]
+      // 40 members are more than one read of their rows.
+      const more = Array.from({ length: 40 }, (_, i) => ({ id: `X${i}`, name: `X${i}` }))
+      m.page.mockResolvedValue({ data: [...more, ...people], count: 44, error: null })
+      const [, list] = await get(listHandler, '/api/v1/members?limit=50')
+      expect(list.slice(40).map((p) => [p.id, p.serving, p.served_until])).toEqual(people.map((p, i) => [p.id, ...answers[i]]))
+      for (const [i, person] of people.entries()) {
+        m.single.mockResolvedValue({ data: person, error: null })
+        const [status, one] = await get(handler, `/api/v1/members/${person.id}`)
+        expect([status, one.serving, one.served_until]).toEqual([200, ...answers[i]])
+      }
+      // Dates that cannot be read are an error, not "nobody can say".
+      m.terms.mockReturnValue({ data: null, error: { message: 'connection lost' } })
+      expect((await get(handler, '/api/v1/members/G000359'))[0]).toBe(500)
+      expect((await get(listHandler, '/api/v1/members'))[0]).toBe(500)
+    } finally { vi.useRealTimers() }
+  })
+
   it('returns 404 with freshness for an unknown member', async () => {
-    m.single.mockResolvedValue({ data: null, error: { message: 'no rows' } })
+    m.single.mockResolvedValue({ data: null, error: null })
     const r = res()
     await handler({ method: 'GET', url: '/api/v1/members/Z999999', headers: { 'x-real-ip': '203.0.113.6' } }, r)
     expect(r.statusCode).toBe(404)

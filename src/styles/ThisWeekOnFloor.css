@@ -172,6 +172,8 @@
 .twof-week + .twof-more, .twof-more + .twof-more { display: flex; width: fit-content; }
 .twof-more:hover { color: var(--accent-hover); }
 
+.twof-all { margin: var(--space-5) 0 var(--space-8); }
+
 .twof-footnote {
   margin: var(--space-4) 0 0;
   font-size: 16px;

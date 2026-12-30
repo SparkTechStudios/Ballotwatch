@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import { InfoDot } from './Term'
 import SenateChamberMap from './SenateChamberMap'
@@ -221,7 +222,7 @@ function ChamberPage() {
     <div className="chamber-page">
       <SEO title={seoTitle} description={seoDescription} />
 
-      <header className="chamber-header sky">
+      <PageHead as="header" className="chamber-header">
         <h1 className="chamber-title">
           The {chamberView === 'house' ? 'House' : 'Senate'} Chamber
           <InfoDot id={chamberView === 'house' ? 'house' : 'senate'} />
@@ -244,7 +245,7 @@ function ChamberPage() {
             <span className="chamber-fidelity-label">{fidelityInfo.label}</span>
           </span>
         </div>
-      </header>
+      </PageHead>
 
       {/* Chamber toggle */}
       <nav className="chamber-toggle" role="tablist" aria-label="Chamber selector">
@@ -307,11 +308,11 @@ function ChamberPage() {
                 </span>
               </>
             ) : hoveredDesk ? (
-              <span className="chamber-readout-meta">Desk {hoveredDesk.desk_id} · unassigned</span>
+              <span className="chamber-readout-meta">Desk {hoveredDesk.desk_id} · no senator on record</span>
             ) : (
               isMobile
                 ? 'Tap any desk to read its history.'
-                : 'Click any desk to read its history. Hover to see the senator who currently holds it.'
+                : `Click any desk to read its history. Hover to see the senator who ${desks.some((d) => d.serving) ? 'currently holds' : 'held'} it.`
             )}
           </p>
         )}
@@ -346,6 +347,7 @@ function ChamberPage() {
         <DeskLineagePanel
           desk={selectedDesk}
           politician={selectedDesk.politician}
+          congress={congress}
           onClose={handleDrawerClose}
           isMobile={isMobile}
         />

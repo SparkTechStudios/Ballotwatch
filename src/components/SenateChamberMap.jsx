@@ -362,7 +362,7 @@ function buildDeskLabel(desk, politician, vote) {
   const base = `Desk ${desk.desk_id}`
   const famous = desk.famous_name ? ` (${desk.famous_name})` : ''
   if (!politician) {
-    return `${base}${famous}, currently unassigned. Click to view desk history.`
+    return `${base}${famous}, no senator on record. Click to view desk history.`
   }
   const voteStr = vote ? `, voted ${vote}` : ''
   const partyState = `${partyLetter(politician.party) || politician.party}-${politician.state}`

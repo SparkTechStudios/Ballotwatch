@@ -45,7 +45,7 @@ interface CongressGovMemberListResponse {
 /**
  * Maps Congress.gov party names to single-letter party codes.
  */
-function normalizeParty(raw: string): string {
+export function normalizeParty(raw: string): string {
   const lower = raw.toLowerCase();
   if (lower.includes('democrat')) return 'D';
   if (lower.includes('republican')) return 'R';
@@ -157,8 +157,11 @@ export async function fetchMembersForCongress(
 }
 
 /**
- * Loads MemberCongressTerm rows into Supabase. The migration-009 trigger
- * syncs politicians on each insert.
+ * Adds MemberCongressTerm rows for the members of one Congress who have none in
+ * it yet. The migration-009 trigger syncs politicians on each insert.
+ *
+ * Rows that exist stay as they are: etl/memberTerms.ts keeps their dates, and
+ * writing over them would put every start back to January 3 and clear every end.
  */
 export async function loadMemberCongressTerms(
   supabase: SupabaseClient,
@@ -166,21 +169,30 @@ export async function loadMemberCongressTerms(
 ): Promise<number> {
   if (terms.length === 0) return 0;
 
-  // Chunk to keep upsert payloads manageable.
+  const { data, error: readError } = await supabase
+    .from('member_congress_terms')
+    .select('bioguide_id')
+    .eq('congress', terms[0].congress)
+    .limit(1000); // about 560 rows in the fullest Congress
+  if (readError) {
+    logger.error('[congress-gov-members] reading existing terms failed', readError);
+    throw readError;
+  }
+  const have = new Set((data ?? []).map((row) => row.bioguide_id));
+  const missing = terms.filter((term) => !have.has(term.bioguide_id));
+
+  // Chunk to keep payloads manageable.
   const CHUNK = 200;
-  let loaded = 0;
-  for (let i = 0; i < terms.length; i += CHUNK) {
-    const chunk = terms.slice(i, i + CHUNK);
+  for (let i = 0; i < missing.length; i += CHUNK) {
     const { error } = await supabase
       .from('member_congress_terms')
-      .upsert(chunk, { onConflict: 'bioguide_id,congress,term_start' });
+      .insert(missing.slice(i, i + CHUNK));
     if (error) {
-      logger.error(`[congress-gov-members] upsert chunk ${i} failed`, error);
+      logger.error(`[congress-gov-members] insert chunk ${i} failed`, error);
       throw error;
     }
-    loaded += chunk.length;
   }
-  return loaded;
+  return terms.length;
 }
 
 export async function ingestCongressGovMembers(

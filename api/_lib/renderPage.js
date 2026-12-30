@@ -7,17 +7,22 @@
 // JSON so the React page can render without refetching.
 
 import { officialRollCallUrl, rollCallPath, TIED } from './rollCallResult.js'
-import { billPath, billLabel } from './pages.js'
+import { billPath, billLabel, SPONSORS_SINCE } from './pages.js'
 import { congressOrdinal } from './billCard.js'
+import { signedSummary } from './billSummary.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import {
-  RECORD_VOTE_LIMIT, recordPath, recordHeadline, recordSeatCode, recordSeatTitle, houseSeatTitle,
-  recordSummary, recordDate, recordOgImagePath,
+  RECORD_VOTE_LIMIT, recordPath, recordHeadline, recordSeatCode, recordSeatTitle,
+  recordSummary, recordDate, recordOgImagePath, seatLine, seatPhrase, seatPlace, speakerVotes, speakerVotesPart,
 } from '../../shared/memberRecord.js'
+import { serviceSentence } from '../../shared/memberService.js'
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
-import { absentLine, partyLine, partySplit, resultSource, RESULT_SOURCES, sayPosition, tieLine, voteHeadline } from '../../shared/voteWords.js'
+import { absentLine, ballotView, partyLine, partySplit, resultSource, RESULT_SOURCES, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
+import { candidateLine } from '../../shared/namedBallot.js'
+import { partyAgreement } from '../../shared/latestMemberStats.js'
+import { caucusIncluded, votesComparedWith } from '../../shared/caucus.js'
 import { memberTally, memberTallySentence, memberFaq, memberFaqJsonLd as faqJsonLd } from '../../shared/memberFaq.js'
 
 
@@ -71,11 +76,6 @@ const STATE_NAMES = {
 }
 export const stateName = (abbr) => STATE_NAMES[abbr] || abbr || ''
 
-export function memberTitle(m) {
-  if (m.chamber === 'senate') return 'Senator'
-  return houseSeatTitle(m.state)
-}
-
 function partyShort(p) {
   const s = String(p || '')
   if (/^dem/i.test(s) || s === 'D') return 'D'
@@ -103,7 +103,7 @@ const COLOPHON_RC = 'Data from Congress.gov, the House Clerk, and the Senate.'
 
 // Mirrors Navigation.jsx so broadsheet.css styles the masthead before React mounts.
 export function chrome(inner) {
-  return `<div class="app"><div class="bw bw-masthead is-server"><div class="topbar-wrap"><div class="topbar"><a class="brand" href="/" aria-label="BallotWatch home"><span class="brand-mark"><img src="/capitol-logo.svg" alt="" /></span><span class="brand-name">BallotWatch</span></a><nav class="topnav"><a href="/how-it-works">How it works</a><a href="/government">The government</a><a href="/developers">For developers</a></nav><div class="topbar-right"><a class="nav-account" href="/auth" rel="nofollow">Sign in</a><a class="btn-primary btn-sm nav-cta" href="${GUEST_LOOKUP_PATH}">Find my reps</a></div></div></div></div><main class="main-content">${inner}</main></div>`
+  return `<div class="app"><div class="bw bw-masthead is-server"><div class="topbar-wrap"><div class="topbar"><a class="brand" href="/" aria-label="BallotWatch home"><span class="brand-mark"><img src="/capitol-logo.svg" alt="" /></span><span class="brand-name">BallotWatch</span></a><nav class="topnav"><a href="/members">Members</a><a href="/how-it-works">How it works</a><a href="/government">The government</a><a href="/ask-your-ai">Ask your AI</a><a href="/developers">For developers</a></nav><div class="topbar-right"><a class="nav-account" href="/auth" rel="nofollow">Sign in</a><a class="btn-primary btn-sm nav-cta" href="${GUEST_LOOKUP_PATH}">Find my reps</a></div></div></div></div><main class="main-content">${inner}</main></div>`
 }
 
 function initials(name) {
@@ -114,12 +114,10 @@ function initials(name) {
 
 export function memberMeta(m) {
   const title = `${m.name} Voting Record (${partyShort(m.party)}-${m.state}${m.district ? `-${m.district}` : ''})`
-  const seat = m.chamber === 'senate'
-    ? `U.S. Senator from ${stateName(m.state)}`
-    : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? ` district ${m.district}` : ''}`
+  const seat = seatPhrase(m, stateName)
   const stats = m.stats
   const desc = clampText(
-    `${m.name}, ${seat}. ${stats ? `${stats.total_votes} recorded votes in the ${ordinal(stats.congress)} Congress: ${stats.yea_count} yea, ${stats.nay_count} nay, ${Number(stats.present_count) || 0} present, ${stats.not_voting_count} not voting.` : `${m.voteCount} recorded votes.`} Every vote linked to the official roll call.`,
+    `${m.name}, ${seat}. ${stats ? `${stats.total_votes} recorded votes in the ${ordinal(stats.congress)} Congress: ${stats.yea_count} yea, ${stats.nay_count} nay, ${Number(stats.present_count) || 0} present, ${stats.not_voting_count} not voting${speakerVotesPart(speakerVotes(stats))}.` : `${m.voteCount} recorded votes.`} Every vote linked to the official roll call.`,
     200,
   )
   return { title, description: desc, canonical: `${SITE}${memberPath(m.id, m.name)}`, ogImage: `${SITE}${recordOgImagePath(m.id)}` }
@@ -142,17 +140,24 @@ function memberFaqJsonLd(m) {
   return block ? [block] : []
 }
 
-// The open term first, then the newest: the term the member is serving now.
-function currentTerm(terms) {
-  const list = terms || []
-  return list.find((t) => !t.term_end) || list[0] || null
+// A job title is for somebody who holds the job.
+const jobTitle = (m) => (m.service.status === 'serving' ? `United States ${recordSeatTitle(m)}` : undefined)
+
+// Membership in the chamber, from the first day without a break to the last.
+// Nothing while nobody can say whether they serve.
+function chamberRole({ chamber, service }) {
+  if (service.status === 'unknown') return undefined
+  return {
+    '@type': 'OrganizationRole',
+    memberOf: { '@type': 'Organization', name: chamber === 'senate' ? 'United States Senate' : 'United States House of Representatives' },
+    startDate: service.seatSince,
+    endDate: service.until ?? undefined,
+  }
 }
 
 export function memberJsonLd(m) {
   const meta = memberMeta(m)
   const names = parseGivenFamily(m.name)
-  const since = currentTerm(m.terms)?.term_start
-  const chamberOrg = { '@type': 'Organization', name: m.chamber === 'senate' ? 'United States Senate' : 'United States House of Representatives' }
   const place = `${stateName(m.state)}${m.chamber === 'house' && m.district ? ` district ${m.district}` : ''}`
   return [
     {
@@ -161,15 +166,13 @@ export function memberJsonLd(m) {
       name: m.name,
       ...(names ? { givenName: names.givenName, familyName: names.familyName } : {}),
       description: meta.description,
-      jobTitle: m.chamber === 'senate' ? 'United States Senator' : 'United States Representative',
+      jobTitle: jobTitle(m),
       identifier: m.id,
       image: httpUrl(m.photo_url),
       url: meta.canonical,
       sameAs: [m.source_url, m.congress_gov_url].map(httpUrl).filter(Boolean),
-      workLocation: { '@type': 'Place', name: place, address: { '@type': 'PostalAddress', addressRegion: m.state, addressCountry: 'US' } },
-      memberOf: since && /^\d{4}-\d{2}-\d{2}/.test(String(since))
-        ? { '@type': 'OrganizationRole', memberOf: chamberOrg, startDate: String(since).slice(0, 10) }
-        : chamberOrg,
+      workLocation: m.service.status === 'serving' ? { '@type': 'Place', name: place, address: { '@type': 'PostalAddress', addressRegion: m.state, addressCountry: 'US' } } : undefined,
+      memberOf: chamberRole(m),
       affiliation: { '@type': 'Organization', name: m.party },
     },
     {
@@ -193,7 +196,7 @@ function billItemHtml(b) {
 function billsSectionHtml(title, list, verb) {
   if (!list || !list.items.length) return ''
   const n = list.items.length
-  return `<section class="pol-editorial"><h2 class="pol-section-title">${title}</h2><div class="pol-section-label">${Number(list.total) || n} bill${(Number(list.total) || n) === 1 ? '' : 's'} ${verb} · most recent ${n} shown</div><ul class="pol-bills">${list.items.map(billItemHtml).join('')}</ul></section>`
+  return `<section class="pol-editorial"><h2 class="pol-section-title">${title}</h2><div class="pol-section-label">${Number(list.total) || n} bill${(Number(list.total) || n) === 1 ? '' : 's'} ${verb} since ${SPONSORS_SINCE} · most recent ${n} shown</div><ul class="pol-bills">${list.items.map(billItemHtml).join('')}</ul></section>`
 }
 
 // Sponsored bills, then a shorter cosponsored list. Empty when the bill read
@@ -207,15 +210,13 @@ export function renderMemberBody(m) {
   const meta = memberMeta(m)
   const stats = m.stats
   const tally = memberTallySentence(m, { plain: true })
-  const seat = m.chamber === 'senate'
-    ? `U.S. Senator for ${stateName(m.state)}`
-    : `U.S. ${memberTitle(m)} for ${stateName(m.state)}${m.district ? `'s ${String(m.district) === '0' ? 'at-large' : ordinal(m.district)} district` : ''}`
+  const served = serviceSentence(m.service)
   const facts = stats ? [
     ['Recorded votes', Number(stats.total_votes) || 0],
     ['Yes', Number(stats.yea_count) || 0],
     ['No', Number(stats.nay_count) || 0],
     ['Not voting', Number(stats.not_voting_count) || 0],
-    ['Votes with party', `${Number(stats.party_loyalty_pct) || 0}%`],
+    ...(partyAgreement(stats, m) === null ? [] : [[`With most ${votesComparedWith(m.id, m.party)}`, `${partyAgreement(stats, m)}% of yes and no votes${caucusIncluded(m.id, m.party)}`]]),
   ] : []
   // One row per vote, in the class names VoteDashboard.jsx uses: the bill's
   // title leads when it has one, otherwise the question does.
@@ -226,13 +227,13 @@ export function renderMemberBody(m) {
     const asked = escapeHtml(v.question || v.roll_call_id || '')
     const question = vp ? `<a href="${vp}">${asked}</a>` : asked
     const src = safeUrl(v.source_url)
-    const cls = { yea: 'dash-vote-yea', nay: 'dash-vote-nay' }[String(v.position || '').toLowerCase()] || 'dash-vote-other'
+    const cls = { yea: 'dash-vote-yea', nay: 'dash-vote-nay', candidate: 'dash-vote-other dash-vote-named' }[String(v.position || '').toLowerCase()] || 'dash-vote-other'
     const title = v.bill?.title ? escapeHtml(clampText(v.bill.title, 90)) : ''
-    return `<div class="dash-vote-card"><div class="dash-card-content"><div class="dash-card-meta">${bp ? `<a class="dash-bill-number" href="${bp}">${label}</a>` : ''}<span class="dash-vote-badge ${cls}">${escapeHtml(sayPosition(v.position))}</span><span class="dash-card-date">${escapeHtml(v.voted_at || '')}${src ? ` · <a href="${src}" rel="noopener">Source</a>` : ''}</span></div><h3 class="dash-bill-title">${title || question}</h3>${title ? `<p class="dash-bill-desc">${question}</p>` : ''}</div></div>`
+    return `<div class="dash-vote-card"><div class="dash-card-content"><div class="dash-card-meta">${bp ? `<a class="dash-bill-number" href="${bp}">${label}</a>` : ''}<span class="dash-vote-badge ${cls}">${escapeHtml(sayVote(v))}</span><span class="dash-card-date">${escapeHtml(v.voted_at || '')}${src ? ` · <a href="${src}" rel="noopener">Source</a>` : ''}</span></div><h3 class="dash-bill-title">${title || question}</h3>${title ? `<p class="dash-bill-desc">${question}</p>` : ''}</div></div>`
   }).join('')
 
   const terms = m.terms.slice(0, 12).map((t) =>
-    `<li>${escapeHtml(ordinal(t.congress))} Congress · ${escapeHtml(t.chamber === 'senate' ? 'Senate' : 'House')} · ${escapeHtml(t.state)}${t.district ? `-${escapeHtml(t.district)}` : ''} · ${escapeHtml(fmtDate(t.term_start))}${t.term_end ? ` to ${escapeHtml(fmtDate(t.term_end))}` : ' to present'}</li>`,
+    `<li>${[`${ordinal(t.congress)} Congress`, t.chamber === 'senate' ? 'Senate' : 'House', seatPlace(t), t.span].filter(Boolean).map(escapeHtml).join(' · ')}</li>`,
   ).join('')
 
   const photo = safeUrl(m.photo_url)
@@ -246,7 +247,8 @@ export function renderMemberBody(m) {
     <div class="pol-photo-wrap">${photoHtml}</div>
     <div class="pol-lede">
       <h1 class="pol-name">${escapeHtml(m.name)}</h1>
-      <p class="pol-kicker">${escapeHtml(seat)}<span class="pol-party"><span> · </span>${escapeHtml(String(m.party || '').replace(/^Democratic$/, 'Democrat'))}</span></p>
+      <p class="pol-kicker">${escapeHtml(seatLine(m, stateName))}<span class="pol-party"><span> · </span>${escapeHtml(String(m.party || '').replace(/^Democratic$/, 'Democrat'))}</span></p>
+      ${served ? `<p class="pol-standfirst">${escapeHtml(served)}</p>` : ''}
       ${tally ? '' : `<p class="pol-standfirst">${escapeHtml(meta.description)}</p>`}
       <div class="pol-actions"><a class="pol-action-btn btn-primary" href="${escapeHtml(recordPath(m.id, m.name))}">Record in 60 seconds</a> <a class="pol-action-btn btn-outline" href="${safeUrl(m.congress_gov_url)}" rel="noopener">Congress.gov</a> <a class="pol-action-btn btn-outline" href="${safeUrl(m.source_url)}" rel="noopener">Bioguide</a></div>
     </div>
@@ -290,7 +292,7 @@ export function recordJsonLd(r) {
         '@type': 'Person',
         name: r.name,
         identifier: r.id,
-        jobTitle: r.chamber === 'senate' ? 'United States Senator' : 'United States Representative',
+        jobTitle: jobTitle(r),
         url: `${SITE}${memberPath(r.id, r.name)}`,
         sameAs: [r.sources?.bioguide, r.sources?.congressGov].map(httpUrl).filter(Boolean),
       },
@@ -308,14 +310,14 @@ export function recordJsonLd(r) {
 }
 
 function positionClass(p) {
-  return `rc-position rc-position-${String(p || '').toLowerCase().replace(/\s+/g, '-')}`
+  return `rc-position rc-position-${String(p || 'unrecorded').toLowerCase().replace(/\s+/g, '-')}`
 }
 
 export function renderRecordBody(r) {
   const s = r.stats
   const photo = `https://unitedstates.github.io/images/congress/450x550/${encodeURIComponent(r.id)}.jpg`
   const party = partyShort(r.party)
-  const seat = `${escapeHtml(recordSeatTitle(r))} · ${escapeHtml(stateName(r.state))}${r.district ? ` district ${escapeHtml(r.district)}` : ''}`
+  const seat = [recordSeatTitle(r), `${stateName(r.state)}${r.district ? ` district ${r.district}` : ''}`].filter(Boolean).map(escapeHtml).join(' · ')
 
   const facts = s
     ? `<dl class="rec-facts"><div><dt>Recorded votes, ${escapeHtml(ordinal(s.congress))} Congress</dt><dd>${s.total}</dd></div><div><dt>Times they voted</dt><dd>${s.cast}</dd></div><div><dt>Not voting</dt><dd>${s.notVoting} <span class="rec-facts-sub">(${s.notVotingPct}%)</span></dd></div></dl>`
@@ -327,7 +329,7 @@ export function renderRecordBody(r) {
     const title = v.bill?.title ? `<p class="rec-vote-title">${escapeHtml(clampText(v.bill.title, 110))}</p>` : ''
     const question = v.path ? `<a class="rec-vote-link" href="${escapeHtml(v.path)}">${q}</a>` : q
     const src = safeUrl(v.source_url)
-    return `<li><div>${title}<p class="rec-vote-q">${question}${bill}</p><p class="rec-vote-meta"><span>${escapeHtml(recordDate(v.voted_at))}</span>${v.tally ? `<span>${Number(v.tally.yea)} yes, ${Number(v.tally.nay)} no</span>` : ''}<span class="rec-result">${v.result ? `<span class="rc-result rc-result-${escapeHtml(v.resultKind || '')}">${escapeHtml(v.result)}</span>` : '<span class="rec-muted">Not derived</span>'}</span>${src ? `<a class="rec-src" href="${src}" rel="noopener">${v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>` : ''}</p></div><strong class="${escapeHtml(positionClass(v.position))}">${escapeHtml(sayPosition(v.position))}</strong></li>`
+    return `<li><div>${title}<p class="rec-vote-q">${question}${bill}</p><p class="rec-vote-meta"><span>${escapeHtml(recordDate(v.voted_at))}</span>${v.tally ? `<span>${Number(v.tally.yea)} yes, ${Number(v.tally.nay)} no</span>` : ''}<span class="rec-result">${v.result ? `<span class="rc-result rc-result-${escapeHtml(v.resultKind || '')}">${escapeHtml(v.result)}</span>` : '<span class="rec-muted">Not derived</span>'}</span>${src ? `<a class="rec-src" href="${src}" rel="noopener">${v.chamber === 'Senate' ? 'Senate' : 'Clerk'}</a>` : ''}</p></div><strong class="${escapeHtml(positionClass(v.position))}">${escapeHtml(sayVote(v))}</strong></li>`
   }).join('')
 
   const votesBlock = r.voteCount === 0
@@ -340,7 +342,7 @@ export function renderRecordBody(r) {
     <div class="rec-id">
       <h1 class="rec-name">${escapeHtml(r.name)}</h1>
       <p class="rec-seat">${seat} · ${r.chamber === 'senate' ? 'Senate' : 'House'} · <span class="rec-party rec-party-${escapeHtml(party.toLowerCase())}">${escapeHtml(party)}</span></p>
-      ${r.servingSince && r.congress ? `<p class="rec-since">Serving in the ${escapeHtml(ordinal(r.congress))} Congress since ${escapeHtml(fmtDate(r.servingSince))}</p>` : ''}
+      ${r.serviceLine ? `<p class="rec-since">${escapeHtml(r.serviceLine)}</p>` : ''}
       <div class="rec-actions"><a class="rc-action-btn btn-primary" href="${escapeHtml(memberPath(r.id, r.name))}">Full record</a><button type="button" class="rc-action-btn btn-outline" disabled>Copy link</button></div>
     </div>
   </header>
@@ -363,7 +365,7 @@ export function rollCallMeta(rc) {
   const title = `${rc.chamber} Roll Call ${rc.roll} (${ordinal(rc.congress)} Congress)${rc.question ? `: ${rc.question}` : ''}${subject ? ` on ${subject}` : ''}`
   const t = rc.tally
   const desc = clampText(
-    `${rc.chamber} vote ${rc.roll}, session ${rc.session} of the ${ordinal(rc.congress)} Congress${rc.voted_at ? `, ${fmtDate(rc.voted_at)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${t ? `${t.yea} yea, ${t.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : ''} How every member voted, linked to the official record.`,
+    `${rc.chamber} vote ${rc.roll}, session ${rc.session} of the ${ordinal(rc.congress)} Congress${rc.voted_at ? `, ${fmtDate(rc.voted_at)}` : ''}. ${rc.question || 'Recorded vote'}${subject ? ` on ${subject}` : ''}. ${t ? `${t.yea} yea, ${t.nay} nay${rc.result ? `, ${rc.result.toLowerCase()}` : ''}.` : rc.ballot?.recorded ? `${rc.result}: ${candidateLine(rc.ballot.candidates)}.` : ''} How every member voted, linked to the official record.`,
     200,
   )
   return { title: clampText(title, 110), description: desc, canonical: `${SITE}${rollCallPath(rc.id)}` }
@@ -404,7 +406,9 @@ export function renderRollCallBody(rc) {
   const label = rc.bill ? billLabel(rc.bill.id) : ''
   const billLink = rc.bill && bp ? `<a href="${bp}">${escapeHtml(label)}</a>` : ''
   const seat = (m) => [m.party, `${stateName(m.state)}${m.district && String(m.district) !== '0' ? ` ${m.district}` : ''}`].filter(Boolean).join(', ')
-  const rows = rc.votes.map((v) => `<li><i class="rc-face"></i><span><a href="${escapeHtml(memberPath(v.member.id, v.member.name))}">${escapeHtml(v.member.name)}</a><small>${escapeHtml(seat(v.member))}</small></span><strong class="rc-position rc-position-${escapeHtml(String(v.position).toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(sayPosition(v.position))}</strong></li>`).join('')
+  const rows = rc.votes.map((v) => `<li><i class="rc-face"></i><span><a href="${escapeHtml(memberPath(v.member.id, v.member.name))}">${escapeHtml(v.member.name)}</a><small>${escapeHtml(seat(v.member))}</small></span><strong class="rc-position rc-position-${escapeHtml(String(v.position).toLowerCase().replace(/\s+/g, '-'))}">${escapeHtml(sayVote(v))}</strong></li>`).join('')
+  const ballot = rc.ballot || null
+  const named = ballot?.recorded ? ballotView(ballot, rc.votes) : null
   const src = safeUrl(rc.source_url)
   const billSrc = safeUrl(rc.bill?.source_url)
   const standfirst = headline.billLeads
@@ -416,7 +420,12 @@ export function renderRollCallBody(rc) {
 
   // Same control row RollCallPage.jsx renders, so mounting replaces it in
   // place instead of pushing the list down.
-  const filter = `<div class="rc-filter"><input type="search" placeholder="Filter by name or state" aria-label="Filter members by name or state" disabled /><div class="rc-filter-positions" role="group" aria-label="Filter by vote"><button type="button" class="btn-toggle is-active" disabled>All</button><button type="button" class="btn-toggle" disabled>Yes</button><button type="button" class="btn-toggle" disabled>No</button><button type="button" class="btn-toggle" disabled>Present</button><button type="button" class="btn-toggle" disabled>Not voting</button></div></div>`
+  const filter = `<div class="rc-filter${named ? ' rc-filter-named' : ''}"><input type="search" placeholder="Filter by name or state" aria-label="Filter members by name or state" disabled /><div class="rc-filter-positions" role="group" aria-label="Filter by vote"><button type="button" class="btn-toggle is-active" disabled>All</button>${(named ? named.names : ['Yes', 'No']).map((n) => `<button type="button" class="btn-toggle" disabled>${escapeHtml(n)}</button>`).join('')}<button type="button" class="btn-toggle" disabled>Present</button><button type="button" class="btn-toggle" disabled>Not voting</button></div></div>`
+
+  // A ballot by name: the same markup RollCallPage.jsx draws.
+  const namedCount = named
+    ? `<div class="rc-count rc-count-named">${named.lead.map((c) => side(c.votes, escapeHtml(c.candidate), 'rc-candidate', c.who)).join('')}${named.rest ? `<p class="rc-absent rc-others">${escapeHtml(named.rest)}</p>` : ''}${absentLine(ballot) ? `<p class="rc-absent">${absentLine(ballot)}</p>` : ''}</div><p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${named.note ? `<p class="rc-note">${named.note}</p>` : ''}`
+    : `<p class="rc-note">${UNNAMED_BALLOT}</p>`
 
   return chrome(`<article class="rc">
   <header class="rc-masthead sky sky-long">
@@ -425,12 +434,12 @@ export function renderRollCallBody(rc) {
     <p class="rc-kicker">${escapeHtml(rc.chamber)}${rc.voted_at ? ` · ${escapeHtml(fmtDate(rc.voted_at))}` : ''} · Roll call ${rc.roll} · Session ${rc.session} · ${escapeHtml(ordinal(rc.congress))} Congress</p>
   </header>
   <section class="rc-tally" aria-label="The count">
-    ${t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${tie}` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
+    ${ballot ? namedCount : t ? `<div class="rc-count">${side(t.yea, 'Yes', 'rc-yea', partyLine(party, 'yea'))}${side(t.nay, 'No', 'rc-nay', partyLine(party, 'nay'))}<div class="rc-tally-bar" aria-hidden="true"><span class="rc-tally-yea" style="flex-grow:${t.yea}"></span><span class="rc-tally-nay" style="flex-grow:${t.nay}"></span></div>${absentLine(t) ? `<p class="rc-absent">${absentLine(t)}</p>` : ''}</div>${rc.result ? `<p class="rc-result rc-result-${escapeHtml(rc.resultKind || '')}">${escapeHtml(rc.result)}</p>${tie}` : ''}` : '<p class="rc-muted">Tally not yet recorded.</p>'}
     <div class="rc-actions">${src ? `<a class="rc-action-btn btn-outline btn-sm" href="${src}" target="_blank" rel="noopener noreferrer">Official record</a>` : ''}${billSrc ? `<a class="rc-action-btn btn-outline btn-sm" href="${billSrc}" target="_blank" rel="noopener noreferrer">Bill on Congress.gov</a>` : ''}</div>
   </section>
   <section class="rc-section">
     <h2 class="rc-section-title">How Each Member Voted</h2>
-    ${rows ? `${filter}<ul class="rc-list">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
+    ${ballot && !named ? `<p class="rc-note">${src ? `<a href="${src}" target="_blank" rel="noopener noreferrer">${UNNAMED_MEMBERS}</a>` : UNNAMED_MEMBERS}</p>` : rows ? `${filter}<ul class="rc-list${named ? ' rc-list-named' : ''}">${rows}</ul>` : '<p class="rc-muted">Member-level votes for this roll call have not been ingested yet.</p>'}
   </section>
   <footer class="rc-colophon">${COLOPHON_RC} ${resultSource(rc)} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)
@@ -441,11 +450,17 @@ export function renderRollCallBody(rc) {
 export function billMeta(b) {
   const title = `${b.label}: ${clampText(b.title, 90)} (${ordinal(b.congress)} Congress)`
   const latest = b.rollCalls[0]
-  const desc = clampText(
-    b.oneLiner || b.summary || `${b.label}, ${String(b.title || '').replace(/\.$/, '')}.${latest?.tally ? ` Latest vote: ${latest.chamber} ${latest.tally.yea} yea, ${latest.tally.nay} nay${latest.result ? `, ${latest.result.toLowerCase()}` : ''}.` : ''} Source-linked record on BallotWatch.`,
+  const desc = signedSummary(b, 200, clampText) || clampText(
+    `${b.label}, ${String(b.title || '').replace(/\.$/, '')}.${latest?.tally ? ` Latest vote: ${latest.chamber} ${latest.tally.yea} yea, ${latest.tally.nay} nay${latest.result ? `, ${latest.result.toLowerCase()}` : ''}.` : ''} Source-linked record on BallotWatch.`,
     200,
   )
   return { title: clampText(title, 110), description: desc, canonical: `${SITE}${billPath(b.id)}` }
+}
+
+// Text by AI says so here too: a machine reads this field on its own.
+function billAbstract(b) {
+  if (!b.summary) return undefined
+  return b.summary_source === 'crs' ? clampText(b.summary, 500) : `${b.summary} ${explanationSourceLine(b.explanation.source)}`
 }
 
 export function billJsonLd(b) {
@@ -461,7 +476,7 @@ export function billJsonLd(b) {
       legislationLegalForce: b.legislative_stage === 'enacted' ? 'InForce' : undefined,
       url: meta.canonical,
       sameAs: httpUrl(b.source_url),
-      abstract: b.summary ? clampText(b.summary, 500) : undefined,
+      abstract: billAbstract(b),
       author: b.sponsor ? { '@type': 'Person', name: b.sponsor.name, url: `${SITE}${memberPath(b.sponsor.id, b.sponsor.name)}` } : undefined,
     },
     {
@@ -501,10 +516,10 @@ export function renderBillBody(b) {
   </header>
   <div class="bill-layout"><div class="bill-main">
     ${renderExplanation(b.explanation)}
-    ${b.summary ? `<section class="bill-editorial-section"><div class="bill-section-label">${b.crs_summary ? 'Official CRS summary' : 'Summary'}</div><div class="bill-summary-body">${escapeHtml(b.summary).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('')}</div></section>` : ''}
+    ${b.crs_summary ? `<section class="bill-editorial-section"><div class="bill-section-label">Official CRS summary</div><div class="bill-summary-body">${escapeHtml(b.crs_summary).split(/\n{2,}/).map((p) => `<p>${p}</p>`).join('')}</div></section>` : ''}
     <section class="bill-editorial-section"><h2 class="bill-section-title">How The House And Senate Voted</h2>${votes ? `<ul class="bill-tally-grid">${votes}</ul>` : '<p>No recorded floor vote yet.</p>'}</section>
   </div></div>
-  <footer class="rc-colophon">Data from Congress.gov. Plain-English explanations are written by AI from the bill’s official text; summaries are the official CRS text. ${b.updatedAt ? `Updated ${escapeHtml(fmtDate(b.updatedAt))}.` : ''} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
+  <footer class="rc-colophon">Data from Congress.gov. Plain-English explanations are written by AI from the official source they name; summaries are the official CRS text. ${b.updatedAt ? `Updated ${escapeHtml(fmtDate(b.updatedAt))}.` : ''} <a href="/methodology">Methodology</a> · <a href="/llms.txt">For agents</a></footer>
 </article>`)
 }
 

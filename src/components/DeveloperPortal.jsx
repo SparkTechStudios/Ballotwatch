@@ -1,5 +1,6 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import PageHead from './PageHead'
 import SEO from './SEO'
 import '../styles/DeveloperPortal.css'
 
@@ -15,7 +16,7 @@ function DeveloperPortal() {
         path="/developers"
       />
 
-      <section className="dev-hero sky">
+      <PageHead className="dev-hero">
         <h1>Build With Congressional Data</h1>
         <p className="dev-hero-subtitle">
           Look up votes with your AI assistant or download the full record.
@@ -28,13 +29,13 @@ function DeveloperPortal() {
             Explore open data
           </button>
         </div>
-      </section>
+      </PageHead>
 
       <section className="dev-agents" id="mcp">
         <div className="dev-open-data-copy">
           <h2>Ask Your Assistant</h2>
           <p>
-            Connect your assistant to BallotWatch with this MCP address.
+            Connect your assistant to BallotWatch with this MCP address. <Link to="/ask-your-ai">How to connect each one</Link>
           </p>
           <pre className="dev-curl"><code>{'https://www.ballotwatch.io/mcp'}</code></pre>
         </div>

@@ -23,7 +23,7 @@ export interface Bill {
   id: string;              // Format: "{congress}-{type}-{number}" e.g., "118-hr-1"
   title: string;
   introduced_at: string | null; // ISO date string; null until Congress.gov supplies it
-  summary: string | null;  // AI-generated, cached
+  summary?: null;          // Held guesses made from the title; the import never writes it (api/_lib/billSummary.js)
   crs_summary: string | null; // Official CRS summary from Congress.gov
   policy_area: string | null; // e.g., "Healthcare", "Defense", from Congress.gov policyArea
   source_url: string;
@@ -48,6 +48,8 @@ export interface BillCommitteeRouting {
   chamber: string | null;
   referred_at: string | null;        // ISO date
   activity_type: string | null;      // referred_to | reported_by | discharged_from | committee_consideration | markup
+  /** No column: what a row that we do not have yet gets where the list leaves the day or the step open (billRows.ts). */
+  guess?: { referred_at: string | null; activity_type: string };
 }
 
 /**
@@ -57,8 +59,9 @@ export interface BillCommitteeRouting {
 export interface BillCosponsor {
   bill_id: string;
   bioguide_id: string;
-  cosponsored_at: string | null;     // ISO date
-  withdrawn_at: string | null;       // ISO date (null while still active)
+  // Days, as "2026-12-26". A row leaves one out that is not known: what is stored stays.
+  cosponsored_at?: string | null;
+  withdrawn_at?: string | null;      // null while still active
 }
 
 export interface Vote {
@@ -67,6 +70,8 @@ export interface Vote {
   bill_id: string | null;  // References bills.id (can be null for procedural votes)
   roll_call_id: string;    // Format: "{chamber}-{congress}-{session}-{rollNumber}"
   position: VotePosition;
+  /** Who the member named; set exactly when position is 'Candidate'. */
+  candidate?: string | null;
   voted_at: string;        // ISO date string
   source_url: string;
 }
@@ -101,7 +106,8 @@ export interface MemberStats {
   updated_at: string;
 }
 
-export type VotePosition = 'Yea' | 'Nay' | 'Present' | 'Not Voting';
+/** 'Candidate' is a vote by name: the election of the Speaker (shared/namedBallot.js). */
+export type VotePosition = 'Yea' | 'Nay' | 'Present' | 'Not Voting' | 'Candidate';
 
 export interface BillArticle {
   bill_id: string;
@@ -161,6 +167,8 @@ export interface CongressVoteDetail {
     number: number;
   };
   votes: CongressMemberVote[];
+  /** On a ballot by name, each member's answer in the House Clerk's own list, by Bioguide ID. */
+  officialAnswers?: Record<string, string>;
 }
 
 export interface CongressMemberVote {
@@ -239,14 +247,23 @@ export interface ExtractedVoteData {
   rawResponse: unknown; // For debugging/logging
 }
 
+/** What a vote in the Senate was about, in the words of the Senate's list. */
+export interface SenateWords {
+  question: string;
+  description: string;
+}
+
 export interface TransformedData {
   politicians: Map<string, Politician>;
   bills: Map<string, Bill>;
   rollCalls: Map<string, RollCall>;
   votes: Vote[];
+  // House roll calls left out whole, and why (transform.ts). The next run reads them again.
+  refused?: string[];
   // How every listed roll call ended, in the chamber's own word, by roll-call
   // id (VoteExtractReport); emitted only by the votes phase.
   officialResults?: Map<string, string>;
+  senateWords?: Map<string, SenateWords>;
   // Optional bill-enrichment data; emitted only by extractIntroducedBills.
   // Persisted in strict order (bills → routings → cosponsors) per eng-review D19.
   billCommitteeRoutings?: BillCommitteeRouting[];

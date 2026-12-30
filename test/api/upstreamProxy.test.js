@@ -182,6 +182,10 @@ describe('proxyUpstream key handling', () => {
     const ok = await proxyUpstream({ service: 'congress', method: 'GET', url: '/api/proxy/congress/member', env, fetchImpl: okFetch() })
     expect(ok.status).toBe(200)
     expect(ok.headers['Cache-Control']).toBe(PROXY_CACHE_CONTROL)
+    // The whole site has one allowance an hour at the FEC, so its answers count for longer, and its failures do not.
+    const fec = async (status) => (await proxyUpstream({ service: 'fec', method: 'GET', url: '/api/proxy/fec/candidates/search?q=x', env: { FEC_API_KEY: 'k' },
+      fetchImpl: async () => new Response('{}', { status, headers: { 'content-type': 'application/json' } }) })).headers['Cache-Control']
+    expect([await fec(200), await fec(429), await fec(404)]).toEqual(['public, s-maxage=21600, stale-while-revalidate=86400', PROXY_ERROR_CACHE_CONTROL, 'no-store'])
     expect(PROXY_CACHE_CONTROL).toBe('public, s-maxage=300, stale-while-revalidate=3600')
   })
 
@@ -237,11 +241,13 @@ describe('proxyUpstream query parameters', () => {
     const fetchImpl = okFetch()
     await proxyUpstream({
       service: 'fec', method: 'GET', env, fetchImpl,
-      url: '/api/proxy/fec/schedules/schedule_a/?committee_id=C1&per_page=100&sort=-contribution_receipt_amount&two_year_transaction_period=2026&is_individual=true&contributor_type=committee&q=x&cycle=2026&page=9',
+      url: '/api/proxy/fec/schedules/schedule_a/?committee_id=C1&per_page=100&sort=-contribution_receipt_amount&two_year_transaction_period=2026&is_individual=true&contributor_type=committee&line_number=F3-11C&state=VT&q=x&cycle=2026&page=9',
     })
     const t = target(fetchImpl)
     expect(t.searchParams.get('is_individual')).toBe('true')
     expect(t.searchParams.get('contributor_type')).toBe('committee')
+    expect(t.searchParams.get('line_number')).toBe('F3-11C')
+    expect(t.searchParams.get('state')).toBe('VT')
     expect(t.searchParams.get('two_year_transaction_period')).toBe('2026')
     expect(t.searchParams.get('sort')).toBe('-contribution_receipt_amount')
     expect(t.searchParams.has('page')).toBe(false)

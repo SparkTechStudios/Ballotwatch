@@ -148,10 +148,11 @@ describe('a House vote takes its official result too', () => {
     ['On Passage', 230, 200, 'Postponed', 'Passed'],
   ])('%s %i-%i, %s: %s', (question, yea, nay, official, expected) => expect(deriveResult(question, yea, nay, 'House', null, official)).toBe(expected))
 
-  it('knows the words of both chambers, and that a name is neither', () => {
+  // Every word on the 1,744 votes held on December 25, 2026, and a few the Senate also uses.
+  it('knows the words of both chambers, and that an election of the Speaker has none', () => {
     expect(['Agreed to', 'Confirmed', 'Passed', 'Sustained', 'Well Taken', 'Veto Overridden'].map(succeeded)).toEqual(Array(6).fill(true))
     expect(['Failed', 'Rejected', 'Not Sustained', 'Not Agreed to', 'Veto Sustained'].map(succeeded)).toEqual(Array(5).fill(false))
-    expect(['Johnson (LA)', '', null, undefined].map(succeeded)).toEqual(Array(4).fill(null))
+    expect(['Elected Speaker Name', 'Johnson (LA)', '', null, undefined].map(succeeded)).toEqual(Array(5).fill(null))
   })
 })
 

@@ -5,6 +5,11 @@
 export const SHOW_BILL_ALERTS = false
 export const SHOW_BRIEFINGS = false
 
+// The historical chamber ships on by default after QA. Keep an explicit
+// false value as an emergency kill switch without making missing config hide
+// the entire feature.
+export const SHOW_CHAMBER = import.meta.env.VITE_SHOW_CHAMBER !== 'false'
+
 // Email delivery for bill alerts, if alerts come back. Stays opt-in until a
 // verified sender and delivery credentials are configured.
 export const BILL_ALERT_EMAIL_ENABLED = import.meta.env.VITE_BILL_ALERT_EMAIL_ENABLED === 'true'

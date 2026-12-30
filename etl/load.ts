@@ -23,9 +23,13 @@ import type {
   TransformedData,
   LoadResult,
   ETLConfig,
+  SenateWords,
 } from './types.js';
-import { logger, chunk, preferRealTitle } from './utils.js';
+import { logger, chunk, MAX_VOTE_TEXT, preferRealTitle } from './utils.js';
+import { answerWord } from './clerkBallot.js';
 import { succeeded } from '../api/_lib/rollCallResult.js';
+// @ts-ignore -- untyped JS module
+import { isNamedBallot } from '../shared/namedBallot.js';
 
 // =============================================================================
 // SUPABASE CLIENT
@@ -104,6 +108,13 @@ export async function loadToSupabase(
   result.billsUpserted = billResult.count;
   result.errors.push(...billResult.errors);
 
+  // First, because it also settles the words of the Senate votes loaded next.
+  if (data.senateWords) {
+    const saved = await saveSenateWords(supabase, data.senateWords, data.rollCalls);
+    if (saved.count > 0) logger.info(`Corrected what ${saved.count} Senate votes were about`);
+    for (const message of saved.errors) logger.warn(message);
+  }
+
   logger.info(`Loading ${data.rollCalls.size} roll calls...`);
   const rollCallResult = await upsertRollCalls(
     supabase,
@@ -113,7 +124,7 @@ export async function loadToSupabase(
   result.errors.push(...rollCallResult.errors);
 
   logger.info(`Loading ${data.votes.length} votes...`);
-  const voteResult = await upsertVotes(supabase, data.votes);
+  const voteResult = await upsertVotes(supabase, data.votes, rollCallResult.failed);
   result.votesInserted = voteResult.count;
   result.errors.push(...voteResult.errors);
 
@@ -178,6 +189,11 @@ export async function loadToSupabase(
 interface LoadOperationResult {
   count: number;
   errors: string[];
+}
+
+interface RollCallResult extends LoadOperationResult {
+  /** The roll calls that were not saved. */
+  failed: Set<string>;
 }
 
 /**
@@ -270,7 +286,6 @@ export function mergeBillRow(
     // Incoming wins when it is real; a stub never replaces a real title.
     title: preferRealTitle(b.title, existing?.title) || b.title,
     introduced_at: b.introduced_at || existing?.introduced_at || null,
-    summary: b.summary || existing?.summary || null,
     crs_summary: b.crs_summary || existing?.crs_summary || null,
     policy_area: b.policy_area || existing?.policy_area || null,
     source_url: b.source_url,
@@ -315,10 +330,11 @@ export function groupByColumns(rows: Record<string, unknown>[]): Record<string, 
  * Upserts bills to Supabase.
  *
  * Uses the bill ID as the primary key for conflict resolution. Preserves an
- * existing real title, introduced date, and summaries when the incoming
- * record lacks them (see mergeBillRow).
+ * existing real title, introduced date, and official summary when the incoming
+ * record lacks them (see mergeBillRow). The one way bills are written, here and
+ * in backfillBills.ts.
  */
-async function upsertBills(
+export async function upsertBills(
   supabase: SupabaseClient,
   bills: Bill[]
 ): Promise<LoadOperationResult> {
@@ -343,7 +359,7 @@ async function upsertBills(
     const existingBills = new Map<string, Partial<Bill>>();
     const { data: existing, error: readError } = await supabase
       .from('bills')
-      .select('id, title, introduced_at, summary, crs_summary, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage')
+      .select('id, title, introduced_at, crs_summary, policy_area, sponsor_bioguide_id, sponsor_name, sponsor_party, sponsor_state, legislative_stage')
       .in('id', batch.map((b) => b.id));
     if (readError) {
       result.errors.push(`Bills read error (existing rows left untouched, new ids inserted only): ${readError.message}`);
@@ -409,47 +425,44 @@ async function upsertBills(
  *     Postgres' UPDATE ... SET col = EXCLUDED.col only fires for keys present
  *     in the INSERT row, so omitting null keys leaves the existing column
  *     untouched. This prevents a transient empty Congress.gov response from
- *     wiping a previously-populated question or bill_id.
+ *     wiping a previously-populated question or bill_id. One request names its
+ *     columns once, for all its rows, and would write null where a row lacks one:
+ *     so only rows with the same columns go together.
  *   - Rows where every enrichable column is null become a no-op (the
  *     pre-existing row keeps its data; the new id-only row is harmless).
  */
 async function upsertRollCalls(
   supabase: SupabaseClient,
   rollCalls: RollCall[]
-): Promise<LoadOperationResult> {
-  const result: LoadOperationResult = { count: 0, errors: [] };
+): Promise<RollCallResult> {
+  const result: RollCallResult = { count: 0, errors: [], failed: new Set() };
 
   if (rollCalls.length === 0) {
     return result;
   }
 
-  const batches = chunk(rollCalls, 100);
+  // Build each upsert payload with only the columns we have data for.
+  // Omitted keys preserve the existing value on conflict.
+  const byColumns = new Map<string, Array<Partial<RollCall> & { id: string; updated_at: string }>>();
+  for (const { id, bill_id, question, description, voted_at } of rollCalls) {
+    const known = Object.entries({ bill_id, question, description, voted_at }).filter(([, value]) => value != null);
+    const names = known.map(([name]) => name).join();
+    byColumns.set(names, [...(byColumns.get(names) ?? []), { id, updated_at: new Date().toISOString(), ...Object.fromEntries(known) }]);
+  }
 
-  for (const batch of batches) {
+  for (const batch of [...byColumns.values()].flatMap((rows) => chunk(rows, 100))) {
+    const failed = () => batch.forEach((r) => result.failed.add(r.id));
     try {
-      // Build each upsert payload with only the columns we have data for.
-      // Omitted keys preserve the existing value on conflict.
-      const payloads = batch.map((r) => {
-        const row: Record<string, unknown> = {
-          id: r.id,
-          updated_at: new Date().toISOString(),
-        };
-        if (r.bill_id != null) row.bill_id = r.bill_id;
-        if (r.question != null) row.question = r.question;
-        if (r.description != null) row.description = r.description;
-        if (r.voted_at != null) row.voted_at = r.voted_at;
-        return row;
-      });
-
       const { data, error } = await supabase
         .from('roll_calls')
-        .upsert(payloads, {
+        .upsert(batch, {
           onConflict: 'id',
           ignoreDuplicates: false, // Update question/description if they arrive
         })
         .select();
 
       if (error) {
+        failed();
         if (error.code === '23503') {
           result.errors.push(`Roll calls FK error: ${error.message}`);
           logger.error('Roll calls foreign key error', error);
@@ -461,6 +474,7 @@ async function upsertRollCalls(
         result.count += data?.length || batch.length;
       }
     } catch (error) {
+      failed();
       const message = error instanceof Error ? error.message : String(error);
       result.errors.push(`Roll calls batch error: ${message}`);
       logger.error('Roll calls batch error', error);
@@ -482,21 +496,25 @@ export async function saveOfficialResults(
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   const byWord = new Map<string, string[]>();
+  const elections = new Set<string>();
   for (const batch of chunk([...officialResults.keys()], 100)) {
-    const { data, error } = await supabase.from('roll_calls').select('id, official_result').in('id', batch);
+    const { data, error } = await supabase.from('roll_calls').select('id, question, official_result').in('id', batch);
     if (error) {
       result.errors.push(`Official results: reading roll calls: ${error.message}`);
       continue;
     }
-    for (const { id, official_result } of data ?? []) {
+    for (const { id, question, official_result } of data ?? []) {
+      if (isNamedBallot(question)) elections.add(id);
       const word = officialResults.get(id)!;
       if (word !== official_result) byWord.set(word, [...(byWord.get(word) ?? []), id]);
     }
   }
   for (const [word, ids] of byWord) {
-    // An election has a name here. Any other word the site does not know has
-    // to be sorted by a person: until then the count decides.
-    if (succeeded(word) === null) logger.warn(`Official result "${word}" (${ids.join(', ')}) is not in SUCCEEDED or FAILED, api/_lib/rollCallResult.js`);
+    // An election of the Speaker has "Elected Speaker Name" here, which says
+    // nothing about who won: the votes by name do. Any other word the site does
+    // not know has to be sorted by a person: until then the count decides.
+    const unsorted = succeeded(word) === null ? ids.filter((id) => !elections.has(id)) : [];
+    if (unsorted.length) logger.warn(`Official result "${word}" (${unsorted.join(', ')}) is not in SUCCEEDED or FAILED, api/_lib/rollCallResult.js`);
     for (const batch of chunk(ids, 100)) {
       const { count, error } = await supabase
         .from('roll_calls')
@@ -504,6 +522,46 @@ export async function saveOfficialResults(
         .in('id', batch);
       if (error) result.errors.push(`Official results: saving "${word}": ${error.message}`);
       else result.count += count ?? 0;
+    }
+  }
+  return result;
+}
+
+/**
+ * The list's words, unless they are only the beginning of what is stored: then the
+ * list lacks something, such as the number of an amendment.
+ */
+const fuller = (listed: string, stored: string | null) => (stored?.startsWith(listed.slice(0, MAX_VOTE_TEXT)) ? stored : listed.slice(0, MAX_VOTE_TEXT) || null);
+
+/**
+ * Keeps the question and the description of every Senate vote of this Congress
+ * as the Senate's list has them. The list covers votes loaded earlier too:
+ * until December 2026 the question of 173 votes on amendments was lost,
+ * because it holds a tag of its own (shared/senateVoteList.js). The roll calls
+ * this run is about to write (`loading`) get the same words.
+ */
+export async function saveSenateWords(
+  supabase: SupabaseClient,
+  words: Map<string, SenateWords>,
+  loading: ReadonlyMap<string, RollCall> = new Map()
+): Promise<LoadOperationResult> {
+  const result: LoadOperationResult = { count: 0, errors: [] };
+  for (const batch of chunk([...words.keys()], 100)) {
+    const { data, error } = await supabase.from('roll_calls').select('id, question, description').in('id', batch);
+    if (error) {
+      result.errors.push(`Senate votes: reading roll calls: ${error.message}`);
+      // Nobody can compare now, so what is stored stays. The next run looks again.
+      for (const id of batch) Object.assign(loading.get(id) ?? {}, { question: null, description: null });
+      continue;
+    }
+    for (const row of data ?? []) {
+      const listed = words.get(row.id)!;
+      const right = { question: fuller(listed.question, row.question), description: fuller(listed.description, row.description) };
+      Object.assign(loading.get(row.id) ?? {}, right);
+      if (right.question === row.question && right.description === row.description) continue;
+      const { error } = await supabase.from('roll_calls').update(right).eq('id', row.id);
+      if (error) result.errors.push(`Senate votes: saving ${row.id}: ${error.message}`);
+      else result.count += 1;
     }
   }
   return result;
@@ -569,6 +627,49 @@ export async function fillVoteBillIds(
 }
 
 /**
+ * Batches of 100, except that each ballot by name goes in one statement. Who
+ * was elected is counted from its rows, so a page read between two batches
+ * would name the wrong winner (and be cached). For the same reason a ballot
+ * is only ever stored whole: see ballotOnRecord.
+ */
+export function voteBatches(votes: Vote[]): Vote[][] {
+  const ballots = new Map<string | null | undefined, Vote[]>();
+  for (const v of votes) if (v.position === 'Candidate') ballots.set(v.roll_call_id, []);
+  const rest = votes.filter((v) => {
+    const ballot = ballots.get(v.roll_call_id);
+    ballot?.push(v);
+    return !ballot;
+  });
+  return [...chunk(rest, 100), ...ballots.values()];
+}
+
+/**
+ * What is stored of a ballot by name before it is saved: nothing, the same
+ * answers, or why it must be left alone. Saving over other rows would keep
+ * them (votes are insert-only) and add the missing ones, a mix of two
+ * readings that can name the wrong winner.
+ */
+async function ballotOnRecord(supabase: SupabaseClient, ballot: Vote[]): Promise<{ stored: 'none' | 'same' } | { problem: string }> {
+  const id = ballot[0].roll_call_id;
+  const { data, error } = await supabase
+    .from('votes')
+    .select('politician_id, position, candidate')
+    .eq('roll_call_id', id)
+    .limit(1000);
+  if (error) return { problem: `Votes: ${id} was not saved, what is stored could not be read: ${error.message}` };
+  const rows = (data ?? []) as Array<{ politician_id: string; position: string; candidate: string | null }>;
+  if (rows.length === 0) return { stored: 'none' };
+  const answers = new Map(rows.map((r) => [r.politician_id, answerWord(r)]));
+  const right = ballot.filter((v) => answers.get(v.politician_id) === answerWord(v)).length;
+  if (right === ballot.length && rows.length === ballot.length) return { stored: 'same' };
+  return {
+    problem:
+      `Votes: ${id} was not saved, ${rows.length} rows are stored already and ${right} of them match this reading of ${ballot.length}. ` +
+      `Nothing was changed. To compare with the Clerk's record: npx tsx --env-file=.env etl/repairSpeakerBallots.ts ${id}`,
+  };
+}
+
+/**
  * Upserts votes to Supabase.
  *
  * Uses the canonical roll-call/member key for deduplication.
@@ -576,7 +677,8 @@ export async function fillVoteBillIds(
  */
 async function upsertVotes(
   supabase: SupabaseClient,
-  votes: Vote[]
+  votes: Vote[],
+  unsavedRollCalls: Set<string> = new Set()
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
 
@@ -584,31 +686,49 @@ async function upsertVotes(
     return result;
   }
 
-  // Process in batches
-  const batches = chunk(votes, 100);
-
-  for (const batch of batches) {
+  for (const batch of voteBatches(votes)) {
+    // Sent only with votes by name, so other votes load without the column.
+    const byName = batch.some((v) => v.position === 'Candidate');
     try {
+      if (byName) {
+        // Without its roll call a ballot is on no page, and the one before it
+        // would look like the last. The next run saves both.
+        const id = batch[0].roll_call_id;
+        if (id && unsavedRollCalls.has(id)) {
+          const problem = `Votes: ${id} was not saved, because its roll call was not`;
+          result.errors.push(problem);
+          logger.error(problem);
+          continue;
+        }
+        const before = await ballotOnRecord(supabase, batch);
+        if ('problem' in before) {
+          result.errors.push(before.problem);
+          logger.error(before.problem);
+          continue;
+        }
+        if (before.stored === 'same') continue;
+      }
+      const rows = batch.map((v) => ({
+        politician_id: v.politician_id,
+        bill_id: v.bill_id,
+        roll_call_id: v.roll_call_id,
+        position: v.position,
+        ...(byName ? { candidate: v.candidate ?? null } : {}),
+        voted_at: v.voted_at,
+        source_url: v.source_url,
+      }));
       // Use a conflict resolution strategy that doesn't overwrite
-      // We use ON CONFLICT DO NOTHING for votes since they're immutable facts
-      const { data, error } = await supabase
-        .from('votes')
-        .upsert(
-          batch.map((v) => ({
-            politician_id: v.politician_id,
-            bill_id: v.bill_id,
-            roll_call_id: v.roll_call_id,
-            position: v.position,
-            voted_at: v.voted_at,
-            source_url: v.source_url,
-          })),
-          {
+      // We use ON CONFLICT DO NOTHING for votes since they're immutable facts.
+      // A ballot by name is a plain insert: if any of its rows is there after
+      // all, the whole statement fails and nothing is mixed.
+      const { data, error } = await (byName
+        ? supabase.from('votes').insert(rows)
+        : supabase.from('votes').upsert(rows, {
             // Migration 003 promotes this to the canonical UNIQUE constraint.
             onConflict: 'roll_call_id,politician_id',
             ignoreDuplicates: true, // Don't update existing votes
-          }
-        )
-        .select();
+          })
+      ).select();
 
       if (error) {
         // Handle specific error cases
@@ -639,37 +759,32 @@ async function upsertVotes(
  * Primary key is (bill_id, committee_code, COALESCE(subcommittee_code, '')).
  * Caller is responsible for ensuring bills are loaded FIRST (FK constraint).
  */
-async function upsertBillCommitteeRoutings(
+export async function upsertBillCommitteeRoutings(
   supabase: SupabaseClient,
   routings: BillCommitteeRouting[]
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (routings.length === 0) return result;
 
-  const batches = chunk(routings, 100);
-  for (const batch of batches) {
+  // What a row does not know (null) stays as it is stored (see groupByColumns). Only the code says something with null: no subcommittee.
+  const known = (row: object = {}) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null));
+  const batchesOf = (rows: BillCommitteeRouting[], onlyNew: boolean) => groupByColumns(rows.map(({ guess, ...r }) => ({
+    ...(onlyNew && known(guess)), ...known(r), subcommittee_code: r.subcommittee_code, updated_at: new Date().toISOString(),
+  }))).flatMap((group) => chunk(group, 100).map((batch) => ({ batch, onlyNew })));
+  // First the guesses, for the rows we do not have. Then what we know, for all.
+  for (const { batch, onlyNew } of [...batchesOf(routings.filter((r) => r.guess), true), ...batchesOf(routings, false)]) {
     try {
       const { data, error } = await supabase
         .from('bill_committee_routings')
         .upsert(
-          batch.map((r) => ({
-            bill_id: r.bill_id,
-            committee_code: r.committee_code,
-            committee_name: r.committee_name,
-            subcommittee_code: r.subcommittee_code,
-            subcommittee_name: r.subcommittee_name,
-            chamber: r.chamber,
-            referred_at: r.referred_at,
-            activity_type: r.activity_type,
-            updated_at: new Date().toISOString(),
-          })),
+          batch,
           {
             // PK is composite (bill_id, committee_code, COALESCE(subcommittee_code, '')).
             // Supabase upsert only accepts a comma-separated column list for
             // onConflict; the COALESCE expression in the migration handles the null
             // case at the DB level. We pass the three columns directly.
             onConflict: 'bill_id,committee_code,subcommittee_code',
-            ignoreDuplicates: false,
+            ignoreDuplicates: onlyNew,
           }
         )
         .select();
@@ -683,7 +798,7 @@ async function upsertBillCommitteeRoutings(
           logger.error('Routings upsert error', error);
         }
       } else {
-        result.count += data?.length || batch.length;
+        if (!onlyNew) result.count += data?.length || batch.length;
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -699,25 +814,22 @@ async function upsertBillCommitteeRoutings(
  *
  * Primary key is (bill_id, bioguide_id). Caller ensures bills loaded first.
  */
-async function upsertBillCosponsors(
+export async function upsertBillCosponsors(
   supabase: SupabaseClient,
   cosponsors: BillCosponsor[]
 ): Promise<LoadOperationResult> {
   const result: LoadOperationResult = { count: 0, errors: [] };
   if (cosponsors.length === 0) return result;
 
-  const batches = chunk(cosponsors, 100);
+  // A day that a row leaves out stays as it is stored (see groupByColumns).
+  const rows = cosponsors.map((c) => Object.fromEntries(Object.entries(c).filter(([, value]) => value !== undefined)));
+  const batches = groupByColumns(rows).flatMap((group) => chunk(group, 100));
   for (const batch of batches) {
     try {
       const { data, error } = await supabase
         .from('bill_cosponsors')
         .upsert(
-          batch.map((c) => ({
-            bill_id: c.bill_id,
-            bioguide_id: c.bioguide_id,
-            cosponsored_at: c.cosponsored_at,
-            withdrawn_at: c.withdrawn_at,
-          })),
+          batch,
           {
             onConflict: 'bill_id,bioguide_id',
             ignoreDuplicates: false,
@@ -751,7 +863,7 @@ async function upsertBillCosponsors(
  *
  * Quarterly review picks up the top entries to add to committees.ts.
  */
-async function upsertUnknownCommitteeCodes(
+export async function upsertUnknownCommitteeCodes(
   supabase: SupabaseClient,
   codes: Array<{ committee_code: string; subcommittee_code: string | null }>
 ): Promise<LoadOperationResult> {
@@ -866,60 +978,4 @@ export async function getExistingCounts(
   }
 
   return counts;
-}
-
-/**
- * Fetches bills that need AI summaries.
- */
-export async function getBillsNeedingSummaries(
-  config: ETLConfig,
-  limit: number = 50
-): Promise<Bill[]> {
-  const supabase = getSupabaseClient(config);
-
-  try {
-    const { data, error } = await supabase
-      .from('bills')
-      .select('*')
-      .is('summary', null)
-      .limit(limit);
-
-    if (error) {
-      logger.error('Failed to fetch bills needing summaries', error);
-      return [];
-    }
-
-    return data as Bill[];
-  } catch (error) {
-    logger.error('Error fetching bills needing summaries', error);
-    return [];
-  }
-}
-
-/**
- * Updates a bill's summary after AI enrichment.
- */
-export async function updateBillSummary(
-  config: ETLConfig,
-  billId: string,
-  summary: string
-): Promise<boolean> {
-  const supabase = getSupabaseClient(config);
-
-  try {
-    const { error } = await supabase
-      .from('bills')
-      .update({ summary })
-      .eq('id', billId);
-
-    if (error) {
-      logger.error(`Failed to update summary for bill ${billId}`, error);
-      return false;
-    }
-
-    return true;
-  } catch (error) {
-    logger.error(`Error updating bill summary for ${billId}`, error);
-    return false;
-  }
 }

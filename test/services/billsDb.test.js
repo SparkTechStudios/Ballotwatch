@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
  */
 
 const supabaseCalls = []
+let answer = []
 
 vi.mock('../../src/lib/supabase', () => {
   function makeChain(tableName) {
@@ -39,9 +40,13 @@ vi.mock('../../src/lib/supabase', () => {
         supabaseCalls.push({ op: 'or', table: tableName, filter })
         return chain
       },
+      is(col, val) {
+        supabaseCalls.push({ op: 'is', table: tableName, col, val })
+        return chain
+      },
       order() { return chain },
       limit() {
-        return Promise.resolve({ data: [], error: null })
+        return Promise.resolve({ data: answer, error: null })
       },
       range(from, to) {
         supabaseCalls.push({ op: 'range', table: tableName, from, to })
@@ -64,6 +69,29 @@ vi.mock('../../src/lib/supabase', () => {
 describe('searchBillsInDb — sponsor + cosponsor filters', () => {
   beforeEach(() => {
     supabaseCalls.length = 0
+  })
+
+  it('does not load the summaries that AI guessed from a title', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ query: 'water' })
+    const { cols } = supabaseCalls.find((c) => c.op === 'select' && c.table === 'bills')
+    expect(cols.split(', ')).toContain('title')
+    expect(cols.split(', ')).not.toContain('summary')
+  })
+
+  it('counts who signed on and did not withdraw, except under the cosponsor filter', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    answer = [{ id: '119-hr-10', cosponsors: [{ count: 342 }] }, { id: '119-hr-1', cosponsors: [{ count: 0 }] }, { id: '119-hr-3' }]
+    const found = await searchBillsInDb({ query: 'H.R. 1' })
+    expect(found.map((b) => [b.id, b.cosponsors?.count, b.exact])).toEqual([['119-hr-10', 342, undefined], ['119-hr-1', 0, true], ['119-hr-3', undefined, undefined]])
+    expect(supabaseCalls.find((c) => c.op === 'select').cols).toContain('cosponsors:bill_cosponsors(count)')
+    expect(supabaseCalls.filter((c) => c.op === 'is')).toEqual([{ op: 'is', table: 'bills', col: 'cosponsors.withdrawn_at', val: null }])
+
+    // PostgREST cannot tell a filter on the same table joined twice apart.
+    supabaseCalls.length = 0
+    await searchBillsInDb({ cosponsorBioguideId: 'W000817' })
+    expect(supabaseCalls.find((c) => c.op === 'select').cols).not.toContain('(count)')
+    answer = []
   })
 
   it('plain query → no sponsor filter, no inner join', async () => {
@@ -97,6 +125,8 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     )
     expect(cosponsorEq).toBeDefined()
     expect(cosponsorEq.val).toBe('O000172')
+    // Somebody who withdrew is no cosponsor any more.
+    expect(supabaseCalls.filter((c) => c.op === 'is')).toEqual([{ op: 'is', table: 'bills', col: 'bill_cosponsors.withdrawn_at', val: null }])
   })
 
   it('combined sponsor + cosponsor filter (intersection)', async () => {
@@ -130,6 +160,25 @@ describe('searchBillsInDb — sponsor + cosponsor filters', () => {
     expect(orFilter).toBeDefined()
     expect(orFilter.filter).toContain('title.ilike')
     expect(orFilter.filter).toContain('id.ilike')
+  })
+
+  it.each([['H.R. 4821', 'hr-4821'], ['h.r.4821', 'hr-4821'], ['S 4214', 's-4214'], ['H. J. Res. 5', 'hjres-5'], ['hconres-12', 'hconres-12']])('finds a bill by its number as people write it, and no other number or type: %s', async (query, id) => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ query, congress: 119 })
+    expect(supabaseCalls.find((c) => c.op === 'or').filter.split(',').at(-1)).toBe(`id.ilike.%-${id}`)
+  })
+
+  it('takes other words with a number for words', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ query: 'agenda 2025', congress: 119 })
+    expect(supabaseCalls.filter((c) => c.op === 'or')).toEqual([])
+    expect(supabaseCalls).toContainEqual(expect.objectContaining({ op: 'ilike', col: 'title', pattern: '%agenda 2025%' }))
+  })
+
+  it('keeps the bill type without a Congress', async () => {
+    const { searchBillsInDb } = await import('../../src/services/billsDb')
+    await searchBillsInDb({ billType: 'S', introducedFrom: '2001-01-03' })
+    expect(supabaseCalls).toContainEqual(expect.objectContaining({ op: 'like', col: 'id', pattern: '%-s-%' }))
   })
 
   it('supports an introducedFrom floor for all-Congress archive search', async () => {

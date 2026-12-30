@@ -9,7 +9,7 @@ import {
   getSenatorsForState,
 } from './district'
 import { getMemberDetails } from './congress'
-import { isAtLargeState } from '../../shared/atLargeStates.js'
+import { hasOneSeat, isAtLargeState, territoryForZip } from '../../shared/atLargeStates.js'
 
 /**
  * @param {{ street?: string, city?: string, state?: string, zip?: string }} address
@@ -26,10 +26,16 @@ export async function findMembersForAddress(address) {
   if (/^\d{5}$/.test(zip)) {
     // Without a state there is nothing to go on when the ZIP service is down.
     const info = await getDistrictFromAddress(zip).catch((error) => { if (!state) throw error; return null })
-    if (info?.state) state = info.state
-    // A ZIP fixes the House district only in an at-large state; Montana and the
-    // other multi-district states need the street address below.
-    if (info?.district != null && isAtLargeState(state)) district = String(info.district)
+    // The address can name another state than its ZIP code, when one of them is
+    // left over from an earlier address. Then no delegate is named by the ZIP
+    // code alone: one of a territory is passed over, and the street decides.
+    const agrees = !state || info?.state === state
+    if (info?.state && (agrees || !territoryForZip(zip))) {
+      state = info.state
+      // One House seat for the whole place needs no street. Montana and the
+      // other states with several districts need the one below.
+      if (info.district != null && (isAtLargeState(state) || (agrees && hasOneSeat(state)))) district = String(info.district)
+    }
   }
 
   if (street && state && district == null) {

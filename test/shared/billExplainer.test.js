@@ -80,6 +80,21 @@ describe('billExplainer', () => {
     expect(out.reason).toMatch(/Guessing language/)
   })
 
+  it('asks the model for nothing after the deadline, neither first nor again', async () => {
+    const versions = [{ date: '2026-01-02', type: 'Introduced in House', formats: [{ type: 'Formatted Text', url: 'https://x/b.htm' }] }]
+    const guess = JSON.stringify({ ...good, paragraphs: ['Given the title, this bill is likely about mail.'] })
+    // The first reading of the clock is before the first question, the second before the second.
+    for (const [clock, asked] of [[[1001], 0], [[999, 1001], 1]]) {
+      const seen = stubFetch({ versions, html: billText, answers: [guess] })
+      const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock.length > 1 ? clock.shift() : clock[0]))
+      const out = await explainBill({ key: parseBillKey('119-hr-12'), title: 't' }, { ...keys, deadline: 1000 })
+      now.mockRestore()
+      expect(out).toMatchObject({ status: 'late' })
+      expect(out.usage).toHaveLength(asked)
+      expect(seen.filter((s) => s.url.includes('openai.com'))).toHaveLength(asked)
+    }
+  })
+
   it('rejects malformed or guessing output', () => {
     expect(parseModelOutput('nope').error).toBeTruthy()
     expect(parseModelOutput(JSON.stringify({ ...good, summary: 'Mail stuff.' })).error).toMatch(/format/)

@@ -3,6 +3,8 @@ import { supabaseAdmin } from '../_lib/supabase.js'
 import { handleCors, jsonResponse, errorResponse, nodeHandler } from '../_lib/response.js'
 import { logUsage } from '../_lib/usage.js'
 import { getDataUpdatedAt } from '../_lib/etlMeta.js'
+import { withService } from '../_lib/service.js'
+import { withSummaries } from '../_lib/explanations.js'
 
 async function route(req) {
   const cors = handleCors(req)
@@ -33,7 +35,8 @@ async function route(req) {
         .ilike('name', `%${searchTerm.replace(/[%_*\\]/g, ' ').trim()}%`)
         .limit(limitParam)
 
-      if (!error) results.members = members || []
+      if (error) throw error
+      results.members = await withService(members || [])
     }
 
     if (!type || type === 'bills') {
@@ -44,7 +47,8 @@ async function route(req) {
         .order('introduced_at', { ascending: false, nullsFirst: false })
         .limit(limitParam)
 
-      if (!error) results.bills = bills || []
+      if (error) throw error
+      results.bills = await withSummaries(bills || [])
     }
 
     logUsage(auth.key, '/v1/search', 'GET', 200, Date.now() - start)

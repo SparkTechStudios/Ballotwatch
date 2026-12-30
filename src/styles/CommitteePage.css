@@ -1,17 +1,16 @@
 /* CommitteePage (/committee/:code): the committee's name, what it covers, its
    bills. Tokens only; space separates sections. */
 .committee-page { max-width: 1080px; margin: 0 auto; color: var(--ink-2); }
-.committee-masthead { margin-top: clamp(0px, 2vw, 32px); }
-.committee-title { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(44px, 6vw, 92px); font-weight: 680; line-height: .96; letter-spacing: -0.055em; overflow-wrap: break-word; text-wrap: balance; }
-.committee-deck { max-width: 34em; margin: 24px 0 0; font-size: clamp(20px, 1.8vw, 26px); line-height: 1.38; letter-spacing: -0.018em; }
+.committee-title { margin: 0 0 0 -.02em; color: var(--ink); font-size: var(--tool-h1); font-weight: 680; line-height: 1.05; letter-spacing: -0.045em; overflow-wrap: break-word; text-wrap: balance; }
+.committee-deck { max-width: 34em; margin: 10px 0 0; font-size: 18px; line-height: 1.5; letter-spacing: -0.01em; }
 .committee-meta { margin: 20px 0 0; color: var(--ink-3); font-size: 18px; }
 .committee-stats { margin-top: 4px; color: var(--ink); font-size: 18px; line-height: 1.5; }
 .committee-stats-sep { margin: 0 8px; color: var(--ink-3); }
 .committee-stats-insufficient { color: var(--ink-2); }
 
-.committee-section { margin-top: clamp(80px, 9vw, 136px); }
-.committee-section-title { margin: 0; color: var(--ink); font-size: clamp(34px, 4.6vw, 64px); font-weight: 650; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
-.committee-section-subtitle { margin: 16px 0 clamp(32px, 3.6vw, 52px); font-size: 18px; }
+.committee-section { margin-top: clamp(56px, 5.4vw, 80px); }
+.committee-section-title { margin: 0; color: var(--ink); font-size: var(--tool-h2); font-weight: 650; line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
+.committee-section-subtitle { margin: 10px 0 24px; font-size: 18px; }
 .committee-loading, .committee-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; font-size: 18px; }
 .committee-error { margin: 0; color: var(--error); font-size: 18px; }
 

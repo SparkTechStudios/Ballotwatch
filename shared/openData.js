@@ -37,9 +37,11 @@ export const DATA_LICENSE = {
 }
 
 export const DATA_SOURCES = [
-  { title: 'Congress.gov (Library of Congress)', path: 'https://www.congress.gov/', notes: 'Members, terms, bills, sponsors, cosponsors, policy areas, House roll calls via the /house-vote API.' },
+  { title: 'Congress.gov (Library of Congress)', path: 'https://www.congress.gov/', notes: 'Members, terms, bills with their titles and stages, sponsors, cosponsors, policy areas, House roll calls via the /house-vote API.' },
+  { title: 'Bill status files (U.S. Government Publishing Office)', path: 'https://www.govinfo.gov/bulkdata/BILLSTATUS', notes: 'Dates, policy areas, sponsors and cosponsors of the bills since the 119th Congress.' },
   { title: 'Office of the Clerk, U.S. House of Representatives', path: 'https://clerk.house.gov/Votes', notes: 'House roll-call votes and member positions.' },
   { title: 'U.S. Senate (Legislative Information System)', path: 'https://www.senate.gov/legislative/votes_new.htm', notes: 'Senate roll-call votes and member positions.' },
+  { title: 'congress-legislators (public domain, kept by volunteers)', path: 'https://github.com/unitedstates/congress-legislators', notes: 'The first and last day of each term.' },
 ]
 
 export const ATTRIBUTION = 'BallotWatch (https://www.ballotwatch.io), from public records of Congress.gov, the Office of the Clerk of the U.S. House, and the U.S. Senate.'
@@ -54,7 +56,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'members',
     title: 'Members of Congress',
-    description: 'Every member of the House and Senate in the BallotWatch database, with their seat and, when serving in the current Congress, the current term.',
+    description: 'Every member of the House and Senate in the BallotWatch database, with the seat they hold or held last and whether they serve now.',
     scopes: ['all'],
     primaryKey: ['bioguide_id'],
     foreignKeys: [],
@@ -65,9 +67,9 @@ export const OPEN_DATA_TABLES = [
       f('state', 'string', 'Two-letter state or territory code.'),
       f('district', 'string', 'House district number; 0 for at-large; empty for senators.'),
       f('party', 'string', 'Party as published by Congress.gov.'),
-      f('caucus', 'string', 'Caucus override for independents in the current term (e.g. D), else empty.'),
-      f('serving_current_congress', 'boolean', 'true when the member holds an open term in the current Congress.'),
-      f('current_term_start', 'date', 'Start of the open term in the current Congress, else empty.'),
+      f('caucus', 'string', 'Caucus override for independents in that seat (e.g. D), else empty.'),
+      f('serving_current_congress', 'boolean', 'true when the member serves now, false when they left. Empty while nobody can say, as in the first hours of a new Congress.'),
+      f('current_term_start', 'date', 'First day of the current term in this Congress; empty unless the member serves now.'),
       f('photo_url', 'string', 'Official photo URL, when known.'),
       f('profile_url', 'string', 'BallotWatch member page.'),
       f('source_url', 'string', 'Congress.gov member page.'),
@@ -83,15 +85,15 @@ export const OPEN_DATA_TABLES = [
     fields: [
       f('bioguide_id', 'string', 'Biographical Directory ID.', { constraints: { required: true } }),
       f('congress', 'integer', 'Congress number, e.g. 119.', { constraints: { required: true } }),
-      f('term_start', 'date', 'First day of this term in this Congress.', { constraints: { required: true } }),
-      f('term_end', 'date', 'Last day, when the term ended early or the Congress closed; empty while open.'),
+      f('term_start', 'date', 'First day of this term in this Congress: the day the Congress began, or the day the member started.', { constraints: { required: true } }),
+      f('term_end', 'date', 'Last day: the day the member left, or the day the Congress closed. Empty while the term runs, and in the first hours of a new Congress until we know who stayed.'),
       f('chamber', 'string', 'house or senate.'),
       f('state', 'string', 'Two-letter state or territory code.'),
       f('district', 'string', 'House district; empty for senators.'),
       f('party', 'string', 'Party during this term.'),
       f('caucus', 'string', 'Caucus override for independents, else empty.'),
-      f('reason_for_end', 'string', 'Why the term ended early (resignation, death, ...), when known.'),
-      f('source', 'string', 'Upstream the row came from (congress_gov, voteview, hand_curated, ...).'),
+      f('reason_for_end', 'string', 'Always empty. BallotWatch does not say why a term ended.'),
+      f('source', 'string', 'Upstream the row came from (congress_gov, ...). With congress_legislators in it, its dates are the ones on that public list.'),
     ],
   },
   {
@@ -110,7 +112,7 @@ export const OPEN_DATA_TABLES = [
       f('introduced_at', 'date', 'Date introduced, when known.'),
       f('policy_area', 'string', 'Congressional Research Service policy area.'),
       f('legislative_stage', 'string', 'Latest stage BallotWatch derives from the bill\'s actions (introduced, committee, passed_house, ...). The latest action text itself is not stored.'),
-      f('sponsor_bioguide_id', 'string', 'Primary sponsor\'s Bioguide ID.'),
+      f('sponsor_bioguide_id', 'string', 'Primary sponsor\'s Bioguide ID. Empty before the 119th Congress.'),
       f('sponsor_name', 'string', 'Primary sponsor\'s name.'),
       f('sponsor_party', 'string', 'Primary sponsor\'s party.'),
       f('sponsor_state', 'string', 'Primary sponsor\'s state.'),
@@ -121,7 +123,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'bill_cosponsors',
     title: 'Bill cosponsors',
-    description: 'Cosponsors of each bill, with the date they signed on and, if they withdrew, when.',
+    description: 'Cosponsors of each bill since the 119th Congress (January 2025), with the date they signed on and, if they withdrew, when.',
     scopes: ['all', 'congress'],
     primaryKey: ['bill_id', 'bioguide_id'],
     foreignKeys: [{ fields: 'bill_id', reference: { resource: 'bills', fields: 'id' } }],
@@ -136,7 +138,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'roll_calls',
     title: 'Roll-call votes',
-    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result.',
+    description: 'Every recorded roll call with the question, the bill, the yea/nay tally by party, and the official outcome in plain words (until it has been read, only what the tally proves). Tallies that fail the sanity check (empty, or more votes than seats) are left empty, and so is the result. The election of the Speaker has no yea or nay: count the candidates in votes.',
     scopes: ['all', 'congress'],
     primaryKey: ['id'],
     foreignKeys: [{ fields: 'bill_id', reference: { resource: 'bills', fields: 'id' } }],
@@ -166,7 +168,7 @@ export const OPEN_DATA_TABLES = [
   {
     table: 'votes',
     title: 'Member votes',
-    description: 'How each member voted on each roll call: Yea, Nay, Present, or Not Voting.',
+    description: 'How each member voted on each roll call: Yea, Nay, Present, Not Voting, or, when the House elects its Speaker, the candidate the member named.',
     scopes: ['all', 'congress'],
     primaryKey: ['roll_call_id', 'bioguide_id'],
     foreignKeys: [
@@ -176,8 +178,9 @@ export const OPEN_DATA_TABLES = [
     fields: [
       f('roll_call_id', 'string', 'Roll call id, e.g. house-119-2-295.', { constraints: { required: true } }),
       f('bioguide_id', 'string', 'Member\'s Bioguide ID.', { constraints: { required: true } }),
-      f('position', 'string', 'Yea, Nay, Present, or Not Voting.', { constraints: { enum: ['Yea', 'Nay', 'Present', 'Not Voting'] } }),
+      f('position', 'string', 'Yea, Nay, Present, Not Voting, or Candidate (a vote by name, in the election of the Speaker). Empty while the names of such an election are not in the record yet; the manifest notes say which.', { constraints: { enum: ['Yea', 'Nay', 'Present', 'Not Voting', 'Candidate'] } }),
       f('voted_at', 'date', 'Date of the vote.'),
+      f('candidate', 'string', 'Who the member named, spelled as the House Clerk prints it, e.g. Johnson (LA). Set only when position is Candidate.'),
     ],
   },
 ]

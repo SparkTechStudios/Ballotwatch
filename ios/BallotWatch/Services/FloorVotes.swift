@@ -17,11 +17,16 @@ struct FloorVote: Identifiable, Hashable, Sendable {
     let description: String?
     let billID: String?
     let billDisplay: String?
+    /// The bill's name, when it has a short one. It says more than the question.
+    var billTitle: String?
     let officialResult: String?
     var yea: Int?
     var nay: Int?
     var result: String?
     let date: Date?
+
+    /// `LONG_TITLE` in shared/voteWords.js: a longer title is a sentence, not a name.
+    static let longTitle = 90
 
     var hasTally: Bool { yea != nil && nay != nil }
     var total: Int? { hasTally ? yea! + nay! : nil }
@@ -43,7 +48,7 @@ enum FloorVotes {
     }
 
     /// The words the House and the Senate use for how a vote ended. An election
-    /// has a name there instead, which is neither.
+    /// of the Speaker has the text "Elected Speaker Name" instead, which is neither.
     private static let succeededWords: Set<String> = [
         "agreed to", "confirmed", "passed", "ratified", "sustained", "well taken", "held germane", "veto overridden", "guilty",
     ]
@@ -142,9 +147,11 @@ enum FloorVotes {
         return "The Vice President broke the tie."
     }
 
-    /// Where a vote's result comes from (`resultSource` in shared/voteWords.js).
-    static func resultSource(chamber: Chamber, official: Bool) -> String {
-        official
+    /// Where a vote's result comes from (`resultSource` in shared/voteWords.js),
+    /// or nil for an election of the Speaker without names on record.
+    static func resultSource(chamber: Chamber, official: Bool, ballot: NamedBallot.Ballot? = nil) -> String? {
+        if let ballot { return ballot.recorded ? "We counted the result from the votes by name." : nil }
+        return official
             ? "The result is the one in the \(chamber == .senate ? "Senate’s" : "House Clerk’s") official record."
             : "We have not read the official result of this vote yet, so we say only what the count proves."
     }
@@ -154,6 +161,8 @@ enum FloorVotes {
     static func succeeded(_ result: String) -> Bool? {
         if result == tied { return nil }
         let r = result.lowercased()
+        // A vote by name: "Johnson (LA) elected", "No one elected".
+        if r.hasSuffix(" elected") { return !r.hasPrefix("no one ") }
         return r.hasPrefix("passed") || ["invoked", "confirmed", "agreed", "overridden"].contains(where: r.contains)
             || r == "ratified" || r.hasSuffix(" upheld")
     }
@@ -283,6 +292,15 @@ enum FloorVotes {
                     description: votes[index].description, officialResult: votes[index].officialResult
                 )
             }
+        }
+
+        // The election of the Speaker has no yes and no no: the votes by name say who won.
+        for index in votes.indices where NamedBallot.isNamed(votes[index].question) {
+            let cast = (try? await BallotWatchAPI.votesForRollCall(votes[index].id)) ?? []
+            guard let ballot = NamedBallot.ballot(question: votes[index].question, votes: cast) else { continue }
+            votes[index].yea = nil
+            votes[index].nay = nil
+            votes[index].result = ballot.result
         }
 
         return FloorVoteFeed(votes: votes, recordedThrough: recordedThrough)

@@ -4,6 +4,7 @@ import { logUsage } from '../../_lib/usage.js'
 import { getDataUpdatedAt } from '../../_lib/etlMeta.js'
 import { loadFloorSchedule, resolveFloorWeeks } from '../../_lib/floorSchedule.js'
 import { withRecordedVotes } from '../../_lib/scheduledVotes.js'
+import { stepsMissing } from '../../_lib/officialSteps.js'
 
 export { SENATE_NOTE, presentWeek, _resetFloorScheduleMemo } from '../../_lib/floorSchedule.js'
 
@@ -55,8 +56,8 @@ async function route(req) {
 
   logUsage(auth.key, ENDPOINT, 'GET', 200, Date.now() - start)
   // A week that failed upstream must not be cached for an hour as "unavailable",
-  // nor a schedule without its votes.
-  const partial = votesFailed || data.weeks.some((w) => w.status === 'unavailable')
+  // nor a schedule without its votes or a bill's official steps.
+  const partial = votesFailed || stepsMissing(data) || data.weeks.some((w) => w.status === 'unavailable')
   return jsonResponse({
     data,
     meta: { api_version: 'v1', data_updated_at: await getDataUpdatedAt() },

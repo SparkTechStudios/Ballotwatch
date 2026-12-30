@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { partyLetter } from '../utils/partyLetter'
 import { getLineageForDesk } from '../services/senateDesks'
+import { quietAround } from '../utils/useNavSheet'
+import { ordinalCongress } from '../../shared/memberRecord.js'
 
 /**
  * DeskLineagePanel: slide-in drawer (desktop) / modal (mobile) showing the
@@ -10,15 +12,17 @@ import { getLineageForDesk } from '../services/senateDesks'
  * centered modal at <1024px) and Pass 5 token table.
  *
  * Props:
- *   desk      : {desk_id, famous_name, ...} or null. When null, panel is closed.
- *   politician: Current senator at this desk (for the "current" row), or null.
+ *   desk      : {desk_id, famous_name, serving, ...} or null. When null, panel is closed.
+ *   politician: The senator at this desk in that Congress, or null. "Current" only when desk.serving.
+ *   congress  : The Congress the chart shows.
  *   onClose   : () => void
  *   isMobile  : boolean
  */
 
-function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
+function DeskLineagePanel({ desk, politician, congress, onClose, isMobile = false }) {
   const [lineage, setLineage] = useState([])
-  const [loading, setLoading] = useState(false)
+  // True from the first picture on: until the history is read, "none" is not known.
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const panelRef = useRef(null)
@@ -62,9 +66,9 @@ function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
       return
     }
     previouslyFocusedElement.current = document.activeElement
-    if (panelRef.current) {
-      panelRef.current.focus()
-    }
+    // Everything but the backdrop and the panel is out of the keyboard's reach.
+    const wake = quietAround(panelRef.current.parentElement)
+    panelRef.current.focus()
 
     const handleKeydown = (e) => {
       if (e.key === 'Escape') {
@@ -73,13 +77,16 @@ function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
       }
     }
     document.addEventListener('keydown', handleKeydown)
-    return () => document.removeEventListener('keydown', handleKeydown)
+    return () => {
+      document.removeEventListener('keydown', handleKeydown)
+      wake()
+    }
   }, [desk, onClose])
 
   if (!desk) return null
 
   return (
-    <>
+    <div>
       <div
         className="chamber-drawer-backdrop"
         onClick={onClose}
@@ -117,10 +124,10 @@ function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
         </div>
 
         <div className="chamber-drawer-body">
-          {/* Current occupant section */}
+          {/* Who sits there, or sat there in that Congress */}
           {politician && (
             <div className="chamber-drawer-current">
-              <h3 className="chamber-drawer-section-heading">Current senator</h3>
+              <h3 className="chamber-drawer-section-heading">{desk.serving ? 'Current senator' : `Senator in the ${ordinalCongress(congress)} Congress`}</h3>
               <div className="chamber-drawer-row">
                 <div className="chamber-drawer-row-name">{politician.name}</div>
                 <div className="chamber-drawer-row-meta">
@@ -143,9 +150,8 @@ function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
               </div>
             )}
             {!loading && !error && lineage.length === 0 && (
-              <div className="chamber-drawer-empty">
-                No prior occupants recorded. This desk's history begins with the current senator.
-              </div>
+              // The list covers only a few desks, so an empty one says nothing about who sat here.
+              <div className="chamber-drawer-empty">No history available here.</div>
             )}
             {!loading && !error && lineage.length > 0 && (
               <ol className="chamber-drawer-lineage-list">
@@ -161,7 +167,7 @@ function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
                         {row.occupant_name ?? 'Vacant'}
                       </div>
                       <div className="chamber-drawer-row-years">
-                        {row.year_start}{row.year_end ? `–${row.year_end}` : '–present'}
+                        {row.years}
                       </div>
                       {row.party && row.state && (
                         <div className="chamber-drawer-row-party">
@@ -178,7 +184,7 @@ function DeskLineagePanel({ desk, politician, onClose, isMobile = false }) {
           </div>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 

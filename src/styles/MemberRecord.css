@@ -25,10 +25,12 @@
 .rec-copied:empty { display: none; }
 
 /* ============ THREE NUMBERS ============ */
-.rec-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(20px, 4vw, 56px); margin: 0; }
+/* One number first: the other two are parts of it. */
+.rec-facts { display: grid; align-items: end; grid-template-columns: 1.4fr 1fr 1fr; gap: 32px clamp(20px, 4vw, 56px); margin: 0; }
 .rec-facts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }
 .rec-facts dt { margin-top: 16px; font-size: 18px; line-height: 1.35; }
-.rec-facts dd { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(56px, 8.4vw, 116px); font-weight: 680; line-height: .84; letter-spacing: -0.05em; white-space: nowrap; }
+.rec-facts dd { margin: 0 0 0 -.03em; color: var(--ink); font-size: clamp(56px, 8.4vw, 116px); font-weight: 680; line-height: .84; letter-spacing: -0.03em; white-space: nowrap; }
+.rec-facts > div + div dd { font-size: clamp(36px, 4.6vw, 64px); line-height: 1; }
 .rec-facts-sub { color: var(--ink-3); font-size: max(16px, .26em); font-weight: 600; letter-spacing: -0.03em; }
 
 /* ============ THE VOTES ============ */
@@ -54,6 +56,9 @@
 .rec-table :is(.rec-bill, .rec-src):hover { color: var(--accent-hover); }
 .rec-table .rc-position { color: var(--ink); font-size: clamp(34px, 3.6vw, 48px); font-weight: 680; line-height: .9; letter-spacing: -0.05em; text-align: right; }
 .rec-table :is(.rc-position-present, .rc-position-not-voting) { color: var(--ink-3); font-size: clamp(19px, 1.7vw, 23px); font-weight: 600; line-height: 1.22; letter-spacing: -0.026em; }
+/* A person's name (the election of the Speaker) is longer than Yes. */
+.rec-table :is(.rc-position-candidate, .rc-position-unrecorded) { font-size: clamp(19px, 2vw, 28px); line-height: 1.15; letter-spacing: -0.03em; }
+.rec-table .rc-position-unrecorded { color: var(--ink-3); font-weight: 600; }
 
 /* ============ SHARE, SOURCES ============ */
 .rec-share { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin-top: clamp(64px, 7vw, 96px); font-size: 18px; }
