@@ -123,7 +123,7 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'All' }))
     expect(rowNames(container)).toEqual(['Robert Aderholt'])
 
-    // Unknown roll call, or a failed fetch: the not-found page, never a crash.
+    // Unknown roll call: the not-found page, never a crash.
     cleanup()
     services.getRollCall.mockResolvedValue(null)
     renderAt('/vote/119/senate/1/9999')
@@ -134,7 +134,11 @@ describe('RollCallPage', { timeout: 30000 }, () => {
     cleanup()
     services.getRollCall.mockRejectedValue(new Error('network'))
     renderAt('/vote/119/house/2/1')
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Roll Call Not Found')
+    // A failed read is no missing vote. The official record is still there to open.
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Vote Temporarily Unavailable')
+    expect(screen.getByText(/House roll call 1 could not be read just now/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'official record' }).getAttribute('href')).toBe('https://clerk.house.gov/Votes/20261')
+    expect(screen.queryByText(/We don't hold/)).toBeNull()
 
     // A server-rendered page embeds its record: when it matches the route there is no fetch and no spinner.
     cleanup()

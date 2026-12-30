@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - When our own copy of a member's votes cannot be read, the shorter list from Congress.gov or senate.gov links each vote to its page and to the official record, as the main list does. The roll number was plain text there, and only the bill could be opened. Bills that the member introduced are no votes and stay as they were.
+- A vote's page that cannot be read says that it is temporarily unavailable and links the official record. It said "Roll Call Not Found", as if there were no such vote.
 
 ## [0.17.1.8] - 2026-12-29
 
