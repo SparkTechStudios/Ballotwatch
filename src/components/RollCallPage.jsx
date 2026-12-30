@@ -11,7 +11,7 @@ import { plainName } from '../../shared/memberNames.js'
 import { congressThumbUrl, handleMemberPhotoError } from '../utils/memberImage'
 import { absentLine, ballotView, partyLine, partySplit, resultSource, sayPosition, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
 import { candidateLine, candidateOf, MAJORITY_RULE } from '../../shared/namedBallot.js'
-import { resultKind, TIED } from '../../api/_lib/rollCallResult.js'
+import { officialRollCallUrl, resultKind, TIED } from '../../api/_lib/rollCallResult.js'
 import { termForQuestion } from '../../shared/glossary.js'
 import { voteRef } from '../utils/tellYourRepDraft'
 import '../styles/RollCall.css'
@@ -44,6 +44,7 @@ function RollCallPage() {
   const params = useParams()
   const { congress, chamber, session, roll } = params
   const expectedId = expectedIdFor(params)
+  // undefined while it loads, null when there is no such vote, false when it could not be read.
   const [rc, setRc] = useState(() => readEmbedded(expectedId) ?? undefined)
   const [filter, setFilter] = useState('')
   const [position, setPosition] = useState('all')
@@ -56,7 +57,7 @@ function RollCallPage() {
     setRc(undefined)
     getRollCall({ congress, chamber, session, roll })
       .then((data) => { if (!cancelled) setRc(data) })
-      .catch(() => { if (!cancelled) setRc(null) })
+      .catch(() => { if (!cancelled) setRc(false) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expectedId])
@@ -74,6 +75,17 @@ function RollCallPage() {
 
   if (rc === undefined) {
     return <div className="rc rc-loading"><div className="loading-spinner" /><p>Loading the roll call…</p></div>
+  }
+  if (rc === false) {
+    const source = officialRollCallUrl({ congress, chamber, session, roll })
+    const name = `${chamber.toLowerCase() === 'senate' ? 'Senate' : 'House'} roll call ${roll}`
+    return (
+      <div className="rc rc-error">
+        <SEO title={name} path={`/vote/${congress}/${chamber}/${session}/${roll}`} />
+        <h1>Vote Temporarily Unavailable</h1>
+        <p>{name} could not be read just now. Load the page again in a moment{source && <>, or open the <a href={source} target="_blank" rel="noopener noreferrer">official record</a></>}.</p>
+      </div>
+    )
   }
   if (rc === null) {
     return (

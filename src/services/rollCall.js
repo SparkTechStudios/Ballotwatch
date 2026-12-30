@@ -56,7 +56,7 @@ export function fromPrerender(data) {
  * One roll call for the /vote page: the roll call row, the bill, the tally
  * (stats table first, member votes as fallback), the party split, the result,
  * and every member's vote sorted by name. Returns null when the roll
- * call does not exist.
+ * call does not exist, and throws when it could not be read.
  */
 export async function getRollCall({ congress, chamber, session, roll }) {
   const key = String(chamber || '').toLowerCase()
@@ -65,11 +65,12 @@ export async function getRollCall({ congress, chamber, session, roll }) {
   const meta = parseRollCallId(id)
   if (!meta) return null
 
-  const [{ data: rc }, { data: stats }, { data: rows }] = await Promise.all([
+  const [{ data: rc, error }, { data: stats }, { data: rows }] = await Promise.all([
     supabase.from('roll_calls').select('id, bill_id, question, description, voted_at, official_result').eq('id', id).maybeSingle(),
     supabase.from('roll_call_stats').select('dem_yea, dem_nay, rep_yea, rep_nay, ind_yea, ind_nay').eq('roll_call_id', id).maybeSingle(),
     withCandidate((extra) => supabase.from('votes').select(`position${extra}, source_url, voted_at, politicians:politician_id ( id, name, party, state, district )`).eq('roll_call_id', id).limit(MAX_ROLL_CALL_ROWS)),
   ])
+  if (error) throw new Error(`roll_calls: ${error.message || 'query failed'}`)
   if (!rc) return null
 
   let bill = null

@@ -208,7 +208,8 @@ const getSenateVotesFromXML = async (member, state, limit, congress, session) =>
           billTitle: entry?.title || entry?.question || '',
           position,
           chamber: 'senate',
-          congress
+          congress,
+          session
         }
       })
     )
@@ -331,7 +332,8 @@ export const getMemberVotes = async (bioguideId, limit = 10, now = new Date()) =
             billNumber: vote.legislationType && vote.legislationNumber ? `${vote.legislationType}${vote.legislationNumber}` : null,
             position,
             chamber: 'house',
-            congress: voteCongress
+            congress: voteCongress,
+            session: vote.sessionNumber
           }
         })
       )

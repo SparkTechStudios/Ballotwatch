@@ -25,6 +25,12 @@ describe('services/rollCall', () => {
     expect(await getRollCall({ congress: 119, chamber: 'senate', session: 1, roll: 15 })).toMatchObject({ tally: { yea: 50, nay: 50 }, result: 'Confirmed', resultOfficial: true })
   })
 
+  // The client reports an outage as an error beside empty data, so it read as a vote that does not exist.
+  it('says that a roll call could not be read, and never that there is none', async () => {
+    db.responses.roll_calls = { data: null, error: { message: 'TypeError: Failed to fetch' } }
+    await expect(getRollCall({ congress: 119, chamber: 'house', session: 2, roll: 7 })).rejects.toThrow('Failed to fetch')
+  })
+
   it('loads one roll call with a trusted tally, derived result, bill link, and members sorted by name', async () => {
     db.responses.roll_calls = { data: { id: 'house-119-2-295', bill_id: '119-hr-4795', question: 'On Passage', description: null, voted_at: '2026-09-03' } }
     db.responses.roll_call_stats = { data: { dem_yea: 200, dem_nay: 10, rep_yea: 180, rep_nay: 30, ind_yea: 0, ind_nay: 0 } }
