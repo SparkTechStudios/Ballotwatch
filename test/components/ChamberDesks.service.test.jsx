@@ -14,6 +14,7 @@ vi.mock('../../src/lib/supabase', () => ({ get supabase() { return mocks.db } })
 vi.mock('../../src/components/SEO', () => ({ default: () => null }))
 vi.mock('../../src/services/congress', () => ({ getCongressRoster: async () => [] }))
 
+import { onScreen } from '../helpers/window'
 import ChamberPage from '../../src/components/ChamberPage'
 import DeskLineagePanel from '../../src/components/DeskLineagePanel'
 
@@ -111,6 +112,19 @@ describe('a Senate desk', () => {
     } finally {
       style.remove()
     }
+  })
+
+  it('keeps the keyboard inside the panel until it closes', async () => {
+    const behind = render(<div className="shutdown-banner"><a href="/shutdown">Details</a></div>).container
+    const drawer = await openDesk(1)
+    const reached = () => [...document.querySelectorAll('a[href], button, input, select, [tabindex="0"]')].filter(onScreen)
+    expect(reached()).toEqual([within(drawer).getByRole('button', { name: 'Close desk history' })])
+    // A press beside the panel still closes it, and gives the page back.
+    const backdrop = document.querySelector('.chamber-drawer-backdrop')
+    expect(onScreen(backdrop)).toBe(true)
+    fireEvent.click(backdrop)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(reached()).toContain(behind.querySelector('a'))
   })
 
   it('shows the senator who sits there now', async () => {

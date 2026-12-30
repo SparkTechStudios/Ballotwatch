@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { partyLetter } from '../utils/partyLetter'
 import { getLineageForDesk } from '../services/senateDesks'
+import { quietAround } from '../utils/useNavSheet'
 import { ordinalCongress } from '../../shared/memberRecord.js'
 
 /**
@@ -65,9 +66,9 @@ function DeskLineagePanel({ desk, politician, congress, onClose, isMobile = fals
       return
     }
     previouslyFocusedElement.current = document.activeElement
-    if (panelRef.current) {
-      panelRef.current.focus()
-    }
+    // Everything but the backdrop and the panel is out of the keyboard's reach.
+    const wake = quietAround(panelRef.current.parentElement)
+    panelRef.current.focus()
 
     const handleKeydown = (e) => {
       if (e.key === 'Escape') {
@@ -76,13 +77,16 @@ function DeskLineagePanel({ desk, politician, congress, onClose, isMobile = fals
       }
     }
     document.addEventListener('keydown', handleKeydown)
-    return () => document.removeEventListener('keydown', handleKeydown)
+    return () => {
+      document.removeEventListener('keydown', handleKeydown)
+      wake()
+    }
   }, [desk, onClose])
 
   if (!desk) return null
 
   return (
-    <>
+    <div>
       <div
         className="chamber-drawer-backdrop"
         onClick={onClose}
@@ -180,7 +184,7 @@ function DeskLineagePanel({ desk, politician, congress, onClose, isMobile = fals
           </div>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 
