@@ -152,7 +152,7 @@ Key routing rules:
   session does not see the landing page, because they go on from it, and after four
   seconds it is there for them too. `data-session` and `data-app` (`index.html`) only
   decide how a page looks until the app is there, and both go after four seconds
-  (`test/components/firstPaint.test.js`).
+  (`test/components/firstPaint.test.js`), but not on the blog, where it would move the text.
 - After a change to a page, look at it as a signed-in reader too, at 390 and 1440
   pixels, and get there through the menu. A redesign starts with the list of what
   can be reached today.

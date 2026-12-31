@@ -1,7 +1,5 @@
-// Server-rendered blog: the list (/blog) and one article (/blog/:slug), from
-// the same src/data/articles.js the React pages read. The markup and the head
-// mirror BlogPage.jsx, ArticlePage.jsx and their <SEO> props; keep them in step
-// (test/api/blogPages.test.jsx compares the two).
+// The blog list (/blog) and one article (/blog/:slug), from the same src/data/articles.js the React pages read.
+// Mirrors BlogPage.jsx, ArticlePage.jsx and their <SEO> props; test/api/blogPages.test.jsx compares the two.
 
 import articles from '../../src/data/articles.js'
 import { BRAND } from '../../src/config/brand.js'
@@ -10,7 +8,6 @@ import { SITE_ORIGIN as SITE } from './site.js'
 import { FUNDING, deadlineEnd, nextDeadline } from '../../shared/funding.js'
 
 export const BLOG_PATH = '/blog'
-
 export const findArticle = (slug) => articles.find((a) => a.slug === slug) || null
 
 const metaLine = (a, weekday) => escapeHtml([

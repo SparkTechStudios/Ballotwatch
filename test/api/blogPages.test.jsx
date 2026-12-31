@@ -15,10 +15,7 @@ vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: vi.fn() } 
 vi.mock('../../src/utils/usePlatform', () => ({ usePlatform: () => false }))
 
 import handler from '../../api/prerender.js'
-
-// Regression: every blog address was answered with the bare app page, whose
-// title, description and canonical are the homepage's.
-
+// Regression: every blog address was answered with the bare app page, whose title and canonical are the homepage's.
 const { rewrites } = JSON.parse(readFileSync('vercel.json', 'utf8'))
 
 // Goes through the first matching rule of vercel.json, as a visitor's request does.
@@ -27,24 +24,20 @@ async function open(path, accept = 'text/html') {
   if (!rule) return { status: 404 }
   if (rule.destination === '/index.html') return { status: 200, html: shell, headers: {} }
   const query = Object.fromEntries(new URL(rule.destination.replace(':slug', path.split('/')[2]), 'https://x.test').searchParams)
-  const headers = {}
-  const res = { setHeader: (k, v) => { headers[k.toLowerCase()] = v }, end(html) { this.html = html } }
+  const res = { headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v }, end(html) { this.html = html } }
   await handler({ headers: { host: 'www.ballotwatch.io', accept }, query }, res)
-  return { status: res.statusCode, html: res.html, headers }
+  return { status: res.statusCode, html: res.html, headers: res.headers }
 }
 
 const parse = (html) => new DOMParser().parseFromString(html, 'text/html')
 const words = (el) => [...el.querySelectorAll('h1, h2, p')].map((n) => n.textContent)
 const attr = (doc, selector, name = 'content') => [...doc.querySelectorAll(selector)].map((n) => n.getAttribute(name))
 
-function react(path) {
-  return render(
-    <HelmetProvider><MemoryRouter initialEntries={[path]}><Routes>
-      <Route path="/blog" element={<BlogPage />} />
-      <Route path="/blog/:slug" element={<ArticlePage />} />
-    </Routes></MemoryRouter></HelmetProvider>,
-  )
-}
+const react = (path) => render(
+  <HelmetProvider><MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/blog" element={<BlogPage />} /><Route path="/blog/:slug" element={<ArticlePage />} />
+  </Routes></MemoryRouter></HelmetProvider>,
+)
 
 function expectHead(doc, { path, title, description, type }) {
   const url = `https://www.ballotwatch.io${path}`
@@ -76,14 +69,13 @@ describe('the blog before JavaScript runs', () => {
 
   it.each(articles.map((a) => [a.slug, a]))('/blog/%s is a page of its own with the text React shows', async (slug, a) => {
     const { status, html } = await open(`/blog/${slug}`)
-    const doc = parse(html)
     expect(status).toBe(200)
+    const doc = parse(html)
     expectHead(doc, { path: `/blog/${slug}`, title: a.title, description: a.excerpt, type: 'article' })
     expect(doc.querySelectorAll('h1')).toHaveLength(1)
     expect(words(doc.querySelector('article'))).toEqual(words(react(`/blog/${slug}`).container))
-    const [ld, ...more] = [...doc.querySelectorAll('script[type="application/ld+json"]')]
-    expect(more).toEqual([])
-    expect(ld.dataset.bwSsr).toBe(`/blog/${slug}`)
+    const ld = doc.querySelector('script[type="application/ld+json"]')
+    expect(attr(doc, 'script[type="application/ld+json"]', 'data-bw-ssr')).toEqual([`/blog/${slug}`])
     expect(JSON.parse(ld.textContent)).toMatchObject({ '@type': 'Article', headline: a.title, datePublished: a.date })
   })
 
@@ -96,9 +88,8 @@ describe('the blog before JavaScript runs', () => {
   })
 
   it('answers with the page also when Markdown is asked for', async () => {
-    const { status, html, headers } = await open('/blog', 'text/markdown')
-    expect([status, headers['content-type']]).toEqual([200, 'text/html; charset=utf-8'])
-    expect(html).toContain('<h1>Blog</h1>')
+    const { html, headers } = await open('/blog', 'text/markdown')
+    expect([headers['content-type'], html.includes('<h1>Blog</h1>')]).toEqual(['text/html; charset=utf-8', true])
   })
 })
 
@@ -109,8 +100,9 @@ describe('the blog while the app starts', () => {
   const COUNTDOWN = '2d 5h until the funding deadline'
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: end - 53 * 3600e3 }) })
   afterEach(() => {
-    vi.useRealTimers(); sessionStorage.clear(); document.body.innerHTML = ''
-    document.documentElement.removeAttribute('data-session')
+    vi.useRealTimers(); sessionStorage.clear(); localStorage.clear(); document.body.innerHTML = ''
+    window.history.replaceState(null, '', '/')
+    for (const name of ['data-app', 'data-session']) document.documentElement.removeAttribute(name)
   })
 
   // As the browser does it: the page, then the script in it.
@@ -119,7 +111,6 @@ describe('the blog while the app starts', () => {
     for (const script of document.querySelectorAll('.app > script')) new Function(script.textContent)()
   }
   const place = () => document.querySelector('.app > .shutdown-banner')
-
   it.each(['/blog', `/blog/${slug}`])('keeps the place of the shutdown notice on %s, until the first frame of the app has it', async (path) => {
     await arrive(path)
     const kept = place()
@@ -132,12 +123,11 @@ describe('the blog while the app starts', () => {
   })
 
   it('keeps no place for a notice that was closed or has run out', async () => {
-    sessionStorage.setItem('shutdownBannerDismissed', 'true')
-    await arrive('/blog')
-    expect(place()).toBeNull()
-    sessionStorage.clear(); vi.setSystemTime(end)
-    await arrive('/blog')
-    expect(place()).toBeNull()
+    for (const change of [() => sessionStorage.setItem('shutdownBannerDismissed', 'true'), () => { sessionStorage.clear(); vi.setSystemTime(end) }]) {
+      change()
+      await arrive('/blog')
+      expect(place()).toBeNull()
+    }
   })
 
   it('leaves a reader where they are in the article, and starts the next one at the top', async () => {
@@ -150,6 +140,16 @@ describe('the blog while the app starts', () => {
     expect(window.scrollTo).not.toHaveBeenCalled()
     fireEvent.click(page.getByText('Next'))
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  // Regression: after four seconds the header grew and "Find my reps" moved, and both went back when a slow app came.
+  it.each(['/blog', `/blog/${slug}`])('keeps %s as it is also when the app needs longer than four seconds', (path) => {
+    vi.useFakeTimers()
+    window.history.replaceState(null, '', path)
+    localStorage.setItem('sb-abc-auth-token', '{"user":{"id":"u1"}}')
+    new Function(/<script>([\s\S]*?)<\/script>/.exec(readFileSync('index.html', 'utf8'))[1])()
+    vi.advanceTimersByTime(60000)
+    expect(document.documentElement.getAttributeNames()).toEqual(expect.arrayContaining(['data-app', 'data-session']))
   })
 
   it('leaves a signed-in reader room for the menu button above the article', async () => {

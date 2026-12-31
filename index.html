@@ -16,6 +16,7 @@
         var root = document.documentElement;
         root.setAttribute('data-app', '');
         setTimeout(function () {
+          if (/^\/blog(\/|$)/.test(location.pathname)) return; // A reader may be in the text: nothing moves until the app is there.
           root.removeAttribute('data-app');
           root.removeAttribute('data-session');
         }, 4000);
