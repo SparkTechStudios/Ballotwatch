@@ -4,12 +4,16 @@ import articles from '../data/articles'
 import SEO from './SEO'
 import '../styles/ArticlePage.css'
 
+// The server drew the article the site was opened on, so somebody may be reading it when the app starts.
+let alreadyOpen = Boolean(document.querySelector('.article-page'))
+
 function ArticlePage() {
   const { slug } = useParams()
   const navigate = useNavigate()
 
   useEffect(() => {
-    window.scrollTo(0, 0)
+    if (!alreadyOpen) window.scrollTo(0, 0)
+    alreadyOpen = false
   }, [slug])
 
   const article = articles.find(a => a.slug === slug)

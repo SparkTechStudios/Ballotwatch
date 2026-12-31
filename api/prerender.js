@@ -3,7 +3,8 @@
 // index.html wins over a vercel.json rewrite for `/`) and the static info
 // pages (kind=static&page=about, ...). /this-week and /developers (kind=this-week,
 // kind=developers) carry real text; /all, /bills, /my-representative and /auth
-// (kind=shell) get their own <head> and keep the app shell as the body.
+// (kind=shell) get their own <head> and keep the app shell as the body. /blog
+// and its articles (kind=blog, kind=article) carry their full text.
 //
 // vercel.json rewrites /members, /politician/:id, /politician/:id/record,
 // /bill/:congress/:type/:number, and /vote/:congress/:chamber/:session/:roll
@@ -28,6 +29,7 @@ import {
   renderThisWeekPage, thisWeekMarkdown, renderDevelopersPage, developersMarkdown,
   renderGatedShell, renderAuthShell, GATED_SHELL_PAGES, AUTH_ROBOTS, THIS_WEEK_PATH, DEVELOPERS_PATH,
 } from './_lib/renderInfo.js'
+import { BLOG_PATH, findArticle, renderBlogPage, renderArticlePage } from './_lib/renderBlog.js'
 import { loadFloorSchedule, resolveFloorWeeks } from './_lib/floorSchedule.js'
 import { withRecordedVotes } from './_lib/scheduledVotes.js'
 import { stepsMissing } from './_lib/officialSteps.js'
@@ -123,6 +125,11 @@ export function resolveTarget(query) {
   if (q.kind === 'members') return { kind: 'members', id: 'members', path: '/members' }
   if (q.kind === 'this-week') return { kind: 'this-week', id: 'this-week', path: THIS_WEEK_PATH }
   if (q.kind === 'developers') return { kind: 'developers', id: 'developers', path: DEVELOPERS_PATH }
+  if (q.kind === 'blog') return { kind: 'blog', id: 'blog', path: BLOG_PATH }
+  if (q.kind === 'article' && q.slug) {
+    const slug = String(Array.isArray(q.slug) ? q.slug[0] : q.slug)
+    return { kind: 'article', id: slug, path: `${BLOG_PATH}/${slug}` }
+  }
   // Head-only pages: the routes that need an account, and /auth.
   if (q.kind === 'shell' && q.page) {
     const path = `/${String(Array.isArray(q.page) ? q.page[0] : q.page).toLowerCase()}`
@@ -185,6 +192,8 @@ async function loadData(target) {
   if (target.kind === 'home') return loadHome()
   if (target.kind === 'this-week') return loadThisWeek()
   if (target.kind === 'developers') return { kind: 'developers', path: DEVELOPERS_PATH, indexable: true }
+  if (target.kind === 'blog') return { kind: 'blog', indexable: true }
+  if (target.kind === 'article') return { kind: 'article', article: findArticle(target.id), indexable: true }
   if (target.kind === 'shell') return { kind: 'shell', path: target.path, indexable: target.path !== '/auth' }
   if (target.kind === 'static') return { kind: 'static', path: target.path, page: STATIC_PAGES[target.path], indexable: true }
   if (target.kind === 'member') return getMemberPage(target.id)
@@ -245,7 +254,9 @@ export default async function handler(req, res) {
   const began = new Date()
   const origin = originFrom(req)
   const target = resolveTarget(req.query)
-  const markdown = wantsMarkdown(req)
+  const isBlog = target?.kind === 'blog' || target?.kind === 'article'
+  // The blog has no Markdown view: it answers with the page, as it always has.
+  const markdown = !isBlog && wantsMarkdown(req)
 
   // Markdown never needs the shell; HTML loads shell and data together.
   const shellPromise = markdown
@@ -302,6 +313,12 @@ export default async function handler(req, res) {
     }
 
     if (!shell) throw new Error('no shell')
+
+    if (isBlog) {
+      // An address without an article keeps the plain app, which says so itself.
+      if (data.kind === 'article' && !data.article) return sendHtml(res, shell, 200, STATIC_CACHE)
+      return sendHtml(res, data.article ? renderArticlePage(shell, data.article) : renderBlogPage(shell), 200, STATIC_CACHE, { 'X-BallotWatch-Prerender': 'index' })
+    }
 
     if (data.kind === 'members') {
       return sendHtml(res, renderMembersPage(shell, data), 200, cache, { 'X-BallotWatch-Prerender': 'index' })
