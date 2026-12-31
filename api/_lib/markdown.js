@@ -9,7 +9,7 @@ import { memberTallySentence, memberFaq } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
 import { recordHeadline, recordPath, recordSeatTitle, seatPlace, speakerVotes, speakerVotesPart } from '../../shared/memberRecord.js'
-import { memberPath } from '../../shared/memberSlug.js'
+import { memberPath, sponsorPath } from '../../shared/memberSlug.js'
 import { serviceSentence } from '../../shared/memberService.js'
 import { candidateLine, candidateOf } from '../../shared/namedBallot.js'
 import { partyAgreement } from '../../shared/latestMemberStats.js'
@@ -129,7 +129,7 @@ export function billMarkdown(b) {
     `- Congress: ${ord(b.congress)}`,
     `- Bill ID: ${b.id}`,
   ]
-  if (b.sponsor) lines.push(`- Sponsor: [${b.sponsor.name}](${SITE}${memberPath(b.sponsor.id, b.sponsor.name)})${b.sponsor.party ? ` (${b.sponsor.party}-${b.sponsor.state || ''})` : ''}`)
+  if (b.sponsor) lines.push(`- Sponsor: [${b.sponsor.name}](${SITE}${sponsorPath(b.sponsor)})${b.sponsor.party ? ` (${b.sponsor.party}-${b.sponsor.state || ''})` : ''}`)
   if (b.introduced_at) lines.push(`- Introduced: ${b.introduced_at}`)
   if (b.policy_area) lines.push(`- Policy area: ${b.policy_area}`)
   if (b.legislative_stage) lines.push(`- Stage: ${b.legislative_stage}`)

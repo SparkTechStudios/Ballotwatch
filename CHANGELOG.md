@@ -3,6 +3,12 @@
 All notable changes to BallotWatch will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to a 4-digit version (`MAJOR.MINOR.PATCH.MICRO`) scheme.
 
+## [0.17.1.10] - 2026-12-31
+
+### Fixed
+
+- The sponsor's name on the homepage and on a bill's page links straight to that member's page. The bill stores the name as Congress.gov writes it ("Sen. Cruz, Ted [R-TX]"), so the link became `/politician/C001098-sen-r-tx` and reached Ted Cruz only through a redirect. The Markdown copies, the data for search engines and the MCP server's answers get the same address. Old links still redirect.
+
 ## [0.17.1.9] - 2026-12-30
 
 ### Fixed

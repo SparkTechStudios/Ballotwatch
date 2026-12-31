@@ -7,7 +7,7 @@
 
 import { chrome, escapeHtml, injectIntoShell, fmtDate, clampText, ordinal } from './renderPage.js'
 import { officialRollCallUrl, rollCallPath, TIED } from './rollCallResult.js'
-import { memberPath } from '../../shared/memberSlug.js'
+import { memberPath, sponsorPath } from '../../shared/memberSlug.js'
 import { breakSeat, PARTY_BREAKS_SHOWN } from '../../shared/partyBreaks.js'
 import { resultBasis, resultMarkdown } from '../../shared/voteWords.js'
 import { SITE_ORIGIN as SITE } from './site.js'
@@ -55,7 +55,7 @@ export function homeMeta() {
 function sponsorHtml(v) {
   const sp = v.bill?.sponsor
   if (!sp?.id || !sp?.name) return ''
-  return `<p class="home-vote-sponsor">Sponsor: <a href="${escapeHtml(memberPath(sp.id, sp.name))}">${escapeHtml(sp.name)}</a></p>`
+  return `<p class="home-vote-sponsor">Sponsor: <a href="${escapeHtml(sponsorPath(sp))}">${escapeHtml(sp.name)}</a></p>`
 }
 
 // Members who voted against their party on this vote (shared/partyBreaks.js),
@@ -210,7 +210,7 @@ export function homeMarkdown(data) {
     lines.push(`- ${latest.chamber} roll call ${latest.roll}, ${ordinal(latest.congress)} Congress${latest.voted_at ? `, ${latest.voted_at}` : ''}`)
     lines.push(`- Question: ${voteHeading(latest)}`)
     if (latest.bill) lines.push(`- Bill: ${latest.bill.path ? `[${latest.bill.label}](${SITE}${latest.bill.path})` : latest.bill.label}${latest.bill.title ? ` ${latest.bill.title}` : ''}`)
-    if (latest.bill?.sponsor) lines.push(`- Sponsor: [${latest.bill.sponsor.name}](${SITE}${memberPath(latest.bill.sponsor.id, latest.bill.sponsor.name)})`)
+    if (latest.bill?.sponsor) lines.push(`- Sponsor: [${latest.bill.sponsor.name}](${SITE}${sponsorPath(latest.bill.sponsor)})`)
     if (latest.tally) lines.push(`- Tally: ${latest.tally.yea} yea, ${latest.tally.nay} nay`)
     if (latest.candidates) lines.push(`- Votes by name: ${candidateLine(latest.candidates)}`)
     if (latest.result) lines.push(`- Result (${resultBasis(latest)}): ${resultMarkdown(latest)}`)
