@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- The blog and its 40 articles reach search engines and readers without JavaScript as pages of their own: each with its own title, description, address and full text. The server answered every blog address with the homepage's title and named the homepage as the original. An address without an article answers as before.
+- The blog and its 40 articles reach search engines and readers without JavaScript as pages of their own: each with its own title, description, address and full text. The server answered every blog address with the homepage's title and named the homepage as the original. An address without an article answers as before. While the app loads, "Find my reps" and the text stay where they are, and a reader keeps their place in an article.
 
 ## [0.17.1.9] - 2026-12-30
 

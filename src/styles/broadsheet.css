@@ -330,6 +330,8 @@ body.nav-sheet-open { overflow: hidden; }
   }
   :root:not([data-app]) .is-server .topnav > a { min-height: 44px; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; }
   :root:not([data-app]) .is-server .nav-account { display: block; }
+  /* On the blog the place of that button is kept while the app is on its way, so "Find my reps" stays where it is. */
+  :root[data-app] .is-server:has(+ .main-content :is(.blog-page, .article-page)) .topbar-right::after { content: ''; flex: none; width: 44px; }
 }
 @media (max-width: 660px) {
   :root:not([data-app]):has(.is-server) { --nav-h: 160px; }

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { HelmetProvider } from 'react-helmet-async'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +8,8 @@ import { shell } from '../fixtures/pages.js'
 import articles from '../../src/data/articles'
 import ArticlePage from '../../src/components/ArticlePage'
 import BlogPage from '../../src/components/BlogPage'
+import ShutdownBanner from '../../src/components/ShutdownBanner'
+import { FUNDING, deadlineEnd, nextDeadline } from '../../shared/funding'
 
 vi.mock('../../api/_lib/supabase.js', () => ({ supabaseAdmin: { from: vi.fn() } }))
 vi.mock('../../src/utils/usePlatform', () => ({ usePlatform: () => false }))
@@ -21,6 +24,7 @@ const { rewrites } = JSON.parse(readFileSync('vercel.json', 'utf8'))
 // Goes through the first matching rule of vercel.json, as a visitor's request does.
 async function open(path, accept = 'text/html') {
   const rule = rewrites.find((r) => new RegExp(`^${r.source.replace(/:\w+\*/g, '.*').replace(/:\w+(?=\()/g, '').replace(/:\w+/g, '[^/]+')}$`).test(path))
+  if (!rule) return { status: 404 }
   if (rule.destination === '/index.html') return { status: 200, html: shell, headers: {} }
   const query = Object.fromEntries(new URL(rule.destination.replace(':slug', path.split('/')[2]), 'https://x.test').searchParams)
   const headers = {}
@@ -52,14 +56,14 @@ function expectHead(doc, { path, title, description, type }) {
   expect(attr(doc, 'meta[name="robots"]')).toEqual(['index, follow'])
 }
 
-describe('the blog before JavaScript runs', () => {
-  beforeEach(() => {
-    process.env.PRERENDER_SHELL_FROM_ORIGIN = '1'
-    window.scrollTo = vi.fn()
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => shell })))
-  })
-  afterEach(() => { delete process.env.PRERENDER_SHELL_FROM_ORIGIN; vi.unstubAllGlobals() })
+beforeEach(() => {
+  process.env.PRERENDER_SHELL_FROM_ORIGIN = '1'
+  window.scrollTo = vi.fn()
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => shell })))
+})
+afterEach(() => { delete process.env.PRERENDER_SHELL_FROM_ORIGIN; vi.unstubAllGlobals() })
 
+describe('the blog before JavaScript runs', () => {
   it('lists every article under its own title and address', async () => {
     const { status, html, headers } = await open('/blog')
     const doc = parse(html)
@@ -88,11 +92,72 @@ describe('the blog before JavaScript runs', () => {
       const { status, html, headers } = await open(path)
       expect([path, status, html === shell, headers['x-robots-tag']]).toEqual([path, 200, true, undefined])
     }
+    expect((await open('/blog/feed.xml')).status).toBe(404)
   })
 
   it('answers with the page also when Markdown is asked for', async () => {
     const { status, html, headers } = await open('/blog', 'text/markdown')
     expect([status, headers['content-type']]).toEqual([200, 'text/html; charset=utf-8'])
     expect(html).toContain('<h1>Blog</h1>')
+  })
+})
+
+// The server's page is on the screen while the app downloads: what somebody aims at or reads has to stay where it is.
+describe('the blog while the app starts', () => {
+  const [{ slug }, other] = articles
+  const end = deadlineEnd(nextDeadline(FUNDING).date).getTime()
+  const COUNTDOWN = '2d 5h until the funding deadline'
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: end - 53 * 3600e3 }) })
+  afterEach(() => {
+    vi.useRealTimers(); sessionStorage.clear(); document.body.innerHTML = ''
+    document.documentElement.removeAttribute('data-session')
+  })
+
+  // As the browser does it: the page, then the script in it.
+  async function arrive(path) {
+    document.body.innerHTML = parse((await open(path)).html).body.innerHTML
+    for (const script of document.querySelectorAll('.app > script')) new Function(script.textContent)()
+  }
+  const place = () => document.querySelector('.app > .shutdown-banner')
+
+  it.each(['/blog', `/blog/${slug}`])('keeps the place of the shutdown notice on %s, until the first frame of the app has it', async (path) => {
+    await arrive(path)
+    const kept = place()
+    expect(kept.compareDocumentPosition(document.querySelector('.is-server')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(kept.querySelector('.shutdown-banner__countdown').textContent).toBe(COUNTDOWN)
+    const parts = (el) => [...el.querySelectorAll('[class^="shutdown-banner__"]:not(.shutdown-banner__level)')].map((n) => n.className)
+    const app = parse(renderToStaticMarkup(<MemoryRouter><ShutdownBanner /></MemoryRouter>))
+    expect(parts(kept)).toEqual(parts(app))
+    expect(app.querySelector('.shutdown-banner__countdown').textContent).toBe(COUNTDOWN)
+  })
+
+  it('keeps no place for a notice that was closed or has run out', async () => {
+    sessionStorage.setItem('shutdownBannerDismissed', 'true')
+    await arrive('/blog')
+    expect(place()).toBeNull()
+    sessionStorage.clear(); vi.setSystemTime(end)
+    await arrive('/blog')
+    expect(place()).toBeNull()
+  })
+
+  it('leaves a reader where they are in the article, and starts the next one at the top', async () => {
+    await arrive(`/blog/${slug}`)
+    vi.resetModules()
+    const { default: Fresh } = await import('../../src/components/ArticlePage')
+    const { MemoryRouter: Router, Route: At, Routes: All, Link } = await import('react-router-dom')
+    const { HelmetProvider: Helmet } = await import('react-helmet-async')
+    const page = render(<Helmet><Router initialEntries={[`/blog/${slug}`]}><Link to={`/blog/${other.slug}`}>Next</Link><All><At path="/blog/:slug" element={<Fresh />} /></All></Router></Helmet>)
+    expect(window.scrollTo).not.toHaveBeenCalled()
+    fireEvent.click(page.getByText('Next'))
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('leaves a signed-in reader room for the menu button above the article', async () => {
+    // jsdom gives the cover the spacing of the page around it, so ask the rule itself.
+    const [, selector] = /@media \(max-width: 1099\.98px\) \{[^{}]*?([^{}/]+) \{ padding-top: 72px; \}/.exec(readFileSync('src/styles/Platform.css', 'utf8'))
+    await arrive(`/blog/${slug}`)
+    expect(document.querySelector(selector)).toBeNull()
+    document.documentElement.setAttribute('data-session', '')
+    expect(document.querySelector(selector).className).toContain('article-header')
   })
 })

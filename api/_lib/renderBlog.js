@@ -7,6 +7,7 @@ import articles from '../../src/data/articles.js'
 import { BRAND } from '../../src/config/brand.js'
 import { chrome, escapeHtml, injectIntoShell } from './renderPage.js'
 import { SITE_ORIGIN as SITE } from './site.js'
+import { FUNDING, deadlineEnd, nextDeadline } from '../../shared/funding.js'
 
 export const BLOG_PATH = '/blog'
 
@@ -17,6 +18,16 @@ const metaLine = (a, weekday) => escapeHtml([
   a.author,
   a.tags.join(', '),
 ].filter(Boolean).join(' · '))
+
+// The app puts the shutdown notice above the header (ShutdownBanner.jsx). Its place is kept from the first paint, so that
+// nothing moves away from a finger, unless the reader closed it or the deadline has passed. The same words keep the same height.
+const deadline = nextDeadline(FUNDING)
+const noticePlace = deadline ? `<script>(function () {
+  var left = ${deadlineEnd(deadline.date).getTime()} - Date.now();
+  try { if (sessionStorage.getItem('shutdownBannerDismissed') === 'true') return; } catch (e) {}
+  if (left <= 0) return;
+  document.querySelector('.app').insertAdjacentHTML('afterbegin', '<div class="shutdown-banner" aria-hidden="true"><div class="shutdown-banner__content" style="visibility:hidden"><span class="shutdown-banner__text"><strong>Shutdown risk: low</strong><span class="shutdown-banner__countdown">' + Math.floor(left / 864e5) + 'd ' + Math.floor(left % 864e5 / 36e5) + 'h until the funding deadline</span></span><span class="shutdown-banner__link">Details</span><span class="shutdown-banner__dismiss"></span></div></div>');
+})()</script>` : ''
 
 export function renderBlogPage(shell) {
   const cards = articles.map((a) => `<a class="blog-card" href="${BLOG_PATH}/${escapeHtml(a.slug)}"><h2 class="blog-card-title">${escapeHtml(a.title)}</h2><p class="blog-card-excerpt">${escapeHtml(a.excerpt)}</p><p class="blog-card-meta">${metaLine(a)}</p></a>`).join('\n')
@@ -30,7 +41,7 @@ export function renderBlogPage(shell) {
   <div class="blog-filters"><input type="search" placeholder="Search by title, topic or tag" aria-label="Search articles" class="field blog-search-input" disabled /></div>
   <p class="blog-results-info">${articles.length} articles</p>
   <div class="blog-grid">${cards}</div>
-</div>`),
+</div>`, noticePlace),
   })
 }
 
@@ -57,6 +68,6 @@ export function renderArticlePage(shell, a) {
     <div class="article-body">${a.content.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')}</div>
   </article>
   <a class="article-back btn-text" href="${BLOG_PATH}">Back to blog</a>
-</div>`),
+</div>`, noticePlace),
   })
 }

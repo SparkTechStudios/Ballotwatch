@@ -71,7 +71,7 @@
       "destination": "/api/prerender?kind=blog"
     },
     {
-      "source": "/blog/:slug",
+      "source": "/blog/:slug([a-z0-9-]+)",
       "destination": "/api/prerender?kind=article&slug=:slug"
     },
     {

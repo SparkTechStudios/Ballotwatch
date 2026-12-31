@@ -391,7 +391,7 @@ button.platform-avatar:hover { transform: scale(1.05); }
 :is(.app.is-platform, [data-session] .app:has(> .is-server)) .sky:not(.hero) { margin-bottom: clamp(40px, 4vw, 60px); }
 @media (max-width: 1099.98px) {
   /* The menu button and the picture stand on the sky, above its words. */
-  .is-platform .sky { padding-top: 72px; }
+  .is-platform .sky, [data-session] .is-server + .main-content .article-header { padding-top: 72px; }
 }
 
 /* ============ THE SERVER'S COPY ============

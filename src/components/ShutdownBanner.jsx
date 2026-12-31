@@ -10,13 +10,12 @@ function wasDismissed() {
 }
 
 function ShutdownBanner() {
-  const [risk, setRisk] = useState(null)
+  const [risk, setRisk] = useState(() => calculateShutdownRisk())
   const [dismissed, setDismissed] = useState(wasDismissed)
 
   useEffect(() => {
     // Calculate risk from hardcoded data immediately, and again every 60 seconds
     const update = () => setRisk(calculateShutdownRisk())
-    update()
     const interval = setInterval(update, 60000)
 
     return () => clearInterval(interval)
