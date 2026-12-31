@@ -18,7 +18,7 @@ import {
 import { serviceSentence } from '../../shared/memberService.js'
 import { GUEST_LOOKUP_PATH } from '../../shared/access.js'
 import { explanationSourceLine } from '../../shared/billExplainer.js'
-import { memberPath, parseGivenFamily } from '../../shared/memberSlug.js'
+import { memberPath, parseGivenFamily, sponsorPath } from '../../shared/memberSlug.js'
 import { absentLine, ballotView, partyLine, partySplit, resultSource, RESULT_SOURCES, sayVote, tieLine, UNNAMED_BALLOT, UNNAMED_MEMBERS, voteHeadline } from '../../shared/voteWords.js'
 import { candidateLine } from '../../shared/namedBallot.js'
 import { partyAgreement } from '../../shared/latestMemberStats.js'
@@ -477,7 +477,7 @@ export function billJsonLd(b) {
       url: meta.canonical,
       sameAs: httpUrl(b.source_url),
       abstract: billAbstract(b),
-      author: b.sponsor ? { '@type': 'Person', name: b.sponsor.name, url: `${SITE}${memberPath(b.sponsor.id, b.sponsor.name)}` } : undefined,
+      author: b.sponsor ? { '@type': 'Person', name: b.sponsor.name, url: `${SITE}${sponsorPath(b.sponsor)}` } : undefined,
     },
     {
       '@context': 'https://schema.org',
@@ -511,7 +511,7 @@ export function renderBillBody(b) {
   <header class="bill-masthead sky sky-plain sky-long">
     <h1 class="bill-masthead-title">${escapeHtml(b.title)}</h1>
     <div class="bill-id-row"><span class="bill-masthead-id">${escapeHtml(b.label)}</span> <span class="bill-masthead-congress">${escapeHtml(ordinal(b.congress))} Congress</span>${status ? ` <span class="bill-status-wrap"><span class="bill-status-pill ${escapeHtml(status.cls)}">${escapeHtml(status.label)}</span></span>` : ''}</div>
-    <p class="bill-masthead-byline">${b.sponsor ? `<span>Sponsored by <a class="bill-byline-sponsor" href="${escapeHtml(memberPath(b.sponsor.id, b.sponsor.name))}">${escapeHtml(b.sponsor.name)}</a>${b.sponsor.party ? ` <span class="bill-byline-party">${escapeHtml(b.sponsor.party)}-${escapeHtml(b.sponsor.state || '')}</span>` : ''}</span>` : ''}${b.introduced_at ? ` <span>introduced ${escapeHtml(fmtDate(b.introduced_at))}</span>` : ''}${b.policy_area ? ` <span>topic ${escapeHtml(b.policy_area)}</span>` : ''}</p>
+    <p class="bill-masthead-byline">${b.sponsor ? `<span>Sponsored by <a class="bill-byline-sponsor" href="${escapeHtml(sponsorPath(b.sponsor))}">${escapeHtml(b.sponsor.name)}</a>${b.sponsor.party ? ` <span class="bill-byline-party">${escapeHtml(b.sponsor.party)}-${escapeHtml(b.sponsor.state || '')}</span>` : ''}</span>` : ''}${b.introduced_at ? ` <span>introduced ${escapeHtml(fmtDate(b.introduced_at))}</span>` : ''}${b.policy_area ? ` <span>topic ${escapeHtml(b.policy_area)}</span>` : ''}</p>
     <div class="bill-masthead-actions">${src ? `<a class="bill-action-btn btn-outline" href="${src}" target="_blank" rel="noopener noreferrer">Congress.gov</a>` : ''}</div>
   </header>
   <div class="bill-layout"><div class="bill-main">

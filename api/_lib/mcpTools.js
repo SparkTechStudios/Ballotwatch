@@ -15,7 +15,7 @@ import { SITE_ORIGIN as SITE, congressGovMemberUrl } from './site.js'
 import { loadFloorSchedule, resolveFloorWeeks } from './floorSchedule.js'
 import { getRoster, searchRoster, parseMemberQuery, currentCongress, stateCode, partyName } from './roster.js'
 import { recordPath, normalizePosition, partyLetter } from '../../shared/memberRecord.js'
-import { memberPath, parseMemberSegment } from '../../shared/memberSlug.js'
+import { memberPath, parseMemberSegment, sponsorPath } from '../../shared/memberSlug.js'
 import { newCongressNote, serviceSentence } from '../../shared/memberService.js'
 import { resultBasis, tieLine } from '../../shared/voteWords.js'
 import { recordMarkdown, billMarkdown } from './markdown.js'
@@ -1033,7 +1033,7 @@ export async function getBill({ id }) {
     label: b.label,
     title: b.title,
     congress: b.congress,
-    sponsor: b.sponsor ? { ...b.sponsor, canonical: `${SITE}${memberPath(b.sponsor.id, b.sponsor.name)}` } : null,
+    sponsor: b.sponsor ? { id: b.sponsor.id, name: b.sponsor.name, party: b.sponsor.party, state: b.sponsor.state, canonical: `${SITE}${sponsorPath(b.sponsor)}` } : null,
     introduced_at: b.introduced_at,
     policy_area: b.policy_area,
     stage: b.legislative_stage,

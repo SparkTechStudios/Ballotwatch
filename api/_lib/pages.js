@@ -299,6 +299,14 @@ export async function getRollCallPage(rollCallId) {
   }
 }
 
+// The name a sponsor's page goes by, for the link to it. Without an answer the
+// link uses the name on the bill.
+async function sponsorMemberName(id) {
+  if (!id) return undefined
+  const { data, error } = await supabaseAdmin.from('politicians').select('name').eq('id', id).maybeSingle()
+  return (!error && data?.name) || undefined
+}
+
 export async function getBillPage(billId) {
   const parsed = parseBillId(billId)
   if (!parsed) return null
@@ -315,6 +323,7 @@ export async function getBillPage(billId) {
   // These two decide whether the page may be indexed.
   const rcs = must(rcsRes, 'roll_calls')
   const explanation = must(explanationRes, 'bill_explanations')
+  const memberName = await sponsorMemberName(bill.sponsor_bioguide_id)
 
   const rollCalls = []
   const ids = (rcs || []).map((r) => r.id)
@@ -344,7 +353,7 @@ export async function getBillPage(billId) {
     introduced_at: bill.introduced_at,
     policy_area: bill.policy_area,
     legislative_stage: bill.legislative_stage,
-    sponsor: bill.sponsor_bioguide_id ? { id: bill.sponsor_bioguide_id, name: bill.sponsor_name, party: bill.sponsor_party, state: bill.sponsor_state } : null,
+    sponsor: bill.sponsor_bioguide_id ? { id: bill.sponsor_bioguide_id, name: bill.sponsor_name, party: bill.sponsor_party, state: bill.sponsor_state, memberName } : null,
     crs_summary: bill.crs_summary,
     ...summary,
     oneLiner,
@@ -434,6 +443,8 @@ export async function getHomeVotes() {
     if (r.tally || r.candidates) { latest = r; break }
   }
   if (latest?.tally) latest.partyBreaks = await latestPartyBreaks(latest.id)
+  const sponsor = latest?.bill?.sponsor
+  if (sponsor) sponsor.memberName = await sponsorMemberName(sponsor.id)
   return { latest, recent }
 }
 

@@ -5,7 +5,12 @@
 // is only for people and search engines, and a wrong or stale slug is
 // redirected to the right one rather than served.
 
+import { readingName } from './memberNames.js'
+
 export const BIOGUIDE_RE = /^[A-Z]\d{6}$/i
+
+// How Congress.gov writes a member on a bill: "Rep. Murphy, Gregory F. [R-NC-3]".
+const ON_A_BILL_RE = /^(?:Sen|Rep|Del|Rescom)\.\s+(.+?)\s*\[[^\]]*\]$/i
 
 const NAME_SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v'])
 
@@ -27,7 +32,9 @@ function words(name) {
 // part of the last name; a single-word name is used as is. Returns '' when
 // nothing usable remains.
 export function memberSlug(name) {
-  const raw = String(name || '').trim()
+  const given = String(name || '').trim()
+  const onABill = ON_A_BILL_RE.exec(given)
+  const raw = onABill ? readingName(onABill[1]) : given
   // A stub row whose name is just the id has no name to slug.
   if (!raw || BIOGUIDE_RE.test(raw)) return ''
   // "Ocasio-Cortez" must stay one last-name unit, so split on whitespace first.
@@ -46,6 +53,12 @@ export function memberPath(bioguideId, name, suffix = '') {
   const id = String(bioguideId || '').toUpperCase()
   const slug = memberSlug(name)
   return `/politician/${slug ? `${id}-${slug}` : id}${suffix}`
+}
+
+// The page of a bill's sponsor. `memberName` is the name their page goes by
+// (api/_lib/pages.js); the bill can have another first name ("Bernard" Sanders).
+export function sponsorPath(sponsor) {
+  return memberPath(sponsor.id, sponsor.memberName || sponsor.name)
 }
 
 // Split a path segment into the bioguide id and whatever slug followed it.

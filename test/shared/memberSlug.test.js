@@ -32,6 +32,17 @@ describe('memberSlug', () => {
   })
 })
 
+describe('a name as Congress.gov writes it on a bill', () => {
+  it.each([
+    ['Rep. Murphy, Gregory F. [R-NC-3]', 'gregory-murphy'],
+    ['Sen. Cruz, Ted [R-TX]', 'ted-cruz'],
+    ['Sen. King, Angus S., Jr. [I-ME]', 'angus-king'],
+    ['Rep. Van Drew, Jefferson [R-NJ-2]', 'jefferson-drew'],
+    ['Del. Norton, Eleanor Holmes [D-DC-At Large]', 'eleanor-norton'],
+    ['Rescom. Hernández, Pablo Jose [D-PR-At Large]', 'pablo-hernandez'],
+  ])('%s', (written, slug) => expect(memberSlug(written)).toBe(slug))
+})
+
 describe('memberPath and segments', () => {
   it('builds the slugged path, uppercasing the id', () => {
     expect(memberPath('p000197', 'Nancy Pelosi')).toBe('/politician/P000197-nancy-pelosi')
