@@ -67,6 +67,14 @@
       "destination": "/api/prerender?kind=developers"
     },
     {
+      "source": "/blog",
+      "destination": "/api/prerender?kind=blog"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "/api/prerender?kind=article&slug=:slug"
+    },
+    {
       "source": "/:page(all|bills|my-representative)",
       "destination": "/api/prerender?kind=shell&page=:page"
     },
